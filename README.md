@@ -1,35 +1,37 @@
 # ZenBridge
 
-**AI-oriented world editor and automation toolkit for Gothic and ZenGin.**
+[English version](README_EN.md)
 
-ZenBridge is an independent project being prepared to help AI agents and modders inspect, create, and edit Gothic worlds. Its first target is Gothic II: Night of the Raven. It is not a fork of Spacer.NET, and it is not yet an editor: this repository currently contains project planning and preparation material only.
+**Narzędzie do edycji światów Gothica i ZenGina oraz automatyzacji pracy agentów AI.**
 
-## Project status
+ZenBridge to niezależny projekt przygotowywany z myślą o agentach AI i modderach, którzy będą analizować, tworzyć i edytować światy Gothica. Pierwszym celem jest Gothic II: Noc Kruka. Projekt nie jest forkiem Spacer.NET i na tym etapie nie jest jeszcze edytorem. Repozytorium zawiera obecnie dokumentację i materiały przygotowawcze.
 
-**Preparation stage. No editor features, command interface, or ZEN writer have been implemented or verified.** The technical audit of existing tools and the architecture decision are still future work. The project has no selected software license yet; public visibility alone does not grant reuse rights. See [Project status](docs/PROJECT_STATUS.md), [known limitations](docs/KNOWN_LIMITATIONS.md), and [licensing notes](docs/DECISIONS.md).
+## Stan projektu
 
-## Vision
+**Etap przygotowawczy. Nie zaimplementowano ani nie zweryfikowano funkcji edytora, interfejsu poleceń ani zapisu ZEN.** Szczegółowy audyt istniejących narzędzi i decyzja architektoniczna są zaplanowane na później. Projekt nie ma jeszcze wybranej licencji. Publiczna widoczność repozytorium sama w sobie nie daje prawa do ponownego wykorzystania kodu. Zobacz [stan projektu](docs/PROJECT_STATUS.md), [znane ograniczenia](docs/KNOWN_LIMITATIONS.md) i [notatki licencyjne](docs/DECISIONS.md).
 
-ZenBridge aims to provide dependable, documented tools that an agent can use through a predictable interface, without requiring a particular AI provider or the author's local environment. The eventual scope may include world structure and VOb editing, WayNet work, validation, safe writes, backups, and undo. These are goals, not available features. See [the project vision](docs/PROJECT_VISION.md) and [feature plan](docs/FEATURES.md).
+## Wizja
 
-## Current contents
+ZenBridge ma docelowo udostępniać agentom AI i modderom niezawodne, udokumentowane narzędzia z przewidywalnym interfejsem, niezależnym od konkretnego dostawcy AI i lokalnego środowiska autora. Planowany zakres może obejmować strukturę świata i edycję VObów, WayNet, walidację, bezpieczny zapis, kopie zapasowe i cofanie zmian. Są to cele, a nie dostępne funkcje. Więcej informacji znajduje się w [wizji projektu](docs/PROJECT_VISION.md) i [planie funkcjonalności](docs/FEATURES.md).
 
-- Project vision, requirements, roadmap, decisions, safety principles, and future user guidance in [`docs/`](docs/).
-- A local Gothic II test copy under `game/` and local source checkouts under `reference/`. These are intentionally excluded from Git and must not be redistributed.
-- No ZenBridge implementation or bundled third-party dependency at this stage.
+## Obecna zawartość
 
-## Portability and game files
+- Dokumentacja wizji, wymagań, planu, decyzji, bezpieczeństwa i przyszłej obsługi użytkownika w [`docs/`](docs/).
+- Lokalna kopia testowa Gothica w `game/` i lokalne kopie repozytoriów źródłowych w `reference/`. Git celowo je pomija; nie wolno ich redystrybuować.
+- Na tym etapie brak kodu ZenBridge i dołączonych zależności zewnętrznych.
 
-Contributors should use their own Gothic installation. Configure game paths locally; never hard-code a developer's Windows account, desktop, or game path in public code or documentation. Do not modify the original game installation. Work on disposable copies and back up a world before changing it. The local `game/`, `reference/`, `backups/`, `build/`, and `logs/` directories are excluded from Git.
+## Przenośność i pliki gry
 
-## Contributing
+Współtwórcy powinni korzystać z własnej instalacji Gothica. Ścieżki gry należy konfigurować lokalnie; nie wolno wpisywać do publicznego kodu ani dokumentacji ścieżek konta Windows, pulpitu lub instalacji autora. Nie modyfikuj oryginalnej instalacji gry. Pracuj na kopiach tymczasowych i wykonuj kopię świata przed jego zmianą. Lokalne katalogi `game/`, `reference/`, `backups/`, `build/` i `logs/` są pomijane przez Git.
 
-Read [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md), and [the safety rules](docs/SAFETY.md) before proposing changes. Check for existing solutions and their licenses before implementation. Preserve source attribution and do not copy code with unclear reuse terms. There is no final architecture, implementation language, build system, or project license decision yet.
+## Współtworzenie
 
-## License
+Przed zgłoszeniem zmian przeczytaj [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md) i [zasady bezpieczeństwa](docs/SAFETY.md). Przed implementacją sprawdź istniejące rozwiązania oraz ich licencje. Zachowuj informacje o autorach i pochodzeniu kodu. Nie kopiuj kodu o niejasnych warunkach ponownego użycia. Nie ustalono jeszcze docelowej architektury, języka implementacji, systemu budowania ani licencji projektu.
 
-**No project license has been selected.** Do not assume permission to use, modify, or redistribute this project or any locally stored reference source. A license decision is deferred until the planned license audit.
+## Licencja
 
-## Language
+**Licencja projektu nie została wybrana.** Nie zakładaj, że wolno używać, modyfikować lub redystrybuować ten projekt ani lokalne materiały referencyjne. Decyzja zostanie podjęta po planowanym audycie licencji.
 
-This README is in English. See [README_PL.md](README_PL.md) for Polish.
+## Język
+
+Polski jest podstawowym językiem projektu. Dokumentacja i materiały dla użytkowników oraz agentów AI są przygotowywane przede wszystkim po polsku. Wersje angielskie są opcjonalnymi tłumaczeniami. W razie rozbieżności pierwszeństwo ma wersja polska. [Wersja angielska README](README_EN.md).
