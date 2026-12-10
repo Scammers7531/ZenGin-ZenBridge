@@ -11,6 +11,8 @@
 
 ## Principles
 
+- Język polski jest podstawowym językiem projektu i dokumentacji. Angielskie tłumaczenia są opcjonalne i wtórne; główne README zawsze pozostaje po polsku.
+
 - Reuse existing work when technically suitable and legally permitted; preserve provenance.
 - Do not describe planned capabilities as available.
 - Keep user files and the original game installation untouched by default.
