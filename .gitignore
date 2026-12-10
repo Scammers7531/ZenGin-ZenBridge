@@ -1,0 +1,53 @@
+# Local game installation and world files
+/game/
+*.zen
+*.ZEN
+*.vdf
+*.mod
+*.sav
+
+# Local reference source checkouts (do not publish copied projects)
+/reference/
+
+# Local data and generated files
+/backups/
+/build/
+/logs/
+/sandbox/**
+!/sandbox/.gitkeep
+/config/local.*
+/config/*local*
+*.local
+*.local.*
+
+# Credentials and private key material
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.p12
+*.key
+id_rsa*
+id_ed25519*
+credentials.json
+secrets.json
+
+# Common editor/build caches
+.vs/
+.vscode/*.user
+.idea/
+CMakeFiles/
+CMakeCache.txt
+cmake-build-*/
+out/
+bin/
+obj/
+*.suo
+*.user
+*.cache
+*.log
+*.tmp
+*.bak
+Thumbs.db
+Desktop.ini
