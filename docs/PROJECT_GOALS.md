@@ -1,24 +1,23 @@
-# Project goals and principles
+# Cele i zasady projektu
 
-## Goals
+## Cele
+- Przygotować przenośny i niezależny projekt narzędzi do pracy ze światami Gothica.
+- Zacząć od Gothic II: Noc Kruka i pozostawić dalszy zakres otwarty do zebrania dowodów.
+- Zbadać istniejące edytory, biblioteki, formaty i licencje przed wyborem architektury.
+- Dążyć do przewidywalnych operacji udokumentowanych dla modderów i agentów AI.
+- Traktować integralność świata, możliwość odzyskania danych i walidację jako wymagania pierwszoplanowe.
+- Docelowo zapewnić powtarzalną konfigurację środowiska użytkownika i dewelopera.
 
-- Prepare a portable, independent public project for Gothic world editing.
-- Prioritize Gothic II: Night of the Raven while keeping future Gothic versions open.
-- Audit existing editors, libraries, formats, and licenses before choosing an architecture.
-- Build toward a predictable, documented interface suitable for different AI agents and human modders.
-- Treat world integrity, recoverability, validation, and transparent operation as core requirements.
-- Make eventual installation and development reproducible for users with their own game installation.
+## Środowisko użytkownika
+Założenie dla przyszłego wydania obejmuje Gothic II: Noc Kruka 2.6, pełny G2MDK 2.6 i aktualizację 2.6a. Union pozostaje do rozstrzygnięcia po audycie. To wymagania planowane, nie potwierdzenie istniejącej funkcji.
 
-## Principles
+## Zasady
+- Polski jest podstawowym językiem; angielskie tłumaczenia są opcjonalne.
+- Korzystaj z istniejących rozwiązań tylko, gdy są odpowiednie technicznie i prawnie; zachowuj pochodzenie.
+- Nie przedstawiaj planowanych możliwości jako dostępnych.
+- Domyślnie nie zmieniaj plików użytkownika ani oryginalnej instalacji gry.
+- Nie wymagaj DevBridge, dostawcy AI, konta, klucza API ani ścieżki autora.
+- Architektura, technologia i licencja wymagają zebrania dowodów przed decyzją.
 
-- Język polski jest podstawowym językiem projektu i dokumentacji. Angielskie tłumaczenia są opcjonalne i wtórne; główne README zawsze pozostaje po polsku.
-
-- Reuse existing work when technically suitable and legally permitted; preserve provenance.
-- Do not describe planned capabilities as available.
-- Keep user files and the original game installation untouched by default.
-- Do not require DevBridge, a particular AI vendor, account, API key, or author-specific path.
-- Defer major architecture, technology, and license choices until evidence is collected.
-
-## Out of scope for the preparation stage
-
-No editor features, plugin prototype, experimental build, full editor audit, or final license selection is part of the current stage.
+## Poza etapem przygotowawczym
+Nie implementuj funkcji edytora, prototypu pluginu, eksperymentalnego builda ani zapisu ZEN. Nie rozpoczynaj szczegółowego audytu istniejących edytorów ani nie wybieraj końcowej licencji projektu.

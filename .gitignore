@@ -51,3 +51,5 @@ obj/
 *.bak
 Thumbs.db
 Desktop.ini
+tools/local/
+tools/cache/

@@ -1,19 +1,25 @@
-# Development environment
+# Środowisko programistyczne
 
-Environment check performed on 2026-12-10. This is a snapshot, not a list of mandatory final requirements.
+Inwentaryzacja z 10.12.2026. To zapis stanu lokalnego, a nie wybór technologii ZenBridge.
 
-| Tool/component | Observed status |
+| Narzędzie | Stan |
 |---|---|
-| Git | Available on PATH; `git version 2.56.0.windows.4`. |
-| GitHub CLI (`gh`) | Not found on PATH. The connected GitHub integration can read repository information and publish Git objects; Git Credential Manager's interactive OAuth flow was not used. |
-| PowerShell | PowerShell 7.7.0 available. |
-| Node.js | Available in the Codex runtime at a managed path; not established as a project dependency. |
-| Visual Studio / MSVC / MSBuild | Not found on PATH; `vswhere.exe` was not found at the standard Visual Studio Installer path. Installation status was not exhaustively checked. |
-| CMake | Not found on PATH. |
-| Python | `python`/`py` not found on PATH. |
-| Clang | `clang`/`clang++` not found on PATH. |
-| .NET SDK | `dotnet` not found on PATH. |
-| Union SDK | No installed SDK or SDK-specific files were identified in the checked Gothic installation. |
-| ZEN analysis tools | No standalone ZEN parser/inspector was found on PATH. Spacer2.exe exists in the source installation; it was not run. |
+| Git | Dostępny; 2.56.0.windows.4. |
+| PowerShell | Dostępny; 7.7.0. |
+| Node.js | Dostępny w zarządzanym środowisku Codex; nie ustalono jako zależności projektu. |
+| GitHub CLI (gh) | Nie znaleziono w PATH. Do publikacji służy połączenie GitHub. |
+| Visual Studio / Build Tools, MSVC, MSBuild | Nie znaleziono w sprawdzonych ścieżkach ani w PATH. |
+| Windows SDK | Nie znaleziono w sprawdzonych lokalizacjach. |
+| CMake, Ninja, Python, Clang, .NET SDK | Nie znaleziono w PATH ani sprawdzonych lokalizacjach. |
+| 7-Zip, GothicVDFS | Nie znaleziono w PATH. |
+| Union SDK / Union runtime | Nie zidentyfikowano w kopii gry. |
 
-No software was installed. Tool absence from PATH does not prove that no copy exists elsewhere on the machine. Recheck using the final build approach after architecture research; no language or build system is selected now.
+## DevBridge
+
+DevBridge buduje DLL dla Windows x86 w C++20. Używa MSVC x86, CMake z Ninja oraz Windows SDK. Gothic API i Union API są przypiętymi submodułami DevBridge. To punkt odniesienia do inwentaryzacji, nie decyzja o architekturze ZenBridge. ZenBridge ma docelowo posiadać własne, niezależne zależności.
+
+Użytkownik gotowego wydania nie powinien potrzebować kompilatora. Wymagania deweloperskie zostaną ustalone po audycie.
+
+## Weryfikacja
+
+Nie zainstalowano ani nie przetestowano MSVC, MSBuild, Windows SDK, CMake lub Ninja. Nie skompilowano testowego programu x86 ani projektu CMake. Podczas ostatniego sprawdzenia na dysku C: było około 8,97 GiB wolnego miejsca; sprawdź je ponownie przed instalacją toolchainu.
