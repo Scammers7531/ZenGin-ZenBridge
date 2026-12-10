@@ -1,5 +1,12 @@
 # ZenBridge agent and contributor instructions
 
+## Obowiązkowa zasada językowa
+
+- Polski jest podstawowym językiem projektu i dokumentacji, w tym głównego `README.md`, instrukcji dla użytkowników i agentów, opisów wydań oraz raportów projektowych.
+- Nową i aktualizowaną dokumentację przygotowuj najpierw po polsku. Wersje angielskie są opcjonalnymi tłumaczeniami, np. `README_EN.md`, i nie mogą zastępować polskiej wersji głównej.
+- W razie rozbieżności pierwszeństwo ma polska wersja. Nie zmieniaj tej zasady bez wyraźnej decyzji właściciela projektu.
+- Istniejące anglojęzyczne dokumenty należy stopniowo dostosowywać przy ich aktualizacji. Zasada nie wymaga tłumaczenia identyfikatorów kodu, nazw API ani oryginalnych informacji licencyjnych.
+
 ## Project boundaries
 
 - ZenBridge is an independent project, not a fork. Keep its code, architecture, documentation, repository, and version history its own.
