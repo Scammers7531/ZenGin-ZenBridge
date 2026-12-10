@@ -5,7 +5,7 @@ Environment check performed on 2026-12-10. This is a snapshot, not a list of man
 | Tool/component | Observed status |
 |---|---|
 | Git | Available on PATH; `git version 2.56.0.windows.4`. |
-| GitHub CLI (`gh`) | Not found on PATH. The connected GitHub integration can read account/repository information; creating a repository or pushing through it was not available via the exposed tool API. |
+| GitHub CLI (`gh`) | Not found on PATH. The connected GitHub integration can read repository information and publish Git objects; Git Credential Manager's interactive OAuth flow was not used. |
 | PowerShell | PowerShell 7.7.0 available. |
 | Node.js | Available in the Codex runtime at a managed path; not established as a project dependency. |
 | Visual Studio / MSVC / MSBuild | Not found on PATH; `vswhere.exe` was not found at the standard Visual Studio Installer path. Installation status was not exhaustively checked. |
