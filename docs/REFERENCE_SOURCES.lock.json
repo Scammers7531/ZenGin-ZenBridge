@@ -1,0 +1,50 @@
+{
+  "format_version": 1,
+  "note": "Research-only source revisions. Re-fetch upstream before a detailed audit. These repositories are not dependencies and are not included in the public ZenBridge repository.",
+  "projects": [
+    {
+      "name": "SpacerNET_Union",
+      "repository": "https://github.com/postm1/SpacerNET_Union",
+      "commit": "5b83682d65c322ad6478383aed7670026f9ba881",
+      "license_file": "LICENSE.md",
+      "license_observed": "MIT"
+    },
+    {
+      "name": "SpacerNET_Interface",
+      "repository": "https://github.com/postm1/SpacerNET_Interface",
+      "commit": "d5dac5bbf858b69cb69c82be35c41a27e4d5f08e",
+      "license_file": "LICENSE.md",
+      "license_observed": "MIT"
+    },
+    {
+      "name": "ZenKit",
+      "repository": "https://github.com/GothicKit/ZenKit",
+      "commit": "b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89",
+      "license_file": "license.md",
+      "license_observed": "MIT"
+    },
+    {
+      "name": "AST-World-Editor",
+      "repository": "https://github.com/Siemekk/AST-World-Editor",
+      "commit": "dfb5e3aeeb841cc2cf0245fa0dfd3f4aa974ca05",
+      "license_file": null,
+      "license_observed": null,
+      "reuse_status": "No license found; do not reuse or redistribute without permission."
+    },
+    {
+      "name": "phoenix-studio",
+      "repository": "https://github.com/GothicKit/phoenix-studio",
+      "commit": "016bef00bcb1717eee8882b5990efce9129cd186",
+      "license_file": "license.md",
+      "license_observed": "MIT"
+    },
+    {
+      "name": "UnionProject",
+      "repository": "https://github.com/Gratt-5r2/UnionProject",
+      "commit": "4ae1fc51bd962e72ed2a0b1d3da92084517db996",
+      "license_file": null,
+      "license_observed": null,
+      "reuse_status": "No license found; community template, not the official Union SDK. Do not reuse or redistribute without permission."
+    }
+  ]
+}
