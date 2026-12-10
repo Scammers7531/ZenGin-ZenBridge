@@ -1,26 +1,18 @@
-# Project status
+# Status projektu
 
-**Current stage: preparation.**
+**Etap: przygotowanie środowiska; implementacja nie rozpoczęta.**
 
-## Implemented
+## Wykonano i zweryfikowano
+- Zachowano lokalną i zdalną historię Git bez destrukcyjnego resetu ani force push.
+- Przygotowano bajtowo zgodną lokalną kopię testową Gothica.
+- Rozpoznano wymagania konfiguracji DevBridge: C++20, MSVC x86, CMake, Ninja i Windows SDK.
+- Pobrano lokalnie instalatory G2MDK 2.6 i 2.6a; są niepodpisane, a G2MDK nie został zainstalowany.
+- Istnieje sześć lokalnych projektów referencyjnych wymienionych w [wykazie](REFERENCE_PROJECTS.md); nie są zależnościami ZenBridge.
 
-- Project folder structure and preparation documentation.
-- Local test copy of a Gothic II: Night of the Raven installation.
-- Local, Git-ignored reference checkouts for initial research.
-
-## Verified
-
-- The source installation's included readme identifies Gothic II: Night of the Raven v2.6 PL.
-- Executable metadata identifies Gothic2.exe 2.6 (fix) and Spacer2.exe 2.6 (mod).
-- Public repository `Scammers7531/ZenGin-ZenBridge` is available on GitHub; the initial project tree is published on `main`.
-- Local tool availability and the high-level DevBridge facts recorded in the environment/reference documents.
-
-## Not implemented or not verified
-
-- No ZenBridge code, editor operation, command interface, build, ZEN parser/writer, or release exists.
-- No world has been opened or edited by ZenBridge, and Gothic/Spacer was not launched.
-- No complete compatibility, format, license, dependency, or security audit has been performed.
-- A final architecture, language, build system, and project license remain undecided.
-- The GitHub initial commit has the requested message. The project files were subsequently published in a second commit because the GitHub integration cannot create blobs in an empty repository.
-
-Keep this status factual and update it when evidence changes.
+## Nie wykonano lub nie zweryfikowano
+- Brak edytora, interfejsu poleceń, parsera i zapisu ZEN.
+- Nie zainstalowano G2MDK ani 2.6a; nie wypakowano pełnych światów.
+- Nie zainstalowano Union, SDK/API Union, CMake, Ninja, MSVC, MSBuild ani Windows SDK.
+- Nie kompilowano testowego programu x86, nie skonfigurowano CMake i nie otwierano świata w Spacerze.
+- Architektura, język, system budowania i licencja projektu pozostają nierozstrzygnięte.
+- Nie przetestowano zgodności ZenBridge z grą.

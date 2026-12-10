@@ -14,6 +14,10 @@ ZenBridge to niezależny projekt przygotowywany z myślą o agentach AI i modder
 
 ZenBridge ma docelowo udostępniać agentom AI i modderom niezawodne, udokumentowane narzędzia z przewidywalnym interfejsem, niezależnym od konkretnego dostawcy AI i lokalnego środowiska autora. Planowany zakres może obejmować strukturę świata i edycję VObów, WayNet, walidację, bezpieczny zapis, kopie zapasowe i cofanie zmian. Są to cele, a nie dostępne funkcje. Więcej informacji znajduje się w [wizji projektu](docs/PROJECT_VISION.md) i [planie funkcjonalności](docs/FEATURES.md).
 
+## Wymagania środowiska użytkownika
+
+Planowane środowisko bazowe dla użytkownika gotowego wydania obejmuje Gothic II: Noc Kruka 2.6, pełny G2MDK 2.6 oraz aktualizację G2MDK 2.6a. To wymaganie projektowe; ZenBridge nie ma jeszcze wydania ani zweryfikowanego instalatora. Wymagania Union zostaną ustalone po audycie architektury. Użytkownik gotowego wydania nie powinien potrzebować kompilatora ani SDK. Narzędzia deweloperskie opisano w [dokumentacji środowiska](docs/ENVIRONMENT.md).
+
 ## Obecna zawartość
 
 - Dokumentacja wizji, wymagań, planu, decyzji, bezpieczeństwa i przyszłej obsługi użytkownika w [`docs/`](docs/).

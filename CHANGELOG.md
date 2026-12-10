@@ -1,9 +1,9 @@
-# Changelog
+# Historia zmian
 
-All notable project changes will be recorded here. This project has not made a software release.
+Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
-## Unreleased — preparation stage
-
-- Initialized the independent ZenBridge project structure and public-facing planning documentation.
-- Recorded that implementation, architecture, build system, and license decisions remain open.
-- Prepared a local Gothic II test copy and local reference source checkouts; these remain excluded from Git.
+## Niewydane — etap przygotowawczy
+- Ustalono polski jako podstawowy język projektu.
+- Przygotowano lokalną kopię Gothica i kopie projektów referencyjnych, wyłączone z Git.
+- Rozdzielono wymagania użytkownika wydania i dewelopera.
+- Architektura, system budowania i licencja pozostają nierozstrzygnięte.

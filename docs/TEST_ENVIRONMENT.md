@@ -1,17 +1,17 @@
-# Local test environment
+# Lokalne środowisko testowe
 
-## Author's local copy
+## Kopia gry
 
-The source installation was the single Gothic II folder found on the author's desktop. It is identified by its included Polish readme as Gothic II: Night of the Raven 2.6 PL. The executable metadata reports `Gothic2.exe` as `2.6 (fix)` and `Spacer2.exe` as `2.6 (mod)`. The installation occupies about 3.99 GB (3.72 GiB) across 435 files when inspected, with about 18.46 GB free on the system drive at that time. The exact local path is recorded only in the ignored preparation report.
+Ignorowany przez Git katalog game/ zawiera kopię testową Gothic II: Noc Kruka 2.6 PL. Porównanie z oryginałem potwierdziło zgodność bajt po bajcie: 435 plików i 3 993 244 597 bajtów. Metadane wskazują Gothic2.exe 2.6 (fix) i Spacer2.exe 2.6 (mod). Oryginał nie został zmieniony ani uruchomiony.
 
-It includes `System/Spacer2.exe`, game data archives, `_work/Data/Presets`, and `System/SystemPack.ini` plus `Data/SystemPack.vdf`. No `Union.dll`, `System/Union.dll`, or `System/Autorun/Union.dll` was found in the checked paths. This is evidence of SystemPack-related content, not proof of Union. The game and Spacer were not launched.
+Kopia zawiera SystemPack oraz archiwa Worlds.vdf i Worlds_Addon.vdf. Katalog _work/Data/Presets zawiera DialogCams.zen, Lensflare.zen i LIGHTPRESETS.ZEN; to presety, nie pełne światy źródłowe. Pełnych światów nie wypakowano.
 
-The source `_work` contains three `.zen` files: `DialogCams.zen`, `Lensflare.zen`, and `LIGHTPRESETS.ZEN`; these are presets, not evidence that editable full world sources are present. The data archives include `Worlds.vdf` and `Worlds_Addon.vdf`, which contain game assets, but no archive extraction or world-file validation was performed.
+## G2MDK
 
-## Local test copy
+Do ignorowanego reference/installers/ pobrano instalatory G2MDK 2.6 i aktualizacji 2.6a z repozytorium GitHub GothicII/tools, rewizja 9ced374e729bb0bf276742c39f6b4335993be05f. Odczytane wersje to 2.6 i 2.6a. Pliki nie mają podpisu Authenticode. Hash pliku 2.6 odpowiada obiektowi GitHub; potwierdza to zgodność z obiektem w repozytorium, nie tożsamość wydawcy ani bezpieczeństwo binarium.
 
-A byte-for-byte file copy was requested and made to the ignored `game/` directory, preserving relative paths and timestamps. Copy verification results are recorded in the local, ignored preparation report under `logs/`. Do not publish this directory. Future edits must use an additional working copy of a world, with backup and validation, rather than modifying the original installation or shared baseline.
+Instalacja G2MDK nie została ukończona. Nie potwierdzono zainstalowania G2MDK ani aktualizacji 2.6a. Nie potwierdzono narzędzia GothicVDFS. W konsekwencji pełne światy ZEN pozostają niedostępne w zestawie testowym.
 
-## Other users
+## Testy
 
-The published project must not require this local copy. Users should configure their own Gothic II installation; the future installer and validation workflow remain requirements only.
+Nie uruchomiono Gothica ani Spacera. Nie otwierano świata w Spacerze. Nie wykonano testów kompilacji, CMake ani Ninja, ponieważ wymagane narzędzia nie są dostępne. Przyszłe eksperymenty wykonuj na dodatkowych kopiach światów; oryginalne światy, kopie robocze i wyniki muszą być rozdzielone.
