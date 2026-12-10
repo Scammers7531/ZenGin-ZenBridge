@@ -2,6 +2,10 @@
 
 ZenBridge is in its preparation stage. Contributions should improve project documentation and reproducibility unless the maintainer has explicitly opened implementation work.
 
+## Język dokumentacji
+
+Dokumentację przygotowuj najpierw po polsku. Angielskie tłumaczenia są opcjonalne; nie zastępują podstawowej wersji polskiej. Główny `README.md` musi pozostać po polsku.
+
 ## Before proposing work
 
 1. Read [AGENTS.md](AGENTS.md), [the project status](docs/PROJECT_STATUS.md), and [the safety rules](docs/SAFETY.md).
