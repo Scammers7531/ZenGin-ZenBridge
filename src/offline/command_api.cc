@@ -89,9 +89,11 @@ std::vector<CommandSpec> build_commands() {
 	    [](CommandApi& api, const Params&) { return api.catalog(); });
 
 	add("open_world", "Otwiera świat ZEN w trybie tylko do odczytu i zwraca identyfikator sesji.",
-	    {req("path", S, "Ścieżka do pliku .ZEN")}, false, false,
+	    {req("path", S, "Ścieżka do pliku .ZEN"),
+	     opt("isolated_check", B, "Najpierw odczytaj plik w procesie potomnym z limitem czasu (domyślnie true, gdy dostępny weryfikator)")},
+	    false, false,
 	    [](CommandApi& api, const Params& p) {
-		    auto& s = api.open_session(p.str("path"));
+		    auto& s = api.open_session(p.str("path"), p.boolean("isolated_check", true));
 		    return s.summary();
 	    });
 
@@ -457,7 +459,21 @@ json CommandApi::catalog() const {
 	return json {{"api_version", kApiVersion}, {"protocol", kProtocol}, {"commands", list}};
 }
 
-WorldSession& CommandApi::open_session(const std::filesystem::path& path) {
+WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool isolated_check) {
+	std::error_code ec;
+	// Obcięte pliki ZEN potrafią zawiesić odczyt w ZenKit (pętla na końcu pliku), a uszkodzone mogą zakończyć proces
+	// awarią, więc przed odczytem w procesie głównym sprawdzamy plik w procesie potomnym z limitem czasu.
+	if (isolated_check && !verifier_.empty() && std::filesystem::exists(verifier_, ec) && std::filesystem::exists(path, ec)) {
+		auto tmp = std::filesystem::temp_directory_path(ec) / ("zenbridge_open_" + std::to_string(next_session_) + ".tmp");
+		auto proc = run_process(verifier_, {"--fingerprint", path.string()}, tmp, open_timeout_ms_);
+		std::filesystem::remove(tmp, ec);
+		if (proc.started && (proc.timed_out || proc.crashed)) {
+			throw OfflineError("world_parse_failed",
+			                   proc.timed_out ? "odczyt świata przekroczył limit czasu (plik prawdopodobnie uszkodzony lub obcięty)"
+			                                  : "odczyt świata zakończył się awarią procesu (plik prawdopodobnie uszkodzony)",
+			                   {{"path", path.string()}, {"timed_out", proc.timed_out}, {"crashed", proc.crashed}});
+		}
+	}
 	std::string id = "ses_" + std::to_string(next_session_++);
 	auto s = WorldSession::open(id, path);
 	if (!verifier_.empty()) s->set_verifier(verifier_);

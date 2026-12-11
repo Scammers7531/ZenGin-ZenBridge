@@ -1276,3 +1276,33 @@ TEST_CASE("mesh_to_obj writes vertices, wedges and faces and rejects bad indices
 	m.sub_meshes[0].triangles[0].wedges[2] = 9;
 	CHECK_THROWS_AS(zenbridge::offline::mesh_to_obj(m), OfflineError);
 }
+
+TEST_CASE("corrupted world files are rejected with structured errors") {
+	auto good = make_fixture("corrupt_src.zen", true);
+	std::ifstream in(good, std::ios::binary);
+	std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	REQUIRE(bytes.size() > 200);
+
+	auto write = [&](const char* name, std::vector<char> const& data) {
+		auto p = temp_dir() / name;
+		std::ofstream f(p, std::ios::binary);
+		f.write(data.data(), static_cast<std::streamsize>(data.size()));
+		return p;
+	};
+	CommandApi api;
+	api.set_verifier_path(ZENBRIDGE_VERIFIER_EXE);
+	api.set_open_timeout_ms(3000);
+	auto code_for = [&](const std::filesystem::path& p) -> std::string {
+		auto r = api.execute({{"command", "open_world"}, {"params", {{"path", p.string()}}}});
+		return r["ok"].get<bool>() ? "opened" : r["error"]["code"].get<std::string>();
+	};
+	CHECK(code_for(write("c_empty.zen", {})) == "world_parse_failed");
+	CHECK(code_for(write("c_garbage.zen", std::vector<char>(512, 'x'))) == "world_parse_failed");
+	CHECK(code_for(temp_dir() / "c_missing.zen") == "file_not_found");
+	// Obcięcie w środku nagłówka/danych: ZenKit potrafi się zawiesić (potwierdzone dla 398 B), ale nie proces główny.
+	for (size_t keep : {size_t(10), bytes.size() / 4, bytes.size() / 2, bytes.size() - 3}) {
+		auto r = code_for(write("c_trunc.zen", std::vector<char>(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(keep))));
+		INFO("keep=" << keep << " result=" << r);
+		CHECK((r == "world_parse_failed" || r == "opened"));
+	}
+}

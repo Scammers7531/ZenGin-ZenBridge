@@ -94,9 +94,11 @@ public:
 
 	/// Program weryfikujący zapisy (domyślnie bieżący plik wykonywalny, jeśli to zenbridge-offline).
 	void set_verifier_path(std::filesystem::path path) { verifier_ = std::move(path); }
+	/// Limit czasu izolowanego odczytu przy open_world (domyślnie 120 s).
+	void set_open_timeout_ms(unsigned ms) { open_timeout_ms_ = ms; }
 
 	WorldSession& session(const Params& params);
-	WorldSession& open_session(const std::filesystem::path& path);
+	WorldSession& open_session(const std::filesystem::path& path, bool isolated_check = true);
 	void close_session(const std::string& id);
 	AssetCatalog& assets() { return assets_; }
 
@@ -106,6 +108,7 @@ private:
 	AssetCatalog assets_;
 	uint64_t next_session_ = 1;
 	std::filesystem::path verifier_;
+	unsigned open_timeout_ms_ = 120000;
 };
 
 } // namespace zenbridge::offline
