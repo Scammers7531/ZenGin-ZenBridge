@@ -11,3 +11,5 @@
 - **doctest** — MIT; używany z podmodułu ZenKit `vendor/doctest` (tylko do testów).
 
 Źródło: pliki licencji w tych repozytoriach. Brak kodu z projektów bez licencji.
+- **Phoenix Studio** — MIT, © 2022 Luis Michaelis; rewizja `016bef00bcb1717eee8882b5990efce9129cd186` (pobrana tymczasowo poza repozytorium do analizy). **Nie skopiowano z niego kodu.** Przeanalizowano narzędzia `ztex` (tekstura → TGA), `zmodel`, `zdump`, `zvdfs`; zasoby ZenBridge (`asset_export`, `asset_info`) zaimplementowano samodzielnie na ZenKit. Jeśli w przyszłości kod zostanie przeniesiony, trzeba dołączyć jego licencję MIT.
+

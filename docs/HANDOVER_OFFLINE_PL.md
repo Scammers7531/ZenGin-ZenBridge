@@ -29,19 +29,19 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Oczekiwany wynik: `zenbridge_offline_tests` — 29 przypadków, 375 asercji, bez błędów. Testy ZenKit (`reference/ZenKit/build/test-zenkit`) mają 78 niezaliczonych przypadków z powodu braku danych testowych; to nie jest regresja ZenBridge.
+Oczekiwany wynik: `zenbridge_offline_tests` — 38 przypadków, 469 asercji, bez błędów. Testy ZenKit (`reference/ZenKit/build/test-zenkit`) mają 78 niezaliczonych przypadków z powodu braku danych testowych; to nie jest regresja ZenBridge.
 
 Na Windows przy `core.autocrlf=true` sklonuj ZenKit z `git -c core.autocrlf=false` (patrz `patches/zenkit/README.md`), w przeciwnym razie łatki nie nałożą się.
 
 ## 4. Zakres implementacji (co jest, a co nie)
 
-Zrobione i przetestowane syntetycznie (potwierdzone testami na danych syntetycznych, nie na grze): odczyt świata, hierarchia, wyszukiwanie, szczegóły obiektu i właściwości klas, WayNet (odczyt i pełna edycja punktów oraz krawędzi), freepointy jako `zCVobSpot` (hipoteza), materiały i geometria (liczności, bbox, analiza powierzchni), walidacja, sesja edycji z raportem, undo/redo, `set_property`, `move_object`, `rotate_object`, `add_object` (43 klasy), `remove_object`, `duplicate_object`, zaznaczenia i operacje masowe, wyszukiwanie przestrzenne i otoczenie, prefaby (eksport/import), katalog zasobów VDF/MOD, `compare_worlds`, interfejs JSON (53 polecenia).
+Zrobione i przetestowane syntetycznie (potwierdzone testami na danych syntetycznych, nie na grze): odczyt świata, hierarchia, wyszukiwanie, szczegóły obiektu i właściwości klas, WayNet (odczyt i pełna edycja punktów oraz krawędzi), freepointy jako `zCVobSpot` (hipoteza), materiały i geometria (liczności, bbox, analiza powierzchni), walidacja, sesja edycji z raportem, undo/redo, `set_property`, `move_object`, `rotate_object`, `add_object` (43 klasy), `remove_object`, `duplicate_object`, zaznaczenia i operacje masowe, wyszukiwanie przestrzenne i otoczenie, prefaby (eksport/import), katalog zasobów VDF/MOD, `compare_worlds`, interfejs JSON (60 poleceń), raycast/kolizje/rozmieszczanie, edycja materiałów, eksport tekstur i siatek, `backend_info`.
 
 Zrobione, ale **niezweryfikowane na grze**: wszystko powyżej dla prawdziwych plików `.ZEN`. Tego nie testowano w chmurze.
 
 Eksperymentalne i domyślnie wyłączone: `save_experimental` i `export_prefab` (wymagają `enabled=true`, zapisują tylko do nowych plików). Zapis jest weryfikowany odczytem w osobnym procesie; mimo to **nie potwierdzono go na prawdziwych światach** — uruchamiaj wyłącznie na kopiach, z oryginałem w trybie tylko do odczytu.
 
-Nie zrobione: backend natywny, podgląd 3D, kamera, zrzuty ekranu, edycja materiałów i geometrii, dane AI i animacje, zapis trwały, tworzenie `oCNpc`. Wymaga lokalnej gry: potwierdzenie interpretacji freepointów, round-trip prawdziwych światów, `asset_info` i `check_world_assets` na prawdziwych VDF (mapowanie rozszerzeń to hipoteza), model typów/pozycji w przestrzeni świata.
+Nie zrobione: backend natywny, podgląd 3D, kamera, zrzuty ekranu, edycja materiałów i geometrii, dane AI i animacje, zapis trwały, pełne tworzenie `oCNpc` (jest tylko minimalny, eksperymentalny NPC). Wymaga lokalnej gry: potwierdzenie interpretacji freepointów, round-trip prawdziwych światów, `asset_info` i `check_world_assets` na prawdziwych VDF (mapowanie rozszerzeń to hipoteza), model typów/pozycji w przestrzeni świata.
 
 ## 5. Jak podłączyć backend natywny
 

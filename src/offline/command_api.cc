@@ -88,6 +88,24 @@ std::vector<CommandSpec> build_commands() {
 	add("capabilities", "Wykaz poleceń z parametrami i flagami.", {}, false, false,
 	    [](CommandApi& api, const Params&) { return api.catalog(); });
 
+	add("backend_info", "Opis backendu i kontraktu: wersja kontraktu, funkcje dostępne i zarezerwowane dla backendu natywnego.", {},
+	    false, false, [](CommandApi& api, const Params&) {
+		    json features = json::object();
+		    for (auto const& c : api.commands()) features[c.name] = true;
+		    return json {
+		        {"backend", "offline"},
+		        {"contract_version", "1.0-draft"},
+		        {"id_formats", json::array({"vob:N", "wp:<nazwa>", "mat:<indeks>"})},
+		        {"features", features},
+		        // Zarezerwowane nazwy dla backendu natywnego (ZenGin). Offline NIE implementuje ich i nie udaje ich działania:
+		        // wywołanie zwraca błąd unsupported_by_backend.
+		        {"reserved_native_commands", json::array({"camera_get", "camera_set", "screenshot", "pick_object", "select_in_view",
+		                                                  "live_world_attach", "render_info"})},
+		        {"experimental_commands", json::array({"save_experimental", "export_prefab", "asset_export"})},
+		        {"notes", json::array({"offline: pliki .ZEN i archiwa VDF/MOD, bez gry",
+		                               "native: podgląd 3D, kamera, zaznaczanie i zrzuty wymagają ZenGin (nie zaimplementowano)"})}};
+	    });
+
 	add("open_world", "Otwiera świat ZEN w trybie tylko do odczytu i zwraca identyfikator sesji.",
 	    {req("path", S, "Ścieżka do pliku .ZEN"),
 	     opt("isolated_check", B, "Najpierw odczytaj plik w procesie potomnym z limitem czasu (domyślnie true, gdy dostępny weryfikator)")},
@@ -510,6 +528,15 @@ json CommandApi::execute(const json& request) {
 
 		auto it = std::find_if(commands_.begin(), commands_.end(), [&](const CommandSpec& s) { return s.name == command; });
 		if (it == commands_.end()) {
+			static const char* reserved[] = {"camera_get", "camera_set", "screenshot", "pick_object", "select_in_view",
+			                                 "live_world_attach", "render_info"};
+			for (auto const* r : reserved) {
+				if (command == r) {
+					throw OfflineError("unsupported_by_backend",
+					                   "polecenie jest zarezerwowane dla backendu natywnego (ZenGin); backend offline go nie obsługuje",
+					                   {{"command", command}, {"backend", "offline"}});
+				}
+			}
 			throw OfflineError("unknown_command", "nieznane polecenie", {{"command", command}});
 		}
 		const CommandSpec& spec = *it;

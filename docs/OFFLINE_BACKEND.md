@@ -12,13 +12,17 @@ Komponent offline operuje na plikach `.ZEN` bez gry i bez silnika. Odczyt i stru
 - zapytania: podsumowanie, wyszukiwanie VObów (nazwa, typ, wizualizacja), hierarchia, szczegóły obiektu z właściwościami klasy, WayNet i freepointy (`zCVobSpot`), materiały, geometria (liczności, bbox), walidacja niezmienników VOb i WayNet;
 - wyszukiwanie przestrzenne i analiza: `find_near`, `find_in_box`, `surroundings`, `geometry_analysis` (pola powierzchni, wielokąty zdegenerowane i z błędnymi indeksami);
 - zaznaczenia i operacje masowe (`select`, `bulk_set_property`, `bulk_move`, `bulk_remove`, `bulk_duplicate`) — atomowe: błąd cofa całe wywołanie;
-- katalog zasobów VDF/MOD (`asset_mount`, `asset_list`, `asset_info`, `asset_resolve`, `check_world_assets`) na `zenkit::Vfs`;
+- katalog zasobów VDF/MOD (`asset_mount`, `asset_list`, `asset_info`, `asset_resolve`, `check_world_assets`) na `zenkit::Vfs`; `asset_info` czyta TEX, MRM, MDL, MDH, MDM i MAN; `asset_export` zapisuje do nowego pliku TEX→TGA (własna konwersja P8, bo `Texture::as_rgba8` dla P8 nie alokuje bufora — test statyczny kodu ZenKit), MRM→OBJ lub surowe bajty;
+- kolizje i rozmieszczanie: `raycast` (trójkąty siatki, pełne przeszukanie), `find_overlaps` (bboxy VObów z pliku), `placement_check`, `place_on_ground`;
+- edycja materiałów siatki: `set_material` (nazwa, tekstura, kolor, `smooth_angle`, flagi) z undo/redo;
+- odcisk świata (`world_fingerprint`, `compare_worlds`, weryfikacja zapisu) obejmuje właściwości specyficzne dla klas oraz kolor i `smooth_angle` materiałów;
+- `open_world` sprawdza plik najpierw w procesie potomnym z limitem czasu (**potwierdzone:** ZenKit zawiesza się na niektórych obciętych plikach ZEN, np. 398 B pliku testowego; nieobcięte wejścia zgłaszają `world_parse_failed`). ZenKit akceptuje też część obciętych plików bez błędu — brak błędu nie dowodzi kompletności pliku;
 - sesję edycji z raportem zmian: `begin_edit`, `commit_edit`, `rollback_edit`, `changes`, oraz `undo`/`redo` (wywołanie masowe = jeden krok; nowa operacja kasuje stos redo). `rollback_edit` cofa tylko operacje bieżącej sesji — wcześniej zatwierdzone zmiany zostają (test regresyjny). Zmiany poza sesją są odrzucane (`no_edit_session`);
-- operacje: `set_property` (pola wspólne oraz właściwości klas: światła, dźwięki, przedmioty, wyzwalacze, MOBy, drzwi, strefy i in.; lista przez `list_properties`), `move_object` (opcja `with_children`), `rotate_object`, `add_object` (43 klasy VOb poza `oCNpc`, z właściwościami), `remove_object`, `duplicate_object` (zachowuje klasę, przesuwa całe poddrzewo), WayNet (`add/remove/set_waypoint`, `connect/disconnect_waypoints`), prefaby (`export_prefab` — eksperymentalny, `import_prefab`);
+- operacje: `set_property` (pola wspólne oraz właściwości klas: światła, dźwięki, przedmioty, wyzwalacze, MOBy, drzwi, strefy i in.; lista przez `list_properties`), `move_object` (opcja `with_children`), `rotate_object`, `add_object` (44 klasy VOb, z właściwościami; `oCNpc` eksperymentalnie jako minimalny NPC z ostrzeżeniem), `remove_object`, `duplicate_object` (zachowuje klasę, przesuwa całe poddrzewo), WayNet (`add/remove/set_waypoint`, `connect/disconnect_waypoints`), prefaby (`export_prefab` — eksperymentalny, `import_prefab`);
 - `compare_worlds` (tylko odczyt dwóch plików);
 - `save_experimental` (domyślnie wyłączony, opis w §4).
 
-Interfejs poleceń JSON: 53 polecenia, wykaz maszynowo czytelny przez `capabilities` lub `zenbridge-offline --catalog`.
+Interfejs poleceń JSON: 60 poleceń (kontrakt: [NATIVE_BACKEND_CONTRACT.md](NATIVE_BACKEND_CONTRACT.md), `backend_info`), wykaz maszynowo czytelny przez `capabilities` lub `zenbridge-offline --catalog`.
 
 ## 2. Budowanie i testy
 
@@ -68,7 +72,7 @@ Ustalenia z testów, dlaczego zapis jest ograniczony:
 ## 6. Czego nie ma
 
 - Backend natywny, podgląd 3D, kamera, zaznaczanie i zrzuty ekranu (wymagania fundamentalne wizji; wymagają backendu natywnego lub ZenGin).
-- `oCNpc` nie jest tworzony (typ nieobsługiwany w kopiowaniu); edycja danych AI, animacji i wizualizacji innych niż mesh.
+- `oCNpc`: tworzony tylko jako minimalny NPC (instancja, nazwa, pozycja; reszta pól zerowa); round-trip potwierdzony wyłącznie syntetycznie, zachowanie w grze nieznane; brak duplikacji NPC. Edycja danych AI, animacji i wizualizacji innych niż mesh.
 - Pola specyficzne dla klas poza zarejestrowanymi w `class_properties.cc`; edycja geometrii i materiałów.
 - Informacje o modelach/teksturach z `asset_info` (TEX/MRM/MDL) przez ZenKit — niezweryfikowane na prawdziwych zasobach; ZenKit odczytuje je w tym samym procesie.
 - Trwały zapis (poza eksperymentem).

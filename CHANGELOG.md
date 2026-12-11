@@ -6,6 +6,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-11 — backend offline, etap 4
+- Kolizje i rozmieszczanie (`raycast`, `find_overlaps`, `placement_check`, `place_on_ground`), edycja materiałów, eksport tekstur (TGA) i siatek (OBJ), info o MDH/MAN/MDM.
+- Odciski światów obejmują właściwości klas; `oCNpc` eksperymentalnie; izolowane sprawdzanie plików przy `open_world`; `backend_info` i kontrakt backendów ([docs/NATIVE_BACKEND_CONTRACT.md](docs/NATIVE_BACKEND_CONTRACT.md)).
+- Phoenix Studio (MIT, 016bef0) przeanalizowany; kodu nie skopiowano.
+
 ### 2026-12-11 — backend offline, etapy 2–3
 - Naprawiono awarię `BspTree::load` (łatka ZenKit 0003, potwierdzone pod ASan); usunięto zabezpieczenie `geometry_required`.
 - Obiekty tworzone jako właściwe podklasy ZenKit (43 klasy), właściwości klas, pełna edycja WayNet; naprawiono błąd `rollback_edit` (nie usuwa już wcześniej zatwierdzonych zmian).

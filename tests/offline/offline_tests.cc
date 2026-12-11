@@ -1306,3 +1306,16 @@ TEST_CASE("corrupted world files are rejected with structured errors") {
 		CHECK((r == "world_parse_failed" || r == "opened"));
 	}
 }
+
+TEST_CASE("backend_info describes the contract and native-only commands are refused honestly") {
+	CommandApi api;
+	auto info = api.execute({{"command", "backend_info"}});
+	REQUIRE(info["ok"] == true);
+	CHECK(info["result"]["backend"] == "offline");
+	CHECK(info["result"]["features"]["raycast"] == true);
+	CHECK(info["result"]["features"].contains("screenshot") == false);
+	auto shot = api.execute({{"command", "screenshot"}});
+	CHECK(shot["ok"] == false);
+	CHECK(shot["error"]["code"] == "unsupported_by_backend");
+	CHECK(api.execute({{"command", "nie_istnieje"}})["error"]["code"] == "unknown_command");
+}

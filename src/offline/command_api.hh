@@ -101,6 +101,7 @@ public:
 	WorldSession& open_session(const std::filesystem::path& path, bool isolated_check = true);
 	void close_session(const std::string& id);
 	AssetCatalog& assets() { return assets_; }
+	[[nodiscard]] const std::vector<CommandSpec>& commands() const { return commands_; }
 
 private:
 	std::vector<CommandSpec> commands_;
