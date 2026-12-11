@@ -1,0 +1,43 @@
+# Test Union 1.0m + Spacer.NET 1.60 w izolowanej kopii gry (2026-12-11)
+
+Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test statyczny** (dalsze wnioski), **hipoteza** (zapis natywny nieprzetestowany).
+
+## Co zostało zrobione
+
+1. **Union 1.0m** pobrany z folderu Google Drive wskazanego przez GMC (strona `gothic-modding-community.github.io/gmc/zengin/union/`). Plik lokalny: `sandbox/union-release/Union-1.0m-installer.exe` (ignorowany przez Git), 17 734 346 B, SHA-256 `49a65f04e0cd7c40b8bc9a96682bec5ac43d554f6a40c973b7aefac581f50277`.
+   - Instalator to program .NET (NSIS-podobny) z osadzonym archiwum; czyta w rejestrze ścieżki Steam i GOG. **Nie został uruchomiony** w oryginalnej instalacji. Osadzone archiwum nie dało się wypakować zwykłym zip; nie wykorzystano go.
+2. **Pliki Union w kopii**: zamiast instalatora skopiowano z **testbedu DevBridge** (tylko odczyt, bez zmian w DevBridge) `System/shw32.dll` (1.0.0.0, 4 396 032 B), `System/Union.patch`, `System/vdfs32g.dll` (1.0.0.1), `Data/Union.vdf`, `System/VDFS.CFG`, `System/msvcp100.dll`, `System/msvcr100.dll`. Oryginały w kopii zapisane jako `*.orig`.
+   - Zgodność wersji 1.0.0.0 z wymaganiem Spacer.NET 1.60 **nie została formalnie potwierdzona** (testbed nie zawiera informacji o wersji 1.0m). Działanie w teście sugeruje zgodność.
+3. **Spacer.NET 1.60 (G2NR)** z wydania GitHub (SHA-256 zweryfikowany): `SPACERUNIONNET.DLL`, `SPACERUNIONINTERFACE.DLL`, `ZWE_CONTROLLER.DLL` w `System/Autorun/`, `SPACERNET.PATCH`, `spacer_net.ini`, `Data/ModVDF/SpacerNET.mod`.
+4. Kopia testowa: `sandbox/engine-test/game` (ignorowana). Oryginalny `game/` nietknięty (`shw32.dll` oryginalny SHA-256 `750ABC37…`).
+
+## Wyniki (potwierdzone)
+
+- **Gothic2.exe + Union + Spacer.NET uruchamia się** w kopii; okno tytułowe `Spacer.NET (1.60)`, edytor pokazuje okna Objects, Properties, VobList, Sounds, Information, Macros.
+- **Pierwsze uruchomienie** Union pokazuje komunikat o zmianie ustawień systemowych (DEP, skalowanie). Union zapisał wpisy zgodności w `HKCU\...\AppCompatFlags\Layers` dla exe **w kopii** (`HighDpiAware DisableNXShowUI`). Wpis został usunięty po testach. Wpis dla exe z DevBridge pozostał nietknięty.
+- **Otwarcie świata**: Spacer.NET odmawia otwarcia pliku spoza `_WORK/DATA/` ("You are trying to load a file which is not in _WORK/DATA/"). Kopia świata `OLDWORLD_TEST_IN.ZEN` (15 054 355 B, SHA-256 `618B1F7D…`) umieszczona w `sandbox/engine-test/game/_WORK/DATA/Worlds/` została **otwarta** w edytorze (tytuł `Spacer.NET (1.60) OLDWORLD_TEST_IN.ZEN`). Wczytano 1770 dźwięków.
+- **Brakujące pliki bez których Union nie startuje**: `VDFS.CFG` (bez niego proces zawieszał się przed oknem), `msvcr100.dll` i `msvcp100.dll` (bez nich komunikat „nie znaleziono MSVCR100.dll”).
+
+## Wyniki (negatywne / nierozstrzygnięte)
+
+- **Zapis (File > Save ZEN) nie został potwierdzony.** Próba wyboru pozycji menu przez klawiaturę nie otworzyła okna zapisu. Kliknięcie współrzędnych trafiło w przycisk zamknięcia okna i edytor przestał odpowiadać ("brak odpowiedzi") przy aktywnym wczytywaniu (CPU ~600%). Proces został zakończony; żaden plik świata nie został zapisany (sprawdzono daty modyfikacji i sumę kontrolną wejścia).
+- Wpisy menu File w tej wersji: Reset world, Open ZEN, Open MESH, Merge ZEN, Merge MESH, Save ZEN, Save Vobs, Save MESH, Exit. Pozycje zapisu są wyszarzone, dopóki świat nie jest załadowany.
+- Okno renderowania 3D pokazuje szary obszar; zrzut GDI nie przechwytuje renderu DirectX, więc nie potwierdzono renderowania ani kamery.
+
+## Wnioski dla natywnego backendu (testy statyczne i obserwacje)
+
+- Do uruchomienia Union + Spacer.NET potrzebny jest zestaw: `shw32.dll`, `Union.patch`, `vdfs32g.dll`, `Union.vdf`, `VDFS.CFG`, `msvcp100.dll`, `msvcr100.dll`, plus komponenty Spacer.NET w `System/Autorun/`.
+- Edytor wymaga, aby świat był w `_WORK/DATA/`. Skrypty testowe muszą to uwzględniać.
+- Operacja zapisu wymaga osobnej ścieżki testowej (nowy plik w `_WORK/DATA/Worlds/`), zanim będzie można porównać wynik z oryginałem.
+
+## Ograniczenia
+
+- Brak zgodności Union 1.0.0.0 z 1.0m nie została zweryfikowana dokumentem wersji.
+- Instalator Union 1.0m nie został uruchomiony; pliki dostarczył testbed DevBridge.
+- Nie testowano renderu 3D ani zapisu.
+
+## Następne kroki
+
+1. Zapis do nowego pliku w `_WORK/DATA/Worlds/` wykonać przez bezpieczne działanie w menu (np. klawiatura po ustawieniu fokusu lub zrzut przed kliknięciem), bez kliknięć w okno zamknięcia.
+2. Porównać wynik z oryginałem (liczba VOB, struktura) i z odczytem ZenKit.
+3. Zidentyfikować w `SPACERUNIONNET.DLL` / `shw32.dll` mechanizmy inicjalizacji wtyczki, zamiast zgadywać adresy hooków.

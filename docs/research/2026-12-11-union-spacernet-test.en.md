@@ -1,0 +1,17 @@
+# Union 1.0m + Spacer.NET 1.60 test in an isolated game copy (2026-12-11)
+
+The Polish version (`2026-12-11-union-spacernet-test.md`) is authoritative.
+
+Status: **confirmed** (launch and opening a world in the editor), **static test** (further conclusions), **hypothesis** (native save not yet tested).
+
+## Summary
+
+- Union 1.0m installer was downloaded from the GMC Google Drive folder (SHA-256 `49a65f04…`, stored in the ignored `sandbox/union-release/`). It was not run against the original installation.
+- Union runtime files were copied from the DevBridge testbed (read only) into an isolated copy `sandbox/engine-test/game`. Version compatibility with Spacer.NET 1.60 is not formally confirmed.
+- Gothic2.exe with Union and Spacer.NET 1.60 starts in the isolated copy. The editor opened a copy of `OLDWORLD_TEST_IN.ZEN` placed in `_WORK/DATA/Worlds/` (confirmed).
+- Required extra files: `VDFS.CFG`, `msvcr100.dll`, `msvcp100.dll`.
+- The save test (File > Save ZEN) was **not** confirmed. The editor stopped responding after a misdirected click; the process was stopped and no world file was written.
+- Union wrote a per-executable compatibility entry (DEP prompt) for the sandbox exe; it was removed after the test.
+- The rendering and camera were not verified (DirectX output is not captured by GDI).
+
+See the Polish report for details and next steps.
