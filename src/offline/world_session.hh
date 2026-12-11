@@ -5,6 +5,7 @@
 #include "offline/errors.hh"
 
 #include <zenkit/World.hh>
+#include <zenkit/vobs/Light.hh>
 #include <zenkit/vobs/VirtualObject.hh>
 
 #include <nlohmann/json.hpp>
@@ -144,6 +145,18 @@ public:
 	[[nodiscard]] nlohmann::json find_polygons(std::optional<size_t> material, const std::string& texture_contains, size_t limit, size_t offset) const;
 	/// Przypisuje wielokątom inny materiał (jeden krok undo).
 	nlohmann::json set_polygon_material(const std::vector<size_t>& polygons, size_t material);
+	// --- Presety świateł (biblioteka po stronie ZenBridge; nie jest to plik presetów silnika) ---
+	[[nodiscard]] nlohmann::json light_presets() const;
+	/// Tworzy preset z istniejącego światła (`from_id`) albo z wartości domyślnych + `overrides`.
+	nlohmann::json light_preset_create(const std::string& name, const std::optional<std::string>& from_id, const nlohmann::json& overrides);
+	nlohmann::json light_preset_set(const std::string& name, const std::string& field, const nlohmann::json& value);
+	nlohmann::json light_preset_delete(const std::string& name);
+	/// Odświeża preset z parametrów światła `from_id`.
+	nlohmann::json light_preset_update_from_vob(const std::string& name, const std::string& from_id);
+	/// Stosuje preset do świateł `ids` albo (puste) do wszystkich świateł używających tej nazwy presetu (jak Spacer).
+	nlohmann::json light_preset_apply(const std::string& name, const std::vector<std::string>& ids);
+	[[nodiscard]] nlohmann::json light_presets_export() const;
+	nlohmann::json light_presets_import(const nlohmann::json& data, bool overwrite);
 	nlohmann::json set_material(size_t index, const std::string& field, const nlohmann::json& value);
 		nlohmann::json move_object(const std::string& id, const std::array<float, 3>& value, bool relative,
 	                          bool with_children = false);
@@ -266,6 +279,7 @@ private:
 	/// Klasy obiektów nieznane ZenKit przy odczycie: takie obiekty są pomijane i znikną przy zapisie.
 	std::vector<std::string> unknown_classes_;
 	bool allow_class_loss_ = false;
+	std::map<std::string, std::shared_ptr<zenkit::VLight>> light_presets_;
 	std::filesystem::path source_;
 	zenkit::GameVersion version_ = zenkit::GameVersion::GOTHIC_2;
 	std::unique_ptr<zenkit::World> world_;

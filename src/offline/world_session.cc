@@ -715,6 +715,163 @@ json WorldSession::set_polygon_material(const std::vector<size_t>& polygons, siz
 	return json {{"changed", polygons.size()}, {"material", material}};
 }
 
+// ---------------------------------------------------------------------------
+// Presety świateł
+// ---------------------------------------------------------------------------
+
+namespace {
+const char* const kLightPresetFields[] = {"light_type", "range", "color", "cone_angle", "is_static", "quality", "lensflare_fx", "on",
+                                          "range_animation_scale", "range_animation_fps", "range_animation_smooth",
+                                          "color_animation_list", "color_animation_fps", "color_animation_smooth", "can_move"};
+
+json light_preset_json(const zenkit::VLight& l) {
+	json out = json::object();
+	for (const char* f : kLightPresetFields) {
+		if (auto const* p = find_class_property(l, f)) out[f] = p->get(l);
+	}
+	return out;
+}
+void apply_preset_fields(zenkit::VLight& dst, const zenkit::VLight& src) {
+	static_cast<zenkit::LightPreset&>(dst) = static_cast<const zenkit::LightPreset&>(src);
+}
+} // namespace
+
+json WorldSession::light_presets() const {
+	json items = json::array();
+	std::map<std::string, size_t> usage;
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		if (auto const* l = dynamic_cast<const zenkit::VLight*>(&o); l && !l->preset.empty()) usage[l->preset]++;
+	});
+	for (auto const& [name, p] : light_presets_) {
+		items.push_back({{"name", name}, {"used_by_lights", usage.count(name) ? usage[name] : 0}, {"data", light_preset_json(*p)}});
+	}
+	json unknown = json::array();
+	for (auto const& [name, n] : usage) {
+		if (!light_presets_.count(name)) unknown.push_back({{"name", name}, {"lights", n}});
+	}
+	return json {{"count", items.size()}, {"items", items}, {"names_used_without_preset", unknown},
+	             {"note", "biblioteka ZenBridge (nie plik presetów silnika); preset działa przez pole preset (lightPresetInUse) świateł"}};
+}
+
+json WorldSession::light_preset_create(const std::string& name, const std::optional<std::string>& from_id, const json& overrides) {
+	if (name.empty() || name.size() > 128) throw OfflineError("invalid_params", "nazwa presetu: 1..128 znaków");
+	if (light_presets_.count(name)) throw OfflineError("preset_exists", "preset o tej nazwie już istnieje", {{"name", name}});
+	auto p = std::make_shared<zenkit::VLight>();
+	if (from_id) {
+		auto obj = shared_object(*from_id);
+		auto* l = dynamic_cast<zenkit::VLight*>(obj.get());
+		if (!l) throw OfflineError("not_a_light", "obiekt nie jest światłem (zCVobLight)", {{"id", *from_id}});
+		apply_preset_fields(*p, *l);
+	}
+	p->preset = name;
+	if (!overrides.is_null() && !overrides.is_object()) throw OfflineError("invalid_params", "overrides musi być obiektem");
+	for (auto it = overrides.begin(); it != overrides.end() && overrides.is_object(); ++it) {
+		auto const* prop = find_class_property(*p, it.key());
+		bool allowed = prop && std::find_if(std::begin(kLightPresetFields), std::end(kLightPresetFields),
+		                                    [&](const char* f) { return it.key() == f; }) != std::end(kLightPresetFields);
+		if (!allowed) throw OfflineError("unknown_field", "nieobsługiwane pole presetu", {{"field", it.key()}});
+		prop->set(*p, it.value());
+	}
+	light_presets_[name] = p;
+	return json {{"name", name}, {"data", light_preset_json(*p)}};
+}
+
+json WorldSession::light_preset_set(const std::string& name, const std::string& field, const json& value) {
+	auto it = light_presets_.find(name);
+	if (it == light_presets_.end()) throw OfflineError("unknown_preset", "brak presetu", {{"name", name}});
+	bool allowed = std::find_if(std::begin(kLightPresetFields), std::end(kLightPresetFields), [&](const char* f) { return field == f; }) !=
+	               std::end(kLightPresetFields);
+	auto const* prop = find_class_property(*it->second, field);
+	if (!allowed || !prop) throw OfflineError("unknown_field", "nieobsługiwane pole presetu", {{"field", field}});
+	json before = prop->get(*it->second);
+	prop->set(*it->second, value);
+	return json {{"name", name}, {"field", field}, {"before", before}, {"after", prop->get(*it->second)}};
+}
+
+json WorldSession::light_preset_delete(const std::string& name) {
+	if (light_presets_.erase(name) == 0) throw OfflineError("unknown_preset", "brak presetu", {{"name", name}});
+	return json {{"deleted", name}};
+}
+
+json WorldSession::light_preset_update_from_vob(const std::string& name, const std::string& from_id) {
+	auto it = light_presets_.find(name);
+	if (it == light_presets_.end()) throw OfflineError("unknown_preset", "brak presetu", {{"name", name}});
+	auto obj = shared_object(from_id);
+	auto* l = dynamic_cast<zenkit::VLight*>(obj.get());
+	if (!l) throw OfflineError("not_a_light", "obiekt nie jest światłem (zCVobLight)", {{"id", from_id}});
+	apply_preset_fields(*it->second, *l);
+	it->second->preset = name;
+	return json {{"name", name}, {"data", light_preset_json(*it->second)}};
+}
+
+json WorldSession::light_preset_apply(const std::string& name, const std::vector<std::string>& ids) {
+	require_edit("light_preset_apply");
+	auto it = light_presets_.find(name);
+	if (it == light_presets_.end()) throw OfflineError("unknown_preset", "brak presetu", {{"name", name}});
+	std::vector<std::shared_ptr<zenkit::VLight>> targets;
+	if (ids.empty()) {
+		visit([&](const VirtualObject& o, const VirtualObject*, int) {
+			if (auto const* l = dynamic_cast<const zenkit::VLight*>(&o); l && l->preset == name) {
+				targets.push_back(std::dynamic_pointer_cast<zenkit::VLight>(shared_object(id_of(&o))));
+			}
+		});
+	} else {
+		for (auto const& id : ids) {
+			auto l = std::dynamic_pointer_cast<zenkit::VLight>(shared_object(id));
+			if (!l) throw OfflineError("not_a_light", "obiekt nie jest światłem (zCVobLight)", {{"id", id}});
+			targets.push_back(l);
+		}
+	}
+	auto preset = it->second;
+	return atomically([&]() {
+		json changed = json::array();
+		for (auto const& l : targets) {
+			zenkit::LightPreset before = *l;
+			zenkit::LightPreset after = *preset;
+			after.preset = name;
+			json fb = light_preset_json(*l);
+			static_cast<zenkit::LightPreset&>(*l) = after;
+			push_op([l, before]() { static_cast<zenkit::LightPreset&>(*l) = before; },
+			        [l, after]() { static_cast<zenkit::LightPreset&>(*l) = after; });
+			record({"light_preset_apply", id_of(l.get()), "preset", fb, light_preset_json(*l)});
+			changed.push_back(id_of(l.get()));
+		}
+		return json {{"preset", name}, {"applied", changed.size()}, {"ids", changed}};
+	});
+}
+
+json WorldSession::light_presets_export() const {
+	json items = json::object();
+	for (auto const& [name, p] : light_presets_) items[name] = light_preset_json(*p);
+	return json {{"format", "zenbridge-light-presets-1"}, {"presets", items}};
+}
+
+json WorldSession::light_presets_import(const json& data, bool overwrite) {
+	if (!data.is_object() || data.value("format", "") != "zenbridge-light-presets-1" || !data.contains("presets") ||
+	    !data["presets"].is_object()) {
+		throw OfflineError("invalid_params", "oczekiwano danych zenbridge-light-presets-1");
+	}
+	// Najpierw walidacja na kopii, potem zatwierdzenie (atomowo).
+	std::map<std::string, std::shared_ptr<zenkit::VLight>> staged;
+	for (auto it = data["presets"].begin(); it != data["presets"].end(); ++it) {
+		if (it.key().empty() || it.key().size() > 128) throw OfflineError("invalid_params", "nazwa presetu: 1..128 znaków");
+		if (!overwrite && light_presets_.count(it.key())) throw OfflineError("preset_exists", "preset już istnieje", {{"name", it.key()}});
+		auto p = std::make_shared<zenkit::VLight>();
+		p->preset = it.key();
+		if (!it.value().is_object()) throw OfflineError("invalid_params", "dane presetu muszą być obiektem", {{"name", it.key()}});
+		for (auto f = it.value().begin(); f != it.value().end(); ++f) {
+			bool allowed = std::find_if(std::begin(kLightPresetFields), std::end(kLightPresetFields), [&](const char* n) { return f.key() == n; }) !=
+			               std::end(kLightPresetFields);
+			auto const* prop = find_class_property(*p, f.key());
+			if (!allowed || !prop) throw OfflineError("unknown_field", "nieobsługiwane pole presetu", {{"name", it.key()}, {"field", f.key()}});
+			prop->set(*p, f.value());
+		}
+		staged[it.key()] = p;
+	}
+	for (auto& [k, v] : staged) light_presets_[k] = v;
+	return json {{"imported", staged.size()}};
+}
+
 json WorldSession::set_material(size_t index, const std::string& field, const json& value) {
 	require_edit("set_material");
 	auto& mats = world_->world_mesh.materials;

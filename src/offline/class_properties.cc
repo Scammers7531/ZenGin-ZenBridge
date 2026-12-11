@@ -135,6 +135,85 @@ ClassProperty mover_keyframes() {
 	return p;
 }
 
+template <class T, class E, class C, class M>
+ClassProperty make_enum(const char* owner, const char* name, M C::*member, std::uint32_t max_value) {
+	ClassProperty p;
+	p.name = name;
+	p.owner_class = owner;
+	p.kind = PropKind::Int;
+	p.applies = [](const VirtualObject& o) { return dynamic_cast<const T*>(&o) != nullptr; };
+	p.get = [member](const VirtualObject& o) { return json(static_cast<std::uint32_t>(static_cast<const T&>(o).*member)); };
+	std::string n = name;
+	p.set = [member, n, max_value](VirtualObject& o, const json& v) {
+		if (!v.is_number_integer() || v.get<int64_t>() < 0 || v.get<int64_t>() > static_cast<int64_t>(max_value)) bad(n, "integer in enum range");
+		static_cast<T&>(o).*member = static_cast<E>(v.get<std::uint32_t>());
+	};
+	return p;
+}
+
+json color_json(const zenkit::Color& c) {
+	return json::array({c.r, c.g, c.b, c.a});
+}
+zenkit::Color color_from(const json& v, const std::string& n) {
+	if (!v.is_array() || v.size() != 4) bad(n, "color [r,g,b,a] 0..255");
+	unsigned char c[4];
+	for (int i = 0; i < 4; ++i) {
+		if (!v[i].is_number_integer() || v[i].get<int64_t>() < 0 || v[i].get<int64_t>() > 255) bad(n, "color [r,g,b,a] 0..255");
+		c[i] = static_cast<unsigned char>(v[i].get<int64_t>());
+	}
+	return zenkit::Color {c[0], c[1], c[2], c[3]};
+}
+
+ClassProperty light_color() {
+	ClassProperty p;
+	p.name = "color";
+	p.owner_class = "VLight";
+	p.kind = PropKind::Json;
+	p.applies = [](const VirtualObject& o) { return dynamic_cast<const zenkit::VLight*>(&o) != nullptr; };
+	p.get = [](const VirtualObject& o) { return color_json(static_cast<const zenkit::VLight&>(o).color); };
+	p.set = [](VirtualObject& o, const json& v) { static_cast<zenkit::VLight&>(o).color = color_from(v, "color"); };
+	return p;
+}
+
+ClassProperty light_color_list() {
+	ClassProperty p;
+	p.name = "color_animation_list";
+	p.owner_class = "VLight";
+	p.kind = PropKind::Json;
+	p.applies = [](const VirtualObject& o) { return dynamic_cast<const zenkit::VLight*>(&o) != nullptr; };
+	p.get = [](const VirtualObject& o) {
+		json a = json::array();
+		for (auto const& c : static_cast<const zenkit::VLight&>(o).color_animation_list) a.push_back(color_json(c));
+		return a;
+	};
+	p.set = [](VirtualObject& o, const json& v) {
+		if (!v.is_array() || v.size() > 256) bad("color_animation_list", "array of up to 256 colors [r,g,b,a]");
+		std::vector<zenkit::Color> out;
+		for (auto const& c : v) out.push_back(color_from(c, "color_animation_list"));
+		static_cast<zenkit::VLight&>(o).color_animation_list = std::move(out);
+	};
+	return p;
+}
+
+ClassProperty light_range_scale() {
+	ClassProperty p;
+	p.name = "range_animation_scale";
+	p.owner_class = "VLight";
+	p.kind = PropKind::Json;
+	p.applies = [](const VirtualObject& o) { return dynamic_cast<const zenkit::VLight*>(&o) != nullptr; };
+	p.get = [](const VirtualObject& o) { return json(static_cast<const zenkit::VLight&>(o).range_animation_scale); };
+	p.set = [](VirtualObject& o, const json& v) {
+		if (!v.is_array() || v.size() > 256) bad("range_animation_scale", "array of up to 256 numbers");
+		std::vector<float> out;
+		for (auto const& x : v) {
+			if (!x.is_number() || !std::isfinite(x.get<double>()) || std::fabs(x.get<double>()) > 1.0e6) bad("range_animation_scale", "finite numbers");
+			out.push_back(x.get<float>());
+		}
+		static_cast<zenkit::VLight&>(o).range_animation_scale = std::move(out);
+	};
+	return p;
+}
+
 #define ZB_P(T, field) make<zenkit::T>(#T, #field, &zenkit::T::field)
 #define ZB_PN(T, field, exposed) make<zenkit::T>(#T, exposed, &zenkit::T::field)
 
@@ -144,6 +223,18 @@ const std::vector<ClassProperty>& registry() {
 	    ZB_P(VLight, is_static),
 	    ZB_P(VLight, cone_angle),
 	    ZB_P(VLight, on),
+	    ZB_P(VLight, preset),
+	    ZB_P(VLight, lensflare_fx),
+	    ZB_P(VLight, range_animation_fps),
+	    ZB_P(VLight, range_animation_smooth),
+	    ZB_P(VLight, color_animation_fps),
+	    ZB_P(VLight, color_animation_smooth),
+	    ZB_P(VLight, can_move),
+	    make_enum<zenkit::VLight, zenkit::LightType>("VLight", "light_type", &zenkit::VLight::light_type, 3),
+	    make_enum<zenkit::VLight, zenkit::LightQuality>("VLight", "quality", &zenkit::VLight::quality, 2),
+	    light_color(),
+	    light_color_list(),
+	    light_range_scale(),
 
 	    ZB_P(VSound, volume),
 	    ZB_P(VSound, random_delay),

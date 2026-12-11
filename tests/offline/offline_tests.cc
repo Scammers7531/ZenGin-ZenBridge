@@ -2290,3 +2290,62 @@ TEST_CASE("ASCII ZEN variant round-trips (with ZenKit patch 0004) and is verifie
 	check(WorldSession::open("a", make_fixture("ascii_src.zen")), "fixture");
 	check(WorldSession::from_world("b", make_floor_world()), "floor");
 }
+
+TEST_CASE("light presets: library, apply to users, undo, export/import and verified save") {
+	auto s = WorldSession::open("lp", make_fixture("light_presets.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	s->begin_edit();
+	auto add_light = [&](const char* name, json props) {
+		return s->add_object("zCVobLight", name, {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt, props)["id"].get<std::string>();
+	};
+	auto a = add_light("L_A", json {{"range", 500.0}, {"color", {255, 200, 100, 255}}, {"quality", 1}});
+	auto b = add_light("L_B", json {{"range", 800.0}});
+	auto c = add_light("L_C", json {{"range", 100.0}});
+	s->commit_edit();
+	// Walidacja nowych właściwości.
+	s->begin_edit();
+	CHECK_THROWS_AS(s->set_property(a, "color", json::array({1, 2, 3})), OfflineError);
+	CHECK_THROWS_AS(s->set_property(a, "color", json::array({1, 2, 3, 300})), OfflineError);
+	CHECK_THROWS_AS(s->set_property(a, "light_type", 9), OfflineError);
+	CHECK(s->get_object(a)["properties"]["color"][1] == 200);
+	// Biblioteka.
+	auto created = s->light_preset_create("WARM", a, json::object());
+	CHECK(created["data"]["range"] == 500.0);
+	CHECK_THROWS_AS(s->light_preset_create("WARM", a, json::object()), OfflineError);
+	CHECK_THROWS_AS(s->light_preset_create("X", c, json {{"nope", 1}}), OfflineError);
+	CHECK_THROWS_AS(s->light_preset_create("X", "vob:1", json::object()), OfflineError); // nie światło
+	s->light_preset_set("WARM", "range", 650.0);
+	CHECK_THROWS_AS(s->light_preset_set("WARM", "name", "x"), OfflineError);
+	CHECK_THROWS_AS(s->light_preset_set("NOPE", "range", 1.0), OfflineError);
+	// B używa nazwy presetu (jak w świecie z Spacera); zastosowanie do wszystkich używających.
+	s->set_property(b, "preset", "WARM");
+	auto applied = s->light_preset_apply("WARM", {});
+	CHECK(applied["applied"] == 1);
+	CHECK(s->get_object(b)["properties"]["range"] == 650.0);
+	CHECK(s->get_object(b)["properties"]["color"][1] == 200);
+	CHECK(s->get_object(c)["properties"]["range"] == 100.0);
+	// Zastosowanie do wskazanych świateł i cofnięcie.
+	s->light_preset_apply("WARM", {c});
+	CHECK(s->get_object(c)["properties"]["range"] == 650.0);
+	CHECK(s->get_object(c)["properties"]["preset"] == "WARM");
+	s->undo();
+	CHECK(s->get_object(c)["properties"]["range"] == 100.0);
+	CHECK(s->light_presets()["items"][0]["used_by_lights"] == 1);
+	// Eksport/import.
+	auto exported = s->light_presets_export();
+	auto s2 = WorldSession::open("lp2", make_fixture("light_presets2.zen"));
+	CHECK(s2->light_presets_import(exported, false)["imported"] == 1);
+	CHECK_THROWS_AS(s2->light_presets_import(exported, false), OfflineError);
+	CHECK(s2->light_presets_import(exported, true)["imported"] == 1);
+	CHECK_THROWS_AS(s2->light_presets_import(json {{"format", "zly"}}, false), OfflineError);
+	s->commit_edit();
+	// Zapis z weryfikacją: wszystkie nowe pola światła przeżywają round trip.
+	auto out = temp_dir() / "light_presets_out.zen";
+	fs::remove(out);
+	auto saved = s->save_experimental(out);
+	CHECK(saved["verification"]["differences"] == 0);
+	auto re = WorldSession::open("r", out);
+	auto rb = re->find_vobs(std::string("L_B"), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
+	CHECK(re->get_object(rb)["properties"]["preset"] == "WARM");
+	CHECK(re->get_object(rb)["properties"]["range"] == 650.0);
+}

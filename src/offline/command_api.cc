@@ -462,6 +462,79 @@ std::vector<CommandSpec> build_commands() {
 		                                              p.has("limit") ? static_cast<size_t>(p.number("limit")) : 100);
 	    });
 
+	add("light_presets", "Biblioteka presetów świateł ZenBridge (z liczbą świateł używających presetu i nazwami użytymi bez presetu).",
+	    {req("session", S, "Identyfikator sesji")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).light_presets(); });
+
+	add("light_preset_create", "Tworzy preset światła z istniejącego światła (from_id) lub z wartości domyślnych i overrides.",
+	    {req("session", S, "Identyfikator sesji"), req("name", S, "Nazwa presetu"), opt("from_id", S, "Światło wzorcowe"),
+	     opt("overrides", O, "Pola presetu (range, color [r,g,b,a], light_type, quality, is_static, ...)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).light_preset_create(p.str("name"), p.opt_str("from_id"), p.has("overrides") ? p.raw("overrides") : json(nullptr));
+	    });
+
+	add("light_preset_set", "Zmienia pole presetu światła (nie zmienia istniejących świateł; użyj light_preset_apply).",
+	    {req("session", S, "Identyfikator sesji"), req("name", S, "Nazwa presetu"), req("field", S, "Pole"), req("value", A, "Wartość")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).light_preset_set(p.str("name"), p.str("field"), p.raw("value"));
+	    });
+
+	add("light_preset_delete", "Usuwa preset z biblioteki (światła zachowują swoje wartości i nazwę presetu).",
+	    {req("session", S, "Identyfikator sesji"), req("name", S, "Nazwa presetu")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).light_preset_delete(p.str("name")); });
+
+	add("light_preset_from_vob", "Odświeża preset z parametrów wskazanego światła.",
+	    {req("session", S, "Identyfikator sesji"), req("name", S, "Nazwa presetu"), req("from_id", S, "Światło wzorcowe")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).light_preset_update_from_vob(p.str("name"), p.str("from_id")); });
+
+	add("light_preset_apply", "Stosuje preset do wskazanych świateł (ids) lub do wszystkich świateł używających nazwy presetu; z undo.",
+	    {req("session", S, "Identyfikator sesji"), req("name", S, "Nazwa presetu"), opt("ids", A, "Identyfikatory świateł (puste = wszystkie używające presetu)")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    std::vector<std::string> ids;
+		    if (p.has("ids")) {
+			    for (auto const& x : p.raw("ids")) {
+				    if (!x.is_string()) throw OfflineError("invalid_params", "ids: tablica tekstów");
+				    ids.push_back(x.get<std::string>());
+			    }
+		    }
+		    return api.session(p).light_preset_apply(p.str("name"), ids);
+	    });
+
+	add("light_presets_export", "Eksportuje bibliotekę presetów (JSON zenbridge-light-presets-1); z path zapisuje do NOWEGO pliku.",
+	    {req("session", S, "Identyfikator sesji"), opt("path", S, "Nowy plik JSON")}, false, false,
+	    [](CommandApi& api, const Params& p) {
+		    auto data = api.session(p).light_presets_export();
+		    if (auto path = p.opt_str("path")) {
+			    std::error_code ec;
+			    if (std::filesystem::exists(*path, ec)) throw OfflineError("output_exists", "plik już istnieje; nie nadpisuję", {{"path", *path}});
+			    std::ofstream f(*path, std::ios::binary);
+			    if (!f) throw OfflineError("write_failed", "nie można zapisać pliku", {{"path", *path}});
+			    f << data.dump(1);
+			    return json {{"path", *path}, {"presets", data["presets"].size()}};
+		    }
+		    return data;
+	    });
+
+	add("light_presets_import", "Importuje presety (data lub plik path, format zenbridge-light-presets-1); atomowo.",
+	    {req("session", S, "Identyfikator sesji"), opt("data", O, "Dane eksportu"), opt("path", S, "Plik JSON"), opt("overwrite", B, "Nadpisz istniejące (domyślnie false)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    json data;
+		    if (p.has("data")) {
+			    data = p.raw("data");
+		    } else if (auto path = p.opt_str("path")) {
+			    std::ifstream f(*path);
+			    if (!f) throw OfflineError("file_not_found", "nie znaleziono pliku", {{"path", *path}});
+			    try {
+				    data = json::parse(f);
+			    } catch (json::exception const& e) {
+				    throw OfflineError("invalid_params", std::string("niepoprawny JSON: ") + e.what());
+			    }
+		    } else {
+			    throw OfflineError("invalid_params", "wymagane data albo path");
+		    }
+		    return api.session(p).light_presets_import(data, p.boolean("overwrite", false));
+	    });
+
 	add("waynet_import", "Dodaje węzły i krawędzie z danych zenbridge-waynet-1 (obiekt data lub plik path).",
 	    {req("session", S, "Identyfikator sesji"), opt("data", O, "Dane waynet_export"), opt("path", S, "Plik JSON z waynet_export"),
 	     opt("skip_existing", B, "Pomijaj istniejące nazwy (domyślnie false = błąd)")},
