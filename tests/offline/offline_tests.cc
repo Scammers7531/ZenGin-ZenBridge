@@ -2349,3 +2349,42 @@ TEST_CASE("light presets: library, apply to users, undo, export/import and verif
 	CHECK(re->get_object(rb)["properties"]["preset"] == "WARM");
 	CHECK(re->get_object(rb)["properties"]["range"] == 650.0);
 }
+
+TEST_CASE("UV editing: set, transform, undo and verified save") {
+	auto w = make_floor_world();
+	w->world_mesh.features[0].texture = {0.0f, 0.0f};
+	auto s = WorldSession::from_world("uv", std::move(w));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto fp0 = s->fingerprint()["mesh"]["uv_hash"];
+	auto poly = s->get_polygon(0);
+	CHECK(poly["vertex_count"] == 4);
+	CHECK(poly["uv"][0][0] == 0.0);
+	CHECK_THROWS_AS(s->get_polygon(5), OfflineError);
+	s->begin_edit();
+	CHECK_THROWS_AS(s->set_polygon_uv(0, {{0, 0}}), OfflineError); // zła liczba par
+	CHECK_THROWS_AS(s->set_polygon_uv(9, {{0, 0}, {1, 0}, {1, 1}, {0, 1}}), OfflineError);
+	CHECK_THROWS_AS(s->set_polygon_uv(0, {{0, 0}, {1, 0}, {1, 1}, {std::nanf(""), 1}}), OfflineError);
+	s->set_polygon_uv(0, {{0, 0}, {1, 0}, {1, 1}, {0, 1}});
+	CHECK(s->get_polygon(0)["uv"][2][0] == 1.0);
+	CHECK(s->fingerprint()["mesh"]["uv_hash"] != fp0);
+	s->transform_uv({0}, {0.5f, 0}, {2, 2}, 0.0f, {0, 0});
+	CHECK(s->get_polygon(0)["uv"][2][0] == 2.5);
+	CHECK(s->get_polygon(0)["uv"][2][1] == 2.0);
+	s->undo(); // transform
+	CHECK(s->get_polygon(0)["uv"][2][0] == 1.0);
+	s->undo(); // set
+	CHECK(s->get_polygon(0)["uv"][2][0] == 0.0);
+	CHECK(s->fingerprint()["mesh"]["uv_hash"] == fp0);
+	s->redo(2);
+	CHECK(s->get_polygon(0)["uv"][2][0] == 2.5);
+	// Obrót o 90 stopni wokół (0,0): (u,v)->(-v,u).
+	s->transform_uv({0}, {0, 0}, {1, 1}, 90.0f, {0, 0});
+	CHECK(s->get_polygon(0)["uv"][1][0] == doctest::Approx(0.0).epsilon(1e-4));
+	s->commit_edit();
+	auto out = temp_dir() / "uv_out.zen";
+	fs::remove(out);
+	auto saved = s->save_experimental(out);
+	CHECK(saved["verification"]["differences"] == 0);
+	auto re = WorldSession::open("r", out);
+	CHECK(re->fingerprint()["mesh"]["uv_hash"] == s->fingerprint()["mesh"]["uv_hash"]);
+}

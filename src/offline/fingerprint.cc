@@ -117,6 +117,31 @@ json world_fingerprint(const zenkit::World& world) {
 		}
 	}
 
+	// UV po rozwiązaniu cech wielokątów (FNV-1a po bitach float).
+	uint64_t uv_hash = 1469598103934665603ULL;
+	{
+		auto const& m = world.world_mesh;
+		auto mix = [&](uint32_t bits) {
+			for (int i = 0; i < 4; ++i) {
+				uv_hash ^= (bits >> (8 * i)) & 0xFFu;
+				uv_hash *= 1099511628211ULL;
+			}
+		};
+		for (auto const& g : m.geometry) {
+			for (size_t i = 0; i < g.index_count; ++i) {
+				size_t k = g.index_offset + i;
+				if (k >= m.polygon_feature_indices.size()) continue;
+				auto fi = m.polygon_feature_indices[k];
+				if (fi >= m.features.size()) continue;
+				uint32_t bu, bv;
+				std::memcpy(&bu, &m.features[fi].texture.x, 4);
+				std::memcpy(&bv, &m.features[fi].texture.y, 4);
+				mix(bu);
+				mix(bv);
+			}
+		}
+	}
+
 	return json {
 	    {"vobs", vobs},
 	    {"waypoints", waypoints},
@@ -125,6 +150,7 @@ json world_fingerprint(const zenkit::World& world) {
 	              {"vertex_hash", std::to_string(fnv_floats(world.world_mesh.vertices))},
 	              {"polygons", world.world_mesh.geometry.size()},
 	              {"polygon_material_hash", std::to_string(poly_hash)},
+	              {"uv_hash", std::to_string(uv_hash)},
 	              {"features", world.world_mesh.features.size()},
 	              {"lightmaps", world.world_mesh.lightmaps.size()},
 	              {"materials", materials}}},

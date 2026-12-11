@@ -33,14 +33,14 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 | 10 | WayNet i freepointy | `CreateWaypoint`, `ConnectWP`, `DisconnectWP`, `CreateFreePoint`, `AnalyseWaynet` | O | analiza, ścieżki, scalanie, zmiana nazw |
 | 11 | Materiały i filtry materiałów, wybór poligonów | `SelectMat`, `FillMat_*`, `MatFilter_*`, `Filter_CreateNewMaterial`, `OnExitPolySelectMod` | C | edycja materiału po indeksie, `find_polygons` (materiał, tekstura), `set_polygon_material`; wybór poligonów z widoku — N |
 | 12 | Wizualizacje: kontrola brakujących, VDF | `CheckBadVisuals`, `VisualIsInVDF`, `SaveVobVisualsUnique`, `CallFindSuchVisualsDebug` | O | `check_world_assets`, katalog VDF |
-| 13 | Światła i presety świateł | `Light_CreateVob`, `Light_AddPreset`, `Light_ApplyPresetOnLightVobs`, `Light_SavePresets` | C | właściwości świateł; presety są obsługiwane przez silnik (`zCVobLight::LoadLightPresets/SaveLightPresets`), format niezbadany — B/N |
+| 13 | Światła i presety świateł | `Light_CreateVob`, `Light_AddPreset`, `Light_ApplyPresetOnLightVobs`, `Light_SavePresets` | O | biblioteka presetów ZenBridge: `light_presets`, `light_preset_create/set/delete/from_vob/apply`, eksport/import JSON; pełne właściwości świateł. Plik presetów silnika (`LoadLightPresets`) — format niezbadany, B |
 | 14 | Efekty cząsteczkowe (PFX) | `CreatePFX`, `GetAllPfx`, `UpdatePFXField`, `PfxEditorApplyOnMesh` | C | VOb z efektem; edytor PFX (pliki PFX ze skryptów) — B/N |
 | 15 | Ruchomi (mover): klucze, spline kamery | `InsertNewSplineKey`, `SetMoverToKey`, `RemoveAllMoverKeys*`, `OnAddKey` | C | `keyframes`, `speed_mode`, `lerp_mode` movera (zapis zweryfikowany syntetycznie); spline kamery — N |
 | 16 | Kamera (kamery Spacera, ścieżki) | `CameraRun`, `InsertNewCamera`, `SetCameraPos`, `GetCurrentCameraPos` | N | `camera_get/set` zarezerwowane jako `unsupported_by_backend` |
 | 17 | Podgląd 3D, tryby renderowania, zrzuty | `SetRenderMode`, `RenderSelectedVob`, `RenderItem`, `RenderPFX` | N | wymaganie fundamentalne wizji; niezaczęte |
 | 18 | Triggery: źródła, wysyłanie, kolizje | `CollectTriggerSources`, `SendTrigger`, `SetCollTrigger` | C | analiza referencji tekstowych (`find_references`); wysyłanie w silniku — N |
 | 19 | Spawn/NPC: listy, promień | `Spawn_Collect`, `Spawn_AddInList`, `Spawn_SetRadius` | — | do zbadania w kodzie Spacer.NET |
-| 20 | UV i poligony siatki | `UV_FindErrors`, `UV_SetPolyRadius`, `GetPolysCount` | C | `geometry_analysis`, `uv_analysis` (NaN, skrajne, jednakowe UV); edycja UV — — |
+| 20 | UV i poligony siatki | `UV_FindErrors`, `UV_SetPolyRadius`, `GetPolysCount` | O | `geometry_analysis`, `uv_analysis`, `get_polygon`, `set_polygon_uv`, `transform_uv` (undo, UV w odcisku) |
 | 21 | Dźwięk, muzyka, czas, deszcz, trawa | `PlaySound`, `PlayMusic`, `SetTime`, `ChangeRain`, `ToggleNoGrass` | N | ustawienia środowiska w świecie (strefy) — C |
 | 22 | Ustawienia, makra, opcje | `GetSetting*`, `AddMacrosCmd`, `RunMacrosCmd`, `GetIniKey` | C | `batch`, `journal`, `replay` zastępują makra |
 | 23 | Porównanie światów/VObów, raporty | `CompareVobsPrepare`, `CompareVobsAfter`, `ReportCreateAll` | O | `compare_worlds`, odciski, `changes` |
@@ -49,8 +49,8 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 
 ## Stan zbiorczy (do aktualizacji po każdym etapie)
 
-- Obszary w pełni offline (O): 6, 7, 8, 9, 10, 12, 23, 24 — **8 z 25**.
-- Częściowo (C): 1, 3, 4, 5, 11, 13, 14, 15, 18, 20, 22, 25 — **12 z 25**.
+- Obszary w pełni offline (O): 6, 7, 8, 9, 10, 12, 13, 20, 23, 24 — **10 z 25**.
+- Częściowo (C): 1, 3, 4, 5, 11, 14, 15, 18, 22, 25 — **10 z 25**.
 - Wymagają silnika (N): 2, 16, 17, 21 — **4 z 25**.
 - Niezaczęte (—): 19 — **1 z 25**.
 - Status „O" nie oznacza zgodności z Gothic II: potwierdzone tylko na danych syntetycznych.

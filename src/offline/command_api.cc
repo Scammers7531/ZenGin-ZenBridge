@@ -376,6 +376,46 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).set_material(static_cast<size_t>(index), p.str("field"), p.raw("value"));
 	    });
 
+	add("get_polygon", "Szczegóły wielokąta siatki: wierzchołki, UV, normalne, materiał (tylko odczyt).",
+	    {req("session", S, "Identyfikator sesji"), req("polygon", I, "Indeks wielokąta")}, false, false,
+	    [](CommandApi& api, const Params& p) {
+		    auto i = p.integer("polygon", -1);
+		    if (i < 0) throw OfflineError("invalid_params", "polygon musi być >= 0");
+		    return api.session(p).get_polygon(static_cast<size_t>(i));
+	    });
+
+	add("set_polygon_uv", "Ustawia UV wielokąta (tablica [u,v] na wierzchołek); tworzy nowe cechy, nie zmienia innych wielokątów.",
+	    {req("session", S, "Identyfikator sesji"), req("polygon", I, "Indeks wielokąta"), req("uv", A, "Tablica [u,v]")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    auto i = p.integer("polygon", -1);
+		    if (i < 0) throw OfflineError("invalid_params", "polygon musi być >= 0");
+		    std::vector<std::array<float, 2>> uvs;
+		    for (auto const& x : p.raw("uv")) {
+			    if (!x.is_array() || x.size() != 2 || !x[0].is_number() || !x[1].is_number()) throw OfflineError("invalid_params", "uv: tablica par [u,v]");
+			    uvs.push_back({x[0].get<float>(), x[1].get<float>()});
+		    }
+		    return api.session(p).set_polygon_uv(static_cast<size_t>(i), uvs);
+	    });
+
+	add("transform_uv", "Przesunięcie, skala i obrót UV wielu wielokątów wokół pivot (jedna operacja undo).",
+	    {req("session", S, "Identyfikator sesji"), req("polygons", A, "Tablica indeksów wielokątów"), opt("offset", A, "[du,dv] (domyślnie [0,0])"),
+	     opt("scale", A, "[su,sv] (domyślnie [1,1])"), opt("rotate_degrees", N, "Obrót (domyślnie 0)"), opt("pivot", A, "[u,v] (domyślnie [0,0])")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    std::vector<size_t> polys;
+		    for (auto const& x : p.raw("polygons")) {
+			    if (!x.is_number_integer() || x.get<int64_t>() < 0) throw OfflineError("invalid_params", "polygons: nieujemne liczby całkowite");
+			    polys.push_back(x.get<size_t>());
+		    }
+		    auto pair = [&](const char* key, std::array<float, 2> def) {
+			    if (!p.has(key)) return def;
+			    auto const& v = p.raw(key);
+			    if (!v.is_array() || v.size() != 2 || !v[0].is_number() || !v[1].is_number()) throw OfflineError("invalid_params", std::string(key) + ": para liczb");
+			    return std::array<float, 2> {v[0].get<float>(), v[1].get<float>()};
+		    };
+		    return api.session(p).transform_uv(polys, pair("offset", {0, 0}), pair("scale", {1, 1}),
+		                                       static_cast<float>(p.has("rotate_degrees") ? p.number("rotate_degrees") : 0.0), pair("pivot", {0, 0}));
+	    });
+
 	add("find_polygons", "Wielokąty siatki wg indeksu materiału i/lub fragmentu nazwy tekstury (tylko odczyt, stronicowanie).",
 	    {req("session", S, "Identyfikator sesji"), opt("material", I, "Indeks materiału"), opt("texture_contains", S, "Fragment nazwy tekstury"),
 	     opt("limit", I, "Limit (domyślnie 100)"), opt("offset", I, "Przesunięcie")},

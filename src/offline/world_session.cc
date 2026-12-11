@@ -667,6 +667,119 @@ json WorldSession::uv_analysis(float extreme_limit, size_t limit) const {
 	             {"note", "heurystyka: jednakowe UV we wszystkich wierzchołkach to prawdopodobny błąd mapowania; nie ma odpowiednika w ZenGin (hipoteza)"}};
 }
 
+json WorldSession::get_polygon(size_t polygon) const {
+	const auto& mesh = world_->world_mesh;
+	if (polygon >= mesh.geometry.size()) throw OfflineError("unknown_polygon", "brak wielokąta", {{"polygon", polygon}, {"count", mesh.geometry.size()}});
+	auto const& p = mesh.geometry[polygon];
+	if (p.index_offset + p.index_count > mesh.polygon_vertex_indices.size() || p.index_offset + p.index_count > mesh.polygon_feature_indices.size()) {
+		throw OfflineError("invalid_polygon", "indeksy wielokąta wykraczają poza tablice siatki", {{"polygon", polygon}});
+	}
+	json verts = json::array(), uvs = json::array(), normals = json::array(), features = json::array();
+	for (size_t i = 0; i < p.index_count; ++i) {
+		auto vi = mesh.polygon_vertex_indices[p.index_offset + i];
+		auto fi = mesh.polygon_feature_indices[p.index_offset + i];
+		verts.push_back(vi < mesh.vertices.size() ? vec_json(mesh.vertices[vi]) : json(nullptr));
+		features.push_back(fi);
+		if (fi < mesh.features.size()) {
+			uvs.push_back(json::array({mesh.features[fi].texture.x, mesh.features[fi].texture.y}));
+			normals.push_back(vec_json(mesh.features[fi].normal));
+		} else {
+			uvs.push_back(nullptr);
+			normals.push_back(nullptr);
+		}
+	}
+	return json {{"polygon", polygon}, {"material", p.material}, {"vertex_count", p.index_count}, {"vertices", verts},
+	             {"uv", uvs}, {"normals", normals}, {"feature_indices", features}};
+}
+
+json WorldSession::apply_uv_edits(const UvEdits& edits) {
+	auto& mesh = world_->world_mesh;
+	struct Saved {
+		size_t polygon;
+		std::vector<std::uint32_t> old_indices, new_indices;
+	};
+	std::vector<Saved> saved;
+	size_t base = mesh.features.size();
+	std::vector<zenkit::VertexFeature> added;
+	for (auto const& [pi, uvs] : edits) {
+		auto const& p = mesh.geometry[pi];
+		Saved sv {pi, {}, {}};
+		for (size_t i = 0; i < p.index_count; ++i) {
+			auto fi = mesh.polygon_feature_indices[p.index_offset + i];
+			sv.old_indices.push_back(fi);
+			zenkit::VertexFeature f = fi < mesh.features.size() ? mesh.features[fi] : zenkit::VertexFeature {};
+			f.texture = zenkit::Vec2(uvs[i][0], uvs[i][1]);
+			sv.new_indices.push_back(static_cast<std::uint32_t>(base + added.size()));
+			added.push_back(f);
+		}
+		saved.push_back(std::move(sv));
+	}
+	auto apply = [this, base](std::vector<zenkit::VertexFeature> const& add, std::vector<Saved> const& sv, bool use_new) {
+		auto& m = world_->world_mesh;
+		m.features.resize(base);
+		if (use_new) {
+			m.features.insert(m.features.end(), add.begin(), add.end());
+		}
+		for (auto const& e : sv) {
+			auto const& p = m.geometry[e.polygon];
+			auto const& idx = use_new ? e.new_indices : e.old_indices;
+			for (size_t i = 0; i < idx.size(); ++i) m.polygon_feature_indices[p.index_offset + i] = idx[i];
+		}
+	};
+	apply(added, saved, true);
+	push_op([apply, added, saved]() { apply(added, saved, false); }, [apply, added, saved]() { apply(added, saved, true); });
+	record({"set_polygon_uv", "poly", "uv", json(saved.size()), json(added.size())});
+	return json {{"polygons", saved.size()}, {"features_added", added.size()}};
+}
+
+json WorldSession::set_polygon_uv(size_t polygon, const std::vector<std::array<float, 2>>& uvs) {
+	require_edit("set_polygon_uv");
+	auto& mesh = world_->world_mesh;
+	if (polygon >= mesh.geometry.size()) throw OfflineError("unknown_polygon", "brak wielokąta", {{"polygon", polygon}});
+	auto const& p = mesh.geometry[polygon];
+	if (p.index_count < 3 || p.index_offset + p.index_count > mesh.polygon_feature_indices.size()) {
+		throw OfflineError("invalid_polygon", "niepoprawny wielokąt", {{"polygon", polygon}});
+	}
+	if (uvs.size() != p.index_count) throw OfflineError("invalid_params", "liczba par UV musi równać się liczbie wierzchołków wielokąta", {{"expected", p.index_count}});
+	for (auto const& uv : uvs) {
+		if (!std::isfinite(uv[0]) || !std::isfinite(uv[1]) || std::fabs(uv[0]) > 1.0e6f || std::fabs(uv[1]) > 1.0e6f) {
+			throw OfflineError("invalid_params", "UV muszą być skończone i mniejsze od 1e6");
+		}
+	}
+	return apply_uv_edits({{polygon, uvs}});
+}
+
+json WorldSession::transform_uv(const std::vector<size_t>& polygons, const std::array<float, 2>& offset, const std::array<float, 2>& scale,
+                                float rotate_degrees, const std::array<float, 2>& pivot) {
+	require_edit("transform_uv");
+	auto& mesh = world_->world_mesh;
+	if (polygons.empty() || polygons.size() > 200000) throw OfflineError("invalid_params", "polygons: od 1 do 200000 pozycji");
+	for (float v : {offset[0], offset[1], scale[0], scale[1], rotate_degrees, pivot[0], pivot[1]}) {
+		if (!std::isfinite(v) || std::fabs(v) > 1.0e6f) throw OfflineError("invalid_params", "parametry UV muszą być skończone i < 1e6");
+	}
+	double rad = double(rotate_degrees) * 3.14159265358979323846 / 180.0;
+	double cs = std::cos(rad), sn = std::sin(rad);
+	UvEdits edits;
+	for (size_t pi : polygons) {
+		if (pi >= mesh.geometry.size()) throw OfflineError("unknown_polygon", "brak wielokąta", {{"polygon", pi}});
+		auto const& p = mesh.geometry[pi];
+		if (p.index_count < 3 || p.index_offset + p.index_count > mesh.polygon_feature_indices.size()) {
+			throw OfflineError("invalid_polygon", "niepoprawny wielokąt", {{"polygon", pi}});
+		}
+		std::vector<std::array<float, 2>> uvs;
+		for (size_t i = 0; i < p.index_count; ++i) {
+			auto fi = mesh.polygon_feature_indices[p.index_offset + i];
+			if (fi >= mesh.features.size()) throw OfflineError("invalid_polygon", "indeks cechy poza zakresem", {{"polygon", pi}});
+			double u = (double(mesh.features[fi].texture.x) - pivot[0]) * scale[0];
+			double v = (double(mesh.features[fi].texture.y) - pivot[1]) * scale[1];
+			double ru = u * cs - v * sn, rv = u * sn + v * cs;
+			uvs.push_back({static_cast<float>(ru + pivot[0] + offset[0]), static_cast<float>(rv + pivot[1] + offset[1])});
+		}
+		edits.emplace_back(pi, std::move(uvs));
+	}
+	return apply_uv_edits(edits);
+}
+
 json WorldSession::find_polygons(std::optional<size_t> material, const std::string& texture_contains, size_t limit, size_t offset) const {
 	const auto& mesh = world_->world_mesh;
 	auto lower = [](std::string t) {

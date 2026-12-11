@@ -141,6 +141,13 @@ public:
 	// --- Operacje edycji (wymagają aktywnej sesji edycji) ---
 	nlohmann::json set_property(const std::string& id, const std::string& field, const nlohmann::json& value);
 	/// Edycja materiału siatki świata (po indeksie z list_materials); obsługuje undo/redo.
+	/// Szczegóły wielokąta: wierzchołki, UV, normalne, materiał (tylko odczyt).
+	[[nodiscard]] nlohmann::json get_polygon(size_t polygon) const;
+	/// Ustawia UV wielokąta (tablica [u,v] na wierzchołek); tworzy nowe cechy, więc nie zmienia innych wielokątów.
+	nlohmann::json set_polygon_uv(size_t polygon, const std::vector<std::array<float, 2>>& uvs);
+	/// Przesunięcie/skala/obrót UV wielu wielokątów wokół pivot (jedna operacja undo).
+	nlohmann::json transform_uv(const std::vector<size_t>& polygons, const std::array<float, 2>& offset,
+	                            const std::array<float, 2>& scale, float rotate_degrees, const std::array<float, 2>& pivot);
 	/// Wielokąty wg materiału (indeks) i/lub fragmentu nazwy tekstury; tylko odczyt.
 	[[nodiscard]] nlohmann::json find_polygons(std::optional<size_t> material, const std::string& texture_contains, size_t limit, size_t offset) const;
 	/// Przypisuje wielokątom inny materiał (jeden krok undo).
@@ -280,6 +287,8 @@ private:
 	std::vector<std::string> unknown_classes_;
 	bool allow_class_loss_ = false;
 	std::map<std::string, std::shared_ptr<zenkit::VLight>> light_presets_;
+	using UvEdits = std::vector<std::pair<size_t, std::vector<std::array<float, 2>>>>;
+	nlohmann::json apply_uv_edits(const UvEdits& edits);
 	std::filesystem::path source_;
 	zenkit::GameVersion version_ = zenkit::GameVersion::GOTHIC_2;
 	std::unique_ptr<zenkit::World> world_;

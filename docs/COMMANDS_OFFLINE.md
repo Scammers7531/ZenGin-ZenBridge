@@ -306,6 +306,32 @@ Edytuje materiał siatki świata (indeks z list_materials): name, texture, color
 - `field`* (string): Pole
 - `value`* (any): Wartość
 
+## `get_polygon`
+
+Szczegóły wielokąta siatki: wierzchołki, UV, normalne, materiał (tylko odczyt).
+
+- `session`* (string): Identyfikator sesji
+- `polygon`* (integer): Indeks wielokąta
+
+## `set_polygon_uv` [E]
+
+Ustawia UV wielokąta (tablica [u,v] na wierzchołek); tworzy nowe cechy, nie zmienia innych wielokątów.
+
+- `session`* (string): Identyfikator sesji
+- `polygon`* (integer): Indeks wielokąta
+- `uv`* (any): Tablica [u,v]
+
+## `transform_uv` [E]
+
+Przesunięcie, skala i obrót UV wielu wielokątów wokół pivot (jedna operacja undo).
+
+- `session`* (string): Identyfikator sesji
+- `polygons`* (any): Tablica indeksów wielokątów
+- `offset` (any): [du,dv] (domyślnie [0,0])
+- `scale` (any): [su,sv] (domyślnie [1,1])
+- `rotate_degrees` (number): Obrót (domyślnie 0)
+- `pivot` (any): [u,v] (domyślnie [0,0])
+
 ## `find_polygons`
 
 Wielokąty siatki wg indeksu materiału i/lub fragmentu nazwy tekstury (tylko odczyt, stronicowanie).
@@ -386,6 +412,69 @@ Pary waypointów położone bliżej niż tolerance (kandydaci na duplikaty; tylk
 - `session`* (string): Identyfikator sesji
 - `tolerance` (number): Odległość (domyślnie 1.0)
 - `limit` (number): Maks. liczba par (domyślnie 100)
+
+## `light_presets`
+
+Biblioteka presetów świateł ZenBridge (z liczbą świateł używających presetu i nazwami użytymi bez presetu).
+
+- `session`* (string): Identyfikator sesji
+
+## `light_preset_create`
+
+Tworzy preset światła z istniejącego światła (from_id) lub z wartości domyślnych i overrides.
+
+- `session`* (string): Identyfikator sesji
+- `name`* (string): Nazwa presetu
+- `from_id` (string): Światło wzorcowe
+- `overrides` (object): Pola presetu (range, color [r,g,b,a], light_type, quality, is_static, ...)
+
+## `light_preset_set`
+
+Zmienia pole presetu światła (nie zmienia istniejących świateł; użyj light_preset_apply).
+
+- `session`* (string): Identyfikator sesji
+- `name`* (string): Nazwa presetu
+- `field`* (string): Pole
+- `value`* (any): Wartość
+
+## `light_preset_delete`
+
+Usuwa preset z biblioteki (światła zachowują swoje wartości i nazwę presetu).
+
+- `session`* (string): Identyfikator sesji
+- `name`* (string): Nazwa presetu
+
+## `light_preset_from_vob`
+
+Odświeża preset z parametrów wskazanego światła.
+
+- `session`* (string): Identyfikator sesji
+- `name`* (string): Nazwa presetu
+- `from_id`* (string): Światło wzorcowe
+
+## `light_preset_apply` [E]
+
+Stosuje preset do wskazanych świateł (ids) lub do wszystkich świateł używających nazwy presetu; z undo.
+
+- `session`* (string): Identyfikator sesji
+- `name`* (string): Nazwa presetu
+- `ids` (any): Identyfikatory świateł (puste = wszystkie używające presetu)
+
+## `light_presets_export`
+
+Eksportuje bibliotekę presetów (JSON zenbridge-light-presets-1); z path zapisuje do NOWEGO pliku.
+
+- `session`* (string): Identyfikator sesji
+- `path` (string): Nowy plik JSON
+
+## `light_presets_import`
+
+Importuje presety (data lub plik path, format zenbridge-light-presets-1); atomowo.
+
+- `session`* (string): Identyfikator sesji
+- `data` (object): Dane eksportu
+- `path` (string): Plik JSON
+- `overwrite` (boolean): Nadpisz istniejące (domyślnie false)
 
 ## `waynet_import` [E]
 
