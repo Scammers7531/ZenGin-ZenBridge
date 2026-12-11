@@ -876,7 +876,9 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 		json now = prop->get(*obj);
 		push_op([obj, prop, old]() { prop->set(*obj, old); }, [obj, prop, now]() { prop->set(*obj, now); });
 		record({"set_property", id, field, old, now});
-		return json {{"id", id}, {"field", field}, {"before", old}, {"after", now}};
+		json res {{"id", id}, {"field", field}, {"before", old}, {"after", now}};
+		if (auto note = property_persistence_note(*obj, field); !note.empty()) res["warnings"] = json::array({note});
+		return res;
 	} else {
 		throw OfflineError("unknown_field", "nieobsługiwane pole", {{"field", field},
 		    {"supported", json::array({"name", "preset_name", "visual", "show_visual", "cd_static", "cd_dynamic",
@@ -1020,6 +1022,7 @@ json WorldSession::add_object(const std::string& type,
 	if (!properties.is_object()) {
 		throw OfflineError("invalid_params", "properties musi być obiektem");
 	}
+	std::vector<std::string> property_warnings;
 	for (auto const& [key, value] : properties.items()) {
 		const auto* prop = find_class_property(*obj, key);
 		if (!prop) {
@@ -1027,6 +1030,9 @@ json WorldSession::add_object(const std::string& type,
 			                   {{"property", key}, {"type", type}});
 		}
 		prop->set(*obj, value);
+		if (auto note = property_persistence_note(*obj, key); !note.empty()) {
+			property_warnings.push_back(key + ": " + note);
+		}
 	}
 	if (visual) {
 		if (visual->empty()) throw OfflineError("invalid_params", "visual nie może być pusty");
@@ -1053,8 +1059,10 @@ json WorldSession::add_object(const std::string& type,
 	json after = vob_json(*obj, true);
 	record({"add_object", new_id, "", nullptr, after});
 	json result {{"id", new_id}, {"object", after}};
+	if (!property_warnings.empty()) result["warnings"] = property_warnings;
 	if (*vtype == zenkit::VirtualObjectType::oCNpc) {
-		result["warnings"] = json::array({"oCNpc: minimalny NPC (pola zerowe poza instancją i nazwą); round-trip potwierdzony tylko syntetycznie, zachowanie w grze niezweryfikowane. duplicate_object nie obsługuje NPC."});
+		if (!result.contains("warnings")) result["warnings"] = json::array();
+		result["warnings"].push_back(std::string("oCNpc: minimalny NPC (pola zerowe poza instancją i nazwą); round-trip potwierdzony tylko syntetycznie, zachowanie w grze niezweryfikowane. duplicate_object nie obsługuje NPC."));
 	}
 	return result;
 }

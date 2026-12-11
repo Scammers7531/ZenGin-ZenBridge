@@ -161,6 +161,42 @@ const std::vector<ClassProperty>& registry() {
 	    ZB_P(VZoneFog, fade_out_sky),
 	    ZB_P(VZoneFog, override_color),
 	    ZB_P(VZoneFarPlane, vob_far_plane_z),
+	    ZB_P(VAnimate, start_on),
+	    ZB_P(VTouchDamage, damage),
+	    ZB_P(VTouchDamage, barrier),
+	    ZB_P(VTouchDamage, blunt),
+	    ZB_P(VTouchDamage, edge),
+	    ZB_P(VTouchDamage, fire),
+	    ZB_P(VTouchDamage, fly),
+	    ZB_P(VTouchDamage, magic),
+	    ZB_P(VTouchDamage, point),
+	    ZB_P(VTouchDamage, fall),
+	    ZB_P(VTouchDamage, repeat_delay_sec),
+	    ZB_P(VTouchDamage, volume_scale),
+	    ZB_P(VEarthquake, radius),
+	    ZB_P(VEarthquake, duration),
+	    ZB_P(VMover, touch_blocker_damage),
+	    ZB_P(VMover, stay_open_time_sec),
+	    ZB_P(VMover, locked),
+	    ZB_P(VMover, auto_link),
+	    ZB_P(VMover, auto_rotate),
+	    ZB_P(VMover, speed),
+	    ZB_P(VMover, sfx_open_start),
+	    ZB_P(VMover, sfx_open_end),
+	    ZB_P(VMover, sfx_transitioning),
+	    ZB_P(VMover, sfx_close_start),
+	    ZB_P(VMover, sfx_close_end),
+	    ZB_P(VMover, sfx_lock),
+	    ZB_P(VMover, sfx_unlock),
+	    ZB_P(VMover, sfx_use_locked),
+	    ZB_P(VTriggerWorldStart, target),
+	    ZB_P(VTriggerWorldStart, fire_once),
+	    ZB_P(VTriggerUntouch, target),
+	    ZB_P(VMoverController, target),
+	    ZB_P(VParticleEffectController, pfx_name),
+	    ZB_P(VParticleEffectController, kill_when_done),
+	    ZB_P(VParticleEffectController, initially_running),
+	    ZB_P(VLensFlare, fx),
 	    ZB_P(VNpc, npc_instance),
 	    ZB_P(VNpc, model_fatness),
 	    ZB_PN(VZoneFarPlane, inner_range_percentage, "inner_range_percentage"),
@@ -186,6 +222,16 @@ std::vector<const ClassProperty*> class_properties_for(const VirtualObject& obj)
 		if (p.applies(obj)) out.push_back(&p);
 	}
 	return out;
+}
+
+std::string property_persistence_note(const zenkit::VirtualObject& obj, std::string_view name) {
+	// ZenKit zapisuje moveSpeed/speedType/lerpType wyłącznie, gdy mover ma klatki kluczowe (Trigger.cc, VMover::save).
+	if (auto const* mover = dynamic_cast<const zenkit::VMover*>(&obj)) {
+		if ((name == "speed") && mover->keyframes.empty()) {
+			return "mover bez klatek kluczowych: wartość nie jest zapisywana w pliku ZEN (ZenKit pomija ją przy zapisie)";
+		}
+	}
+	return {};
 }
 
 const ClassProperty* find_class_property(const VirtualObject& obj, std::string_view name) {

@@ -1319,3 +1319,42 @@ TEST_CASE("backend_info describes the contract and native-only commands are refu
 	CHECK(shot["error"]["code"] == "unsupported_by_backend");
 	CHECK(api.execute({{"command", "nie_istnieje"}})["error"]["code"] == "unknown_command");
 }
+
+TEST_CASE("specialised VOb properties can be set and survive a verified save") {
+	auto s = WorldSession::open("t", make_fixture("props_ext.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	s->begin_edit();
+	auto add = [&](const char* type, const char* name, json props) {
+		return s->add_object(type, name, {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt, props);
+	};
+	add("oCTouchDamage", "TD", json {{"damage", 12.5}, {"fire", true}, {"repeat_delay_sec", 2.0}});
+	add("zCEarthquake", "EQ", json {{"radius", 900.0}, {"duration", 3.5}});
+	auto mv = add("zCMover", "MV", json {{"speed", 7.0}, {"locked", false}, {"sfx_lock", "LOCK.WAV"}, {"stay_open_time_sec", 4.0}});
+	CHECK(mv["warnings"].size() == 1); // speed bez klatek kluczowych nie jest zapisywany
+	add("zCTriggerWorldStart", "TW", json {{"target", "T1"}, {"fire_once", true}});
+	add("zCMoverController", "MC", json {{"target", "MV"}});
+	add("zCPFXController", "PF", json {{"pfx_name", "FX.PFX"}, {"kill_when_done", true}});
+	add("zCVobAnimate", "AN", json {{"start_on", true}});
+	CHECK_THROWS_AS(add("zCEarthquake", "EQ2", json {{"radius", "wide"}}), OfflineError);
+	CHECK_THROWS_AS(add("zCMover", "MV2", json {{"nope", 1}}), OfflineError);
+	auto props = s->list_properties(s->find_vobs(std::string("MV"), std::string("zCMover"), std::nullopt, 1)["objects"][0]["id"]);
+	bool saw_speed = false;
+	for (auto const& p : props["properties"]) {
+		if (p["name"] == "speed") {
+			saw_speed = true;
+			CHECK(p["value"] == 7.0);
+		}
+	}
+	CHECK(saw_speed);
+	s->commit_edit();
+	auto out = temp_dir() / "props_ext_out.zen";
+	fs::remove(out);
+	json saved;
+	try {
+		saved = s->save_experimental(out); // weryfikacja odcisków (z właściwościami klas) w procesie potomnym
+	} catch (OfflineError const& e) {
+		FAIL(e.details().dump());
+	}
+	CHECK(fs::exists(out));
+	CHECK(saved.contains("verification"));
+}

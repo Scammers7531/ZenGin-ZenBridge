@@ -53,7 +53,10 @@ json vob_row(const VirtualObject& o) {
 	row.push_back(o.children.size());
 	// Właściwości specyficzne dla klasy (te same, które edytuje set_property).
 	json props = json::object();
-	for (auto const* cp : class_properties_for(o)) props[cp->name] = cp->get(o);
+	for (auto const* cp : class_properties_for(o)) {
+		if (!property_persistence_note(o, cp->name).empty()) continue; // wartość nie trafia do pliku
+		props[cp->name] = cp->get(o);
+	}
 	row.push_back(std::move(props));
 	return row;
 }

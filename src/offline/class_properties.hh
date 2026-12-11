@@ -32,4 +32,8 @@ struct ClassProperty {
 
 [[nodiscard]] const ClassProperty* find_class_property(const zenkit::VirtualObject& obj, std::string_view name);
 
+/// Niepusty opis, gdy wartość właściwości NIE zostanie zapisana do pliku ZEN w bieżącym stanie obiektu
+/// (np. prędkość movera bez klatek kluczowych). Odciski świata pomijają takie właściwości.
+[[nodiscard]] std::string property_persistence_note(const zenkit::VirtualObject& obj, std::string_view name);
+
 } // namespace zenbridge::offline
