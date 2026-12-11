@@ -16,7 +16,9 @@ The ignored `game/` folder holds a Gothic II: Night of the Raven 2.6 PL test cop
 
 The copy contains SystemPack and the `Data/Worlds.vdf` (100,822,945 B) and `Data/Worlds_Addon.vdf` (135,671,400 B) archives with compiled worlds. `_work/Data/Presets` has three preset ZEN files, not full worlds. `launcher/` contains a launcher with third-party mods — not needed for ZenBridge tests and must not be published. Union was not detected.
 
-**Full ZEN worlds have not been extracted.** Obtaining them (from VDF via an open tool or from G2MDK) is the first audit task.
+## Test worlds (`sandbox/worlds/`)
+
+On 2026-12-11 all files from `Worlds.vdf` and `Worlds_Addon.vdf` were extracted with GothicVDFS 2.6 (`/X`) into `sandbox/worlds/extracted-gothicvdfs/` (read-only). Archive SHA-256 identical before and after. Provenance and per-file SHA-256: `sandbox/worlds/MANIFEST.json`. Full worlds: NotR NEWWORLD (75.4 MB), OLDWORLD (15.1 MB), ADDONWORLD (45.2 MB); classic G2 NEWWORLD (68.7 MB), OLDWORLD (14.9 MB), DRAGONISLAND (17.1 MB); plus 4 small ASCII prefabs. Write experiments go to `sandbox/worlds/roundtrip/`. See [research](research/2026-12-11-zenkit-worlds.en.md).
 
 ## G2MDK
 
@@ -31,7 +33,10 @@ Installing G2MDK needs administrator rights and owner approval. Recommendation: 
 | Game copy vs. original (SHA-256, 435 files) | confirmed | identical |
 | CMake 4.5.1 + Ninja 1.13.2, language-less project (2026-12-10) | static | passed; tools later moved out |
 | `scripts/verify-toolchain.ps1`: C++20, MSVC x86, SDK 10.0.22621, CMake 3.31.9, Ninja 1.12.1 (2026-12-11) | environment | passed; program ran, PE 0x14C |
-| Reading ZEN worlds with existing tools | — | not done |
+| World extraction with GothicVDFS 2.6; VDF SHA-256 before/after | confirmed | 10 files, VDF unchanged |
+| Reading 6 full worlds with ZenKit 1.3.0 + independent bsdump | confirmed | no warnings, counts match |
+| ZenKit `World::save()` round-trip (BIN_SAFE), 3 NotR worlds | confirmed | data changed, not idempotent |
+| Verifying saved worlds in Spacer/game | — | not done (needs approval) |
 | ZenBridge feature tests | — | no implementation |
 
 Gothic and Spacer were not run.

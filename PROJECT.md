@@ -58,11 +58,11 @@ Oba projekty mogą się w przyszłości uzupełniać (np. ZenBridge zmienia świ
 
 ## Aktualny stan projektu
 
-**Etap: środowisko przygotowane, implementacja nie rozpoczęta.** Szczegóły: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+**Etap: przygotowanie zakończone, implementacja nie rozpoczęta.** Szczegóły: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 - Brak kodu ZenBridge, interfejsu poleceń, parsera i zapisu ZEN.
 - Działa współdzielony toolchain x86 (zweryfikowany skryptem `scripts/verify-toolchain.ps1`).
-- Istnieje bajtowo zgodna kopia testowa Gothic II 2.6 (bez rozpakowanych pełnych światów ZEN).
+- Istnieje bajtowo zgodna kopia testowa Gothic II 2.6, a pełne światy NK i G2 są wypakowane do `sandbox/worlds/` (SHA-256, pochodzenie).
 - Zgromadzono lokalne kopie projektów referencyjnych i API silnika (bez audytu kodu).
 
 ## Potencjalny katalog przyszłych funkcjonalności
@@ -95,7 +95,7 @@ Plan kierunkowy do zatwierdzenia przez właściciela; kolejność może się zmi
 
 | Poziom | Kryterium |
 |---|---|
-| 0 — przygotowanie | Środowisko, dokumentacja, kopia testowa, materiały referencyjne. **Stan obecny.** |
+| 0 — przygotowanie | Środowisko, dokumentacja, kopia testowa, światy testowe, materiały referencyjne, audyt ZenKit. **Ukończony.** |
 | 1 — analiza | Odczyt rzeczywistych światów G2 NK bez zapisu; wyniki porównane z niezależnym narzędziem; testy automatyczne na kopiach. |
 | 2 — walidacja | Wykrywanie błędów struktury i zgodności; diff dwóch światów; udokumentowany interfejs dla agentów. |
 | 3 — edycja | Zapis do osobnego pliku z kopią zapasową; zapis→odczyt zachowuje niezmienione dane; świat otwiera się w Spacerze i w grze na kopii testowej. |

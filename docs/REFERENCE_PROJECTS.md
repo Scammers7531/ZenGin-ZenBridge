@@ -19,7 +19,7 @@ Konfiguracja DevBridge wskazuje publiczne submoduły: [union-api](https://gitlab
 
 | Materiał | Stan | Lokalizacja |
 |---|---|---|
-| Pliki świata ZEN (pełne światy) | w archiwach VDF, niewypakowane | `game/Data/Worlds.vdf`, `Worlds_Addon.vdf` |
+| Pliki świata ZEN (pełne światy) | wypakowane 2026-12-11 (GothicVDFS 2.6), SHA-256 w `MANIFEST.json` | `sandbox/worlds/` (źródło: `game/Data/Worlds*.vdf`) |
 | Przykładowe ZEN | 3 presety (nie światy) | `game/_work/Data/Presets` |
 | Dokumentacja formatów ZenGin | dostępna (archiwa ZenGin, VDF, typy danych, klasy VObów) | `reference/ZenKit/docs/engine` |
 | Gothic II SDK / G2MDK | instalatory 2.6 i 2.6a, niezainstalowane | `reference/installers/` |
@@ -27,7 +27,7 @@ Konfiguracja DevBridge wskazuje publiczne submoduły: [union-api](https://gitlab
 | Framework pluginów | Union API z podmodułami | `reference/apis/union-api` |
 | Spacer | Spacer2.exe 2.6 (nieuruchamiany) | `game/System/` |
 | Istniejące edytory | Spacer.NET (Union + C#), AST World Editor (bez licencji) | `reference/` |
-| Narzędzia odczytu/zapisu | ZenKit (biblioteka), phoenix-studio (CLI) — niezbudowane | `reference/` |
+| Narzędzia odczytu/zapisu | ZenKit 1.3.0 zbudowany i przetestowany (odczyt OK, zapis stratny); phoenix-studio niezbudowane | `reference/`, `build/research/` |
 
 Wszystkie kopie w `reference/` mają czyste drzewo robocze na przypiętych rewizjach. Podmoduły phoenix-studio i Union API są pobrane; w ZenKit brakuje zadeklarowanego `vendor/mio`.
 

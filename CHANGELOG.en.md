@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-11 — test worlds and ZenKit research
+- Extracted Gothic II worlds (NotR and classic) from `Worlds*.vdf` with GothicVDFS 2.6 into `sandbox/worlds/` with SHA-256 and provenance; original archives unchanged.
+- Built ZenKit 1.3.0 out of tree and the research prototype `research/zenkit-probe/` (zkprobe, independent bsdump, round-trip script).
+- Confirmed error-free reading of 6 full worlds; showed that `World::save()` changes data and is not idempotent; found a save crash on MSVC (research patch).
+- Added the research report (`docs/research/`), architecture recommendation (`docs/ARCHITECTURE.md`) and the owner's preference in `docs/DECISIONS.md`.
+- Local `main` fast-forwarded to the preparation commit.
+
 ### 2026-12-11 — environment preparation completed
 - Added direction documents [PROJECT.md](PROJECT.md) / [PROJECT.en.md](PROJECT.en.md) and expanded [AGENTS.md](AGENTS.md) (+ [AGENTS.en.md](AGENTS.en.md)): start/resume procedure, preserving results, open-source research, world safety, hypotheses vs. confirmed results, no publishing without approval.
 - Renamed the English README to `README.en.md` (`*.en.md` convention).

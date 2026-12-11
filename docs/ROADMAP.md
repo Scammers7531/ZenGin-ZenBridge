@@ -4,33 +4,33 @@
 
 **Plan kierunkowy, nie harmonogram.** Kolejność i zakres wymagają zatwierdzenia przez właściciela i mogą się zmienić po audycie. Kierunek ogólny opisuje [PROJECT.md](../PROJECT.md). Aktualny stan: [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
-## Etap 0 — przygotowanie środowiska (zakończony warunkowo)
+## Etap 0 — przygotowanie środowiska (zakończony)
 
 - [x] Struktura projektu, repozytorium, polityka językowa PL/EN.
 - [x] Bajtowo zgodna kopia testowa Gothic II 2.6.
 - [x] Lokalne kopie projektów referencyjnych i Gothic/Union API.
-- [x] Współdzielony toolchain x86 zweryfikowany (`scripts/verify-toolchain.ps1`).
+- [x] Współdzielony toolchain x86/x64 zweryfikowany (`scripts/verify-toolchain.ps1`).
 - [x] Dokumentacja kierunkowa, zasady dla agentów, bezpieczeństwo, zależności, przenośność.
-- [ ] Pełne światy ZEN dostępne w zestawie testowym (wypakowanie z VDF lub G2MDK).
-- [ ] G2MDK 2.6 + 2.6a zainstalowane w osobnej kopii testowej (wymaga UAC i zgody właściciela).
+- [x] Pełne światy ZEN w `sandbox/worlds/` (GothicVDFS 2.6; SHA-256 i pochodzenie).
+- [ ] ~~G2MDK w kopii testowej~~ — niepotrzebny do wypakowania światów; wróci przy testach w Spacerze.
 
-## Etap 1 — audyt (proponowany pierwszy etap właściwych prac)
+## Etap 1 — audyt (w większości wykonany 2026-12-11)
 
-- [ ] Wypakowanie światów z `Worlds.vdf`/`Worlds_Addon.vdf` do `sandbox/` narzędziem open source (np. zbudowanym poza drzewem ZenKit/phoenix-studio) i spis wariantów ZEN (ASCII, binarny, binsafe).
-- [ ] Ocena ZenKit: zakres odczytu i zapisu ZEN, obsługiwane klasy VObów, wersje, jakość, licencja podmodułów.
-- [ ] Ocena Spacer.NET (Union + C#): architektura, interfejs, możliwość sterowania przez agenta.
-- [ ] Ocena Gothic API / Union API dla wariantu natywnego pluginu.
-- [ ] Test statyczny: odczyt świata dwoma niezależnymi narzędziami i porównanie wyników.
-- [ ] Raport z rekomendacją architektury (offline / plugin / hybryda), języka, systemu budowania i licencji.
+- [x] Spis wariantów ZEN: pełne światy BIN_SAFE, prefaby ASCII.
+- [x] ZenKit: odczyt potwierdzony na 6 światach; zapis stratny (zob. [badanie](research/2026-12-11-zenkit-worlds.md)).
+- [x] Niezależny czytnik BIN_SAFE (`research/zenkit-probe/bsdump`) i porównanie z ZenKit.
+- [x] Porównanie ZenKit / Union API / Spacer.NET i rekomendacja ([ARCHITECTURE.md](ARCHITECTURE.md)).
+- [ ] Weryfikacja wyników round-trip w Spacerze i grze na osobnej kopii (wymaga zgody).
+- [ ] Zapis ZenKit w ASCII/BINARY i światy z modów (opcjonalnie).
 
 ## Etap 2 — decyzja właściciela
 
 - [ ] Wybór architektury, języka, systemu budowania i licencji, zapis w [DECISIONS.md](DECISIONS.md).
 - [ ] Zatwierdzenie zależności i wpis do `THIRD_PARTY_NOTICES.md`.
 
-## Etap 3 — analiza bez zapisu
+## Etap 3 — analiza bez zapisu (proponowany pierwszy etap implementacji)
 
-- [ ] Szkielet ZenBridge i interfejs dla agentów (np. CLI z wyjściem JSON).
+- [ ] Szkielet ZenBridge (CLI x64, wyjście JSON), ZenKit jako zależność przypięta do rewizji.
 - [ ] Odczyt świata, eksport struktury, zapytania o VOby, statystyki.
 - [ ] Testy automatyczne na kopiach rzeczywistych światów.
 
@@ -42,6 +42,7 @@
 ## Etap 5 — bezpieczna edycja
 
 - [ ] Wymagania z [SAFETY.md](SAFETY.md): kopia, zapis do osobnego pliku, raport, weryfikacja, wycofanie.
+- [ ] Własna bezstratna warstwa zapisu na poziomie archiwum (kopiowanie niezmienionych fragmentów bajt w bajt) zamiast `World::save()`.
 - [ ] Podstawowe operacje na VObach; test zapis→odczyt zachowujący niezmienione dane.
 - [ ] Sprawdzenie wyniku w Spacerze i w grze na kopii testowej (za zgodą).
 

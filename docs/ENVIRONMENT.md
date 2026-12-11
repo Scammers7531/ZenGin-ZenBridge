@@ -17,12 +17,13 @@ Całe środowisko ZenBridge mieści się w jednym katalogu (poza systemowym tool
 | `third_party/` | Zatwierdzone zależności dołączane do projektu | tak | pusty — brak zatwierdzonych zależności |
 | `examples/` | Przykłady publiczne (bez danych gry) | tak | pusty |
 | `config/` | Lokalna konfiguracja (`config/local.*` ignorowane) | częściowo | brak konfiguracji |
-| `tools/` | Narzędzia klienckie ZenBridge (przyszłe) | tak | pusty; `tools/local/`, `tools/cache/` ignorowane |
+| `tools/` | Narzędzia klienckie ZenBridge (przyszłe) | tak | pusty; ignorowane `tools/local/` zawiera GothicVDFS 2.6 (narzędzie badawcze) |
+| `research/` | Ograniczone prototypy badawcze (nie kod produktu) | tak | `zenkit-probe/` |
 | `reference/` | Materiały referencyjne, API silnika, instalatory G2MDK | nie | ok. 0,50 GB |
 | `game/` | Kopia testowa Gothic II 2.6 (tylko do odczytu) | nie | ok. 3,99 GB |
-| `sandbox/` | Robocze kopie światów do eksperymentów | nie | pusty |
+| `sandbox/` | Światy testowe i wyniki eksperymentów | nie | `worlds/` ok. 0,51 GB (oryginały 236 MB + round-trip 270 MB) |
 | `backups/` | Kopie zapasowe przed zapisem | nie | pusty |
-| `build/` | Kompilacje robocze (odtwarzalne) | nie | `toolchain-check/` |
+| `build/` | Kompilacje robocze (odtwarzalne) | nie | `toolchain-check/`, `research/` (kopia ZenKit i build prototypu, ok. 0,13 GB) |
 | `logs/` | Lokalne raporty i wyniki badań | nie | raporty przygotowania |
 
 Oficjalnych wydań ani archiwalnych artefaktów jeszcze nie ma; katalogi na nie zostaną dodane, gdy będą potrzebne (np. `release/`).
@@ -89,7 +90,7 @@ Projekt nie zależy od cache, pamięci ani konfiguracji konkretnego agenta AI.
 4. Zweryfikuj kopię: liczba plików, rozmiar, opcjonalnie SHA-256 (przykład manifestu: `logs/game-pre-g2mdk-hashes.json`), oraz `git -C <kopia> fsck`.
 5. Kopii zapasowej nie publikuj — zawiera pliki gry.
 
-Rozmiar po porządkowaniu 2026-12-11: ok. 4,49 GB (4 490 142 831 B, 13 636 plików), w tym `game/` 3,99 GB i `reference/` 0,50 GB.
+Rozmiar 2026-12-11 po porządkowaniu i badaniu ZenKit: ok. 5,13 GB (5 129 693 421 B, 14 500 plików), w tym `game/` 3,99 GB, `sandbox/` 0,51 GB, `reference/` 0,50 GB, `build/` 0,13 GB. `sandbox/worlds/roundtrip/` i `build/` są odtwarzalne.
 
 ## Historia przygotowania toolchainu
 

@@ -16,6 +16,15 @@ Not distributed with ZenBridge; each developer installs them from official sourc
 | Git | 2.56.1 | version control | GPL v2 |
 | PowerShell | 7.7.1 | scripting | MIT |
 
+## Research tools (local, `tools/local/`, ignored)
+
+| Tool | Version / source | Purpose | License |
+|---|---|---|---|
+| GothicVDFS | 2.6 (mod), Nico Bendlin; `http://www.bendlins.de/nico/gothic2/GothicVDFS.zip`; exe SHA-256 `DB383973D0F7D198F971767D330D42D4042CBC9C8186B43D85A19AAC3D286A20`; unsigned | world extraction from VDF (CLI `/X`) | BSD 3-Clause (ReadMe.txt); VDFS format © TRIACOM |
+| ZenKit (research copy in `build/research/zenkit-src`) | 1.3.0, `b2fb9e1`, with MSVC `strftime` patch | reading and write-testing worlds | MIT |
+
+**ZenKit as a future dependency:** reading — recommended candidate; `World::save()` writing — not usable without fixes (see [research](research/2026-12-11-zenkit-worlds.en.md)). Final approval belongs to the owner.
+
 ## Game assets (local, unpublished)
 
 | Asset | Location | Terms |

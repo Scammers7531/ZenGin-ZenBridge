@@ -58,11 +58,11 @@ They may complement each other in the future, but **neither may strictly depend 
 
 ## Current status
 
-**Stage: environment prepared, implementation not started.** Details: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+**Stage: preparation complete, implementation not started.** Details: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 - No ZenBridge code, command interface, parser or ZEN writer.
 - The shared x86 toolchain works (verified by `scripts/verify-toolchain.ps1`).
-- A byte-identical Gothic II 2.6 test copy exists (full ZEN worlds not extracted).
+- A byte-identical Gothic II 2.6 test copy exists, and full NotR and G2 worlds are extracted into `sandbox/worlds/` (SHA-256, provenance).
 - Local copies of reference projects and engine APIs are collected (no code audit yet).
 
 ## Possible future capabilities
@@ -95,7 +95,7 @@ Direction plan for owner approval; the order may change after the audit. Technic
 
 | Level | Criterion |
 |---|---|
-| 0 — preparation | Environment, documentation, test copy, reference material. **Current state.** |
+| 0 — preparation | Environment, documentation, test copy, test worlds, reference material, ZenKit audit. **Complete.** |
 | 1 — analysis | Reads real G2 NotR worlds without writing; results cross-checked with an independent tool; automated tests on copies. |
 | 2 — validation | Detects structure and compatibility errors; diffs two worlds; documented agent interface. |
 | 3 — editing | Writes to a separate file with backup; write→read preserves unchanged data; world opens in Spacer and in the game on the test copy. |

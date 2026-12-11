@@ -22,6 +22,10 @@ ZenBridge korzysta ze współdzielonego, systemowego toolchainu (Visual Studio B
 
 Publiczna dokumentacja jest utrzymywana w parach PL (`*.md`) i EN (`*.en.md`); polska wersja `README.md` jest domyślną stroną repozytorium.
 
+## Kierunek architektury – preferencja właściciela (2026-12-11)
+
+Właściciel wskazał preferowany kierunek: samodzielny program działający niezależnie od uruchomionego Gothica, przeznaczony do obsługi przez agentów AI; w pierwszej kolejności zbadać ZenKit i nie tworzyć parsera ZEN od podstaw, jeśli istniejące rozwiązanie można bezpiecznie wykorzystać; nie zakładać x86. Wyniki badania i rekomendacja: [ARCHITECTURE.md](ARCHITECTURE.md). Ostateczny wybór architektury, języka, systemu budowania i licencji pozostaje otwarty.
+
 ## Evidence policy
 
 Record future decisions with date, alternatives, evidence, consequences, and any license/compatibility assumptions. Distinguish requirements from hypotheses and implemented facts.

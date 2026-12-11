@@ -1,0 +1,48 @@
+diff --git "a/..\\..\\..\\reference\\ZenKit\\src\\archive/ArchiveAscii.cc" "b/src\\archive/ArchiveAscii.cc"
+index baa3e39..f71d76c 100644
+--- "a/..\\..\\..\\reference\\ZenKit\\src\\archive/ArchiveAscii.cc"
++++ "b/src\\archive/ArchiveAscii.cc"
+@@ -428,7 +428,11 @@ namespace zenkit {
+ 		std::time_t clk;
+ 		std::time(&clk);
+ 		auto* time = std::localtime(&clk);
++		#ifdef _MSC_VER
++		strftime(date_buffer, 20, "%#d.%#m.%Y %H:%M:%S", time); // ZenBridge research patch: MSVC has no %-d
++#else
+ 		strftime(date_buffer, 20, "%-d.%-m.%Y %H:%M:%S", time);
++#endif
+ 
+ 		this->_m_write->write_line("ZenGin Archive");
+ 		this->_m_write->write_line("ver 1");
+diff --git "a/..\\..\\..\\reference\\ZenKit\\src\\archive/ArchiveBinary.cc" "b/src\\archive/ArchiveBinary.cc"
+index 6175abc..39bde0e 100644
+--- "a/..\\..\\..\\reference\\ZenKit\\src\\archive/ArchiveBinary.cc"
++++ "b/src\\archive/ArchiveBinary.cc"
+@@ -244,7 +244,11 @@ namespace zenkit {
+ 		std::time_t clk;
+ 		std::time(&clk);
+ 		auto* time = std::localtime(&clk);
++		#ifdef _MSC_VER
++		strftime(date_buffer, 20, "%#d.%#m.%Y %H:%M:%S", time); // ZenBridge research patch: MSVC has no %-d
++#else
+ 		strftime(date_buffer, 20, "%-d.%-m.%Y %H:%M:%S", time);
++#endif
+ 
+ 		this->_m_write->write_line("ZenGin Archive");
+ 		this->_m_write->write_line("ver 1");
+diff --git "a/..\\..\\..\\reference\\ZenKit\\src\\archive/ArchiveBinsafe.cc" "b/src\\archive/ArchiveBinsafe.cc"
+index 604a890..202b36d 100644
+--- "a/..\\..\\..\\reference\\ZenKit\\src\\archive/ArchiveBinsafe.cc"
++++ "b/src\\archive/ArchiveBinsafe.cc"
+@@ -409,7 +409,11 @@ namespace zenkit {
+ 		std::time_t clk;
+ 		std::time(&clk);
+ 		auto* time = std::localtime(&clk);
++		#ifdef _MSC_VER
++		strftime(date_buffer, 20, "%#d.%#m.%Y %H:%M:%S", time); // ZenBridge research patch: MSVC has no %-d
++#else
+ 		strftime(date_buffer, 20, "%-d.%-m.%Y %H:%M:%S", time);
++#endif
+ 
+ 		this->_m_write->write_line("ZenGin Archive");
+ 		this->_m_write->write_line("ver 1");

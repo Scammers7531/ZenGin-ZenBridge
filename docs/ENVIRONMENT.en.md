@@ -17,12 +17,12 @@ The whole ZenBridge environment lives in one folder (except the system toolchain
 | `third_party/` | Approved bundled dependencies | yes | empty — none approved |
 | `examples/` | Public examples (no game data) | yes | empty |
 | `config/` | Local config (`config/local.*` ignored) | partly | none |
-| `tools/` | Future ZenBridge client tools | yes | empty; `tools/local/`, `tools/cache/` ignored |
-| `reference/` | Reference material, engine APIs, G2MDK installers | no | ~0.50 GB |
+| `tools/` | Future ZenBridge client tools | yes | empty; ignored `tools/local/` holds GothicVDFS 2.6 (research tool) |
+| `research/` | Limited research prototypes (not product code) | yes | `zenkit-probe/` |, engine APIs, G2MDK installers | no | ~0.50 GB |
 | `game/` | Gothic II 2.6 test copy (read-only) | no | ~3.99 GB |
-| `sandbox/` | Working world copies for experiments | no | empty |
+| `sandbox/` | Test worlds and experiment outputs | no | `worlds/` ~0.51 GB (originals 236 MB + round-trip 270 MB) |
 | `backups/` | Backups before writes | no | empty |
-| `build/` | Working builds (reproducible) | no | `toolchain-check/` |
+| `build/` | Working builds (reproducible) | no | `toolchain-check/`, `research/` (ZenKit copy and prototype build, ~0.13 GB) |
 | `logs/` | Local reports and research results | no | preparation reports |
 
 There are no official releases or archived artifacts yet; folders for them (e.g. `release/`) will be added when needed.
@@ -89,7 +89,7 @@ The project does not depend on any AI agent's cache, memory or configuration.
 4. Verify: file count, size, optionally SHA-256 (manifest example: `logs/game-pre-g2mdk-hashes.json`), and `git -C <copy> fsck`.
 5. Never publish the backup — it contains game files.
 
-Size after the 2026-12-11 cleanup: ~4.49 GB (4,490,142,831 B, 13,636 files), including `game/` 3.99 GB and `reference/` 0.50 GB.
+Size on 2026-12-11 after cleanup and ZenKit research: ~5.13 GB (5,129,693,421 B, 14,500 files), including `game/` 3.99 GB, `sandbox/` 0.51 GB, `reference/` 0.50 GB, `build/` 0.13 GB. `sandbox/worlds/roundtrip/` and `build/` are reproducible.
 
 ## Toolchain preparation history
 

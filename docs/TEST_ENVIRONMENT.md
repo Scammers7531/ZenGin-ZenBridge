@@ -16,7 +16,9 @@ Ignorowany przez Git katalog `game/` zawiera kopię testową Gothic II: Noc Kruk
 
 Kopia zawiera SystemPack oraz archiwa `Data/Worlds.vdf` (100 822 945 B) i `Data/Worlds_Addon.vdf` (135 671 400 B), w których znajdują się skompilowane światy. Katalog `_work/Data/Presets` zawiera `DialogCams.zen`, `Lensflare.zen` i `LIGHTPRESETS.ZEN`; to presety, nie pełne światy. Katalog `launcher/` zawiera launcher z modyfikacjami firm trzecich — nie jest potrzebny do testów ZenBridge i nie wolno go publikować. Union nie został wykryty.
 
-**Pełnych światów ZEN nie wypakowano.** Uzyskanie ich (z VDF przez otwarte narzędzie lub z G2MDK) jest pierwszym zadaniem etapu audytu.
+## Światy testowe (`sandbox/worlds/`)
+
+2026-12-11 wypakowano wszystkie pliki z `Worlds.vdf` i `Worlds_Addon.vdf` narzędziem GothicVDFS 2.6 (`/X`) do `sandbox/worlds/extracted-gothicvdfs/` (pliki tylko do odczytu). Sumy SHA-256 archiwów przed i po są identyczne. Pochodzenie i SHA-256 każdego pliku: `sandbox/worlds/MANIFEST.json`. Pełne światy: NK — NEWWORLD (75,4 MB), OLDWORLD (15,1 MB), ADDONWORLD (45,2 MB); G2 klasyczny — NEWWORLD (68,7 MB), OLDWORLD (14,9 MB), DRAGONISLAND (17,1 MB); do tego 4 małe prefaby ASCII. Razem 236 MB. Wyniki eksperymentów zapisu trafiają do `sandbox/worlds/roundtrip/` (odtwarzalne, ok. 270 MB). Szczegóły: [badanie](research/2026-12-11-zenkit-worlds.md).
 
 ## G2MDK
 
@@ -33,7 +35,10 @@ Instalacja G2MDK wymaga uprawnień administratora i zgody właściciela. Zalecen
 | Zgodność kopii gry z oryginałem (SHA-256, 435 plików) | potwierdzone | zgodna |
 | CMake 4.5.1 + Ninja 1.13.2, projekt bez języka (2026-12-10) | test statyczny | przeszedł; narzędzia później przeniesione |
 | `scripts/verify-toolchain.ps1`: C++20, MSVC x86, SDK 10.0.22621, CMake 3.31.9, Ninja 1.12.1 (2026-12-11) | test środowiska | przeszedł; program uruchomiony, PE 0x14C |
-| Odczyt światów ZEN istniejącymi narzędziami | — | niewykonany |
+| Wypakowanie światów GothicVDFS 2.6; SHA-256 VDF przed/po | potwierdzone | 10 plików, VDF niezmienione |
+| Odczyt 6 pełnych światów przez ZenKit 1.3.0 + niezależny bsdump | potwierdzone | bez ostrzeżeń, liczby zgodne |
+| Round-trip ZenKit `World::save()` (BIN_SAFE), 3 światy NK | potwierdzone | zapis zmienia dane, brak idempotencji |
+| Weryfikacja wyników zapisu w Spacerze/grze | — | niewykonana (wymaga zgody) |
 | Testy funkcji ZenBridge | — | brak implementacji |
 
 Nie uruchomiono Gothica ani Spacera. Nie otwierano świata w Spacerze.

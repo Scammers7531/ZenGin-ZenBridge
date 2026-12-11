@@ -1,24 +1,29 @@
-# Architecture exploration
+# Architektura — rekomendacja i kryteria
 
-## Status
+**Status: rekomendacja do decyzji właściciela (2026-12-11). Architektura nie jest jeszcze zatwierdzona.** Dowody: [badanie ZenKit i światów](research/2026-12-11-zenkit-worlds.md).
 
-No architecture has been selected. Do not treat this document as a design decision.
+## Preferencja właściciela
 
-## Candidates to evaluate
+Preferowany kierunek: samodzielny program działający niezależnie od uruchomionego Gothica, obsługiwany przez agentów AI. ZenBridge nie musi być aplikacją x86 tylko dlatego, że DevBridge nią jest.
 
-- An offline tool that reads/writes Gothic formats directly.
-- A native ZenGin/Union plugin that operates through engine facilities.
-- A hybrid with a stable agent-facing interface and one or more back ends.
+## Rekomendacja
 
-## Evaluation criteria
+1. **Rdzeń offline** — samodzielny program (x64 lub dowolna architektura) z interfejsem dla agentów (CLI z wyjściem JSON; schemat opisu operacji).
+2. **Odczyt przez ZenKit** (MIT) — potwierdzony na 6 pełnych światach G2/NK bez ostrzeżeń; obejmuje geometrię, BSP, VOby, WayNet.
+3. **Własny bezstratny zapis na poziomie archiwum** — `World::save()` ZenKit 1.3.0 zmienia dane (błędne klucze, przekodowane packed zCVob, uszkodzone `colorAniList`, dryf indeksów wielokątów). Zapis ZenBridge ma kopiować niezmienione fragmenty bajt w bajt i serializować tylko zmienione obiekty z oryginalnymi kluczami i wersjami; weryfikacja niezależnym czytnikiem i diffem.
+4. **Opcjonalny backend silnikowy** (Union API, x86, w procesie Spacer2/Gothic2) — tylko dla kompilacji świata i światła, edycji geometrii oraz jako złoty wzorzec weryfikacji. Nie jest zależnością rdzenia.
+5. **Poprawki upstream** do ZenKit — pożądane, ale ZenBridge nie zależy od ich przyjęcia.
 
-- Correctness and coverage of Gothic II: Night of the Raven ZEN variants.
-- Safe read/write behavior, validation, backup, rollback, and failure recovery.
-- Available APIs and reuse rights in Spacer.NET, ZenKit, Phoenix Studio, AST World Editor, Union, and related projects.
-- Portability to user-owned game installations and other Windows environments.
-- Installability, testability, maintainability, and suitability for both agents and human modders.
-- Freedom from DevBridge and vendor-specific AI dependencies.
+## Odrzucone jako podstawa rdzenia
 
-## Work needed before deciding
+- **Sam `World::save()` ZenKit** — wykazana utrata i narastające uszkodzenie danych.
+- **Plugin Union jako rdzeń** — wymaga uruchomionego silnika i procesu x86, utrudnia automatyzację i testy.
+- **Spacer.NET** — edytor GUI w procesie Spacera, wymaga plików dostępnych tylko w wydaniu binarnym; użyteczny jako źródło wiedzy, nie jako baza.
 
-Complete the source and license audit; compare native and offline paths; identify format writers and engine constraints; then record the choice and its evidence in [Decisions](DECISIONS.md). No language or build system is chosen.
+## Kryteria oceny (bez zmian)
+
+Poprawność dla wariantów ZEN Nocy Kruka; bezpieczny zapis, walidacja, kopia, wycofanie; prawa do ponownego użycia; przenośność; testowalność; niezależność od DevBridge i dostawców AI.
+
+## Otwarte decyzje właściciela
+
+Zatwierdzenie architektury, język (C++20 jest naturalny przy ZenKit, ale niewybrany), system budowania (CMake jest naturalny), licencja projektu.

@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-11 — światy testowe i badanie ZenKit
+- Wypakowano światy Gothic II (NK i klasyczne) z `Worlds*.vdf` narzędziem GothicVDFS 2.6 do `sandbox/worlds/` z SHA-256 i pochodzeniem; oryginalne archiwa niezmienione.
+- Zbudowano ZenKit 1.3.0 poza drzewem i prototyp badawczy `research/zenkit-probe/` (zkprobe, niezależny bsdump, skrypt round-trip).
+- Potwierdzono bezbłędny odczyt 6 pełnych światów; wykazano, że zapis `World::save()` zmienia dane i nie jest idempotentny; znaleziono awarię zapisu na MSVC (łatka badawcza).
+- Dodano raport badania (`docs/research/`), rekomendację architektury (`docs/ARCHITECTURE.md`) i wpis preferencji właściciela w `docs/DECISIONS.md`.
+- Lokalny `main` przesunięty fast-forward do commitu przygotowawczego.
+
 ### 2026-12-11 — dokończenie przygotowania środowiska
 - Dodano dokumenty kierunkowe [PROJECT.md](PROJECT.md) / [PROJECT.en.md](PROJECT.en.md) oraz rozbudowano [AGENTS.md](AGENTS.md) (+ [AGENTS.en.md](AGENTS.en.md)): procedura startu i wznawiania, zachowywanie wyników, badanie open source, bezpieczeństwo światów, rozróżnianie hipotez i wyników potwierdzonych, zakaz publikacji bez zgody.
 - Angielskie README przemianowano na `README.en.md` (konwencja `*.en.md`).
