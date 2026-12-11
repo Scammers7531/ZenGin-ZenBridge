@@ -81,8 +81,10 @@ json analyze_waynet(const zenkit::WayNet& net, size_t limit) {
 			++dangling;
 			kind = "dangling";
 		} else {
-			auto key = std::minmax(e.first.get(), e.second.get(), std::less<const WayPoint*> {});
-			if (!seen.insert({key.first, key.second}).second) {
+			const WayPoint* lo = e.first.get();
+			const WayPoint* hi = e.second.get();
+			if (std::less<const WayPoint*> {}(hi, lo)) std::swap(lo, hi);
+			if (!seen.insert({lo, hi}).second) {
 				++repeated;
 				kind = "repeated";
 			} else if (dist(*e.first, *e.second) < 1e-6) {

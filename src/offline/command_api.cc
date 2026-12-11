@@ -4,6 +4,7 @@
 #include "offline/process.hh"
 
 #include <algorithm>
+#include <set>
 #include <fstream>
 
 namespace zenbridge::offline {
@@ -89,6 +90,65 @@ std::vector<CommandSpec> build_commands() {
 	add("capabilities", "Wykaz poleceń z parametrami i flagami.", {}, false, false,
 	    [](CommandApi& api, const Params&) { return api.catalog(); });
 
+	add("batch", "Wykonuje listę poleceń. atomic=true (z session) cofa wszystko po pierwszym błędzie; dry_run=true tylko raportuje zmiany.",
+	    {req("commands", A, "Tablica żądań {command, params}"), opt("stop_on_error", B, "Zatrzymaj po błędzie (domyślnie true)"),
+	     opt("atomic", B, "Wszystko albo nic (wymaga session i aktywnej sesji edycji)"),
+	     opt("session", S, "Sesja dla atomic/dry_run"), opt("dry_run", B, "Wykonaj i cofnij, zwracając planowane zmiany")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.run_batch(p.raw("commands"), p.boolean("stop_on_error", true), p.boolean("atomic", false),
+		                         p.opt_str("session"), p.boolean("dry_run", false));
+	    });
+
+	add("journal", "Dziennik wykonanych poleceń zmieniających stan (do odtworzenia przez replay).", {opt("session", S, "Filtr sesji")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    json items = json::array();
+		    for (auto const& r : api.journal()) {
+			    if (p.has("session") && !(r.contains("params") && r["params"].value("session", "") == p.str("session"))) continue;
+			    items.push_back(r);
+		    }
+		    return json {{"count", items.size()}, {"requests", items}};
+	    });
+
+	add("replay", "Odtwarza zapisane żądania (np. z dziennika) w podanej sesji, w aktywnej sesji edycji.",
+	    {req("session", S, "Sesja docelowa"), req("requests", A, "Tablica żądań"), opt("atomic", B, "Wszystko albo nic (domyślnie true)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    json cmds = json::array();
+		    if (!p.raw("requests").is_array()) throw OfflineError("invalid_params", "requests musi być tablicą");
+		    for (auto r : p.raw("requests")) {
+			    if (r.is_object() && r.contains("params") && r["params"].is_object() && r["params"].contains("session")) {
+				    r["params"]["session"] = p.str("session");
+			    }
+			    cmds.push_back(r);
+		    }
+		    return api.run_batch(cmds, true, p.boolean("atomic", true), p.str("session"), false);
+	    });
+
+	add("describe_command", "Szczegóły polecenia z automatycznie zbudowanym przykładem żądania.",
+	    {req("name", S, "Nazwa polecenia")}, false, false, [](CommandApi& api, const Params& p) {
+		    for (auto const& c : api.commands()) {
+			    if (c.name != p.str("name")) continue;
+			    json example = json::object();
+			    for (auto const& ps : c.params) {
+				    if (!ps.required) continue;
+				    switch (ps.type) {
+				    case ParamType::String: example[ps.name] = ps.name == "session" ? "ses_1" : "<tekst>"; break;
+				    case ParamType::Number: example[ps.name] = 1.0; break;
+				    case ParamType::Integer: example[ps.name] = 1; break;
+				    case ParamType::Boolean: example[ps.name] = true; break;
+				    case ParamType::Vec3: example[ps.name] = json::array({0, 0, 0}); break;
+				    case ParamType::Mat9: example[ps.name] = json::array({1, 0, 0, 0, 1, 0, 0, 0, 1}); break;
+				    case ParamType::Object: example[ps.name] = json::object(); break;
+				    case ParamType::Any: example[ps.name] = nullptr; break;
+				    }
+			    }
+			    auto spec = spec_json(c);
+			    spec["example_request"] = json {{"protocol", 1}, {"command", c.name}, {"params", example}};
+			    spec["supports_dry_run"] = c.requires_edit_session;
+			    return spec;
+		    }
+		    throw OfflineError("unknown_command", "nieznane polecenie", {{"command", p.str("name")}});
+	    });
+
 	add("backend_info", "Opis backendu i kontraktu: wersja kontraktu, funkcje dostępne i zarezerwowane dla backendu natywnego.", {},
 	    false, false, [](CommandApi& api, const Params&) {
 		    json features = json::object();
@@ -128,11 +188,13 @@ std::vector<CommandSpec> build_commands() {
 	add("find_vobs", "Wyszukuje VOby po fragmencie nazwy, typie i wizualizacji.",
 	    {req("session", S, "Identyfikator sesji"), opt("name_contains", S, "Fragment nazwy (bez wielkości liter)"),
 	     opt("type", S, "Dokładna nazwa typu VOb, np. zCVob"), opt("visual_contains", S, "Fragment nazwy wizualizacji"),
-	     opt("limit", I, "Maksymalna liczba zwracanych obiektów (domyślnie 100, maks. 1000)")},
+	     opt("limit", I, "Maksymalna liczba zwracanych obiektów (domyślnie 100, maks. 1000)"),
+	     opt("offset", I, "Liczba pominiętych wyników (stronicowanie)")},
 	    false, false, [](CommandApi& api, const Params& p) {
 		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 1000));
+		    auto offset = static_cast<size_t>(std::max<int64_t>(p.integer("offset", 0), 0));
 		    return api.session(p).find_vobs(p.opt_str("name_contains"), p.opt_str("type"), p.opt_str("visual_contains"),
-		                                    limit);
+		                                    limit, offset);
 	    });
 
 	add("get_hierarchy", "Hierarchia VObów (drzewo) od korzeni lub wskazanego obiektu.",
@@ -151,10 +213,11 @@ std::vector<CommandSpec> build_commands() {
 
 	add("list_waypoints", "Lista punktów WayNet (opcjonalnie tylko freepointy).",
 	    {req("session", S, "Identyfikator sesji"), opt("main_list_only", B, "Tylko punkty z listy głównej pliku (flaga free_point w ZenKit)"),
-	     opt("limit", I, "Maksymalna liczba zwracanych punktów (domyślnie 200)")},
+	     opt("limit", I, "Maksymalna liczba zwracanych punktów (domyślnie 200)"), opt("offset", I, "Liczba pominiętych wyników")},
 	    false, false, [](CommandApi& api, const Params& p) {
 		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 200), 1, 5000));
-		    return api.session(p).list_waypoints(p.boolean("main_list_only", false), limit);
+		    auto offset = static_cast<size_t>(std::max<int64_t>(p.integer("offset", 0), 0));
+		    return api.session(p).list_waypoints(p.boolean("main_list_only", false), limit, offset);
 	    });
 
 	add("list_freepoints", "Freepointy: VOby zCVobSpot (zwykle FP_*).",
@@ -634,6 +697,15 @@ json CommandApi::execute(const json& request) {
 			throw OfflineError("invalid_request", "żądanie musi być obiektem z polem \"command\"");
 		}
 		command = request["command"].get<std::string>();
+		if (request.contains("protocol")) {
+			// Zgodność: ta sama wersja główna (1.x). Starsze/nowsze główne wersje są odrzucane jawnie.
+			auto pv = request["protocol"];
+			std::string text = pv.is_string() ? pv.get<std::string>() : (pv.is_number() ? std::to_string(pv.get<int>()) : "");
+			if (text.empty() || text.substr(0, text.find('.')) != std::to_string(kProtocol)) {
+				throw OfflineError("unsupported_protocol", "nieobsługiwana wersja protokołu",
+				                   {{"requested", pv}, {"supported", std::to_string(kProtocol) + ".x"}});
+			}
+		}
 		json params_json = request.value("params", json::object());
 		if (!params_json.is_object()) {
 			throw OfflineError("invalid_params", "pole \"params\" musi być obiektem");
@@ -672,11 +744,42 @@ json CommandApi::execute(const json& request) {
 		}
 
 		Params params(params_json);
-		json result = spec.handler(*this, params);
+		bool dry_run = request.value("dry_run", false);
+		json result;
+		json dry_changes;
+		if (dry_run) {
+			static const std::set<std::string> no_dry = {"commit_edit", "rollback_edit", "undo", "redo", "batch", "replay"};
+			if (!spec.requires_edit_session || no_dry.count(command) || !params_json.contains("session")) {
+				throw OfflineError("dry_run_unsupported", "dry_run dotyczy poleceń zmieniających obiekty w sesji edycji",
+				                   {{"command", command}});
+			}
+			auto& sess = session(params);
+			size_t mark = sess.history_mark(); // błąd no_edit_session, gdy sesja edycji nie jest aktywna
+			try {
+				result = spec.handler(*this, params);
+				dry_changes = sess.changes_since(mark);
+			} catch (...) {
+				sess.rollback_to(mark);
+				throw;
+			}
+			sess.rollback_to(mark);
+		} else {
+			result = spec.handler(*this, params);
+		}
 
-		json response = {{"ok", true}, {"command", command}, {"result", result}};
-		if (spec.requires_edit_session) {
-			response["note"] = "polecenie zmienia stan w sesji edycji; zatwierdź commit_edit, aby zachować raport";
+		json response = {{"ok", true}, {"command", command}, {"protocol", kProtocol}, {"result", result}};
+		if (request.contains("id")) response["id"] = request["id"];
+		if (dry_run) {
+			response["dry_run"] = true;
+			response["planned_changes"] = dry_changes;
+			response["note"] = "dry_run: zmiany zostały wykonane i natychmiast cofnięte; stos redo został wyczyszczony";
+		} else {
+			if (spec.requires_edit_session) {
+				response["note"] = "polecenie zmienia stan w sesji edycji; zatwierdź commit_edit, aby zachować raport";
+			}
+			if ((spec.requires_edit_session || command == "begin_edit") && params_json.contains("session")) {
+				journal_.push_back(request);
+			}
 		}
 		return response;
 	} catch (OfflineError const& e) {
@@ -686,6 +789,53 @@ json CommandApi::execute(const json& request) {
 	} catch (std::exception const& e) {
 		return error_response(command, "internal_error", e.what(), json::object());
 	}
+}
+
+json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic, const std::optional<std::string>& session_id,
+                           bool dry_run) {
+	if (!commands.is_array()) throw OfflineError("invalid_params", "commands musi być tablicą żądań");
+	if (commands.size() > 10000) throw OfflineError("invalid_params", "zbyt wiele poleceń w jednym wsadzie (max 10000)");
+	WorldSession* sess = nullptr;
+	size_t mark = 0;
+	if (atomic || dry_run) {
+		if (!session_id) throw OfflineError("invalid_params", "atomic i dry_run wymagają parametru session");
+		auto it = sessions_.find(*session_id);
+		if (it == sessions_.end()) throw OfflineError("unknown_session", "nieznana sesja", {{"session", *session_id}});
+		sess = it->second.get();
+		mark = sess->history_mark();
+	}
+	json results = json::array();
+	long failed = -1;
+	size_t journal_before = journal_.size();
+	for (size_t i = 0; i < commands.size(); ++i) {
+		auto const& c = commands[i];
+		if (c.is_object() && (c.value("command", "") == "batch" || c.value("command", "") == "replay")) {
+			results.push_back(error_response("batch", "nested_batch", "zagnieżdżone wsady nie są dozwolone", json::object()));
+			if (failed < 0) failed = static_cast<long>(i);
+		} else {
+			auto r = execute(c);
+			if (!r["ok"].get<bool>() && failed < 0) failed = static_cast<long>(i);
+			results.push_back(std::move(r));
+		}
+		if (failed >= 0 && (stop_on_error || atomic)) break;
+	}
+	json out {{"executed", results.size()}, {"failed_index", failed >= 0 ? json(failed) : json(nullptr)}, {"results", results}};
+	if (sess) {
+		if (dry_run) {
+			out["planned_changes"] = sess->changes_since(mark);
+			sess->rollback_to(mark);
+			journal_.resize(journal_before);
+			out["rolled_back"] = true;
+			out["dry_run"] = true;
+		} else if (atomic && failed >= 0) {
+			sess->rollback_to(mark);
+			journal_.resize(journal_before);
+			out["rolled_back"] = true;
+		} else {
+			out["rolled_back"] = false;
+		}
+	}
+	return out;
 }
 
 json CommandApi::execute_line(std::string_view line) {

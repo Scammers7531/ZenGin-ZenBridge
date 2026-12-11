@@ -1533,3 +1533,79 @@ TEST_CASE("references, safe rename, reparent, grouping, group rotation, replace 
 	dst->undo(1);
 	CHECK(dst->summary()["vob_count"] == 0);
 }
+
+TEST_CASE("command interface: protocol, ids, dry run, atomic batch, journal and replay, pagination") {
+	CommandApi api;
+	auto src = make_fixture("iface.zen", true);
+	auto opened = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}, {"id", "req-1"}});
+	REQUIRE(opened["ok"] == true);
+	CHECK(opened["id"] == "req-1");
+	CHECK(opened["protocol"] == 1);
+	auto sid = opened["result"]["session"].get<std::string>();
+
+	CHECK(api.execute({{"command", "capabilities"}, {"protocol", 2}})["error"]["code"] == "unsupported_protocol");
+	CHECK(api.execute({{"command", "capabilities"}, {"protocol", "1.7"}})["ok"] == true);
+
+	// dry_run wymaga sesji edycji i niczego nie zmienia.
+	json mv {{"command", "move_object"}, {"params", {{"session", sid}, {"id", "vob:2"}, {"position", json::array({5, 5, 5})}}}, {"dry_run", true}};
+	CHECK(api.execute(mv)["error"]["code"] == "no_edit_session");
+	REQUIRE(api.execute({{"command", "begin_edit"}, {"params", {{"session", sid}}}})["ok"] == true);
+	auto dry = api.execute(mv);
+	REQUIRE(dry["ok"] == true);
+	CHECK(dry["dry_run"] == true);
+	CHECK(dry["planned_changes"].size() == 1);
+	auto obj = api.execute({{"command", "get_object"}, {"params", {{"session", sid}, {"id", "vob:2"}}}});
+	CHECK(obj["result"]["position"][0] != 5.0);
+	CHECK(api.execute({{"command", "changes"}, {"params", {{"session", sid}}}})["result"]["changes"].size() == 0);
+	CHECK(api.execute({{"command", "undo"}, {"params", {{"session", sid}}}, {"dry_run", true}})["error"]["code"] == "dry_run_unsupported");
+	CHECK(api.execute({{"command", "find_vobs"}, {"params", {{"session", sid}}}, {"dry_run", true}})["error"]["code"] == "dry_run_unsupported");
+
+	// Wsad atomowy: druga komenda błędna => pierwsza cofnięta.
+	json bad_batch {{"command", "batch"},
+	                {"params", {{"session", sid}, {"atomic", true},
+	                            {"commands", json::array({json {{"command", "move_object"}, {"params", {{"session", sid}, {"id", "vob:2"}, {"position", json::array({9, 9, 9})}}}},
+	                                                      json {{"command", "move_object"}, {"params", {{"session", sid}, {"id", "vob:99"}, {"position", json::array({1, 1, 1})}}}}})}}}};
+	auto br = api.execute(bad_batch);
+	REQUIRE(br["ok"] == true);
+	CHECK(br["result"]["failed_index"] == 1);
+	CHECK(br["result"]["rolled_back"] == true);
+	CHECK(api.execute({{"command", "changes"}, {"params", {{"session", sid}}}})["result"]["changes"].size() == 0);
+
+	// Wsad udany => zmiany zostają i trafiają do dziennika; replay w innej sesji daje ten sam stan.
+	json ok_batch {{"command", "batch"},
+	               {"params", {{"session", sid}, {"atomic", true},
+	                           {"commands", json::array({json {{"command", "set_property"}, {"params", {{"session", sid}, {"id", "vob:2"}, {"field", "name"}, {"value", "PRZEPISANY"}}}},
+	                                                     json {{"command", "move_object"}, {"params", {{"session", sid}, {"id", "vob:2"}, {"position", json::array({7, 0, 0})}}}}})}}}};
+	REQUIRE(api.execute(ok_batch)["result"]["rolled_back"] == false);
+	auto journal = api.execute({{"command", "journal"}, {"params", {{"session", sid}}}});
+	CHECK(journal["result"]["count"].get<int>() >= 3); // begin_edit + 2 zmiany
+
+	auto opened2 = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}});
+	auto sid2 = opened2["result"]["session"].get<std::string>();
+	api.execute({{"command", "begin_edit"}, {"params", {{"session", sid2}}}});
+	json edits = json::array();
+	for (auto const& r : journal["result"]["requests"]) {
+		if (r["command"] == "set_property" || r["command"] == "move_object") edits.push_back(r);
+	}
+	auto rp = api.execute({{"command", "replay"}, {"params", {{"session", sid2}, {"requests", edits}}}});
+	REQUIRE(rp["ok"] == true);
+	CHECK(rp["result"]["failed_index"].is_null());
+	auto fp1 = api.execute({{"command", "get_object"}, {"params", {{"session", sid}, {"id", "vob:2"}}}})["result"];
+	auto fp2 = api.execute({{"command", "get_object"}, {"params", {{"session", sid2}, {"id", "vob:2"}}}})["result"];
+	CHECK(fp1 == fp2);
+
+	// Stronicowanie.
+	auto page1 = api.execute({{"command", "find_vobs"}, {"params", {{"session", sid}, {"limit", 2}}}})["result"];
+	auto page2 = api.execute({{"command", "find_vobs"}, {"params", {{"session", sid}, {"limit", 2}, {"offset", 2}}}})["result"];
+	CHECK(page1["has_more"] == true);
+	CHECK(page1["objects"][0]["id"] != page2["objects"][0]["id"]);
+
+	// Opis polecenia z przykładem.
+	auto d = api.execute({{"command", "describe_command"}, {"params", {{"name", "move_object"}}}});
+	CHECK(d["result"]["example_request"]["command"] == "move_object");
+	CHECK(d["result"]["supports_dry_run"] == true);
+	CHECK(api.execute({{"command", "describe_command"}, {"params", {{"name", "nie_ma"}}}})["ok"] == false);
+	// Zagnieżdżony wsad jest odrzucany.
+	auto nested = api.execute({{"command", "batch"}, {"params", {{"commands", json::array({json {{"command", "batch"}, {"params", {{"commands", json::array()}}}}})}}}});
+	CHECK(nested["result"]["failed_index"] == 0);
+}

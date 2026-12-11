@@ -100,7 +100,10 @@ public:
 	WorldSession& session(const Params& params);
 	WorldSession& open_session(const std::filesystem::path& path, bool isolated_check = true);
 	void close_session(const std::string& id);
+	nlohmann::json run_batch(const nlohmann::json& commands, bool stop_on_error, bool atomic,
+	                         const std::optional<std::string>& session_id, bool dry_run);
 	AssetCatalog& assets() { return assets_; }
+	[[nodiscard]] const std::vector<nlohmann::json>& journal() const { return journal_; }
 	[[nodiscard]] const std::map<std::string, std::unique_ptr<WorldSession>>& session_map() const { return sessions_; }
 	[[nodiscard]] const std::vector<CommandSpec>& commands() const { return commands_; }
 
@@ -110,6 +113,7 @@ private:
 	AssetCatalog assets_;
 	uint64_t next_session_ = 1;
 	std::filesystem::path verifier_;
+	std::vector<nlohmann::json> journal_;
 	unsigned open_timeout_ms_ = 120000;
 };
 

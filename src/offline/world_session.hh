@@ -52,11 +52,11 @@ public:
 	[[nodiscard]] nlohmann::json find_vobs(std::optional<std::string> name_contains,
 	                                       std::optional<std::string> type,
 	                                       std::optional<std::string> visual_contains,
-	                                       size_t limit) const;
+	                                       size_t limit, size_t offset = 0) const;
 	[[nodiscard]] nlohmann::json hierarchy(std::optional<std::string> root_id, int max_depth) const;
 	[[nodiscard]] nlohmann::json get_object(const std::string& id) const;
 	[[nodiscard]] nlohmann::json waynet_summary() const;
-	[[nodiscard]] nlohmann::json list_waypoints(bool main_list_only, size_t limit) const;
+	[[nodiscard]] nlohmann::json list_waypoints(bool main_list_only, size_t limit, size_t offset = 0) const;
 	/// Freepointy (VOby zCVobSpot, zwykle FP_*) oraz raport do potwierdzenia interpretacji na prawdziwych danych.
 	[[nodiscard]] nlohmann::json list_freepoints(size_t limit) const;
 	// --- Analiza WayNet (graf; nie nawigacja silnika) ---
@@ -128,6 +128,12 @@ public:
 	nlohmann::json undo(size_t steps = 1);
 	nlohmann::json redo(size_t steps = 1);
 	[[nodiscard]] nlohmann::json changes() const;
+	/// Znacznik historii do podglądu (dry-run) i transakcji wsadowych; wymaga aktywnej sesji edycji.
+	[[nodiscard]] size_t history_mark() const;
+	/// Raport zmian wykonanych po znaczniku.
+	[[nodiscard]] nlohmann::json changes_since(size_t mark) const;
+	/// Cofa wszystkie operacje po znaczniku i usuwa je (także stos redo).
+	void rollback_to(size_t mark);
 
 	// --- Operacje edycji (wymagają aktywnej sesji edycji) ---
 	nlohmann::json set_property(const std::string& id, const std::string& field, const nlohmann::json& value);

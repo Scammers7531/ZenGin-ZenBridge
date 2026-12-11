@@ -387,7 +387,7 @@ json WorldSession::summary() const {
 json WorldSession::find_vobs(std::optional<std::string> name_contains,
                              std::optional<std::string> type,
                              std::optional<std::string> visual_contains,
-                             size_t limit) const {
+                             size_t limit, size_t offset) const {
 	auto lower = [](std::string s) {
 		for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 		return s;
@@ -405,9 +405,10 @@ json WorldSession::find_vobs(std::optional<std::string> name_contains,
 		if (type && vob_type_name(vob_type_of(o)) != *type) return;
 		if (vneedle && (!o.visual || lower(o.visual->name).find(*vneedle) == std::string::npos)) return;
 		++total;
-		if (matches.size() < limit) matches.push_back(vob_json(o, false));
+		if (total > offset && matches.size() < limit) matches.push_back(vob_json(o, false));
 	});
-	return json {{"total_matches", total}, {"returned", matches.size()}, {"objects", matches}};
+	return json {{"total_matches", total}, {"returned", matches.size()}, {"offset", offset},
+	             {"has_more", offset + matches.size() < total}, {"objects", matches}};
 }
 
 json WorldSession::hierarchy(std::optional<std::string> root_id, int max_depth) const {
@@ -479,7 +480,7 @@ json WorldSession::waynet_summary() const {
 	};
 }
 
-json WorldSession::list_waypoints(bool main_list_only, size_t limit) const {
+json WorldSession::list_waypoints(bool main_list_only, size_t limit, size_t offset) const {
 	json items = json::array();
 	size_t total = 0;
 	const auto* wn = world_->way_net.get();
@@ -489,7 +490,7 @@ json WorldSession::list_waypoints(bool main_list_only, size_t limit) const {
 			if (!p) continue;
 			if (main_list_only && !p->free_point) continue;
 			++total;
-			if (items.size() >= limit) continue;
+			if (total <= offset || items.size() >= limit) continue;
 			size_t degree = 0;
 			for (auto const& e : wn->edges) {
 				if (e.first == p || e.second == p) ++degree;
@@ -506,7 +507,8 @@ json WorldSession::list_waypoints(bool main_list_only, size_t limit) const {
 			});
 		}
 	}
-	return json {{"total", total}, {"returned", items.size()}, {"items", items}};
+	return json {{"total", total}, {"returned", items.size()}, {"offset", offset},
+	             {"has_more", offset + items.size() < total}, {"items", items}};
 }
 
 json WorldSession::list_freepoints(size_t limit) const {
@@ -789,6 +791,29 @@ json WorldSession::redo(size_t steps) {
 		++done;
 	}
 	return json {{"redone_steps", done}, {"remaining_undo", cursor_}, {"available_redo", ops_.size() - cursor_}};
+}
+
+size_t WorldSession::history_mark() const {
+	if (!edit_active_) throw OfflineError("no_edit_session", "brak aktywnej sesji edycji");
+	return cursor_;
+}
+
+json WorldSession::changes_since(size_t mark) const {
+	json report = json::array();
+	for (size_t i = mark; i < cursor_ && i < ops_.size(); ++i) {
+		if (ops_[i].change) report.push_back(ops_[i].change->to_json());
+	}
+	return report;
+}
+
+void WorldSession::rollback_to(size_t mark) {
+	if (!edit_active_) throw OfflineError("no_edit_session", "brak aktywnej sesji edycji");
+	while (cursor_ > mark) {
+		ops_[cursor_ - 1].undo();
+		--cursor_;
+		reindex();
+	}
+	ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(mark), ops_.end());
 }
 
 json WorldSession::changes() const {
