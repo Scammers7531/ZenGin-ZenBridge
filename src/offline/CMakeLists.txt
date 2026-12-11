@@ -1,0 +1,19 @@
+add_library(zenbridge_offline
+  errors.hh
+  vob_types.hh
+  vob_types.cc
+  world_session.hh
+  world_session.cc
+  command_api.hh
+  command_api.cc
+)
+target_include_directories(zenbridge_offline PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(zenbridge_offline PUBLIC zenkit nlohmann_json::nlohmann_json)
+if(MSVC)
+  target_compile_options(zenbridge_offline PRIVATE /W4 /permissive-)
+else()
+  target_compile_options(zenbridge_offline PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(zenbridge-offline cli_main.cc)
+target_link_libraries(zenbridge-offline PRIVATE zenbridge_offline)
