@@ -6,6 +6,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-11 — backend offline, etap 6 (kolejka: [docs/QUEUE_PL.md](docs/QUEUE_PL.md))
+- Kopia zapasowa pliku źródłowego przed zapisem (`backup_dir`, suma FNV-1a 64) i limit rozmiaru otwieranego świata (`file_too_large`).
+- WayNet: `rename_waypoints_prefix`, `merge_waypoints`, `find_close_waypoints` (87 poleceń).
+- Testy uszkodzonych archiwów VDF (śmieci, pusty, brak pliku, obcięcia) — bez awarii.
+
 ### 2026-12-11 — backend offline, etap 5
 - 84 polecenia ([docs/COMMANDS_OFFLINE.md](docs/COMMANDS_OFFLINE.md)): analiza WayNet (ścieżki, osiągalność, izolowane części, eksport/import), relacje VOb (reparent, referencje, bezpieczna zmiana nazwy, grupy, kopiowanie między światami), `batch` z `atomic`/`dry_run`, `journal`/`replay`, `describe_command`, stronicowanie, wersja protokołu.
 - Katalog VDF: wiele archiwów z priorytetami, duplikaty, porównanie, bezpieczne wypakowanie, zależności, miniatury, tworzenie archiwów.

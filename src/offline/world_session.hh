@@ -159,13 +159,21 @@ public:
 	                            const std::array<float, 3>& direction, bool in_main_list);
 	nlohmann::json remove_waypoint(const std::string& name, bool remove_edges);
 	nlohmann::json set_waypoint(const std::string& name, const std::string& field, const nlohmann::json& value);
+	/// Zmienia prefiks nazw waypointów (atomowo; błąd przy kolizji nazw, nic nie zmienia).
+	nlohmann::json rename_waypoints_prefix(const std::string& from_prefix, const std::string& to_prefix);
+	/// Scala `drop` w `keep`: krawędzie `drop` przechodzą na `keep` (bez pętli i duplikatów), potem `drop` jest usuwany.
+	nlohmann::json merge_waypoints(const std::string& keep, const std::string& drop);
+	/// Pary waypointów bliżej niż `tolerance` (tylko odczyt).
+	[[nodiscard]] nlohmann::json find_close_waypoints(float tolerance, size_t limit) const;
 	nlohmann::json connect_waypoints(const std::string& a, const std::string& b);
 	nlohmann::json disconnect_waypoints(const std::string& a, const std::string& b);
 	nlohmann::json remove_object(const std::string& id, bool recursive);
 	nlohmann::json duplicate_object(const std::string& id, const std::array<float, 3>& offset);
 
 	// --- Zapis (EKSPERYMENTALNY, domyślnie wyłączony w interfejsie) ---
-	nlohmann::json save_experimental(const std::filesystem::path& output);
+	/// `backup_dir` (opcjonalnie): przed zapisem plik źródłowy jest kopiowany do tego katalogu
+	/// (`<nazwa>.<fnv1a64>.bak`) i weryfikowany sumą kontrolną FNV-1a 64 (wykrywa przypadkowe uszkodzenia, nie jest kryptograficzna).
+	nlohmann::json save_experimental(const std::filesystem::path& output, const std::filesystem::path& backup_dir = {});
 
 	/// Program używany do weryfikacji zapisu w osobnym procesie (zenbridge-offline --fingerprint).
 	void set_verifier(std::filesystem::path exe, unsigned timeout_ms = 120000,

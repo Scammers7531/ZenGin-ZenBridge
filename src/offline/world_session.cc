@@ -1659,6 +1659,85 @@ json WorldSession::set_waypoint(const std::string& name, const std::string& fiel
 	return json {{"name", wp->name}, {"before", before}, {"after", after}};
 }
 
+json WorldSession::rename_waypoints_prefix(const std::string& from_prefix, const std::string& to_prefix) {
+	require_edit("rename_waypoints_prefix");
+	if (from_prefix.empty()) throw OfflineError("invalid_params", "from_prefix nie może być pusty");
+	if (!world_->way_net) throw OfflineError("no_waynet", "świat nie ma WayNetu");
+	std::map<std::string, std::string> plan;
+	std::set<std::string> after;
+	for (auto const& p : world_->way_net->points) {
+		if (!p) continue;
+		if (p->name.rfind(from_prefix, 0) == 0) {
+			auto n = to_prefix + p->name.substr(from_prefix.size());
+			plan[p->name] = n;
+			after.insert(n);
+		}
+	}
+	for (auto const& p : world_->way_net->points) {
+		if (p && !plan.count(p->name) && after.count(p->name)) {
+			throw OfflineError("waypoint_exists", "zmiana nazw spowodowałaby kolizję z istniejącą nazwą", {{"name", p->name}});
+		}
+	}
+	if (after.size() != plan.size()) throw OfflineError("waypoint_exists", "zmiana nazw spowodowałaby zduplikowane nazwy");
+	// Dwuetapowo przez nazwy tymczasowe, aby zamiany prefiksów nie kolidowały w trakcie.
+	return atomically([&]() {
+		size_t i = 0;
+		std::map<std::string, std::string> tmp;
+		for (auto const& [from, to] : plan) {
+			auto t = "__zbtmp_" + std::to_string(i++);
+			set_waypoint(from, "name", t);
+			tmp[t] = to;
+		}
+		for (auto const& [t, to] : tmp) set_waypoint(t, "name", to);
+		return json {{"renamed", plan.size()}};
+	});
+}
+
+json WorldSession::merge_waypoints(const std::string& keep, const std::string& drop) {
+	require_edit("merge_waypoints");
+	auto pk = find_waypoint(keep);
+	auto pd = find_waypoint(drop);
+	if (pk == pd) throw OfflineError("invalid_params", "keep i drop to ten sam punkt");
+	std::vector<std::string> neighbours;
+	for (auto const& e : world_->way_net->edges) {
+		if (e.first == pd && e.second) neighbours.push_back(e.second->name);
+		else if (e.second == pd && e.first) neighbours.push_back(e.first->name);
+	}
+	return atomically([&]() {
+		size_t moved = 0;
+		remove_waypoint(drop, true);
+		for (auto const& n : neighbours) {
+			if (n == keep) continue;
+			auto other = find_waypoint(n);
+			if (find_edge(pk.get(), other.get()) >= 0) continue;
+			connect_waypoints(keep, n);
+			++moved;
+		}
+		return json {{"kept", keep}, {"dropped", drop}, {"edges_moved", moved}};
+	});
+}
+
+json WorldSession::find_close_waypoints(float tolerance, size_t limit) const {
+	json pairs = json::array();
+	size_t total = 0;
+	if (world_->way_net) {
+		auto const& pts = world_->way_net->points;
+		for (size_t i = 0; i < pts.size(); ++i) {
+			for (size_t j = i + 1; j < pts.size(); ++j) {
+				if (!pts[i] || !pts[j]) continue;
+				float dx = pts[i]->position.x - pts[j]->position.x, dy = pts[i]->position.y - pts[j]->position.y,
+				      dz = pts[i]->position.z - pts[j]->position.z;
+				float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+				if (dist <= tolerance) {
+					++total;
+					if (pairs.size() < limit) pairs.push_back({{"a", pts[i]->name}, {"b", pts[j]->name}, {"distance", dist}});
+				}
+			}
+		}
+	}
+	return json {{"pairs", pairs}, {"total", total}, {"tolerance", tolerance}};
+}
+
 json WorldSession::connect_waypoints(const std::string& a, const std::string& b) {
 	require_edit("connect_waypoints");
 	auto pa = find_waypoint(a);
@@ -1708,7 +1787,29 @@ json WorldSession::fingerprint_file(const std::filesystem::path& path) {
 	return world_fingerprint(*world);
 }
 
-json WorldSession::save_experimental(const std::filesystem::path& output) {
+namespace {
+// FNV-1a 64: tania suma kontrolna do wykrywania przypadkowych uszkodzeń kopii (nie zabezpiecza przed celowym podrobieniem).
+bool fnv1a64_file(const std::filesystem::path& path, std::uint64_t& out, std::uintmax_t& size) {
+	std::ifstream in(path, std::ios::binary);
+	if (!in) return false;
+	std::uint64_t h = 1469598103934665603ULL;
+	size = 0;
+	std::vector<char> buf(1 << 16);
+	while (in) {
+		in.read(buf.data(), static_cast<std::streamsize>(buf.size()));
+		auto n = in.gcount();
+		for (std::streamsize i = 0; i < n; ++i) {
+			h ^= static_cast<unsigned char>(buf[static_cast<std::size_t>(i)]);
+			h *= 1099511628211ULL;
+		}
+		size += static_cast<std::uintmax_t>(n);
+	}
+	out = h;
+	return true;
+}
+} // namespace
+
+json WorldSession::save_experimental(const std::filesystem::path& output, const std::filesystem::path& backup_dir) {
 	if (edit_active_) {
 		throw OfflineError("edit_active", "zapis wymaga zatwierdzenia lub wycofania sesji edycji (commit_edit / rollback_edit)");
 	}
@@ -1730,6 +1831,29 @@ json WorldSession::save_experimental(const std::filesystem::path& output) {
 	auto pre = validate();
 	if (!pre["ok"].get<bool>()) {
 		throw OfflineError("invalid_world", "stan świata w pamięci nie przechodzi walidacji", pre);
+	}
+
+	json backup_info = nullptr;
+	if (!backup_dir.empty()) {
+		std::error_code bec;
+		std::filesystem::create_directories(backup_dir, bec);
+		std::uint64_t h1 = 0, h2 = 0;
+		std::uintmax_t sz1 = 0, sz2 = 0;
+		if (!fnv1a64_file(source_, h1, sz1)) {
+			throw OfflineError("backup_failed", "nie można odczytać pliku źródłowego do kopii zapasowej", {{"source", source_.string()}});
+		}
+		char hex[17];
+		std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(h1));
+		auto bak = backup_dir / (source_.filename().string() + "." + hex + ".bak");
+		if (!std::filesystem::exists(bak, bec)) {
+			std::filesystem::copy_file(source_, bak, std::filesystem::copy_options::none, bec);
+			if (bec) throw OfflineError("backup_failed", "kopia zapasowa nie powiodła się", {{"error", bec.message()}});
+		}
+		if (!fnv1a64_file(bak, h2, sz2) || h1 != h2 || sz1 != sz2) {
+			std::filesystem::remove(bak, bec);
+			throw OfflineError("backup_failed", "suma kontrolna kopii zapasowej nie zgadza się; zapis przerwany");
+		}
+		backup_info = {{"path", bak.string()}, {"bytes", sz1}, {"fnv1a64", hex}};
 	}
 
 	auto work = std::filesystem::path(output.string() + ".zbtmp"); // zapis i weryfikacja na pliku tymczasowym
@@ -1809,6 +1933,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output) {
 	     "po ponownym odczycie (osobny proces) zgodne: każdy VOb (typ, nazwa, transformacja, wizualizacja, flagi, "
 	     "właściwości klas), WayNet, siatka (w tym materiały) i BSP. NIE sprawdzono: dataRaw, zgodność bajtowa, odczyt w grze."},
 	    {"verification", summary},
+	    {"backup", backup_info},
 	};
 }
 

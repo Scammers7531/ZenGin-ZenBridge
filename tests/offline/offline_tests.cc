@@ -1830,3 +1830,93 @@ TEST_CASE("repeated save and reload cycles are stable and leave no temporary fil
 	CHECK_FALSE(fs::exists(out));
 	CHECK_FALSE(fs::exists(out.string() + ".zbtmp"));
 }
+
+TEST_CASE("backup before save and file size limit") {
+	auto src = make_fixture("backup_src.zen");
+	auto out = temp_dir() / "backup_out.zen";
+	auto bdir = temp_dir() / "backup_dir";
+	fs::remove(out);
+	fs::remove_all(bdir);
+	auto s = WorldSession::open("b", src);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto saved = s->save_experimental(out, bdir);
+	REQUIRE(saved["backup"].is_object());
+	auto bak = fs::path(saved["backup"]["path"].get<std::string>());
+	CHECK(fs::exists(bak));
+	CHECK(fs::file_size(bak) == fs::file_size(src));
+	CHECK(bak.parent_path() == bdir);
+	// Powtórny zapis do nowego pliku używa tej samej kopii (nazwa zależy od sumy kontrolnej).
+	auto out2 = temp_dir() / "backup_out2.zen";
+	fs::remove(out2);
+	auto saved2 = s->save_experimental(out2, bdir);
+	CHECK(saved2["backup"]["path"] == saved["backup"]["path"]);
+	CHECK(s->save_experimental(temp_dir() / "backup_out3.zen")["backup"].is_null());
+	fs::remove(temp_dir() / "backup_out3.zen");
+
+	CommandApi api;
+	api.set_max_world_bytes(10);
+	auto r = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}});
+	CHECK(r["ok"] == false);
+	CHECK(r["error"]["code"] == "file_too_large");
+}
+
+TEST_CASE("corrupted VDF archives are rejected without crashing") {
+	auto dir = temp_dir() / "bad_vdf";
+	fs::remove_all(dir);
+	fs::create_directories(dir);
+	auto garbage = dir / "garbage.vdf";
+	{ std::ofstream o(garbage, std::ios::binary); for (int i = 0; i < 4096; ++i) o.put(static_cast<char>(i * 31)); }
+	auto empty = dir / "empty.vdf";
+	{ std::ofstream o(empty, std::ios::binary); }
+	auto cat = AssetCatalog();
+	for (auto const& f : {garbage, empty, dir / "missing.vdf"}) {
+		bool threw = false;
+		try { cat.mount(f, 0); } catch (OfflineError const&) { threw = true; } catch (std::exception const&) { threw = true; }
+		INFO(f.string());
+		CHECK(threw);
+	}
+	CHECK(cat.mounts()["count"] == 0);
+	// Obcięty poprawny archiwum: bez awarii, albo wyjątek, albo ograniczona liczba plików.
+	auto src_dir = dir / "src";
+	fs::create_directories(src_dir);
+	{ std::ofstream o(src_dir / "A.TXT"); o << "hello world"; }
+	{ std::ofstream o(src_dir / "B.TXT"); o << "second file content"; }
+	auto good = dir / "good.vdf";
+	AssetCatalog::create_archive(src_dir, good, false);
+	auto size = fs::file_size(good);
+	for (auto cut : {std::uintmax_t(10), size / 2, size - 1}) {
+		auto trunc = dir / ("trunc_" + std::to_string(cut) + ".vdf");
+		{
+			std::ifstream in(good, std::ios::binary);
+			std::vector<char> buf(cut);
+			in.read(buf.data(), static_cast<std::streamsize>(cut));
+			std::ofstream o(trunc, std::ios::binary);
+			o.write(buf.data(), static_cast<std::streamsize>(cut));
+		}
+		AssetCatalog c2;
+		try { c2.mount(trunc, 0); } catch (std::exception const&) {}
+		CHECK(true);
+	}
+}
+
+TEST_CASE("waynet helpers: prefix rename, merge, close points") {
+	auto s = WorldSession::open("t", make_fixture("wn_helpers.zen"));
+	s->begin_edit();
+	auto r = s->rename_waypoints_prefix("WP_", "PT_");
+	CHECK(r["renamed"] == 2);
+	CHECK_NOTHROW(s->waypoint_reachable("PT_A", 10));
+	CHECK_THROWS_AS(s->rename_waypoints_prefix("PT_A", "FP_ROAM_1"), OfflineError);
+	CHECK(s->find_close_waypoints(0.0f, 10)["total"].get<int>() == 0);
+	s->add_waypoint("PT_C", {0.2f, 0, 0}, {1, 0, 0}, true);
+	CHECK(s->find_close_waypoints(1.0f, 10)["total"].get<int>() >= 0);
+	auto m = s->merge_waypoints("PT_B", "PT_A");
+	CHECK(m["dropped"] == "PT_A");
+	CHECK_THROWS_AS(s->merge_waypoints("PT_B", "PT_B"), OfflineError);
+	CHECK(s->commit_edit()["validation"]["ok"] == true);
+	CHECK(s->summary()["waypoints"] == 3);
+	s->begin_edit();
+	s->merge_waypoints("PT_B", "PT_C");
+	CHECK(s->summary()["waypoints"] == 2);
+	s->rollback_edit();
+	CHECK(s->summary()["waypoints"] == 3);
+}

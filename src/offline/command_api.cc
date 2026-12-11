@@ -414,6 +414,25 @@ std::vector<CommandSpec> build_commands() {
 		    return data;
 	    });
 
+	add("rename_waypoints_prefix", "Zmienia prefiks nazw waypointów (atomowo, z kontrolą kolizji).",
+	    {req("session", S, "Identyfikator sesji"), req("from_prefix", S, "Obecny prefiks"), req("to_prefix", S, "Nowy prefiks")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).rename_waypoints_prefix(p.str("from_prefix"), p.str("to_prefix"));
+	    });
+
+	add("merge_waypoints", "Scala waypoint drop w keep: przenosi krawędzie i usuwa drop (atomowo).",
+	    {req("session", S, "Identyfikator sesji"), req("keep", S, "Punkt zachowany"), req("drop", S, "Punkt usuwany")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).merge_waypoints(p.str("keep"), p.str("drop"));
+	    });
+
+	add("find_close_waypoints", "Pary waypointów położone bliżej niż tolerance (kandydaci na duplikaty; tylko odczyt).",
+	    {req("session", S, "Identyfikator sesji"), opt("tolerance", N, "Odległość (domyślnie 1.0)"), opt("limit", N, "Maks. liczba par (domyślnie 100)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).find_close_waypoints(static_cast<float>(p.has("tolerance") ? p.number("tolerance") : 1.0),
+		                                              p.has("limit") ? static_cast<size_t>(p.number("limit")) : 100);
+	    });
+
 	add("waynet_import", "Dodaje węzły i krawędzie z danych zenbridge-waynet-1 (obiekt data lub plik path).",
 	    {req("session", S, "Identyfikator sesji"), opt("data", O, "Dane waynet_export"), opt("path", S, "Plik JSON z waynet_export"),
 	     opt("skip_existing", B, "Pomijaj istniejące nazwy (domyślnie false = błąd)")},
@@ -668,12 +687,15 @@ std::vector<CommandSpec> build_commands() {
 
 	add("save_experimental", "EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osobnym procesie). Domyślnie wyłączony; wymaga enabled=true.",
 	    {req("session", S, "Identyfikator sesji"), req("output", S, "Nowa ścieżka pliku .ZEN"),
-	     req("enabled", B, "Musi być true, aby zapis został wykonany")},
+	     req("enabled", B, "Musi być true, aby zapis został wykonany"),
+	     opt("backup_dir", S, "Katalog kopii zapasowej pliku źródłowego (kopia i suma kontrolna przed zapisem)")},
 	    false, true, [](CommandApi& api, const Params& p) {
 		    if (!p.boolean("enabled", false)) {
 			    throw OfflineError("experimental_disabled", "zapis jest eksperymentalny i domyślnie wyłączony");
 		    }
-		    return api.session(p).save_experimental(p.str("output"));
+		    std::filesystem::path bd;
+		    if (p.has("backup_dir")) bd = p.str("backup_dir");
+		    return api.session(p).save_experimental(p.str("output"), bd);
 	    });
 
 	add("compare_worlds", "Porównuje dwa światy (tylko odczyt): typy, nazwy, pozycje, WayNet, geometria.",
@@ -700,6 +722,13 @@ json CommandApi::catalog() const {
 
 WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool isolated_check) {
 	std::error_code ec;
+	if (max_world_bytes_ > 0 && std::filesystem::exists(path, ec)) {
+		auto sz = std::filesystem::file_size(path, ec);
+		if (!ec && sz > max_world_bytes_) {
+			throw OfflineError("file_too_large", "plik świata przekracza limit rozmiaru (set_max_world_bytes)",
+			                   {{"bytes", sz}, {"limit", max_world_bytes_}});
+		}
+	}
 	// Obcięte pliki ZEN potrafią zawiesić odczyt w ZenKit (pętla na końcu pliku), a uszkodzone mogą zakończyć proces
 	// awarią, więc przed odczytem w procesie głównym sprawdzamy plik w procesie potomnym z limitem czasu.
 	if (isolated_check && !verifier_.empty() && std::filesystem::exists(verifier_, ec) && std::filesystem::exists(path, ec)) {

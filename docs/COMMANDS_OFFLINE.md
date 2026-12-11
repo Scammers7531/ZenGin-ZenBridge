@@ -345,6 +345,30 @@ Dane WayNet (węzły, krawędzie, długości) dla wizualizacji; opcjonalnie do N
 - `session`* (string): Identyfikator sesji
 - `output` (string): Nowy plik .json
 
+## `rename_waypoints_prefix` [E]
+
+Zmienia prefiks nazw waypointów (atomowo, z kontrolą kolizji).
+
+- `session`* (string): Identyfikator sesji
+- `from_prefix`* (string): Obecny prefiks
+- `to_prefix`* (string): Nowy prefiks
+
+## `merge_waypoints` [E]
+
+Scala waypoint drop w keep: przenosi krawędzie i usuwa drop (atomowo).
+
+- `session`* (string): Identyfikator sesji
+- `keep`* (string): Punkt zachowany
+- `drop`* (string): Punkt usuwany
+
+## `find_close_waypoints`
+
+Pary waypointów położone bliżej niż tolerance (kandydaci na duplikaty; tylko odczyt).
+
+- `session`* (string): Identyfikator sesji
+- `tolerance` (number): Odległość (domyślnie 1.0)
+- `limit` (number): Maks. liczba par (domyślnie 100)
+
 ## `waynet_import` [E]
 
 Dodaje węzły i krawędzie z danych zenbridge-waynet-1 (obiekt data lub plik path).
@@ -647,6 +671,7 @@ EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osob
 - `session`* (string): Identyfikator sesji
 - `output`* (string): Nowa ścieżka pliku .ZEN
 - `enabled`* (boolean): Musi być true, aby zapis został wykonany
+- `backup_dir` (string): Katalog kopii zapasowej pliku źródłowego (kopia i suma kontrolna przed zapisem)
 
 ## `compare_worlds`
 
