@@ -1,0 +1,65 @@
+From 04888e4069922b9b7847fcafcc8226f67a4569df Mon Sep 17 00:00:00 2001
+From: ZenBridge-research <zenbridge-research@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 21:40:41 +0100
+Subject: [PATCH 1/2] build(msvc): use MSVC-compatible strftime day/month
+ format in archive headers
+
+MSVC's strftime does not support the GNU '%-d' flag; use '%#d' under _MSC_VER.
+ZenBridge research patch, base ZenKit b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89.
+---
+ src/archive/ArchiveAscii.cc   | 4 ++++
+ src/archive/ArchiveBinary.cc  | 4 ++++
+ src/archive/ArchiveBinsafe.cc | 4 ++++
+ 3 files changed, 12 insertions(+)
+
+diff --git a/src/archive/ArchiveAscii.cc b/src/archive/ArchiveAscii.cc
+index baa3e39..f71d76c 100644
+--- a/src/archive/ArchiveAscii.cc
++++ b/src/archive/ArchiveAscii.cc
+@@ -428,7 +428,11 @@ namespace zenkit {
+ 		std::time_t clk;
+ 		std::time(&clk);
+ 		auto* time = std::localtime(&clk);
++		#ifdef _MSC_VER
++		strftime(date_buffer, 20, "%#d.%#m.%Y %H:%M:%S", time); // ZenBridge research patch: MSVC has no %-d
++#else
+ 		strftime(date_buffer, 20, "%-d.%-m.%Y %H:%M:%S", time);
++#endif
+ 
+ 		this->_m_write->write_line("ZenGin Archive");
+ 		this->_m_write->write_line("ver 1");
+diff --git a/src/archive/ArchiveBinary.cc b/src/archive/ArchiveBinary.cc
+index 6175abc..39bde0e 100644
+--- a/src/archive/ArchiveBinary.cc
++++ b/src/archive/ArchiveBinary.cc
+@@ -244,7 +244,11 @@ namespace zenkit {
+ 		std::time_t clk;
+ 		std::time(&clk);
+ 		auto* time = std::localtime(&clk);
++		#ifdef _MSC_VER
++		strftime(date_buffer, 20, "%#d.%#m.%Y %H:%M:%S", time); // ZenBridge research patch: MSVC has no %-d
++#else
+ 		strftime(date_buffer, 20, "%-d.%-m.%Y %H:%M:%S", time);
++#endif
+ 
+ 		this->_m_write->write_line("ZenGin Archive");
+ 		this->_m_write->write_line("ver 1");
+diff --git a/src/archive/ArchiveBinsafe.cc b/src/archive/ArchiveBinsafe.cc
+index 604a890..202b36d 100644
+--- a/src/archive/ArchiveBinsafe.cc
++++ b/src/archive/ArchiveBinsafe.cc
+@@ -409,7 +409,11 @@ namespace zenkit {
+ 		std::time_t clk;
+ 		std::time(&clk);
+ 		auto* time = std::localtime(&clk);
++		#ifdef _MSC_VER
++		strftime(date_buffer, 20, "%#d.%#m.%Y %H:%M:%S", time); // ZenBridge research patch: MSVC has no %-d
++#else
+ 		strftime(date_buffer, 20, "%-d.%-m.%Y %H:%M:%S", time);
++#endif
+ 
+ 		this->_m_write->write_line("ZenGin Archive");
+ 		this->_m_write->write_line("ver 1");
+-- 
+2.56.1.windows.2
+

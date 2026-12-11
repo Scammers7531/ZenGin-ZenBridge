@@ -1,0 +1,212 @@
+From 550fa175f790da2afd4f47269041bdf43dc6a8e9 Mon Sep 17 00:00:00 2001
+From: ZenBridge-research <zenbridge-research@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 21:40:43 +0100
+Subject: [PATCH 2/2] fix(write): correct ZEN world write defects found by
+ ZenBridge round-trip tests
+
+- Mesh: write polygon_vertex/feature_indices (not the unused polygons.* arrays)
+- VobTree/World: global pre-order object numbering across all root VOBs
+- VirtualObject: fix anim_mode read precedence and anim_mode/bias write bits
+- VisualMesh/MultiResolutionMesh/Decal: G2 version identifier 64513
+- VSound, VMover, VTriggerList: correct archive field names on write
+- VLight: reset ostringstream before writing color animation list
+
+ZenBridge research patch, base ZenKit b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89.
+---
+ include/zenkit/vobs/VirtualObject.hh |  3 +++
+ include/zenkit/world/VobTree.hh      |  1 +
+ src/Mesh.cc                          |  4 ++--
+ src/World.cc                         |  4 +---
+ src/vobs/Light.cc                    |  2 +-
+ src/vobs/Sound.cc                    | 18 +++++++++---------
+ src/vobs/Trigger.cc                  |  8 ++++----
+ src/vobs/VirtualObject.cc            | 12 +++++++++---
+ src/world/VobTree.cc                 |  6 ++++++
+ 9 files changed, 36 insertions(+), 22 deletions(-)
+
+diff --git a/include/zenkit/vobs/VirtualObject.hh b/include/zenkit/vobs/VirtualObject.hh
+index 325bed2..7beb8e4 100644
+--- a/include/zenkit/vobs/VirtualObject.hh
++++ b/include/zenkit/vobs/VirtualObject.hh
+@@ -99,10 +99,12 @@ namespace zenkit {
+ 	};
+ 
+ 	struct VisualMesh final : Visual {
++		[[nodiscard]] ZKAPI uint16_t get_version_identifier(GameVersion game) const override;
+ 		ZK_OBJECT(ObjectType::zCMesh);
+ 	};
+ 
+ 	struct VisualMultiResolutionMesh final : Visual {
++		[[nodiscard]] ZKAPI uint16_t get_version_identifier(GameVersion game) const override;
+ 		ZK_OBJECT(ObjectType::zCProgMeshProto);
+ 	};
+ 
+@@ -125,6 +127,7 @@ namespace zenkit {
+ 	/// \brief Decal visual configuration for VObs.
+ 	/// \see https://zk.gothickit.dev/engine/objects/zCDecal/
+ 	struct VisualDecal final : Visual {
++		[[nodiscard]] ZKAPI uint16_t get_version_identifier(GameVersion game) const override;
+ 		ZK_OBJECT(ObjectType::zCDecal);
+ 
+ 		/// \brief The size of the decal texture as a 2-dimensional vector.
+diff --git a/include/zenkit/world/VobTree.hh b/include/zenkit/world/VobTree.hh
+index 27fae65..75c54b7 100644
+--- a/include/zenkit/world/VobTree.hh
++++ b/include/zenkit/world/VobTree.hh
+@@ -14,4 +14,5 @@ namespace zenkit {
+ 	/// \return The tree parsed.
+ 	ZKAPI std::shared_ptr<VirtualObject> parse_vob_tree(ReadArchive& in, GameVersion version);
+ 	ZKAPI void save_vob_tree(WriteArchive& w, GameVersion version, std::shared_ptr<VirtualObject> const& obj);
++ZKAPI void save_vob_forest(WriteArchive& w, GameVersion version, std::vector<std::shared_ptr<VirtualObject>> const& roots);
+ } // namespace zenkit
+diff --git a/src/Mesh.cc b/src/Mesh.cc
+index 195ce90..0e6c38d 100644
+--- a/src/Mesh.cc
++++ b/src/Mesh.cc
+@@ -331,8 +331,8 @@ namespace zenkit {
+ 						c->write_ushort(this->polygon_vertex_indices[poly.index_offset + i]);
+ 						c->write_uint(this->polygon_feature_indices[poly.index_offset + i]);
+ 					} else {
+-						c->write_uint(this->polygons.vertex_indices[poly.index_offset + i]);
+-						c->write_uint(this->polygons.feature_indices[poly.index_offset + i]);
++						c->write_uint(this->polygon_vertex_indices[poly.index_offset + i]);
++						c->write_uint(this->polygon_feature_indices[poly.index_offset + i]);
+ 					}
+ 				}
+ 			}
+diff --git a/src/World.cc b/src/World.cc
+index 90c30e6..bbb97c9 100644
+--- a/src/World.cc
++++ b/src/World.cc
+@@ -196,9 +196,7 @@ namespace zenkit {
+ 
+ 		w.write_object_begin("VobTree", "", 0);
+ 		w.write_int("childs0", this->world_vobs.size());
+-		for (auto& root : this->world_vobs) {
+-			save_vob_tree(w, version, root);
+-		}
++		save_vob_forest(w, version, this->world_vobs);
+ 		w.write_object_end();
+ 
+ 		if (w.is_save_game()) {
+diff --git a/src/vobs/Light.cc b/src/vobs/Light.cc
+index 5183385..1bc6bd2 100644
+--- a/src/vobs/Light.cc
++++ b/src/vobs/Light.cc
+@@ -101,7 +101,7 @@ namespace zenkit {
+ 			w.write_float("rangeAniFPS", this->range_animation_fps);
+ 			w.write_bool("rangeAniSmooth", this->range_animation_smooth);
+ 
+-			os.clear();
++			os.str(std::string {}); os.clear();
+ 			for (auto& c : this->color_animation_list) {
+ 				os << "(" << static_cast<int>(c.r) << " " << static_cast<int>(c.g) << " " << static_cast<int>(c.b)
+ 				   << ") ";
+diff --git a/src/vobs/Sound.cc b/src/vobs/Sound.cc
+index d0e0712..10cc203 100644
+--- a/src/vobs/Sound.cc
++++ b/src/vobs/Sound.cc
+@@ -32,15 +32,15 @@ namespace zenkit {
+ 	void VSound::save(WriteArchive& w, GameVersion version) const {
+ 		VirtualObject::save(w, version);
+ 		w.write_float("sndVolume", this->volume);
+-		w.write_enum("sndVolume", static_cast<std::uint32_t>(this->mode));
+-		w.write_float("sndVolume", this->random_delay);
+-		w.write_float("sndVolume", this->random_delay_var);
+-		w.write_bool("sndVolume", this->initially_playing);
+-		w.write_bool("sndVolume", this->ambient3d);
+-		w.write_bool("sndVolume", this->obstruction);
+-		w.write_float("sndVolume", this->cone_angle);
+-		w.write_enum("sndVolume", static_cast<std::uint32_t>(this->volume_type));
+-		w.write_float("sndVolume", this->radius);
++		w.write_enum("sndMode", static_cast<std::uint32_t>(this->mode));
++		w.write_float("sndRandDelay", this->random_delay);
++		w.write_float("sndRandDelayVar", this->random_delay_var);
++		w.write_bool("sndStartOn", this->initially_playing);
++		w.write_bool("sndAmbient3D", this->ambient3d);
++		w.write_bool("sndObstruction", this->obstruction);
++		w.write_float("sndConeAngle", this->cone_angle);
++		w.write_enum("sndVolType", static_cast<std::uint32_t>(this->volume_type));
++		w.write_float("sndRadius", this->radius);
+ 		w.write_string("sndName", this->sound_name);
+ 
+ 		if (w.is_save_game()) {
+diff --git a/src/vobs/Trigger.cc b/src/vobs/Trigger.cc
+index 23f9c29..649e9ff 100644
+--- a/src/vobs/Trigger.cc
++++ b/src/vobs/Trigger.cc
+@@ -135,9 +135,9 @@ namespace zenkit {
+ 	void VMover::save(WriteArchive& w, GameVersion version) const {
+ 		VTrigger::save(w, version);
+ 		w.write_enum("moverBehavior", static_cast<std::uint32_t>(this->behavior));
+-		w.write_float("autoLinkEnabled", this->touch_blocker_damage);
+-		w.write_float("autoLinkEnabled", this->stay_open_time_sec);
+-		w.write_bool("autoLinkEnabled", this->locked);
++		w.write_float("touchBlockerDamage", this->touch_blocker_damage);
++		w.write_float("stayOpenTimeSec", this->stay_open_time_sec);
++		w.write_bool("moverLocked", this->locked);
+ 		w.write_bool("autoLinkEnabled", this->auto_link);
+ 
+ 		if (version == GameVersion::GOTHIC_2) {
+@@ -219,7 +219,7 @@ namespace zenkit {
+ 		VTrigger::save(w, version);
+ 		w.write_enum("listProcess", static_cast<std::uint32_t>(this->mode));
+ 
+-		w.write_byte("numTargets", this->targets.size());
++		w.write_byte("numTarget", this->targets.size());
+ 		for (auto i = 0u; i < this->targets.size(); ++i) {
+ 			w.write_string("triggerTarget" + std::to_string(i), targets[i].name);
+ 			w.write_float("fireDelay" + std::to_string(i), targets[i].delay);
+diff --git a/src/vobs/VirtualObject.cc b/src/vobs/VirtualObject.cc
+index 6c23fd2..9d09764 100644
+--- a/src/vobs/VirtualObject.cc
++++ b/src/vobs/VirtualObject.cc
+@@ -106,7 +106,7 @@ namespace zenkit {
+ 			this->physics_enabled = static_cast<bool>((bit1 & 0b000000001000000u) >> 6u);
+ 
+ 			if (version == GameVersion::GOTHIC_2) {
+-				this->anim_mode = static_cast<AnimationType>(bit1 & 0b000000110000000u >> 7u);
++				this->anim_mode = static_cast<AnimationType>((bit1 & 0b000000110000000u) >> 7u);
+ 				this->bias = static_cast<std::int32_t>((bit1 & 0b011111000000000u) >> 9u);
+ 				this->ambient = static_cast<bool>((bit1 & 0b100000000000000u) >> 14u);
+ 
+@@ -239,8 +239,8 @@ namespace zenkit {
+ 			}
+ 
+ 			if (version == GameVersion::GOTHIC_2) {
+-				bit1 |= (static_cast<uint8_t>(this->anim_mode) & 2) << 7u;
+-				bit1 |= (static_cast<uint8_t>(this->bias) & 0b11111) << 13u;
++				bit1 |= (static_cast<uint8_t>(this->anim_mode) & 3) << 7u;
++				bit1 |= (static_cast<uint8_t>(this->bias) & 0b11111) << 9u;
+ 				bit1 |= this->ambient << 14u;
+ 
+ 				pw->write_ushort(bit1);
+@@ -404,4 +404,10 @@ namespace zenkit {
+ 		w.write_object("vob", this->vob.lock(), version);
+ 		w.write_object("owner", this->owner.lock(), version);
+ 	}
++uint16_t VisualMesh::get_version_identifier(GameVersion game) const { return game == GameVersion::GOTHIC_2 ? 64513 : 0; }
++
++uint16_t VisualMultiResolutionMesh::get_version_identifier(GameVersion game) const { return game == GameVersion::GOTHIC_2 ? 64513 : 0; }
++
++uint16_t VisualDecal::get_version_identifier(GameVersion game) const { return game == GameVersion::GOTHIC_2 ? 64513 : 0; }
++
+ } // namespace zenkit
+diff --git a/src/world/VobTree.cc b/src/world/VobTree.cc
+index 37134c9..2139f22 100644
+--- a/src/world/VobTree.cc
++++ b/src/world/VobTree.cc
+@@ -56,4 +56,10 @@ namespace zenkit {
+ 		uint32_t n = 0;
+ 		save_vob_tree(w, version, obj, n);
+ 	}
++	void save_vob_forest(WriteArchive& w, GameVersion version, std::vector<std::shared_ptr<VirtualObject>> const& roots) {
++		uint32_t n = 1; // global pre-order numbering; childs0 (root count) is written by the caller
++		for (auto& root : roots) {
++			save_vob_tree(w, version, root, n);
++		}
++	}
+ } // namespace zenkit
+-- 
+2.56.1.windows.2
+

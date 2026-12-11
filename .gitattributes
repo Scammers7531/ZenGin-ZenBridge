@@ -1,0 +1,3 @@
+# Łatki muszą zachować dokładne bajty (LF), niezależnie od core.autocrlf
+*.patch -text
+*.diff -text

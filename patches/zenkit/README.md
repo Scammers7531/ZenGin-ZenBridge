@@ -1,0 +1,45 @@
+# Łatki ZenKit (badawcze)
+
+Łatki przygotowane przez ZenBridge podczas badań zapisu światów (2026-12-11). **Nie są kodem produktu** i nie zostały zgłoszone do projektu ZenKit. Opis błędów i wyników: [docs/research/2026-12-11-zenkit-fixes-and-matrix.md](../../docs/research/2026-12-11-zenkit-fixes-and-matrix.md).
+
+## Baza
+
+| Pole | Wartość |
+|---|---|
+| Repozytorium | https://github.com/GothicKit/ZenKit |
+| Commit bazowy | `b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89` (gałąź `main`, 2026-11-29, `project(ZenKit VERSION 1.3.0)`) |
+| Licencja ZenKit | MIT, © 2021-2024 GothicKit Contributors — kopia: [LICENSE-ZenKit.md](LICENSE-ZenKit.md) |
+
+Łatki są pracą pochodną ZenKit i podlegają licencji MIT ZenKit (zachowaj plik licencji przy redystrybucji).
+
+## Pliki
+
+| Plik | Zakres | SHA-256 |
+|---|---|---|
+| `0001-build-msvc-use-MSVC-compatible-strftime-day-month-fo.patch` | `strftime("%-d…")` nie działa w MSVC; pod `_MSC_VER` użyto `%#d` (3 pliki `src/archive/Archive*.cc`). Bez tego zapis na Windows/MSVC nie działa. | `d9285c3f4e8af2210d077623317684ba23953290b397b15934d3a274d0144a31` |
+| `0002-fix-write-correct-ZEN-world-write-defects-found-by-Z.patch` | 7 poprawek zapisu: indeksy wielokątów (`Mesh.cc`), globalna numeracja obiektów (`save_vob_forest`), bitpole `zCVob` (`anim_mode`, `bias`), wersje wizualizacji G2 (64513), klucze `zCVobSound`/`zCMover`/`numTarget`, czyszczenie `colorAniList` (9 plików). | `eea681e11874d26d585e364c8608e3679719b68bc253de0b620b082ad853183f` |
+
+Pliki mają końce linii LF i są oznaczone w `.gitattributes` jako `-text`, aby Git na Windows ich nie konwertował.
+
+## Jak nałożyć
+
+```sh
+git clone https://github.com/GothicKit/ZenKit.git zenkit-src
+cd zenkit-src
+git checkout b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89
+git -c core.autocrlf=false checkout -- .   # tylko gdy globalnie core.autocrlf=true
+git am /ścieżka/do/ZenBridge/patches/zenkit/*.patch
+# albo bez commitów: git apply /ścieżka/do/ZenBridge/patches/zenkit/*.patch
+```
+
+Na Windows przy `core.autocrlf=true` sklonuj z `git -c core.autocrlf=false clone …`, inaczej kontekst łatek (LF) nie pasuje do plików z CRLF.
+
+## Weryfikacja (2026-12-11)
+
+- **Potwierdzone:** obie łatki nakładają się poleceniem `git am` na czysty klon `b2fb9e1`; wynikowe drzewo (`git rev-parse HEAD^{tree}` = `4920380078d4e39198e0085006792595e9e0bcd3`) jest identyczne z kopią badawczą `build/research/zenkit-src` (lokalną, nieopublikowaną), na której wykonano round-trip 6 światów.
+- **Potwierdzone (na lokalnych danych gry):** po łatkach round-trip 6 światów G2/NK — liczba VObów, hierarchia, WayNet, geometria, materiały, lightmapy i BSP zgodne; pozostają różnice `dataRaw`, `originalPose`, reprezentacja bool i chunki B020/C000 (szczegóły w badaniu).
+- **Niesprawdzone:** budowa na Linux/GCC/Clang, testy jednostkowe ZenKit po łatkach, wczytanie zapisanych światów w Spacerze lub grze.
+
+## Wcześniejsze wersje
+
+`research/zenkit-probe/zenkit-msvc-strftime.patch` i `research/zenkit-probe/zenkit-write-fixes.patch` to pierwotne łatki z badania (format `diff -ruN`, końce linii CRLF, ścieżki względne Windows). Zachowano je dla historii; **nie nakładają się czysto** przez `git apply`. Używaj łatek z tego katalogu.
