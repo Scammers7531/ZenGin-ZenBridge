@@ -2040,3 +2040,38 @@ TEST_CASE("polygon material assignment survives a verified save") {
 	auto re = WorldSession::open("r", out);
 	CHECK(re->find_polygons(1, "", 5, 0)["total"] == 1);
 }
+
+TEST_CASE("randomly mutated world files never crash or hang the main process") {
+	auto good = make_fixture("mutate_src.zen", true);
+	std::ifstream in(good, std::ios::binary);
+	std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	REQUIRE(bytes.size() > 200);
+	CommandApi api;
+	api.set_verifier_path(ZENBRIDGE_VERIFIER_EXE);
+	api.set_open_timeout_ms(2000);
+	unsigned seed = 2026;
+	auto rnd = [&]() { seed = seed * 1664525u + 1013904223u; return seed >> 8; };
+	int opened = 0, rejected = 0;
+	for (int i = 0; i < 40; ++i) {
+		auto data = bytes;
+		int flips = 1 + static_cast<int>(rnd() % 3);
+		for (int f = 0; f < flips; ++f) data[rnd() % data.size()] ^= static_cast<char>(1 + rnd() % 255);
+		auto p = temp_dir() / "mutated.zen";
+		{ std::ofstream o(p, std::ios::binary); o.write(data.data(), static_cast<std::streamsize>(data.size())); }
+		auto r = api.execute({{"command", "open_world"}, {"params", {{"path", p.string()}}}});
+		INFO("mutation " << i);
+		REQUIRE(r.contains("ok"));
+		if (r["ok"].get<bool>()) {
+			++opened;
+			auto ses = r["result"]["session"].get<std::string>();
+			// Operacje odczytu na zmutowanym świecie zwracają wynik albo ustrukturyzowany błąd.
+			auto v = api.execute({{"command", "validate"}, {"params", {{"session", ses}}}});
+			CHECK(v.contains("ok"));
+			api.execute({{"command", "close_world"}, {"params", {{"session", ses}}}});
+		} else {
+			++rejected;
+			CHECK(r["error"].contains("code"));
+		}
+	}
+	CHECK(opened + rejected == 40);
+}

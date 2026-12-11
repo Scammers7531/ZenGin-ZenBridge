@@ -6,7 +6,7 @@ Stan: 2026-12-11. Status: **W** wykonane, **C** częściowe, **N** niewykonane, 
 |---|---|---|---|
 | 4 | Zapis: wielokrotny zapis, plik tymczasowy, weryfikacja | W | `.zbtmp`, test cykli |
 | 4 | dataRaw, originalPose, nagłówki chunków, nieznane klasy | C | analiza statyczna: [badanie](research/2026-12-11-zenkit-raw-fields.md); dowód wymaga prawdziwych światów (B) |
-| 4 | Odporność na uszkodzone pliki | C | `open_world` w procesie potomnym; brak fuzzingu |
+| 4 | Odporność na uszkodzone pliki | W | `open_world` w procesie potomnym; test 40 losowych mutacji (ASan) |
 | 5 | Operacje VOb: reparent, referencje, rename, grupy, kopiowanie | W | oCNpc eksperymentalnie |
 | 6 | WayNet: analiza, ścieżki, eksport/import | W | |
 | 6 | WayNet: zmiana nazw, scalanie, bliskie punkty | W | `rename_waypoints_prefix`, `merge_waypoints`, `find_close_waypoints` |

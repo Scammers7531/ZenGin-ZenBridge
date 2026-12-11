@@ -763,11 +763,11 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 		auto tmp = std::filesystem::temp_directory_path(ec) / ("zenbridge_open_" + std::to_string(next_session_) + ".tmp");
 		auto proc = run_process(verifier_, {"--fingerprint", path.string()}, tmp, open_timeout_ms_);
 		std::filesystem::remove(tmp, ec);
-		if (proc.started && (proc.timed_out || proc.crashed)) {
+		if (proc.started && (proc.timed_out || proc.crashed || proc.exit_code != 0)) {
 			throw OfflineError("world_parse_failed",
 			                   proc.timed_out ? "odczyt świata przekroczył limit czasu (plik prawdopodobnie uszkodzony lub obcięty)"
-			                                  : "odczyt świata zakończył się awarią procesu (plik prawdopodobnie uszkodzony)",
-			                   {{"path", path.string()}, {"timed_out", proc.timed_out}, {"crashed", proc.crashed}});
+			                                  : "odczyt świata w procesie potomnym nie powiódł się lub zakończył się awarią (plik prawdopodobnie uszkodzony)",
+			                   {{"path", path.string()}, {"timed_out", proc.timed_out}, {"crashed", proc.crashed}, {"exit_code", proc.exit_code}});
 		}
 	}
 	std::string id = "ses_" + std::to_string(next_session_++);

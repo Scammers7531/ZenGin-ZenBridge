@@ -14,7 +14,7 @@ Oznaczenia wiarygodności: **potwierdzone** (test na danych syntetycznych lub do
   - `fingerprint.*` — odcisk świata (VOby z właściwościami klas, WayNet, siatka z materiałami, BSP) i różnice;
   - `waynet_analysis.*` — graf WayNet; `asset_catalog.*` — archiwa VDF/MOD i konwersje zasobów;
   - `process.*` — procesy potomne z limitem czasu (izolowane odczyty); `cli_main.cc` — wejście JSON.
-- `tests/offline/offline_tests.cc` — 53 przypadki, 1230 asercji (dane syntetyczne, test wydajności na 20 tys. VObów).
+- `tests/offline/offline_tests.cc` — 54 przypadki, 1312 asercji (dane syntetyczne, test wydajności na 20 tys. VObów).
 - `.github/workflows/offline-ci.yml` — Linux/GCC, Linux ASan+UBSan, Windows/MSVC (standardowe darmowe runnery).
 - `scripts/gen-offline-commands-doc.py` — generuje `docs/COMMANDS_OFFLINE.md`.
 
@@ -36,7 +36,7 @@ Zależności pobierane przy konfiguracji: nlohmann/json v3.11.3 (FetchContent, p
 
 ## 3. Wyniki testów (2026-12-11)
 
-- Linux/GCC 13 Debug i Release: 45/53 przypadki, 1230 asercji — **potwierdzone**.
+- Linux/GCC 13 Debug i Release: 45/54 przypadki, 1312 asercji — **potwierdzone**.
 - ASan+UBSan (lokalnie i w CI): wszystkie przypadki zaliczone — **potwierdzone**. ASan wykrył w trakcie prac: dangling reference (`std::minmax`), odczyt poza zakresem w `BspTree::load` (łatka 0003), odczyt poza zakresem w `Mesh::save` przy niespójnych indeksach cech (obejście: walidacja przed zapisem).
 - Windows/MSVC (windows-2022) w CI: kompilacja i testy zielone dla poprzednich commitów; po każdym pushu sprawdzaj wynik CI (makra Windows `near`/`far` już raz zepsuły build).
 - Wydajność, Release, syntetyczny świat 20 tys. VObów + 10 tys. wielokątów + 5 tys. waypointów: wyszukiwania i raycast w milisekundach, odcisk świata ~150 ms, cofnięcie 2000 przesunięć < 1 ms (po optymalizacji indeksowania: wcześniej 14 s). Pomiary są wypisywane przez test „performance on a synthetic large world”.
@@ -58,12 +58,12 @@ Bezpieczeństwo: `open_world` sprawdza plik w procesie potomnym z limitem czasu;
 ## 5. Ograniczenia i nierozwiązane problemy
 
 - **Zapis jest eksperymentalny i domyślnie wyłączony** (`enabled=true`). Brak potwierdzenia na prawdziwych światach i w grze.
-- Odcisk nie obejmuje `dataRaw`, `originalPose`, danych AI/menedżera zdarzeń, bajtowej zgodności ani chunków nieznanych ZenKit. Badania tych problemów (z `docs/research/`) nie były kontynuowane w tym etapie.
-- ZenKit: obcięte pliki ZEN potrafią zawiesić odczyt (potwierdzone dla pliku testowego) lub zostać odczytane bez błędu; `Texture::as_rgba8` dla P8 nie alokuje bufora (test statyczny — obejście własne); `Mesh::save` bez kontroli zakresu indeksów cech; `speed` movera bez klatek kluczowych nie jest zapisywany (zachowanie formatu, ostrzeżenie w API).
+- Odcisk nie obejmuje `dataRaw`, `originalPose`, danych AI/menedżera zdarzeń, bajtowej zgodności ani chunków nieznanych ZenKit. Analiza statyczna kodu ZenKit: [docs/research/2026-12-11-zenkit-raw-fields.md](research/2026-12-11-zenkit-raw-fields.md); dowód wymaga prawdziwych światów.
+- ZenKit: obcięte pliki ZEN potrafią zawiesić odczyt (potwierdzone dla pliku testowego) lub zostać odczytane bez błędu; `Texture::as_rgba8` dla P8 nie alokuje bufora (test statyczny — obejście własne); `Mesh::save` bez kontroli zakresu indeksów cech; `speed` movera bez klatek kluczowych nie jest zapisywany (zachowanie formatu, ostrzeżenie w API); `WayNet::load` dereferuje wskaźnik zerowy przy uszkodzonym wpisie waypointu (**potwierdzone** pod ASan na zmutowanym pliku testowym, `WayNet.cc:33`) — proces główny jest chroniony przez sprawdzenie w procesie potomnym (awaria, limit czasu lub kod wyjścia ≠ 0 daje `world_parse_failed`); łatki do ZenKit nie dodano, bo zmieniłaby sumę drzewa git sprawdzaną przez skrypt.
 - `oCNpc`: tylko minimalny NPC (instancja, nazwa, pozycja); round-trip potwierdzony syntetycznie, zachowanie w grze nieznane, brak duplikacji NPC.
 - Pozycje VOb są traktowane jako przestrzeń świata (**hipoteza**); `move_object` ma `with_children`, duplikacja/import przesuwają całe poddrzewo.
 - Odwołania między obiektami wykrywane po tekstowych właściwościach klas równych nazwie (**hipoteza**).
-- Analiza geometrii i `raycast` to matematyka na trójkątach siatki świata, bez przyspieszenia (pełne przeszukanie) i bez fizyki ZenGin; `find_overlaps` używa bboxów z pliku (obiekty dodane w sesji ich nie mają).
+- Analiza geometrii i `raycast` to matematyka na trójkątach siatki świata, z indeksem siatki XZ dla dużych siatek (≥4000 wielokątów; wynik zgodny z pełnym przeszukaniem na 300 losowych promieniach) i bez fizyki ZenGin; `find_overlaps` używa bboxów z pliku (obiekty dodane w sesji ich nie mają).
 - Mapowanie wizualizacji na pliki (3DS→MRM, MDS→MDL, MMS→MMB, TGA→-C.TEX) to heurystyka.
 - Brak: backendu natywnego, kamery, zrzutów, podglądu 3D, konwersji do 3DS/FBX (OBJ i TGA są wystarczające dla agentów), edycji geometrii, skompilowanych list freepointów.
 
