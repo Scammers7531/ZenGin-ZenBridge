@@ -5,7 +5,7 @@ Stan: 2026-12-11. Status: **W** wykonane, **C** częściowe, **N** niewykonane, 
 | Pkt | Zadanie | Status | Uwagi |
 |---|---|---|---|
 | 4 | Zapis: wielokrotny zapis, plik tymczasowy, weryfikacja | W | `.zbtmp`, test cykli |
-| 4 | dataRaw, originalPose, nagłówki chunków, nieznane klasy | B/C | analiza statyczna kodu ZenKit możliwa (zadanie 6.5); dowód wymaga prawdziwych światów |
+| 4 | dataRaw, originalPose, nagłówki chunków, nieznane klasy | C | analiza statyczna: [badanie](research/2026-12-11-zenkit-raw-fields.md); dowód wymaga prawdziwych światów (B) |
 | 4 | Odporność na uszkodzone pliki | C | `open_world` w procesie potomnym; brak fuzzingu |
 | 5 | Operacje VOb: reparent, referencje, rename, grupy, kopiowanie | W | oCNpc eksperymentalnie |
 | 6 | WayNet: analiza, ścieżki, eksport/import | W | |
