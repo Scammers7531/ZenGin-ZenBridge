@@ -2,4 +2,4 @@
 
 Główna, aktualna polska wersja znajduje się w [README.md](README.md).
 
-Opcjonalne tłumaczenie angielskie: [README_EN.md](README_EN.md).
+Opcjonalne tłumaczenie angielskie: [README.en.md](README.en.md).

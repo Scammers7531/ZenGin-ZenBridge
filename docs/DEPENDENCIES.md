@@ -1,0 +1,61 @@
+# Zależności, materiały referencyjne i licencje
+
+[English version](DEPENDENCIES.en.md)
+
+Stan 2026-12-11. **ZenBridge nie ma obecnie żadnej zatwierdzonej zależności produktu** i nie dołącza kodu stron trzecich. Licencja samego ZenBridge nie została wybrana. Identyfikacja licencji poniżej jest wstępna (plik licencji w katalogu głównym, nagłówek); pełny audyt — łącznie z historią, zasobami i warunkami dystrybucji — należy do etapu audytu.
+
+## Narzędzia programistyczne (systemowe, współdzielone)
+
+Nie są dystrybuowane z ZenBridge. Każdy deweloper instaluje je samodzielnie z oficjalnych źródeł.
+
+| Narzędzie | Wersja | Przeznaczenie | Licencja |
+|---|---|---|---|
+| Visual Studio Build Tools 2022 (MSVC 14.44, Windows SDK 10.0.22621) | 17.14.46 | kompilator i nagłówki Windows x86/x64 | licencja Microsoft Build Tools (zaakceptowana przez właściciela jako twórca indywidualny); redystrybucja tylko wg warunków Microsoft |
+| CMake | 3.31.9 | konfiguracja budowania | BSD 3-Clause |
+| Ninja | 1.12.1 (z Build Tools) | wykonywanie budowania | Apache 2.0 |
+| Git | 2.56.1 | kontrola wersji | GPL v2 |
+| PowerShell | 7.7.1 | skrypty | MIT |
+
+## Zasoby gry (lokalne, niepublikowane)
+
+| Zasób | Lokalizacja | Warunki |
+|---|---|---|
+| Gothic II: Noc Kruka 2.6 PL (kopia testowa) | `game/` | własność wydawcy; wyłącznie do lokalnych testów, zakaz publikacji |
+| G2MDK 2.6 i 2.6a (instalatory) | `reference/installers/` | EULA MDK (zaakceptowana przez właściciela); nie redystrybuować |
+| Mody w `game/launcher/` | `game/launcher/` | materiały stron trzecich; nie używać w testach i nie publikować |
+
+## Projekty referencyjne (lokalne, ignorowane przez Git)
+
+Szczegóły i rewizje: [REFERENCE_PROJECTS.md](REFERENCE_PROJECTS.md), [REFERENCE_SOURCES.lock.json](REFERENCE_SOURCES.lock.json). Wszystkie kopie są czyste (`git status` bez zmian).
+
+| Projekt | Zakres istotny dla ZenBridge | Licencja (wstępnie) |
+|---|---|---|
+| ZenKit | biblioteka C++ odczytu formatów ZenGin, w tym ZEN i VDF (zakres zapisu do sprawdzenia w audycie); dokumentacja formatów w `docs/engine` | MIT |
+| phoenix-studio | narzędzia CLI (zdump, zvdfs, …) na starszej bibliotece phoenix | MIT |
+| SpacerNET_Union + SpacerNET_Interface | istniejący edytor świata Spacer.NET (backend C++ Union + frontend C#) | MIT |
+| AST World Editor | eksperymentalny edytor/plugin | **brak licencji — nie używać** |
+| UnionProject | szablon pluginu Union | **brak licencji — nie używać** |
+| Gothic API (`reference/apis/gothic-api`) | nagłówki klas silnika ZenGin dla G1/G2 | BSD 3-Clause |
+| Union API (`reference/apis/union-api`) | framework pluginów Union | BSD 3-Clause |
+
+### Podmoduły (wstępna identyfikacja plików licencji)
+
+| Podmoduł | Licencja (wstępnie) |
+|---|---|
+| phoenix-studio: CLI11 | BSD 3-Clause (plik LICENSE) |
+| phoenix-studio: fmt | MIT-podobna (LICENSE.rst) |
+| phoenix-studio: nlohmann/json | MIT |
+| phoenix-studio: phoenix | MIT |
+| phoenix-studio: stb | MIT lub public domain (do wyboru) |
+| phoenix: doctest, mio, libsquish | MIT |
+| phoenix: glm | MIT / Happy Bunny (copying.txt) |
+| ZenKit: doctest, libsquish | MIT; podmoduł `vendor/mio` zadeklarowany, ale niepobrany |
+| Union API: Detours | plik LICENSE.md (Microsoft) — typ do potwierdzenia |
+| Union API: zlib | zlib |
+| Union API: ogg, vorbis | BSD 3-Clause (Xiph.org) |
+
+## Zasady
+
+- Brak licencji oznacza brak zgody na użycie, modyfikację i redystrybucję.
+- Przed dołączeniem zależności: audyt licencji i podmodułów, decyzja właściciela, wpis w `THIRD_PARTY_NOTICES.md` i w tym dokumencie, przypięta rewizja.
+- Kodu referencyjnego nie kopiuje się do `src/` na etapie przygotowania i audytu.

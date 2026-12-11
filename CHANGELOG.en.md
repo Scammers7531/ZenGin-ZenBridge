@@ -1,0 +1,24 @@
+# Changelog
+
+[Wersja polska](CHANGELOG.md) — the Polish version is authoritative.
+
+No release has been published yet.
+
+## Unreleased — preparation stage
+
+### 2026-12-11 — environment preparation completed
+- Added direction documents [PROJECT.md](PROJECT.md) / [PROJECT.en.md](PROJECT.en.md) and expanded [AGENTS.md](AGENTS.md) (+ [AGENTS.en.md](AGENTS.en.md)): start/resume procedure, preserving results, open-source research, world safety, hypotheses vs. confirmed results, no publishing without approval.
+- Renamed the English README to `README.en.md` (`*.en.md` convention).
+- Added dependency and license docs (`docs/DEPENDENCIES*.md`), EN versions of environment, testing, safety and backlog docs; ROADMAP rewritten in Polish.
+- Recorded safe world-editing requirements (`docs/SAFETY*.md`) as design requirements.
+- Added `scripts/verify-toolchain.ps1` — automatic discovery and check of the shared x86 toolchain. Passed: VS Build Tools 17.14.46, MSVC 14.44.35207, Windows SDK 10.0.22621, CMake 3.31.9, Ninja 1.12.1.
+- Documented environment layout, setup, moving and backup (`docs/ENVIRONMENT*.md`).
+- Moved local CMake 4.5.1/Ninja 1.13.2 copies, their archives, the bootstrapper and the offline Build Tools layout (1.57 GiB) out of the project into `ZenBridge - DO USUNIĘCIA` with a manifest; system tools replace them.
+- Preserved and incorporated earlier uncommitted results (DevBridge toolchain audit, Build Tools and G2MDK install attempts, Gothic/Union API download).
+
+### 2026-12-10 — project preparation
+- Polish set as the primary project language.
+- Local Gothic copy and reference project checkouts prepared, excluded from Git.
+- User and developer requirements separated.
+- Public repository published (preparation docs).
+- Architecture, build system and license remain open.

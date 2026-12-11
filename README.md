@@ -1,41 +1,49 @@
-# ZenBridge
+# ZenGin ZenBridge
 
-[English version](README_EN.md)
+[English version](README.en.md)
 
-**Narzędzie do edycji światów Gothica i ZenGina oraz automatyzacji pracy agentów AI.**
+**Przyszłe narzędzie do analizy, edycji i weryfikacji światów ZenGin (Gothic II) przez agentów AI.**
 
-ZenBridge to niezależny projekt przygotowywany z myślą o agentach AI i modderach, którzy będą analizować, tworzyć i edytować światy Gothica. Pierwszym celem jest Gothic II: Noc Kruka. Projekt nie jest forkiem Spacer.NET i na tym etapie nie jest jeszcze edytorem. Repozytorium zawiera obecnie dokumentację i materiały przygotowawcze.
+ZenBridge to niezależny projekt, którego celem jest umożliwienie agentom AI i modderom analizowania, edytowania i sprawdzania światów Gothica — plików ZEN — przez przewidywalny, udokumentowany interfejs, podobnie jak robi to edytor Spacer, ale z myślą o automatyzacji. Pierwszym celem jest Gothic II: Noc Kruka. Projekt nie jest forkiem Spacer.NET ani innego edytora.
 
 ## Stan projektu
 
-**Etap przygotowawczy. Nie zaimplementowano ani nie zweryfikowano funkcji edytora, interfejsu poleceń ani zapisu ZEN.** Szczegółowy audyt istniejących narzędzi i decyzja architektoniczna są zaplanowane na później. Projekt nie ma jeszcze wybranej licencji. Publiczna widoczność repozytorium sama w sobie nie daje prawa do ponownego wykorzystania kodu. Zobacz [stan projektu](docs/PROJECT_STATUS.md), [znane ograniczenia](docs/KNOWN_LIMITATIONS.md) i [notatki licencyjne](docs/DECISIONS.md).
+**Etap przygotowawczy. ZenBridge nie zawiera jeszcze żadnej działającej funkcji** — nie ma edytora, interfejsu poleceń, parsera ani zapisu ZEN. Przygotowano środowisko programistyczne, dokumentację i materiały badawcze. Architektura, język implementacji i licencja nie zostały wybrane.
 
-## Wizja
+- Misja i kierunek: [PROJECT.md](PROJECT.md)
+- Stan szczegółowy: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
+- Backlog: [docs/ROADMAP.md](docs/ROADMAP.md)
+- Znane ograniczenia: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
 
-ZenBridge ma docelowo udostępniać agentom AI i modderom niezawodne, udokumentowane narzędzia z przewidywalnym interfejsem, niezależnym od konkretnego dostawcy AI i lokalnego środowiska autora. Planowany zakres może obejmować strukturę świata i edycję VObów, WayNet, walidację, bezpieczny zapis, kopie zapasowe i cofanie zmian. Są to cele, a nie dostępne funkcje. Więcej informacji znajduje się w [wizji projektu](docs/PROJECT_VISION.md) i [planie funkcjonalności](docs/FEATURES.md).
+## Planowane możliwości
 
-## Wymagania środowiska użytkownika
+Docelowo: inspekcja struktury świata i VObów, wyszukiwanie, walidacja, edycja VObów i WayNet, porównywanie światów oraz bezpieczny zapis z kopią zapasową i możliwością wycofania zmian. **To plany, nie dostępne funkcje.** Zob. [docs/FEATURES.md](docs/FEATURES.md) i [zasady bezpieczeństwa](docs/SAFETY.md).
 
-Planowane środowisko bazowe dla użytkownika gotowego wydania obejmuje Gothic II: Noc Kruka 2.6, pełny G2MDK 2.6 oraz aktualizację G2MDK 2.6a. To wymaganie projektowe; ZenBridge nie ma jeszcze wydania ani zweryfikowanego instalatora. Wymagania Union zostaną ustalone po audycie architektury. Użytkownik gotowego wydania nie powinien potrzebować kompilatora ani SDK. Narzędzia deweloperskie opisano w [dokumentacji środowiska](docs/ENVIRONMENT.md).
+## ZenBridge i DevBridge
 
-## Obecna zawartość
+[ZenGin DevBridge](https://github.com/Scammers7531/ZenGin-DevBridge) służy do diagnostyki i testowania działającej gry; ZenBridge — do analizy i edycji światów. Projekty mogą się uzupełniać, ale żaden nie wymaga drugiego.
 
-- Dokumentacja wizji, wymagań, planu, decyzji, bezpieczeństwa i przyszłej obsługi użytkownika w [`docs/`](docs/).
-- Lokalna kopia testowa Gothica w `game/` i lokalne kopie repozytoriów źródłowych w `reference/`. Git celowo je pomija; nie wolno ich redystrybuować.
-- Na tym etapie brak kodu ZenBridge i dołączonych zależności zewnętrznych.
+## Wymagania
 
-## Przenośność i pliki gry
+- **Użytkownik przyszłego wydania:** Gothic II: Noc Kruka 2.6, G2MDK 2.6 i aktualizacja 2.6a (założenie projektowe; brak wydania). Kompilator nie będzie potrzebny.
+- **Deweloper:** Windows, Visual Studio Build Tools 2022 (MSVC x86/x64, Windows SDK), CMake ≥ 3.24, Ninja, Git, PowerShell 7. Konfiguracja i test toolchainu: [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 
-Współtwórcy powinni korzystać z własnej instalacji Gothica. Ścieżki gry należy konfigurować lokalnie; nie wolno wpisywać do publicznego kodu ani dokumentacji ścieżek konta Windows, pulpitu lub instalacji autora. Nie modyfikuj oryginalnej instalacji gry. Pracuj na kopiach tymczasowych i wykonuj kopię świata przed jego zmianą. Lokalne katalogi `game/`, `reference/`, `backups/`, `build/` i `logs/` są pomijane przez Git.
+## Struktura repozytorium
+
+`docs/` dokumentacja · `scripts/` skrypty środowiska · `src/`, `tests/`, `tools/`, `examples/`, `third_party/` — przygotowane, puste do czasu decyzji architektonicznej. Katalogi lokalne `game/`, `reference/`, `sandbox/`, `backups/`, `build/` i `logs/` są ignorowane przez Git i nigdy nie są publikowane.
+
+## Pliki gry i przenośność
+
+Korzystaj z własnej instalacji Gothica i nie modyfikuj oryginału — pracuj na kopiach. Ścieżki lokalne trzymaj w `config/local.*`. Repozytorium nie zawiera i nie może zawierać plików gry, światów ani modyfikacji.
 
 ## Współtworzenie
 
-Przed zgłoszeniem zmian przeczytaj [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md) i [zasady bezpieczeństwa](docs/SAFETY.md). Przed implementacją sprawdź istniejące rozwiązania oraz ich licencje. Zachowuj informacje o autorach i pochodzeniu kodu. Nie kopiuj kodu o niejasnych warunkach ponownego użycia. Nie ustalono jeszcze docelowej architektury, języka implementacji, systemu budowania ani licencji projektu.
+Przed pracą przeczytaj [AGENTS.md](AGENTS.md), [PROJECT.md](PROJECT.md), [CONTRIBUTING.md](CONTRIBUTING.md) i [zasady bezpieczeństwa](docs/SAFETY.md). Zależności i licencje: [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
 ## Licencja
 
-**Licencja projektu nie została wybrana.** Nie zakładaj, że wolno używać, modyfikować lub redystrybuować ten projekt ani lokalne materiały referencyjne. Decyzja zostanie podjęta po planowanym audycie licencji.
+**Licencja projektu nie została wybrana.** Nie zakładaj prawa do używania, modyfikowania lub redystrybucji tego projektu ani materiałów referencyjnych.
 
 ## Język
 
-Polski jest podstawowym językiem projektu. Dokumentacja i materiały dla użytkowników oraz agentów AI są przygotowywane przede wszystkim po polsku. Wersje angielskie są opcjonalnymi tłumaczeniami. W razie rozbieżności pierwszeństwo ma wersja polska. [Wersja angielska README](README_EN.md).
+Polski jest podstawowym językiem projektu; wersje angielskie (`*.en.md`) są tłumaczeniami. W razie rozbieżności obowiązuje wersja polska.

@@ -14,7 +14,13 @@
 
 ## Język projektu – decyzja właściciela (2026-12-10)
 
-Polski jest językiem podstawowym ZenBridge. Główna strona repozytorium (`README.md`) oraz nowa i aktualizowana dokumentacja mają być przygotowywane przede wszystkim po polsku. Angielski jest opcjonalnym tłumaczeniem (`README_EN.md`); w przypadku rozbieżności obowiązuje wersja polska. Istniejące dokumenty angielskie będą dostosowywane stopniowo przy aktualizacjach.
+Polski jest językiem podstawowym ZenBridge. Główna strona repozytorium (`README.md`) oraz nowa i aktualizowana dokumentacja mają być przygotowywane przede wszystkim po polsku. Angielski jest opcjonalnym tłumaczeniem (`README.en.md`); w przypadku rozbieżności obowiązuje wersja polska. Istniejące dokumenty angielskie będą dostosowywane stopniowo przy aktualizacjach.
+
+## Środowisko programistyczne – decyzja właściciela (2026-12-11)
+
+ZenBridge korzysta ze współdzielonego, systemowego toolchainu (Visual Studio Build Tools 2022 z MSVC x86/x64 i Windows SDK, CMake, Ninja, Git, PowerShell 7), który jest używany także przez DevBridge. Projekt nie przechowuje lokalnych kopii tych narzędzi i nie może zmieniać ich w sposób zagrażający DevBridge. Narzędzia są wykrywane automatycznie (`scripts/verify-toolchain.ps1`). Nie jest to wybór języka ani systemu budowania produktu — ta decyzja pozostaje otwarta.
+
+Publiczna dokumentacja jest utrzymywana w parach PL (`*.md`) i EN (`*.en.md`); polska wersja `README.md` jest domyślną stroną repozytorium.
 
 ## Evidence policy
 

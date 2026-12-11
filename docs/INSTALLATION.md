@@ -10,6 +10,6 @@ Korzystaj z własnej instalacji gry i przestrzegaj warunków jej licencji oraz l
 
 ## Wymagania deweloperskie
 
-Deweloper będzie potrzebował narzędzi Windows x86 zgodnych z przyszłym systemem budowania. DevBridge używa C++20, MSVC x86, CMake i Ninja, ale ZenBridge nie wybrał własnego toolchainu. Aktualny stan opisuje [środowisko](ENVIRONMENT.md).
+Deweloper korzysta ze współdzielonego toolchainu Windows: Visual Studio Build Tools 2022 (MSVC x86/x64, Windows SDK), CMake ≥ 3.24, Ninja, Git i PowerShell 7. Konfigurację, test toolchainu, przenoszenie i kopię zapasową opisuje [środowisko](ENVIRONMENT.md). ZenBridge nie wybrał jeszcze własnego języka ani systemu budowania.
 
 Po wyborze architektury dodaj instrukcje pobrania ze źródeł oficjalnych, sprawdzania wersji, konfiguracji ścieżki gry, kopii zapasowych, aktualizacji, odinstalowania i diagnostyki.

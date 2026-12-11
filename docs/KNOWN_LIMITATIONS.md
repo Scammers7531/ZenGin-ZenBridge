@@ -1,11 +1,15 @@
-# Known limitations and open issues
+# Znane ograniczenia i otwarte problemy
 
-- ZenBridge has no implementation; all editor features remain planned.
-- The ZEN variants, parser/writer coverage, engine constraints, and correctness criteria have not been audited.
-- The local Gothic copy contains SystemPack-related files; Union itself was not detected in the checked paths.
-- `_work` includes only three preset ZEN files identified during the initial scan; full source worlds were not found there.
-- The reference repositories have not received a full code, dependency, license, or redistribution audit.
-- AST World Editor and the community UnionProject showed no root license file in the initial check; their code must not be reused or redistributed without permission.
-- Local build tools such as Visual Studio/MSVC, CMake, Python, and GitHub CLI were not found on PATH. Their absence elsewhere was not exhaustively confirmed.
-- No public ZenBridge repository was created or pushed yet because the browser sign-in page requires user authentication and no GitHub write action is exposed by the connected API.
-- No complete distribution, installation, auto-detection, update, uninstall, backup, or rollback mechanism exists.
+Stan na 2026-12-11.
+
+- ZenBridge nie ma implementacji; wszystkie funkcje edytora są planowane.
+- Warianty ZEN, zakres istniejących parserów i zapisu, ograniczenia silnika i kryteria poprawności nie zostały jeszcze zbadane.
+- Pełne światy ZEN nie są dostępne w zestawie testowym; `_work` zawiera tylko trzy presety, a światy są w archiwach VDF.
+- G2MDK 2.6/2.6a nie jest zainstalowany; instalacja wymaga podniesienia uprawnień (UAC) i zgody właściciela.
+- Brak narzędzia GothicVDFS i 7-Zip; Python, Clang i .NET SDK nie są zainstalowane (obecnie niewymagane).
+- Projekty referencyjne nie przeszły pełnego audytu kodu, zależności i licencji. AST World Editor i UnionProject nie mają licencji — nie wolno ich kodu używać ani redystrybuować.
+- Podmoduł `vendor/mio` ZenKit jest zadeklarowany, ale niepobrany; kompletność zależności ZenKit do budowania nie jest potwierdzona.
+- Kopia gry zawiera SystemPack; Union nie został wykryty.
+- Systemowy Windows SDK to 10.0.22621; DevBridge budował wcześniej z 10.0.26100. Różnica nie ma znaczenia, dopóki ZenBridge nie wybierze toolchainu.
+- Brak mechanizmów dystrybucji, instalacji, autodetekcji gry, aktualizacji, kopii zapasowych i cofania zmian.
+- Licencja projektu nie jest wybrana; publiczna widoczność repozytorium nie daje prawa do ponownego użycia kodu.

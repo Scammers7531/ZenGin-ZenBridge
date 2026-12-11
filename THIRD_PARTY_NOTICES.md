@@ -1,7 +1,5 @@
-# Third-party notices
+# Third-party notices / Informacje o komponentach stron trzecich
 
-No third-party source code or library is currently incorporated into ZenBridge's public source tree. Locally downloaded source checkouts are kept under the ignored `reference/` directory for research and are not part of this repository.
+**PL:** Publiczne drzewo źródeł ZenBridge nie zawiera obecnie kodu ani bibliotek stron trzecich. Lokalne kopie źródeł w ignorowanym katalogu `reference/` służą wyłącznie do badań i nie są częścią repozytorium. Wykaz narzędzi, materiałów referencyjnych i wstępnie zidentyfikowanych licencji: [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md). Informacje o zatwierdzonej zależności muszą zostać dodane tutaj, zanim zostanie ona dołączona do ZenBridge. Licencja ZenBridge nie została wybrana.
 
-Reference projects have their own licensing status; see [Reference projects](docs/REFERENCE_PROJECTS.md). A local checkout or a public GitHub repository does not by itself authorize copying or redistribution. Notices for an approved dependency must be added here before it is included in ZenBridge.
-
-ZenBridge's own license has not been selected.
+**EN:** No third-party source code or library is currently incorporated into ZenBridge's public source tree. Locally downloaded source checkouts are kept under the ignored `reference/` directory for research only. See [docs/DEPENDENCIES.en.md](docs/DEPENDENCIES.en.md) for tools, reference material and preliminary license identification. Notices for an approved dependency must be added here before it is included. ZenBridge's own license has not been selected.

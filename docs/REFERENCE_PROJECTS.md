@@ -1,6 +1,6 @@
 # Projekty referencyjne
 
-To materiały badawcze, a nie zatwierdzone zależności. Lokalne kopie w reference/ są wyłączone z Git i nie modyfikowano ich. Rewizje pochodzą z wcześniejszej inwentaryzacji; kopie są płytkie i przed audytem należy odświeżyć je ze źródeł. Phoenix Studio i ZenKit zawierają deklaracje submodułów; próba ich inicjalizacji nie zakończyła się, więc kompletność zależności nie jest potwierdzona. Nie kopiowano kodu do src/.
+To materiały badawcze, a nie zatwierdzone zależności. Lokalne kopie w `reference/` są wyłączone z Git i nie kopiowano ich kodu do `src/`. Zależności submodułowe Phoenix Studio zostały pobrane do przypiętych rewizji. Nie należy traktować tego jako decyzji o użyciu tych projektów w ZenBridge.
 
 | Projekt | Źródło i rewizja | Zakres | Licencja / stan |
 |---|---|---|---|
@@ -13,7 +13,23 @@ To materiały badawcze, a nie zatwierdzone zależności. Lokalne kopie w referen
 
 ## API używane przez DevBridge
 
-Konfiguracja DevBridge wskazuje publiczne submoduły: [union-api](https://gitlab.com/union-framework/union-api.git), commit 167c5573653a8d89c1fee01865b1ac4502935e3f, oraz [gothic-api](https://github.com/gothicuef/gothic-api.git), commit 6e554b0acb199c9544037fb7136e07fad44a2fc4. To punkty odniesienia do niezależnych zależności ZenBridge, nie potwierdzone zależności ZenBridge. Przed użyciem trzeba niezależnie pobrać rewizje, sprawdzić licencje, podmoduły i warunki redystrybucji.
+Konfiguracja DevBridge wskazuje publiczne submoduły: [union-api](https://gitlab.com/union-framework/union-api.git), commit `167c5573653a8d89c1fee01865b1ac4502935e3f`, oraz [gothic-api](https://github.com/gothicuef/gothic-api.git), commit `6e554b0acb199c9544037fb7136e07fad44a2fc4`. Niezależne lokalne kopie tych rewizji i podmoduły Union API pobrano do ignorowanego `reference/apis/`. Obie główne kopie zawierają licencję BSD 3-Clause. To materiały do dalszej oceny, a nie zatwierdzone zależności ZenBridge; przed użyciem i dystrybucją trzeba osobno ocenić licencje wszystkich podmodułów. Nie kopiowano kodu do `src/`.
+
+## Dostępność materiałów (audyt 2026-12-11)
+
+| Materiał | Stan | Lokalizacja |
+|---|---|---|
+| Pliki świata ZEN (pełne światy) | w archiwach VDF, niewypakowane | `game/Data/Worlds.vdf`, `Worlds_Addon.vdf` |
+| Przykładowe ZEN | 3 presety (nie światy) | `game/_work/Data/Presets` |
+| Dokumentacja formatów ZenGin | dostępna (archiwa ZenGin, VDF, typy danych, klasy VObów) | `reference/ZenKit/docs/engine` |
+| Gothic II SDK / G2MDK | instalatory 2.6 i 2.6a, niezainstalowane | `reference/installers/` |
+| Nagłówki API silnika | Gothic API (G1/G2) | `reference/apis/gothic-api` |
+| Framework pluginów | Union API z podmodułami | `reference/apis/union-api` |
+| Spacer | Spacer2.exe 2.6 (nieuruchamiany) | `game/System/` |
+| Istniejące edytory | Spacer.NET (Union + C#), AST World Editor (bez licencji) | `reference/` |
+| Narzędzia odczytu/zapisu | ZenKit (biblioteka), phoenix-studio (CLI) — niezbudowane | `reference/` |
+
+Wszystkie kopie w `reference/` mają czyste drzewo robocze na przypiętych rewizjach. Podmoduły phoenix-studio i Union API są pobrane; w ZenKit brakuje zadeklarowanego `vendor/mio`.
 
 ## Union SDK i zasady audytu
 

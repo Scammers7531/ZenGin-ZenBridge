@@ -1,35 +1,71 @@
-# Instrukcje dla agentów i współtwórców
+# Instrukcje dla agentów AI i współtwórców
+
+[English version](AGENTS.en.md) — wersja polska jest obowiązująca.
+
+Instrukcje są obowiązkowe dla każdego agenta AI (niezależnie od dostawcy i modelu) oraz dla ludzi. Nie zakładaj, że pamiętasz cokolwiek z wcześniejszych sesji — jedynym źródłem ciągłości jest to repozytorium.
+
+## Obowiązkowa procedura rozpoczynania i wznawiania prac
+
+1. Przeczytaj [PROJECT.md](PROJECT.md) — misję, granice i kryteria dojrzałości.
+2. Przeczytaj [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), [CHANGELOG.md](CHANGELOG.md), [docs/DECISIONS.md](docs/DECISIONS.md) i [docs/SAFETY.md](docs/SAFETY.md).
+3. Sprawdź `git status` i `git log`. Niezacommitowane zmiany mogą być wynikiem wcześniejszej pracy — nie cofaj ich bez sprawdzenia.
+4. Sprawdź środowisko: `pwsh -File scripts/verify-toolchain.ps1` (zob. [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)).
+5. Ustal, czy zadanie mieści się w bieżącym etapie projektu. Jeśli nie — zatrzymaj się i zapytaj właściciela.
+6. Po zakończeniu zaktualizuj stan projektu, historię zmian i dokumentację, której dotyczyła praca.
 
 ## Język
 - Polski jest podstawowym językiem projektu, dokumentacji, instrukcji i raportów.
-- Aktualizowaną dokumentację przygotowuj najpierw po polsku; tłumaczenia angielskie są opcjonalne.
-- W razie rozbieżności pierwszeństwo ma polska wersja. Nie zmieniaj tej zasady bez decyzji właściciela.
+- Dokumentację publiczną utrzymuj w wersjach PL (`*.md`) i EN (`*.en.md`); najpierw aktualizuj polską. W razie rozbieżności obowiązuje polska.
 - Nie tłumacz identyfikatorów kodu, nazw API ani oryginalnych informacji licencyjnych.
 
 ## Granice projektu
 - ZenBridge jest niezależnym projektem, a nie forkiem. Zachowuj odrębną historię, repozytorium i dokumentację.
-- Nie implementuj funkcji edytora, prototypu pluginu ani zapisu ZEN przed rozpoczęciem tego etapu przez właściciela.
+- Nie implementuj funkcji edytora, prototypu pluginu ani zapisu ZEN, dopóki właściciel nie rozpocznie tego etapu.
 - Nie ustalaj architektury, języka, systemu budowania ani licencji bez audytu i decyzji właściciela.
-- Plany opisuj jako plany, nie jako funkcje zaimplementowane lub zweryfikowane.
-- Nie uzależniaj projektu od DevBridge, konkretnego dostawcy AI ani lokalnego komputera autora.
+- Nie uzależniaj projektu od DevBridge, konkretnego dostawcy AI, pamięci agenta ani komputera autora.
+- Nie modyfikuj DevBridge, jego testbedu, GO3, GO3 DEV ani innych projektów.
+- Nie zmieniaj współdzielonego toolchainu systemowego bez uzasadnienia i zgody właściciela.
 
-## Badanie i licencje
-- Przed implementacją sprawdzaj istniejące rozwiązania, ich zakres, technologię, wersje źródeł i licencje.
-- Na etapie przygotowania i audytu nie kopiuj kodu referencyjnego do src/.
-- Zachowuj informacje o pochodzeniu i warunkach dystrybucji. Brak licencji nie daje prawa do użycia ani redystrybucji.
-- Nie modyfikuj kopii źródłowych w reference/.
+## Zachowywanie wcześniejszych wyników
+- Nie usuwaj i nie nadpisuj wyników badań, raportów, logów ani historii Git. Nie zastępuj lokalnego repozytorium świeżą kopią.
+- Rozbudowuj istniejące dokumenty zamiast tworzyć duplikaty.
+- Elementy zbędne przenoś (nie usuwaj) do folderu poza projektem z manifestem pierwotnych lokalizacji i uzasadnieniem. W razie wątpliwości zostaw element na miejscu.
 
-## Gra i dane
-- Nigdy nie modyfikuj oryginalnej instalacji Gothica. Używaj kopii testowej lub kopii roboczych światów.
-- Przed zapisem świata wykonaj kopię zapasową i zweryfikuj wynik.
-- Nie uruchamiaj Gothica ani Spacera, chyba że aktywne zadanie wyraźnie na to zezwala.
-- Nie publikuj plików gry, kopii zapasowych, wygenerowanych danych, logów, danych uwierzytelniających ani materiałów z innych prywatnych projektów.
-- Ścieżki zależne od komputera trzymaj w lokalnej konfiguracji pomijanej przez Git.
+## Weryfikacja przed implementacją
+- Zanim zaimplementujesz funkcję, sprawdź, czy już istnieje w ZenBridge, i potwierdź jej działanie.
+- Przed rozwiązywaniem trudnych problemów (formaty, kompresja, kodowanie, zapis świata) zbadaj istniejące rozwiązania open source: zakres, wersję, technologię i licencję. Wykaz: [docs/REFERENCE_PROJECTS.md](docs/REFERENCE_PROJECTS.md).
+- Nie kopiuj kodu referencyjnego do `src/` bez audytu licencji i decyzji właściciela. Nie modyfikuj kopii w `reference/`.
+- Zachowuj pochodzenie i warunki licencji. Brak licencji oznacza brak zgody na użycie.
 
-## Zmiany i raportowanie
-- Nie zapisuj poza projektem bez upoważnienia. Nie modyfikuj DevBridge ani innych projektów.
-- Nie dodawaj funkcji poza bieżącym etapem.
-- Popieraj twierdzenia dowodami. Sam udany build nie potwierdza działania funkcji.
-- Dokumentuj istotne zmiany, wyniki, ograniczenia i uzasadnienie decyzji.
+## Samodzielność
+- W granicach udzielonych uprawnień działaj samodzielnie: badaj, testuj na kopiach, dokumentuj.
+- Kroki nieodwracalne lub zewnętrzne (publikacja, push, tagi, usuwanie, zmiany systemowe, instalacja oprogramowania) wymagają wyraźnej zgody właściciela.
+- Nie obchodź zabezpieczeń systemu (UAC, uprawnienia, polityki) ani blokad środowiska agenta.
 - Zamykaj wyłącznie procesy uruchomione na potrzeby zadania.
-- Raportuj wykonane prace, pozostałe problemy i faktycznie zweryfikowany stan.
+
+## Bezpieczeństwo światów
+- Nigdy nie modyfikuj oryginalnej instalacji Gothica ani oryginalnych światów. Pracuj na kopiach w `sandbox/` lub innych ignorowanych katalogach roboczych.
+- Przed każdym zapisem świata wykonaj kopię zapasową (`backups/`) i zweryfikuj ją sumą kontrolną.
+- Zapisuj do osobnego pliku testowego; nie nadpisuj wejścia.
+- Po zapisie sprawdź strukturę wyniku i porównaj go z oryginałem. Zasady szczegółowe: [docs/SAFETY.md](docs/SAFETY.md).
+- Nie uruchamiaj Gothica ani Spacera, chyba że zadanie wyraźnie na to zezwala — wtedy tylko z kopii testowej.
+
+## Testy i dane
+- Testy oddzielaj od zasobów produkcyjnych. Kopia gry w `game/` jest tylko do odczytu; eksperymenty wykonuj na dodatkowych kopiach.
+- Ścieżki zależne od komputera trzymaj w lokalnej konfiguracji pomijanej przez Git (`config/local.*`).
+- Nie publikuj plików gry, światów, modyfikacji, kopii zapasowych, wygenerowanych danych, logów ani danych uwierzytelniających.
+
+## Rzetelność wyników
+Każde twierdzenie oznaczaj jako jedno z:
+- **hipoteza** — przypuszczenie bez testu;
+- **test statyczny** — analiza kodu, dokumentacji, nagłówków, udany build;
+- **potwierdzone** — wynik uzyskany na rzeczywistych danych lub w działającej grze, z opisem procedury.
+
+Sam udany build nie potwierdza działania funkcji. Nie deklaruj gotowości edytora, jeśli przygotowano tylko środowisko.
+
+## Publikacja
+- Nie publikuj zmian (push, tagi, wydania, PR, zmiany na GitHubie) bez wyraźnej zgody właściciela w bieżącym zadaniu.
+- Przed publikacją sprawdź, czy w zmianach nie ma ścieżek prywatnych, danych gry, logów ani sekretów.
+
+## Raportowanie
+Raport końcowy zawiera: wykonane prace, faktycznie zweryfikowany stan (z dowodami), pozostałe problemy i ograniczenia oraz następny proponowany krok.

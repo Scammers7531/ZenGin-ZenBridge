@@ -1,0 +1,70 @@
+# Instructions for AI agents and contributors
+
+[Wersja polska](AGENTS.md) — the Polish version is authoritative.
+
+These rules are mandatory for every AI agent (regardless of vendor or model) and for people. Do not assume you remember anything from earlier sessions; this repository is the only source of continuity.
+
+## Mandatory start and resume procedure
+
+1. Read [PROJECT.en.md](PROJECT.en.md) — mission, boundaries, maturity criteria.
+2. Read [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), [CHANGELOG.en.md](CHANGELOG.en.md), [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/SAFETY.en.md](docs/SAFETY.en.md).
+3. Check `git status` and `git log`. Uncommitted changes may be earlier work — do not revert them without checking.
+4. Check the environment: `pwsh -File scripts/verify-toolchain.ps1` (see [docs/ENVIRONMENT.en.md](docs/ENVIRONMENT.en.md)).
+5. Confirm the task fits the current project stage. If not, stop and ask the owner.
+6. When finished, update the project status, changelog and affected documentation.
+
+## Language
+- Polish is the primary language. Keep public docs in PL (`*.md`) and EN (`*.en.md`); update Polish first. Polish wins on conflict.
+- Do not translate code identifiers, API names or original license text.
+
+## Project boundaries
+- ZenBridge is independent, not a fork. Keep separate history, repository and docs.
+- Do not implement editor features, a plugin prototype or ZEN writing until the owner opens that stage.
+- Do not decide architecture, language, build system or license without an audit and owner decision.
+- Do not depend on DevBridge, a particular AI vendor, agent memory or the author's computer.
+- Do not modify DevBridge, its testbed, GO3, GO3 DEV or other projects.
+- Do not change the shared system toolchain without justification and owner approval.
+
+## Preserving earlier results
+- Do not delete or overwrite research results, reports, logs or Git history. Do not replace the local repository with a fresh clone.
+- Extend existing documents instead of duplicating them.
+- Move (never delete) unneeded items to a folder outside the project, with a manifest of original locations and reasons. When in doubt, leave it.
+
+## Verify before implementing
+- Before implementing a feature, check whether ZenBridge already has it and confirm it works.
+- Before solving hard problems (formats, compression, encoding, world writing), research existing open-source solutions: scope, version, technology, license. See [docs/REFERENCE_PROJECTS.md](docs/REFERENCE_PROJECTS.md).
+- Do not copy reference code into `src/` without a license audit and owner decision. Do not modify copies in `reference/`.
+- Preserve provenance and license terms. No license means no permission.
+
+## Autonomy
+- Within granted permissions, work independently: research, test on copies, document.
+- Irreversible or external steps (publishing, push, tags, deletion, system changes, software installation) require explicit owner approval.
+- Never bypass system protections (UAC, permissions, policies) or agent-environment safeguards.
+- Stop only processes started for the task.
+
+## World safety
+- Never modify the original Gothic installation or original worlds. Work on copies in `sandbox/` or other ignored work folders.
+- Back up before every world write (`backups/`) and verify the backup by checksum.
+- Write to a separate test file; never overwrite the input.
+- After writing, check the result's structure and diff it against the original. Details: [docs/SAFETY.en.md](docs/SAFETY.en.md).
+- Do not run Gothic or Spacer unless the task explicitly allows it — and then only from the test copy.
+
+## Tests and data
+- Keep tests separate from production assets. The `game/` copy is read-only; experiment on additional copies.
+- Keep machine-specific paths in Git-ignored local config (`config/local.*`).
+- Never publish game files, worlds, mods, backups, generated data, logs or credentials.
+
+## Result integrity
+Label every claim as:
+- **hypothesis** — untested assumption;
+- **static check** — code/doc/header analysis, successful build;
+- **confirmed** — result obtained on real data or in the running game, with the procedure described.
+
+A successful build does not prove a feature works. Do not claim editor readiness when only the environment was prepared.
+
+## Publishing
+- Do not publish (push, tags, releases, PRs, GitHub changes) without the owner's explicit approval in the current task.
+- Before publishing, check changes for private paths, game data, logs and secrets.
+
+## Reporting
+The final report lists: work done, actually verified state (with evidence), remaining problems and limitations, and the proposed next step.
