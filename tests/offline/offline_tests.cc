@@ -705,3 +705,163 @@ TEST_CASE("verification refuses a save that would lose a waypoint") {
 	s->commit_edit();
 	CHECK(s->save_experimental(out)["verification"]["differences"] == 0);
 }
+
+namespace {
+// Świat w pamięci: siatka z dwoma materiałami, jednym zdegenerowanym i jednym błędnym wielokątem.
+std::unique_ptr<zenkit::World> make_geometry_world() {
+	auto w = std::make_unique<zenkit::World>();
+	w->way_net = std::make_shared<zenkit::WayNet>();
+	auto& m = w->world_mesh;
+	m.vertices = {{0, 0, 0}, {10, 0, 0}, {10, 10, 0}, {0, 10, 0}, {0, 0, 5}, {5, 0, 5}, {0, 5, 5}, {1, 1, 1}, {2, 2, 2}, {3, 3, 3}};
+	zenkit::Material a, b;
+	a.name = "STONE";
+	b.name = "WOOD";
+	m.materials = {a, b};
+	auto poly = [&](uint32_t material, std::vector<uint32_t> idx) {
+		zenkit::Polygon p {};
+		p.material = material;
+		p.index_offset = m.polygon_vertex_indices.size();
+		p.index_count = idx.size();
+		for (auto i : idx) m.polygon_vertex_indices.push_back(i);
+		m.geometry.push_back(p);
+	};
+	poly(0, {0, 1, 2, 3});     // kwadrat 10x10 = 100
+	poly(1, {4, 5, 6});        // trójkąt 5x5/2 = 12.5
+	poly(1, {7, 8, 9});        // współliniowe: zdegenerowany
+	poly(0, {0, 1, 99});       // indeks poza zakresem: błędny
+	return w;
+}
+} // namespace
+
+TEST_CASE("geometry analysis computes areas and flags broken polygons") {
+	auto s = WorldSession::from_world("g", make_geometry_world());
+	auto g = s->geometry_analysis();
+	CHECK(g["polygons"] == 4);
+	CHECK(g["invalid_polygons"] == 1);
+	CHECK(g["degenerate_polygons"] == 1);
+	CHECK(g["total_area"].get<double>() == doctest::Approx(112.5));
+	std::map<std::string, double> area;
+	for (auto const& m : g["materials"]) area[m["material"]] = m["area"];
+	CHECK(area["STONE"] == doctest::Approx(100.0));
+	CHECK(area["WOOD"] == doctest::Approx(12.5));
+	CHECK(g["summary"]["bounding_box"]["max"][0] == 10.0);
+}
+
+TEST_CASE("spatial queries: near, box, surroundings") {
+	auto s = WorldSession::open("t", make_fixture("spatial.zen"));
+	// CHEST (10,0,5), GROUP (20,0,0), LAMP (21,3,0), FLAG (-4,1,2), LEVEL (0,0,0)
+	auto near = s->find_near({10, 0, 5}, 12.0f, std::nullopt, 10);
+	CHECK(near["total_matches"] == 3); // CHEST, LEVEL, GROUP
+	CHECK(near["objects"][0]["name"] == "CHEST");
+	CHECK(near["objects"][0]["distance"].get<double>() == doctest::Approx(0.0));
+	CHECK(near["objects"][1]["distance"].get<double>() <= near["objects"][2]["distance"].get<double>());
+
+	auto box = s->find_in_box({-5, -1, -1}, {1, 2, 3}, std::nullopt, 10);
+	CHECK(box["total_matches"] == 2); // LEVEL, FLAG
+	CHECK_THROWS_AS(s->find_in_box({5, 0, 0}, {1, 1, 1}, std::nullopt, 10), OfflineError);
+	CHECK_THROWS_AS(s->find_near({0, 0, 0}, -1.0f, std::nullopt, 10), OfflineError);
+
+	auto sur = s->surroundings("vob:3", 5.0f); // GROUP: LAMP w promieniu
+	CHECK(sur["objects_in_radius"] == 1);
+	CHECK(sur["by_type"]["zCVob"] == 1);
+	CHECK(sur["nearest_waypoint"]["name"] == "WP_B"); // WP_B (10,0,0): odległość 10
+}
+
+TEST_CASE("selections and bulk operations are atomic") {
+	auto s = WorldSession::open("t", make_fixture("bulk.zen"));
+	s->begin_edit();
+	auto sel = s->select_set("lamps", json {{"query", {{"name_contains", "LAMP"}}}});
+	CHECK(sel["count"] == 1);
+	auto all = s->select_set("all", json {{"query", {{"type", "zCVob"}}}});
+	CHECK(all["count"] == 5);
+
+	auto moved = s->bulk_move(json {{"selection", "all"}}, {1, 0, 0});
+	CHECK(moved["count"] == 5);
+	CHECK(s->get_object("vob:5")["position"][0] == -3.0);
+
+	s->bulk_set_property(json {{"ids", json::array({"vob:2", "vob:4"})}}, "cd_static", json(false));
+	CHECK(s->get_object("vob:2")["cd_static"] == false);
+	CHECK(s->get_object("vob:4")["cd_static"] == false);
+
+	// Błąd w środku operacji cofa wszystkie wcześniejsze kroki tego wywołania.
+	try {
+		s->bulk_set_property(json {{"ids", json::array({"vob:2", "vob:4"})}}, "locked", json(true));
+		FAIL("expected unknown_field");
+	} catch (OfflineError const& e) {
+		CHECK(e.code() == "unknown_field");
+	}
+	try {
+		s->bulk_move(json {{"ids", json::array({"vob:1", "vob:nie_ma"})}}, {1, 1, 1});
+		FAIL("expected unknown_object");
+	} catch (OfflineError const& e) {
+		CHECK(e.code() == "unknown_object");
+	}
+	CHECK(s->get_object("vob:1")["position"][0] == 1.0); // tylko poprzednie przesunięcie
+
+	auto dup = s->bulk_duplicate(json {{"selection", "lamps"}}, {0, 0, 10});
+	CHECK(dup["count"] == 1);
+	auto rem = s->bulk_remove(json {{"ids", json::array({"vob:3", "vob:4"})}}, true); // vob:4 to dziecko vob:3
+	CHECK(rem["removed_objects"] == 3); // GROUP, LAMP i kopia LAMP
+	CHECK(rem["already_removed_with_parent"] == 1);
+	CHECK(s->changes()["changes"].size() >= 5);
+	CHECK_THROWS_AS(s->bulk_move(json {{"selection", "nie_ma"}}, {0, 0, 0}), OfflineError);
+	CHECK_THROWS_AS(s->bulk_move(json {{"ids", json::array()}, {"query", json::object()}}, {0, 0, 0}), OfflineError);
+	s->rollback_edit();
+	CHECK(s->summary()["vob_count"] == 5);
+	CHECK(s->get_object("vob:1")["position"][0] == 0.0);
+}
+
+TEST_CASE("undo and redo cover object and waypoint operations") {
+	auto s = WorldSession::open("t", make_fixture("undo_redo.zen", true));
+	s->begin_edit();
+	auto base_fp = s->fingerprint();
+	auto start_count = s->summary()["vob_count"].get<int>();
+	s->set_property("vob:2", "name", json("CHANGED"));
+	s->move_object("vob:5", {10, 0, 0}, true);
+	s->remove_object("vob:3", true);
+	s->duplicate_object("vob:1", {5, 0, 0});
+	s->add_waypoint("UNDO_WP", {1, 2, 3}, {0, 0, 1}, true);
+	s->set_waypoint("UNDO_WP", "water_depth", json(7));
+	auto after_fp = s->fingerprint();
+
+	auto u = s->undo(100);
+	CHECK(u["undone_steps"] == 6);
+	CHECK(s->summary()["vob_count"] == start_count);
+	CHECK(s->fingerprint() == base_fp);
+
+	auto r = s->redo(100);
+	CHECK(r["redone_steps"] == 6);
+	CHECK(s->fingerprint() == after_fp);
+
+	// Nowa operacja kasuje stos redo.
+	s->undo(1);
+	s->set_property("vob:2", "name", json("OTHER"));
+	CHECK(s->redo(1)["redone_steps"] == 0);
+
+	// Rozłączanie i łączenie krawędzi.
+	s->add_waypoint("UNDO_WP2", {0, 0, 0}, {0, 0, 1}, true);
+	s->connect_waypoints("UNDO_WP", "UNDO_WP2");
+	auto with_edge = s->fingerprint();
+	s->undo(1);
+	CHECK(s->fingerprint() != with_edge);
+	s->redo(1);
+	CHECK(s->fingerprint() == with_edge);
+	s->disconnect_waypoints("UNDO_WP", "UNDO_WP2");
+	s->undo(1);
+	CHECK(s->fingerprint() == with_edge);
+
+	// Wycofanie całej sesji nadal zachowuje zatwierdzone zmiany (tu: brak) i przywraca stan bazowy.
+	s->rollback_edit();
+	CHECK(s->fingerprint() == base_fp);
+	CHECK(s->validate()["ok"] == true);
+}
+
+TEST_CASE("a bulk operation is a single undo step") {
+	auto s = WorldSession::open("t", make_fixture("undo_bulk.zen", true));
+	s->begin_edit();
+	auto before = s->fingerprint();
+	s->bulk_move(json {{"ids", json::array({"vob:2", "vob:4", "vob:5"})}}, {1, 1, 1});
+	CHECK(s->undo(1)["undone_steps"] == 1);
+	CHECK(s->fingerprint() == before);
+	CHECK(s->redo(1)["redone_steps"] == 1);
+}

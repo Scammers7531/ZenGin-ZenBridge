@@ -173,6 +173,14 @@ std::vector<CommandSpec> build_commands() {
 	    {req("session", S, "Identyfikator sesji")}, true, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).rollback_edit(); });
 
+	add("undo", "Cofa ostatnie kroki (jedno wywołanie zbiorcze = jeden krok) w bieżącej sesji edycji.",
+	    {req("session", S, "Identyfikator sesji"), opt("steps", I, "Liczba kroków (domyślnie 1)")}, true, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).undo(static_cast<size_t>(p.integer("steps", 1))); });
+
+	add("redo", "Ponawia cofnięte kroki w bieżącej sesji edycji.",
+	    {req("session", S, "Identyfikator sesji"), opt("steps", I, "Liczba kroków (domyślnie 1)")}, true, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).redo(static_cast<size_t>(p.integer("steps", 1))); });
+
 	add("changes", "Raport zmian bieżącej sesji edycji.", {req("session", S, "Identyfikator sesji")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).changes(); });
 
@@ -205,6 +213,72 @@ std::vector<CommandSpec> build_commands() {
 	    true, false, [](CommandApi& api, const Params& p) {
 		    return api.session(p).add_object(p.str("type"), p.str("name"), p.vec3("position", {}), p.mat9("rotation"),
 		                                     p.opt_str("visual"), p.opt_str("parent_id"), p.object_or_empty("properties"));
+	    });
+
+	add("find_near", "VOby w promieniu od punktu, posortowane od najbliższego (z polem distance).",
+	    {req("session", S, "Identyfikator sesji"), req("center", V, "Środek"), req("radius", N, "Promień"),
+	     opt("type", S, "Typ VOb"), opt("limit", I, "Maks. wyników (domyślnie 100)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 5000));
+		    return api.session(p).find_near(p.vec3("center", {}), static_cast<float>(p.number("radius")),
+		                                    p.opt_str("type"), limit);
+	    });
+
+	add("find_in_box", "VOby w prostopadłościanie osiowym [min, max].",
+	    {req("session", S, "Identyfikator sesji"), req("min", V, "Narożnik min"), req("max", V, "Narożnik max"),
+	     opt("type", S, "Typ VOb"), opt("limit", I, "Maks. wyników (domyślnie 100)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 5000));
+		    return api.session(p).find_in_box(p.vec3("min", {}), p.vec3("max", {}), p.opt_str("type"), limit);
+	    });
+
+	add("surroundings", "Otoczenie obiektu: liczności po typach, najbliższe obiekty, waypoint i freepoint.",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"),
+	     opt("radius", N, "Promień (domyślnie 500)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    float radius = p.has("radius") ? static_cast<float>(p.number("radius")) : 500.0f;
+		    return api.session(p).surroundings(p.str("id"), radius);
+	    });
+
+	add("geometry_analysis", "Analiza siatki świata: pole powierzchni, materiały, portale, wielokąty zdegenerowane i błędne.",
+	    {req("session", S, "Identyfikator sesji")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).geometry_analysis(); });
+
+	add("select", "Zapisuje nazwane zaznaczenie. targets: {ids:[...]} | {selection:\"nazwa\"} | {query:{name_contains,type,visual_contains}}.",
+	    {req("session", S, "Identyfikator sesji"), req("name", S, "Nazwa zaznaczenia"), req("targets", O, "Cele")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).select_set(p.str("name"), p.raw("targets"));
+	    });
+
+	add("list_selections", "Lista zaznaczeń sesji.", {req("session", S, "Identyfikator sesji")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).selections(); });
+
+	add("delete_selection", "Usuwa zaznaczenie.", {req("session", S, "Identyfikator sesji"), req("name", S, "Nazwa")}, false,
+	    false, [](CommandApi& api, const Params& p) { return api.session(p).delete_selection(p.str("name")); });
+
+	add("bulk_set_property", "Ustawia to samo pole na wielu obiektach (atomowo: błąd cofa całość).",
+	    {req("session", S, "Identyfikator sesji"), req("targets", O, "Cele (ids | selection | query)"),
+	     req("field", S, "Pole"), req("value", A, "Wartość")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).bulk_set_property(p.raw("targets"), p.str("field"), p.raw("value"));
+	    });
+
+	add("bulk_move", "Przesuwa wiele obiektów o wektor (atomowo).",
+	    {req("session", S, "Identyfikator sesji"), req("targets", O, "Cele"), req("offset", V, "Przesunięcie")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).bulk_move(p.raw("targets"), p.vec3("offset", {}));
+	    });
+
+	add("bulk_remove", "Usuwa wiele obiektów (atomowo).",
+	    {req("session", S, "Identyfikator sesji"), req("targets", O, "Cele"), opt("recursive", B, "Usuń poddrzewa")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).bulk_remove(p.raw("targets"), p.boolean("recursive", false));
+	    });
+
+	add("bulk_duplicate", "Duplikuje wiele obiektów z przesunięciem (atomowo).",
+	    {req("session", S, "Identyfikator sesji"), req("targets", O, "Cele"), opt("offset", V, "Przesunięcie kopii")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).bulk_duplicate(p.raw("targets"), p.vec3("offset", {0, 0, 0}));
 	    });
 
 	add("add_waypoint", "Dodaje waypoint WayNet (nazwa musi być unikalna).",

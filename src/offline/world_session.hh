@@ -39,6 +39,10 @@ public:
 	/// Otwiera świat ZEN (tylko odczyt pliku). Rzuca OfflineError przy błędzie.
 	static std::unique_ptr<WorldSession> open(std::string session_id, const std::filesystem::path& path);
 
+	/// Sesja na świecie zbudowanym w pamięci (bez pliku źródłowego); używana m.in. w testach.
+	static std::unique_ptr<WorldSession> from_world(std::string session_id, std::unique_ptr<zenkit::World> world,
+	                                                zenkit::GameVersion version = zenkit::GameVersion::GOTHIC_2);
+
 	[[nodiscard]] const std::string& id() const noexcept { return id_; }
 	[[nodiscard]] const std::filesystem::path& source() const noexcept { return source_; }
 	[[nodiscard]] bool in_edit() const noexcept { return edit_active_; }
@@ -57,6 +61,24 @@ public:
 	[[nodiscard]] nlohmann::json list_freepoints(size_t limit) const;
 	[[nodiscard]] nlohmann::json freepoint_report() const;
 	[[nodiscard]] nlohmann::json list_properties(const std::string& id) const;
+
+	// --- Wyszukiwanie przestrzenne i analiza ---
+	[[nodiscard]] nlohmann::json find_near(const std::array<float, 3>& center, float radius,
+	                                       std::optional<std::string> type, size_t limit) const;
+	[[nodiscard]] nlohmann::json find_in_box(const std::array<float, 3>& min, const std::array<float, 3>& max,
+	                                         std::optional<std::string> type, size_t limit) const;
+	[[nodiscard]] nlohmann::json surroundings(const std::string& id, float radius) const;
+	[[nodiscard]] nlohmann::json geometry_analysis() const;
+
+	// --- Zaznaczenia i operacje masowe (atomowe: błąd cofa całe wywołanie) ---
+	nlohmann::json select_set(const std::string& name, const nlohmann::json& targets);
+	[[nodiscard]] nlohmann::json selections() const;
+	nlohmann::json delete_selection(const std::string& name);
+	[[nodiscard]] std::vector<std::string> resolve_targets(const nlohmann::json& targets) const;
+	nlohmann::json bulk_set_property(const nlohmann::json& targets, const std::string& field, const nlohmann::json& value);
+	nlohmann::json bulk_move(const nlohmann::json& targets, const std::array<float, 3>& offset);
+	nlohmann::json bulk_remove(const nlohmann::json& targets, bool recursive);
+	nlohmann::json bulk_duplicate(const nlohmann::json& targets, const std::array<float, 3>& offset);
 	[[nodiscard]] nlohmann::json materials() const;
 	[[nodiscard]] nlohmann::json geometry_summary() const;
 	[[nodiscard]] nlohmann::json validate() const;
@@ -65,6 +87,9 @@ public:
 	nlohmann::json begin_edit();
 	nlohmann::json commit_edit();
 	nlohmann::json rollback_edit();
+	/// Cofa ostatnie kroki bieżącej sesji (krok = jedna operacja albo całe wywołanie masowe).
+	nlohmann::json undo(size_t steps = 1);
+	nlohmann::json redo(size_t steps = 1);
 	[[nodiscard]] nlohmann::json changes() const;
 
 	// --- Operacje edycji (wymagają aktywnej sesji edycji) ---
@@ -101,6 +126,8 @@ public:
 	}
 
 	/// Odcisk świata z pliku (wywoływany w procesie weryfikującym).
+	/// Odcisk bieżącego (edytowanego) stanu świata w pamięci.
+	[[nodiscard]] nlohmann::json fingerprint() const;
 	static nlohmann::json fingerprint_file(const std::filesystem::path& path);
 
 	// --- Porównanie (tylko odczyt obu plików) ---
@@ -130,7 +157,24 @@ private:
 	Slot detach(const std::shared_ptr<zenkit::VirtualObject>& obj);
 	void attach(const std::shared_ptr<zenkit::VirtualObject>& obj, const Slot& slot);
 	/// Zapamiętuje edytowalne pola obiektu i zwraca cofnięcie (używane przez set_property/move/rotate).
-	void push_field_undo(const std::shared_ptr<zenkit::VirtualObject>& obj);
+	/// Zapamiętane pola edytowalne obiektu (do cofania i ponawiania).
+	struct FieldSnapshot {
+		std::string name, preset;
+		std::shared_ptr<zenkit::Visual> visual;
+		std::string visual_name;
+		bool show_visual = false, cd_static = true, cd_dynamic = true, vob_static = false;
+		zenkit::Vec3 position;
+		zenkit::Mat3 rotation;
+	};
+	static FieldSnapshot capture_fields(const zenkit::VirtualObject& obj);
+	static void apply_fields(zenkit::VirtualObject& obj, const FieldSnapshot& f);
+	void push_field_op(const std::shared_ptr<zenkit::VirtualObject>& obj, const FieldSnapshot& before);
+	Slot slot_of(const std::shared_ptr<zenkit::VirtualObject>& obj) const;
+	void push_op(std::function<void()> undo, std::function<void()> redo);
+	void undo_all();
+	[[nodiscard]] nlohmann::json changes_report(size_t* count = nullptr) const;
+	/// Wykonuje `fn` atomowo: przy wyjątku cofa wszystkie operacje wykonane w ramach wywołania.
+	template <class Fn> nlohmann::json atomically(Fn&& fn);
 	[[nodiscard]] std::shared_ptr<zenkit::WayPoint> find_waypoint(const std::string& name) const;
 	[[nodiscard]] std::ptrdiff_t find_edge(const zenkit::WayPoint* a, const zenkit::WayPoint* b) const;
 
@@ -150,8 +194,18 @@ private:
 	std::vector<std::string> verifier_args_ = {"--fingerprint"};
 	bool edit_active_ = false;
 	// Operacje odwrotne bieżącej sesji edycji (wykonywane od końca przy rollback_edit).
-	std::vector<std::function<void()>> undo_;
-	std::vector<ChangeRecord> changes_;
+	/// Operacje bieżącej sesji edycji; [0, cursor_) są zastosowane, reszta czeka na redo.
+	struct Op {
+		std::function<void()> undo;
+		std::function<void()> redo;
+		std::optional<ChangeRecord> change;
+		unsigned group = 0;
+	};
+	std::vector<Op> ops_;
+	size_t cursor_ = 0;
+	unsigned group_counter_ = 0;
+	unsigned active_group_ = 0;
+	std::map<std::string, std::vector<std::string>> selections_;
 };
 
 } // namespace zenbridge::offline

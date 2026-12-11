@@ -186,6 +186,16 @@ std::unique_ptr<WorldSession> WorldSession::open(std::string session_id, const s
 	return s;
 }
 
+std::unique_ptr<WorldSession> WorldSession::from_world(std::string session_id, std::unique_ptr<zenkit::World> world,
+                                                       zenkit::GameVersion version) {
+	std::unique_ptr<WorldSession> s(new WorldSession());
+	s->id_ = std::move(session_id);
+	s->world_ = std::move(world);
+	s->version_ = version;
+	s->assign_ids_from_scratch();
+	return s;
+}
+
 void WorldSession::visit(
     const std::function<void(const VirtualObject&, const VirtualObject*, int)>& fn) const {
 	std::function<void(const VirtualObject&, const VirtualObject*, int)> rec =
@@ -260,7 +270,71 @@ void WorldSession::require_edit(const char* operation) const {
 }
 
 void WorldSession::record(ChangeRecord change) {
-	changes_.push_back(std::move(change));
+	// Zapis zmiany należy do ostatnio dodanej operacji.
+	if (cursor_ > 0) ops_[cursor_ - 1].change = std::move(change);
+}
+
+void WorldSession::push_op(std::function<void()> undo, std::function<void()> redo) {
+	ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(cursor_), ops_.end()); // nowa operacja unieważnia redo
+	unsigned group = active_group_ ? active_group_ : ++group_counter_;
+	ops_.push_back(Op {std::move(undo), std::move(redo), std::nullopt, group});
+	cursor_ = ops_.size();
+}
+
+void WorldSession::undo_all() {
+	while (cursor_ > 0) {
+		ops_[cursor_ - 1].undo();
+		--cursor_;
+		reindex();
+	}
+	ops_.clear();
+}
+
+json WorldSession::changes_report(size_t* count) const {
+	json report = json::array();
+	for (size_t i = 0; i < cursor_; ++i) {
+		if (ops_[i].change) report.push_back(ops_[i].change->to_json());
+	}
+	if (count) *count = report.size();
+	return report;
+}
+
+WorldSession::Slot WorldSession::slot_of(const std::shared_ptr<VirtualObject>& obj) const {
+	Slot slot;
+	const VirtualObject* parent = nullptr;
+	if (auto it = parent_of_.find(obj.get()); it != parent_of_.end()) parent = it->second;
+	const auto& list = parent ? by_id_.at(id_of(parent))->children : world_->world_vobs;
+	if (parent) slot.parent = by_id_.at(id_of(parent));
+	for (size_t i = 0; i < list.size(); ++i) {
+		if (list[i].get() == obj.get()) {
+			slot.index = i;
+			break;
+		}
+	}
+	return slot;
+}
+
+WorldSession::FieldSnapshot WorldSession::capture_fields(const VirtualObject& obj) {
+	return FieldSnapshot {obj.vob_name, obj.preset_name, obj.visual, obj.visual ? obj.visual->name : std::string(),
+	                      obj.show_visual, obj.cd_static, obj.cd_dynamic, obj.vob_static, obj.position, obj.rotation};
+}
+
+void WorldSession::apply_fields(VirtualObject& obj, const FieldSnapshot& f) {
+	obj.vob_name = f.name;
+	obj.preset_name = f.preset;
+	obj.visual = f.visual;
+	if (obj.visual) obj.visual->name = f.visual_name;
+	obj.show_visual = f.show_visual;
+	obj.cd_static = f.cd_static;
+	obj.cd_dynamic = f.cd_dynamic;
+	obj.vob_static = f.vob_static;
+	obj.position = f.position;
+	obj.rotation = f.rotation;
+}
+
+void WorldSession::push_field_op(const std::shared_ptr<VirtualObject>& obj, const FieldSnapshot& before) {
+	FieldSnapshot after = capture_fields(*obj);
+	push_op([obj, before]() { apply_fields(*obj, before); }, [obj, after]() { apply_fields(*obj, after); });
 }
 
 json WorldSession::vob_json(const VirtualObject& obj, bool detailed) const {
@@ -305,7 +379,7 @@ json WorldSession::summary() const {
 	    {"waynet_edges", edges},
 	    {"materials", world_->world_mesh.materials.size()},
 	    {"in_edit", edit_active_},
-	    {"pending_changes", changes_.size()},
+	    {"pending_changes", [&] { size_t n = 0; changes_report(&n); return n; }()},
 	};
 }
 
@@ -599,40 +673,63 @@ json WorldSession::begin_edit() {
 		throw OfflineError("edit_already_active", "sesja edycji jest już aktywna");
 	}
 	edit_active_ = true;
-	changes_.clear();
-	undo_.clear();
+	ops_.clear();
+	cursor_ = 0;
 	return json {{"session", id_}, {"in_edit", true}};
 }
 
 json WorldSession::commit_edit() {
 	require_edit("commit_edit");
-	json report = json::array();
-	for (auto const& c : changes_) report.push_back(c.to_json());
-	size_t count = changes_.size();
+	size_t count = 0;
+	json report = changes_report(&count);
 	edit_active_ = false;
-	changes_.clear();
-	undo_.clear();
+	ops_.clear();
+	cursor_ = 0;
 	return json {{"committed", true}, {"change_count", count}, {"changes", report}, {"validation", validate()}};
 }
 
 json WorldSession::rollback_edit() {
 	require_edit("rollback_edit");
-	size_t discarded = changes_.size();
-	// Cofamy tylko operacje bieżącej sesji (od ostatniej), więc wcześniej zatwierdzone zmiany zostają.
-	for (auto it = undo_.rbegin(); it != undo_.rend(); ++it) {
-		(*it)();
-		reindex();
-	}
-	undo_.clear();
+	size_t discarded = 0;
+	changes_report(&discarded);
+	// Cofamy tylko operacje bieżącej sesji, więc wcześniej zatwierdzone zmiany zostają.
+	undo_all();
 	edit_active_ = false;
-	changes_.clear();
 	return json {{"rolled_back", true}, {"discarded_changes", discarded}};
 }
 
+json WorldSession::undo(size_t steps) {
+	require_edit("undo");
+	size_t done = 0;
+	while (done < steps && cursor_ > 0) {
+		unsigned group = ops_[cursor_ - 1].group;
+		while (cursor_ > 0 && ops_[cursor_ - 1].group == group) {
+			ops_[cursor_ - 1].undo();
+			--cursor_;
+			reindex();
+		}
+		++done;
+	}
+	return json {{"undone_steps", done}, {"remaining_undo", cursor_}, {"available_redo", ops_.size() - cursor_}};
+}
+
+json WorldSession::redo(size_t steps) {
+	require_edit("redo");
+	size_t done = 0;
+	while (done < steps && cursor_ < ops_.size()) {
+		unsigned group = ops_[cursor_].group;
+		while (cursor_ < ops_.size() && ops_[cursor_].group == group) {
+			ops_[cursor_].redo();
+			++cursor_;
+			reindex();
+		}
+		++done;
+	}
+	return json {{"redone_steps", done}, {"remaining_undo", cursor_}, {"available_redo", ops_.size() - cursor_}};
+}
+
 json WorldSession::changes() const {
-	json report = json::array();
-	for (auto const& c : changes_) report.push_back(c.to_json());
-	return json {{"in_edit", edit_active_}, {"changes", report}};
+	return json {{"in_edit", edit_active_}, {"changes", changes_report()}, {"redo_available", ops_.size() - cursor_}};
 }
 
 // ---------------------------------------------------------------------------
@@ -658,35 +755,10 @@ void WorldSession::attach(const std::shared_ptr<VirtualObject>& obj, const Slot&
 	list.insert(list.begin() + static_cast<std::ptrdiff_t>(index), obj);
 }
 
-void WorldSession::push_field_undo(const std::shared_ptr<VirtualObject>& obj) {
-	struct Fields {
-		std::string name, preset;
-		std::shared_ptr<zenkit::Visual> visual;
-		std::string visual_name;
-		bool show_visual, cd_static, cd_dynamic, vob_static;
-		zenkit::Vec3 position;
-		zenkit::Mat3 rotation;
-	};
-	Fields f {obj->vob_name, obj->preset_name, obj->visual, obj->visual ? obj->visual->name : std::string(),
-	          obj->show_visual, obj->cd_static, obj->cd_dynamic, obj->vob_static, obj->position, obj->rotation};
-	undo_.push_back([obj, f]() {
-		obj->vob_name = f.name;
-		obj->preset_name = f.preset;
-		obj->visual = f.visual;
-		if (obj->visual) obj->visual->name = f.visual_name;
-		obj->show_visual = f.show_visual;
-		obj->cd_static = f.cd_static;
-		obj->cd_dynamic = f.cd_dynamic;
-		obj->vob_static = f.vob_static;
-		obj->position = f.position;
-		obj->rotation = f.rotation;
-	});
-}
-
 json WorldSession::set_property(const std::string& id, const std::string& field, const json& value) {
 	require_edit("set_property");
 	auto obj = shared_object(id);
-	push_field_undo(obj);
+	auto fields_before = capture_fields(*obj);
 	json before;
 	if (field == "name") {
 		before = obj->vob_name;
@@ -740,7 +812,7 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 		json old = prop->get(*obj);
 		prop->set(*obj, value);
 		json now = prop->get(*obj);
-		undo_.push_back([obj, prop, old]() { prop->set(*obj, old); });
+		push_op([obj, prop, old]() { prop->set(*obj, old); }, [obj, prop, now]() { prop->set(*obj, now); });
 		record({"set_property", id, field, old, now});
 		return json {{"id", id}, {"field", field}, {"before", old}, {"after", now}};
 	} else {
@@ -767,6 +839,7 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 	} else {
 		after = value;
 	}
+	push_field_op(obj, fields_before);
 	record({"set_property", id, field, before, after});
 	return json {{"id", id}, {"field", field}, {"before", before}, {"after", after}};
 }
@@ -774,7 +847,7 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 json WorldSession::move_object(const std::string& id, const std::array<float, 3>& value, bool relative) {
 	require_edit("move_object");
 	auto obj = shared_object(id);
-	push_field_undo(obj);
+	auto fields_before = capture_fields(*obj);
 	zenkit::Vec3 before = obj->position;
 	zenkit::Vec3 target = to_vec3(value);
 	if (relative) {
@@ -782,6 +855,7 @@ json WorldSession::move_object(const std::string& id, const std::array<float, 3>
 	}
 	require_finite(target, "move_object");
 	obj->position = target;
+	push_field_op(obj, fields_before);
 	record({"move_object", id, "position", vec_json(before), vec_json(target)});
 	return json {{"id", id}, {"before", vec_json(before)}, {"after", vec_json(target)}};
 }
@@ -806,7 +880,7 @@ json WorldSession::rotate_object(const std::string& id, const std::array<float, 
 	};
 
 	auto obj = shared_object(id);
-	push_field_undo(obj);
+	auto fields_before = capture_fields(*obj);
 	json before = rotation_json(obj->rotation);
 	zenkit::Mat3 next {};
 	for (int i = 0; i < 3; ++i) {
@@ -821,6 +895,7 @@ json WorldSession::rotate_object(const std::string& id, const std::array<float, 
 	validate_rotation(next);
 	obj->rotation = next;
 	json after = rotation_json(next);
+	push_field_op(obj, fields_before);
 	record({"rotate_object", id, "rotation", before, after});
 	return json {{"id", id}, {"before", before}, {"after", after}};
 }
@@ -886,7 +961,10 @@ json WorldSession::add_object(const std::string& type,
 	retained_.push_back(obj);
 	id_of_[obj.get()] = new_id;
 	reindex();
-	undo_.push_back([this, obj]() { detach(obj); });
+	{
+		auto slot = slot_of(obj);
+		push_op([this, obj]() { detach(obj); }, [this, obj, slot]() { attach(obj, slot); });
+	}
 	json after = vob_json(*obj, true);
 	record({"add_object", new_id, "", nullptr, after});
 	return json {{"id", new_id}, {"object", after}};
@@ -909,7 +987,7 @@ json WorldSession::remove_object(const std::string& id, bool recursive) {
 
 	// Odłączenie od rodzica lub od korzeni świata; obiekt pozostaje w pamięci (retained_) do cofnięcia.
 	auto slot = detach(obj);
-	undo_.push_back([this, obj, slot]() { attach(obj, slot); });
+	push_op([this, obj, slot]() { attach(obj, slot); }, [this, obj]() { detach(obj); });
 	reindex();
 	record({"remove_object", id, "", before, nullptr});
 	return json {{"id", id}, {"removed_count", removed}};
@@ -967,11 +1045,283 @@ json WorldSession::duplicate_object(const std::string& id, const std::array<floa
 	};
 	assign(clone);
 	reindex();
-	undo_.push_back([this, clone]() { detach(clone); });
+	{
+		auto slot = slot_of(clone);
+		push_op([this, clone]() { detach(clone); }, [this, clone, slot]() { attach(clone, slot); });
+	}
 	std::string new_id = id_of(clone.get());
 	json after = vob_json(*clone, true);
 	record({"duplicate_object", new_id, "", vob_json(*src, true), after});
 	return json {{"id", new_id}, {"source_id", id}, {"object", after}};
+}
+
+// ---------------------------------------------------------------------------
+// Wyszukiwanie przestrzenne i analiza geometrii
+// ---------------------------------------------------------------------------
+
+namespace {
+double dist2(const zenkit::Vec3& a, const std::array<float, 3>& b) {
+	double dx = double(a.x) - b[0], dy = double(a.y) - b[1], dz = double(a.z) - b[2];
+	return dx * dx + dy * dy + dz * dz;
+}
+} // namespace
+
+json WorldSession::find_near(const std::array<float, 3>& center, float radius, std::optional<std::string> type,
+                             size_t limit) const {
+	if (!(radius >= 0.0f) || !std::isfinite(radius)) throw OfflineError("invalid_params", "radius musi być liczbą >= 0");
+	require_finite(to_vec3(center), "center");
+	if (type && !vob_type_from_name(*type)) throw OfflineError("invalid_params", "nieznany typ VOb", {{"type", *type}});
+	std::vector<std::pair<double, const VirtualObject*>> hits;
+	double r2 = double(radius) * radius;
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		if (type && vob_type_name(vob_type_of(o)) != *type) return;
+		double d = dist2(o.position, center);
+		if (d <= r2) hits.push_back({d, &o});
+	});
+	std::sort(hits.begin(), hits.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
+	json items = json::array();
+	for (size_t i = 0; i < hits.size() && i < limit; ++i) {
+		auto j = vob_json(*hits[i].second, false);
+		j["distance"] = std::sqrt(hits[i].first);
+		items.push_back(j);
+	}
+	return json {{"total_matches", hits.size()}, {"returned", items.size()}, {"objects", items}};
+}
+
+json WorldSession::find_in_box(const std::array<float, 3>& min, const std::array<float, 3>& max,
+                               std::optional<std::string> type, size_t limit) const {
+	for (int i = 0; i < 3; ++i) {
+		if (!std::isfinite(min[static_cast<size_t>(i)]) || !std::isfinite(max[static_cast<size_t>(i)]) ||
+		    min[static_cast<size_t>(i)] > max[static_cast<size_t>(i)]) {
+			throw OfflineError("invalid_params", "box: min musi być <= max i skończone");
+		}
+	}
+	if (type && !vob_type_from_name(*type)) throw OfflineError("invalid_params", "nieznany typ VOb", {{"type", *type}});
+	json items = json::array();
+	size_t total = 0;
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		if (type && vob_type_name(vob_type_of(o)) != *type) return;
+		const auto& p = o.position;
+		if (p.x < min[0] || p.x > max[0] || p.y < min[1] || p.y > max[1] || p.z < min[2] || p.z > max[2]) return;
+		++total;
+		if (items.size() < limit) items.push_back(vob_json(o, false));
+	});
+	return json {{"total_matches", total}, {"returned", items.size()}, {"objects", items}};
+}
+
+json WorldSession::surroundings(const std::string& id, float radius) const {
+	const auto& center = object(id);
+	std::array<float, 3> c {center.position.x, center.position.y, center.position.z};
+	auto near = find_near(c, radius, std::nullopt, 1000000);
+	std::map<std::string, size_t> by_type;
+	json nearest = json::array();
+	for (auto const& o : near["objects"]) {
+		if (o["id"] == id) continue;
+		by_type[o["type"].get<std::string>()]++;
+		if (nearest.size() < 5) nearest.push_back(o);
+	}
+	json waypoint = nullptr;
+	if (world_->way_net) {
+		double best = -1;
+		for (auto const& p : world_->way_net->points) {
+			double d = dist2(p->position, c);
+			if (best < 0 || d < best) {
+				best = d;
+				waypoint = {{"name", p->name}, {"distance", std::sqrt(d)}};
+			}
+		}
+	}
+	json spot = nullptr;
+	double best_spot = -1;
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		if (&o == &center || vob_type_of(o) != zenkit::VirtualObjectType::zCVobSpot) return;
+		double d = dist2(o.position, c);
+		if (best_spot < 0 || d < best_spot) {
+			best_spot = d;
+			spot = {{"id", id_of(&o)}, {"name", o.vob_name}, {"distance", std::sqrt(d)}};
+		}
+	});
+	return json {{"id", id}, {"radius", radius}, {"objects_in_radius", near["total_matches"].get<size_t>() - 1},
+	             {"by_type", by_type}, {"nearest", nearest}, {"nearest_waypoint", waypoint},
+	             {"nearest_freepoint_spot", spot}};
+}
+
+json WorldSession::geometry_analysis() const {
+	const auto& mesh = world_->world_mesh;
+	struct Acc { size_t polygons = 0; double area = 0; };
+	std::map<std::string, Acc> by_material;
+	double total_area = 0;
+	size_t invalid = 0, degenerate = 0, portals = 0, outdoor = 0;
+	for (auto const& p : mesh.geometry) {
+		bool ok = p.index_count >= 3 && p.index_offset + p.index_count <= mesh.polygon_vertex_indices.size();
+		double area = 0;
+		if (ok) {
+			std::vector<const zenkit::Vec3*> pts;
+			for (size_t i = 0; i < p.index_count; ++i) {
+				auto vi = mesh.polygon_vertex_indices[p.index_offset + i];
+				if (vi >= mesh.vertices.size()) {
+					ok = false;
+					break;
+				}
+				pts.push_back(&mesh.vertices[vi]);
+			}
+			if (ok) {
+				for (size_t i = 1; i + 1 < pts.size(); ++i) {
+					double ax = pts[i]->x - pts[0]->x, ay = pts[i]->y - pts[0]->y, az = pts[i]->z - pts[0]->z;
+					double bx = pts[i + 1]->x - pts[0]->x, by = pts[i + 1]->y - pts[0]->y, bz = pts[i + 1]->z - pts[0]->z;
+					double cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx;
+					area += 0.5 * std::sqrt(cx * cx + cy * cy + cz * cz);
+				}
+			}
+		}
+		if (!ok) {
+			++invalid;
+			continue;
+		}
+		if (area < 1e-4) ++degenerate;
+		total_area += area;
+		if (p.flags.is_portal) ++portals;
+		if (p.flags.is_outdoor) ++outdoor;
+		std::string mat = p.material < mesh.materials.size() ? mesh.materials[p.material].name : "?";
+		auto& acc = by_material[mat];
+		acc.polygons++;
+		acc.area += area;
+	}
+	json materials = json::array();
+	for (auto const& [name, acc] : by_material) {
+		materials.push_back({{"material", name}, {"polygons", acc.polygons}, {"area", acc.area}});
+	}
+	return json {{"polygons", mesh.geometry.size()}, {"invalid_polygons", invalid}, {"degenerate_polygons", degenerate},
+	             {"portal_polygons", portals}, {"outdoor_polygons", outdoor}, {"total_area", total_area},
+	             {"materials", materials}, {"summary", geometry_summary()}};
+}
+
+// ---------------------------------------------------------------------------
+// Zaznaczenia i operacje masowe
+// ---------------------------------------------------------------------------
+
+template <class Fn> json WorldSession::atomically(Fn&& fn) {
+	size_t mark = cursor_;
+	active_group_ = ++group_counter_; // całe wywołanie masowe to jeden krok undo/redo
+	try {
+		auto result = fn();
+		active_group_ = 0;
+		return result;
+	} catch (...) {
+		active_group_ = 0;
+		while (cursor_ > mark) {
+			ops_[cursor_ - 1].undo();
+			--cursor_;
+			reindex();
+		}
+		ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(mark), ops_.end());
+		throw;
+	}
+}
+
+std::vector<std::string> WorldSession::resolve_targets(const json& targets) const {
+	if (!targets.is_object() || targets.size() != 1) {
+		throw OfflineError("invalid_params", "targets musi być obiektem z dokładnie jednym kluczem: ids, selection lub query");
+	}
+	std::vector<std::string> out;
+	std::set<std::string> seen;
+	auto add = [&](const std::string& id) {
+		if (by_id_.count(id) && seen.insert(id).second) out.push_back(id);
+	};
+	if (targets.contains("ids")) {
+		if (!targets["ids"].is_array()) throw OfflineError("invalid_params", "ids musi być tablicą tekstów");
+		for (auto const& v : targets["ids"]) {
+			if (!v.is_string()) throw OfflineError("invalid_params", "ids musi zawierać teksty");
+			if (!by_id_.count(v.get<std::string>())) {
+				throw OfflineError("unknown_object", "nieznany identyfikator obiektu", {{"id", v}});
+			}
+			add(v.get<std::string>());
+		}
+	} else if (targets.contains("selection")) {
+		auto name = targets["selection"].get<std::string>();
+		auto it = selections_.find(name);
+		if (it == selections_.end()) throw OfflineError("unknown_selection", "nieznane zaznaczenie", {{"name", name}});
+		for (auto const& id : it->second) add(id);
+	} else if (targets.contains("query")) {
+		const auto& q = targets["query"];
+		if (!q.is_object()) throw OfflineError("invalid_params", "query musi być obiektem");
+		auto opt = [&](const char* k) -> std::optional<std::string> {
+			if (q.contains(k) && q[k].is_string()) return q[k].get<std::string>();
+			return std::nullopt;
+		};
+		auto found = find_vobs(opt("name_contains"), opt("type"), opt("visual_contains"), 100000);
+		for (auto const& o : found["objects"]) add(o["id"].get<std::string>());
+	} else {
+		throw OfflineError("invalid_params", "targets: dozwolone klucze to ids, selection, query");
+	}
+	return out;
+}
+
+json WorldSession::select_set(const std::string& name, const json& targets) {
+	checked_name(json(name), "name");
+	if (name.empty()) throw OfflineError("invalid_params", "name nie może być pusty");
+	auto ids = resolve_targets(targets);
+	selections_[name] = ids;
+	return json {{"name", name}, {"count", ids.size()}};
+}
+
+json WorldSession::selections() const {
+	json out = json::object();
+	for (auto const& [name, ids] : selections_) {
+		size_t alive = 0;
+		for (auto const& id : ids) alive += by_id_.count(id);
+		out[name] = {{"count", ids.size()}, {"existing", alive}};
+	}
+	return out;
+}
+
+json WorldSession::delete_selection(const std::string& name) {
+	if (selections_.erase(name) == 0) throw OfflineError("unknown_selection", "nieznane zaznaczenie", {{"name", name}});
+	return json {{"deleted", name}};
+}
+
+json WorldSession::bulk_set_property(const json& targets, const std::string& field, const json& value) {
+	require_edit("bulk_set_property");
+	auto ids = resolve_targets(targets);
+	return atomically([&]() {
+		for (auto const& id : ids) set_property(id, field, value);
+		return json {{"field", field}, {"count", ids.size()}};
+	});
+}
+
+json WorldSession::bulk_move(const json& targets, const std::array<float, 3>& offset) {
+	require_edit("bulk_move");
+	auto ids = resolve_targets(targets);
+	return atomically([&]() {
+		for (auto const& id : ids) move_object(id, offset, true);
+		return json {{"count", ids.size()}};
+	});
+}
+
+json WorldSession::bulk_remove(const json& targets, bool recursive) {
+	require_edit("bulk_remove");
+	auto ids = resolve_targets(targets);
+	return atomically([&]() {
+		size_t removed = 0, skipped = 0;
+		for (auto const& id : ids) {
+			if (!by_id_.count(id)) { // usunięty wraz z rodzicem w tym samym wywołaniu
+				++skipped;
+				continue;
+			}
+			removed += remove_object(id, recursive)["removed_count"].get<size_t>();
+		}
+		return json {{"removed_objects", removed}, {"already_removed_with_parent", skipped}};
+	});
+}
+
+json WorldSession::bulk_duplicate(const json& targets, const std::array<float, 3>& offset) {
+	require_edit("bulk_duplicate");
+	auto ids = resolve_targets(targets);
+	return atomically([&]() {
+		json created = json::array();
+		for (auto const& id : ids) created.push_back(duplicate_object(id, offset)["id"]);
+		return json {{"count", created.size()}, {"new_ids", created}};
+	});
 }
 
 // ---------------------------------------------------------------------------
@@ -1036,11 +1386,16 @@ json WorldSession::add_waypoint(const std::string& name, const std::array<float,
 	// ZenKit zapisuje w liście głównej tylko punkty z flagą; punkt bez krawędzi i bez flagi zginąłby przy zapisie.
 	wp->free_point = in_main_list;
 	world_->way_net->points.push_back(wp);
-	undo_.push_back([this, wp, created_net]() {
-		auto& pts = world_->way_net->points;
-		pts.erase(std::remove(pts.begin(), pts.end(), wp), pts.end());
-		if (created_net) world_->way_net.reset();
-	});
+	push_op(
+	    [this, wp, created_net]() {
+		    auto& pts = world_->way_net->points;
+		    pts.erase(std::remove(pts.begin(), pts.end(), wp), pts.end());
+		    if (created_net) world_->way_net.reset();
+	    },
+	    [this, wp, created_net]() {
+		    if (created_net || !world_->way_net) world_->way_net = std::make_shared<zenkit::WayNet>();
+		    world_->way_net->points.push_back(wp);
+	    });
 	auto after = waypoint_json(*wp);
 	record({"add_waypoint", "wp:" + name, "", nullptr, after});
 	return json {{"name", name}, {"waypoint", after}};
@@ -1065,13 +1420,21 @@ json WorldSession::remove_waypoint(const std::string& name, bool remove_edges) {
 	auto pos = std::find(wn.points.begin(), wn.points.end(), wp);
 	size_t index = static_cast<size_t>(pos - wn.points.begin());
 	wn.points.erase(pos);
-	undo_.push_back([this, wp, index, removed]() {
-		auto& net = *world_->way_net;
-		net.points.insert(net.points.begin() + static_cast<std::ptrdiff_t>(std::min(index, net.points.size())), wp);
-		for (auto const& r : removed) {
-			net.edges.insert(net.edges.begin() + static_cast<std::ptrdiff_t>(std::min(r.first, net.edges.size())), r.second);
-		}
-	});
+	push_op(
+	    [this, wp, index, removed]() {
+		    auto& net = *world_->way_net;
+		    net.points.insert(net.points.begin() + static_cast<std::ptrdiff_t>(std::min(index, net.points.size())), wp);
+		    for (auto const& r : removed) {
+			    net.edges.insert(net.edges.begin() + static_cast<std::ptrdiff_t>(std::min(r.first, net.edges.size())), r.second);
+		    }
+	    },
+	    [this, wp, removed]() {
+		    auto& net = *world_->way_net;
+		    for (auto it = removed.rbegin(); it != removed.rend(); ++it) {
+			    net.edges.erase(net.edges.begin() + static_cast<std::ptrdiff_t>(it->first));
+		    }
+		    net.points.erase(std::remove(net.points.begin(), net.points.end(), wp), net.points.end());
+	    });
 	record({"remove_waypoint", "wp:" + name, "", before, nullptr});
 	return json {{"name", name}, {"removed_edges", removed.size()}};
 }
@@ -1110,14 +1473,17 @@ json WorldSession::set_waypoint(const std::string& name, const std::string& fiel
 		throw OfflineError("unknown_field", "nieobsługiwane pole waypointu",
 		                   {{"field", field}, {"supported", json::array({"name", "position", "direction", "water_depth", "under_water", "in_main_list"})}});
 	}
-	undo_.push_back([wp, snapshot]() {
-		wp->name = snapshot.name;
-		wp->position = snapshot.position;
-		wp->direction = snapshot.direction;
-		wp->water_depth = snapshot.water_depth;
-		wp->under_water = snapshot.under_water;
-		wp->free_point = snapshot.free_point;
-	});
+	auto after_state = *wp;
+	auto apply_state = [wp](const zenkit::WayPoint& st) {
+		wp->name = st.name;
+		wp->position = st.position;
+		wp->direction = st.direction;
+		wp->water_depth = st.water_depth;
+		wp->under_water = st.under_water;
+		wp->free_point = st.free_point;
+	};
+	push_op([apply_state, snapshot]() { apply_state(snapshot); },
+	        [apply_state, after_state]() { apply_state(after_state); });
 	json after = waypoint_json(*wp);
 	record({"set_waypoint", "wp:" + name, field, before, after});
 	return json {{"name", wp->name}, {"before", before}, {"after", after}};
@@ -1132,7 +1498,8 @@ json WorldSession::connect_waypoints(const std::string& a, const std::string& b)
 		throw OfflineError("edge_exists", "krawędź już istnieje", {{"a", a}, {"b", b}});
 	}
 	world_->way_net->edges.emplace_back(pa, pb);
-	undo_.push_back([this]() { world_->way_net->edges.pop_back(); });
+	push_op([this]() { world_->way_net->edges.pop_back(); },
+	        [this, pa, pb]() { world_->way_net->edges.emplace_back(pa, pb); });
 	record({"connect_waypoints", "wp:" + a, "edge", nullptr, json::array({a, b})});
 	return json {{"a", a}, {"b", b}, {"edges", world_->way_net->edges.size()}};
 }
@@ -1146,10 +1513,15 @@ json WorldSession::disconnect_waypoints(const std::string& a, const std::string&
 	auto& edges = world_->way_net->edges;
 	auto edge = edges[static_cast<size_t>(idx)];
 	edges.erase(edges.begin() + idx);
-	undo_.push_back([this, edge, idx]() {
-		auto& e = world_->way_net->edges;
-		e.insert(e.begin() + std::min<std::ptrdiff_t>(idx, static_cast<std::ptrdiff_t>(e.size())), edge);
-	});
+	push_op(
+	    [this, edge, idx]() {
+		    auto& e = world_->way_net->edges;
+		    e.insert(e.begin() + std::min<std::ptrdiff_t>(idx, static_cast<std::ptrdiff_t>(e.size())), edge);
+	    },
+	    [this, idx]() {
+		    auto& e = world_->way_net->edges;
+		    e.erase(e.begin() + idx);
+	    });
 	record({"disconnect_waypoints", "wp:" + a, "edge", json::array({a, b}), nullptr});
 	return json {{"a", a}, {"b", b}, {"edges", edges.size()}};
 }
@@ -1157,6 +1529,8 @@ json WorldSession::disconnect_waypoints(const std::string& a, const std::string&
 // ---------------------------------------------------------------------------
 // Zapis eksperymentalny
 // ---------------------------------------------------------------------------
+
+json WorldSession::fingerprint() const { return world_fingerprint(*world_); }
 
 json WorldSession::fingerprint_file(const std::filesystem::path& path) {
 	zenkit::GameVersion version = zenkit::GameVersion::GOTHIC_2;
