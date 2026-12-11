@@ -1,6 +1,6 @@
 # Projekty referencyjne
 
-To materiały badawcze, a nie zatwierdzone zależności. Lokalne kopie w reference/ są wyłączone z Git i nie modyfikowano ich. Rewizje pochodzą z wcześniejszej inwentaryzacji; kopie są płytkie i przed audytem należy odświeżyć je ze źródeł. Nie kopiowano kodu do src/.
+To materiały badawcze, a nie zatwierdzone zależności. Lokalne kopie w reference/ są wyłączone z Git i nie modyfikowano ich. Rewizje pochodzą z wcześniejszej inwentaryzacji; kopie są płytkie i przed audytem należy odświeżyć je ze źródeł. Phoenix Studio i ZenKit zawierają deklaracje submodułów; próba ich inicjalizacji nie zakończyła się, więc kompletność zależności nie jest potwierdzona. Nie kopiowano kodu do src/.
 
 | Projekt | Źródło i rewizja | Zakres | Licencja / stan |
 |---|---|---|---|
