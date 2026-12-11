@@ -14,18 +14,18 @@
 namespace {
 
 // Adresy z reference/apis/gothic-api/ZenGin/Gothic_II_Addon (zCall).
-typedef void(__thiscall* RenderFn)(void* self);
+typedef void(__thiscall* RunFn)(void* self);
 typedef void(__thiscall* ZStringInitFn)(void* self, const char* text);
 typedef void(__thiscall* LoadGameFn)(void* self, int slot, void* name);
 typedef void(__thiscall* SaveWorldFn)(void* self, void* name, int mode, int noMesh, int binary);
 
-RenderFn oRender = reinterpret_cast<RenderFn>(0x006C86A0);              // oCGame::Render
+RunFn oRun = reinterpret_cast<RunFn>(0x00425830);                   // CGameManager::Run (glowna petla, wywolywana w kazdej iteracji, takze w menu)
 ZStringInitFn zstring_init = reinterpret_cast<ZStringInitFn>(0x004010C0); // zSTRING_OnInit(char const*)
 LoadGameFn load_game = reinterpret_cast<LoadGameFn>(0x006C65A0);       // oCGame::LoadGame(int, zSTRING const&)
 SaveWorldFn save_world = reinterpret_cast<SaveWorldFn>(0x006C4EF0);    // oCGame::SaveWorld(zSTRING const&, mode, int, int)
 void** g_ogame = reinterpret_cast<void**>(0x00AB0884);                  // oCGame* ogame
 
-const int kWarmupFrames = 900;          // czekaj na ustabilizowanie gry przed testem
+const int kWarmupFrames = 900;          // liczba wywolan Run przed testem (menu/intro moze trwac dlugo)
 const int kZWldEditorCompiled = 1;      // zWLD_SAVE_EDITOR_COMPILED
 const char kLogPath[] = "C:\\Users\\Zengine\\Desktop\\ZenBridge\\sandbox\\engine-test\\engine-test-log.txt";
 const char kWorldIn[] = "OLDWORLD_TEST_IN.ZEN";
@@ -66,10 +66,10 @@ void RunTest() {
     Log("RunTest: done");
 }
 
-void __fastcall HookedRender(void* self, void* /*edx*/) {
-    oRender(self);
+void __fastcall HookedRun(void* self, void* /*edx*/) {
+    oRun(self);
     ++g_frames;
-    if (g_frames == 1) Log("first Render call seen");
+    if (g_frames == 1) Log("first CGameManager::Run call seen");
     if (g_frames % 300 == 0) {
         char line[64];
         std::snprintf(line, sizeof(line), "frames=%d ogame=%p", g_frames, *g_ogame);
@@ -85,7 +85,7 @@ void __fastcall HookedRender(void* self, void* /*edx*/) {
 DWORD WINAPI InstallHook(LPVOID) {
     DetourTransactionBegin();
     DetourUpdateThread(GetCurrentThread());
-    DetourAttach(reinterpret_cast<PVOID*>(&oRender), reinterpret_cast<PVOID>(&HookedRender));
+    DetourAttach(reinterpret_cast<PVOID*>(&oRun), reinterpret_cast<PVOID>(&HookedRun));
     LONG rc = DetourTransactionCommit();
     Log(rc == NO_ERROR ? "hook installed" : "hook install FAILED");
     return 0;

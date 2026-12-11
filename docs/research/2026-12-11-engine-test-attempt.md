@@ -33,6 +33,14 @@ Stan procesu gry: w pierwszym przebiegu „responding = True”, w drugim „res
 - Czy zapis natywny jest bajtowo zgodny z wejściem (nie doszliśmy do zapisu).
 - Czy silnik akceptuje plik świata podany jako luźny plik w `Data/Worlds` (założenie, niesprawdzone).
 
+## Druga próba (ta sama sesja, ten sam limit)
+
+- Hook przeniesiony z oCGame::Render na CGameManager::Run (0x00425830, z gothic-api, główna pętla gry).
+- Wynik: DLL załadowana i hook zainstalowany, ale **ani jedno wywołanie Run nie zostało zaobserwowane** (brak wpisu irst CGameManager::Run call seen). Gra w tym czasie raz była, raz nie była odpowiadająca.
+- Wniosek: gra nie doszła do głównej pętli w czasie testu. Najbardziej prawdopodobna przyczyna to blokada w filmie intro (inkw32.dll), co potwierdzałoby brak odpowiedzi okna. To nadal hipoteza.
+- Nie próbowano trzeciego podejścia (np. parametru pomijającego filmy), zgodnie z limitem.
+- Proces gry został zatrzymany (tylko proces uruchomiony przez test). Pliki w game/ nieruszone (hash Gothic2.exe i Worlds_Addon.vdf zgodne).
+
 ## Następny krok (do decyzji)
 
 Hook na funkcję wywoływaną w każdej klatce gry, która działa też w menu i intro (do ustalenia w `gothic-api`), oraz uruchomienie gry z pominięciem filmów. Każde podejście wymaga kolejnego uruchomienia gry w kopii testowej z zgodą właściciela.
