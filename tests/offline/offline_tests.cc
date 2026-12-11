@@ -1974,3 +1974,27 @@ TEST_CASE("mover keyframes: validation and verified save round trip") {
 	CHECK(props["speed_mode"] == 2);
 	CHECK(props["lerp_mode"] == 1);
 }
+
+TEST_CASE("raycast grid index agrees with the exhaustive scan") {
+	auto s = WorldSession::from_world("g", make_large_world(10, 100, 10)); // 10 000 wielokątów -> indeks siatki
+	unsigned seed = 12345;
+	auto rnd = [&]() { seed = seed * 1664525u + 1013904223u; return float(seed >> 8) / float(1 << 24); };
+	int hits = 0;
+	for (int i = 0; i < 300; ++i) {
+		std::array<float, 3> o {rnd() * 11000 - 500, rnd() * 300 - 50, rnd() * 11000 - 500};
+		std::array<float, 3> d {rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1};
+		float maxd = 200 + rnd() * 9000;
+		s->set_spatial_index(true);
+		auto a = s->raycast(o, d, maxd);
+		s->set_spatial_index(false);
+		auto b = s->raycast(o, d, maxd);
+		INFO("ray " << i);
+		REQUIRE(a["hit"] == b["hit"]);
+		if (a["hit"] == true) {
+			++hits;
+			CHECK(a["distance"].get<double>() == doctest::Approx(b["distance"].get<double>()));
+			CHECK(a["polygon"] == b["polygon"]);
+		}
+	}
+	CHECK(hits > 30);
+}

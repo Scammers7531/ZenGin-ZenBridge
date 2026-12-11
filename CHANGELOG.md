@@ -10,6 +10,7 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Decyzja o kryterium wydania 1.0 (równoważność ze Spacerem II) w [DECISIONS.md](docs/DECISIONS.md) i macierz zgodności [SPACER_PARITY_MATRIX.md](docs/SPACER_PARITY_MATRIX.md) (183 eksporty `Extern_*` SpacerNET_Union jako lista odniesienia, test statyczny).
 - `set_property` pole `bbox` (z undo, walidacją); bbox wchodzi do odcisku świata.
 - Klatki kluczowe movera (`keyframes`, `speed_mode`, `lerp_mode`) jako właściwości klasy.
+- Indeks siatki XZ dla `raycast` na dużych siatkach (>=4000 wielokątów), zgodny z pełnym przeszukaniem.
 - Kopia zapasowa pliku źródłowego przed zapisem (`backup_dir`, suma FNV-1a 64) i limit rozmiaru otwieranego świata (`file_too_large`).
 - WayNet: `rename_waypoints_prefix`, `merge_waypoints`, `find_close_waypoints` (87 poleceń).
 - Testy uszkodzonych archiwów VDF (śmieci, pusty, brak pliku, obcięcia) — bez awarii.

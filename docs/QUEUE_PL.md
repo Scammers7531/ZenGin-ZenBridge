@@ -11,7 +11,7 @@ Stan: 2026-12-11. Status: **W** wykonane, **C** częściowe, **N** niewykonane, 
 | 6 | WayNet: analiza, ścieżki, eksport/import | W | |
 | 6 | WayNet: zmiana nazw, scalanie, bliskie punkty | W | `rename_waypoints_prefix`, `merge_waypoints`, `find_close_waypoints` |
 | 7 | Raycast, kolizje, nachylenie | W | pełne przeszukanie |
-| 7 | Indeks przestrzenny (siatka) | N | zadanie 6.2 |
+| 7 | Indeks przestrzenny (siatka XZ dla raycast) | W | zgodność z pełnym przeszukaniem na 300 losowych promieniach |
 | 8 | Modele/tekstury: TEX, MRM, MDL, MDH, MDM, MAN | C | MSH/MMB/3DS tylko jeśli ZenKit je czyta (6.7) |
 | 9 | VDF: priorytety, duplikaty, wypakowanie, tworzenie | W | |
 | 9 | VDF: testy uszkodzonych archiwów | W | śmieci, pusty, brak, obcięcia |

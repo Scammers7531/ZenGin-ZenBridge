@@ -16,6 +16,7 @@
 #include <cmath>
 #include <fstream>
 #include <set>
+#include <numeric>
 #include <sstream>
 #include <system_error>
 
@@ -2181,6 +2182,73 @@ bool bbox_valid(const zenkit::AxisAlignedBoundingBox& b) {
 }
 } // namespace
 
+struct WorldSession::TriGrid {
+	struct Tri { std::uint32_t poly, a, b, c; };
+	std::vector<Tri> tris;
+	float min_x = 0, min_z = 0, cell = 1;
+	int nx = 1, nz = 1;
+	std::vector<std::uint32_t> start;  // nx*nz+1, CSR
+	std::vector<std::uint32_t> items;  // indeksy w tris
+};
+
+namespace {
+// Używany tylko dla dużych siatek; mała siatka jest szybciej przeszukiwana wprost.
+constexpr size_t kGridThreshold = 4000;
+} // namespace
+
+std::shared_ptr<WorldSession::TriGrid> WorldSession::build_grid() const {
+	auto g = std::make_shared<TriGrid>();
+	const auto& mesh = world_->world_mesh;
+	for (size_t pi = 0; pi < mesh.geometry.size(); ++pi) {
+		auto const& p = mesh.geometry[pi];
+		if (p.index_count < 3 || p.index_offset + p.index_count > mesh.polygon_vertex_indices.size()) continue;
+		bool ok = true;
+		for (size_t i = 0; i < p.index_count; ++i) if (mesh.polygon_vertex_indices[p.index_offset + i] >= mesh.vertices.size()) ok = false;
+		if (!ok) continue;
+		auto vi = [&](size_t i) { return static_cast<std::uint32_t>(mesh.polygon_vertex_indices[p.index_offset + i]); };
+		for (size_t i = 1; i + 1 < p.index_count; ++i) g->tris.push_back({static_cast<std::uint32_t>(pi), vi(0), vi(i), vi(i + 1)});
+	}
+	if (g->tris.empty()) return g;
+	float lx = 1e30f, lz = 1e30f, hx = -1e30f, hz = -1e30f;
+	for (auto const& v : mesh.vertices) {
+		if (!std::isfinite(v.x) || !std::isfinite(v.z)) continue;
+		lx = std::min(lx, v.x); hx = std::max(hx, v.x);
+		lz = std::min(lz, v.z); hz = std::max(hz, v.z);
+	}
+	double w = std::max(1.0, double(hx) - lx), h = std::max(1.0, double(hz) - lz);
+	double cells = std::clamp(double(g->tris.size()) / 2.0, 1.0, 4.0e6);
+	double cell = std::sqrt(w * h / cells);
+	cell = std::max(cell, std::max(w, h) / 2000.0);
+	g->cell = static_cast<float>(cell);
+	g->min_x = lx;
+	g->min_z = lz;
+	g->nx = std::max(1, static_cast<int>(w / cell) + 1);
+	g->nz = std::max(1, static_cast<int>(h / cell) + 1);
+	auto cell_range = [&](const TriGrid::Tri& t, int& x0, int& x1, int& z0, int& z1) {
+		const auto &a = mesh.vertices[t.a], &b = mesh.vertices[t.b], &c = mesh.vertices[t.c];
+		auto cx = [&](float x) { return std::clamp(static_cast<int>((double(x) - g->min_x) / g->cell), 0, g->nx - 1); };
+		auto cz = [&](float z) { return std::clamp(static_cast<int>((double(z) - g->min_z) / g->cell), 0, g->nz - 1); };
+		x0 = cx(std::min({a.x, b.x, c.x})); x1 = cx(std::max({a.x, b.x, c.x}));
+		z0 = cz(std::min({a.z, b.z, c.z})); z1 = cz(std::max({a.z, b.z, c.z}));
+	};
+	size_t ncell = static_cast<size_t>(g->nx) * static_cast<size_t>(g->nz);
+	g->start.assign(ncell + 1, 0);
+	for (auto const& t : g->tris) {
+		int x0, x1, z0, z1;
+		cell_range(t, x0, x1, z0, z1);
+		for (int z = z0; z <= z1; ++z) for (int x = x0; x <= x1; ++x) ++g->start[static_cast<size_t>(z) * g->nx + x + 1];
+	}
+	for (size_t i = 0; i < ncell; ++i) g->start[i + 1] += g->start[i];
+	g->items.resize(g->start.back());
+	std::vector<std::uint32_t> fill(g->start.begin(), g->start.end() - 1);
+	for (size_t ti = 0; ti < g->tris.size(); ++ti) {
+		int x0, x1, z0, z1;
+		cell_range(g->tris[ti], x0, x1, z0, z1);
+		for (int z = z0; z <= z1; ++z) for (int x = x0; x <= x1; ++x) g->items[fill[static_cast<size_t>(z) * g->nx + x]++] = static_cast<std::uint32_t>(ti);
+	}
+	return g;
+}
+
 json WorldSession::raycast(const std::array<float, 3>& origin, const std::array<float, 3>& direction,
                            float max_distance) const {
 	require_finite(to_vec3(origin), "origin");
@@ -2194,18 +2262,72 @@ json WorldSession::raycast(const std::array<float, 3>& origin, const std::array<
 	bool hit = false;
 	RayHit best;
 	best.t = max_distance;
-	for_each_triangle(mesh, [&](size_t pi, const zenkit::Vec3& a, const zenkit::Vec3& b, const zenkit::Vec3& c) {
+	auto consider = [&](size_t pi, const zenkit::Vec3& a, const zenkit::Vec3& b, const zenkit::Vec3& c) {
 		double t;
 		std::array<double, 3> n;
 		if (ray_triangle(o, d, a, b, c, t, n) && t <= best.t) {
-			if (!hit || t < best.t) {
+			if (!hit || t < best.t || (t == best.t && pi < best.polygon)) {
 				best.t = t;
 				best.polygon = pi;
 				best.normal = n;
 				hit = true;
 			}
 		}
-	});
+	};
+	if (!use_grid_ || mesh.geometry.size() < kGridThreshold) {
+		for_each_triangle(mesh, consider);
+	} else {
+		if (!grid_) grid_ = build_grid();
+		auto const& g = *grid_;
+		if (!g.tris.empty()) {
+			// Przejście przez komórki XZ (Amanatides–Woo) wzdłuż odcinka o długości max_distance.
+			double gx0 = g.min_x, gz0 = g.min_z, gx1 = g.min_x + double(g.nx) * g.cell, gz1 = g.min_z + double(g.nz) * g.cell;
+			double s_in = 0.0, s_out = 1.0;
+			double px = o[0], pz = o[2], dx = d[0] * max_distance, dz = d[2] * max_distance;
+			bool inside = true;
+			auto clip = [&](double p, double dd, double lo, double hi) {
+				if (std::fabs(dd) < 1e-12) {
+					if (p < lo || p > hi) inside = false;
+					return;
+				}
+				double s0 = (lo - p) / dd, s1 = (hi - p) / dd;
+				if (s0 > s1) std::swap(s0, s1);
+				s_in = std::max(s_in, s0);
+				s_out = std::min(s_out, s1);
+			};
+			clip(px, dx, gx0, gx1);
+			clip(pz, dz, gz0, gz1);
+			if (inside && s_in <= s_out) {
+				double sx = px + dx * s_in, sz = pz + dz * s_in;
+				int cx = std::clamp(static_cast<int>((sx - gx0) / g.cell), 0, g.nx - 1);
+				int cz = std::clamp(static_cast<int>((sz - gz0) / g.cell), 0, g.nz - 1);
+				int stepx = dx > 0 ? 1 : -1, stepz = dz > 0 ? 1 : -1;
+				const double inf = 1e300;
+				double tmx = std::fabs(dx) < 1e-12 ? inf : (gx0 + (cx + (stepx > 0 ? 1 : 0)) * g.cell - px) / dx;
+				double tmz = std::fabs(dz) < 1e-12 ? inf : (gz0 + (cz + (stepz > 0 ? 1 : 0)) * g.cell - pz) / dz;
+				double tdx = std::fabs(dx) < 1e-12 ? inf : g.cell / std::fabs(dx);
+				double tdz = std::fabs(dz) < 1e-12 ? inf : g.cell / std::fabs(dz);
+				for (;;) {
+					size_t ci = static_cast<size_t>(cz) * g.nx + cx;
+					for (auto k = g.start[ci]; k < g.start[ci + 1]; ++k) {
+						auto const& t = g.tris[g.items[k]];
+						consider(t.poly, mesh.vertices[t.a], mesh.vertices[t.b], mesh.vertices[t.c]);
+					}
+					double next = std::min(tmx, tmz);
+					if (next > s_out || (hit && next * max_distance > best.t)) break;
+					if (tmx < tmz) {
+						cx += stepx;
+						tmx += tdx;
+						if (cx < 0 || cx >= g.nx) break;
+					} else {
+						cz += stepz;
+						tmz += tdz;
+						if (cz < 0 || cz >= g.nz) break;
+					}
+				}
+			}
+		}
+	}
 	if (!hit) return json {{"hit", false}, {"polygons_tested", mesh.geometry.size()}};
 	auto const& poly = mesh.geometry[best.polygon];
 	std::string mat = poly.material < mesh.materials.size() ? mesh.materials[poly.material].name : "?";

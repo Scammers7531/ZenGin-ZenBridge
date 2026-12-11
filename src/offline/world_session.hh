@@ -186,6 +186,8 @@ public:
 	/// Odcisk świata z pliku (wywoływany w procesie weryfikującym).
 	/// Odcisk bieżącego (edytowanego) stanu świata w pamięci.
 	[[nodiscard]] nlohmann::json fingerprint() const;
+	/// Włącza/wyłącza indeks siatki dla raycast na dużych siatkach (wyłączenie = pełne przeszukanie; do porównań i diagnostyki).
+	void set_spatial_index(bool enabled) { use_grid_ = enabled; }
 	static nlohmann::json fingerprint_file(const std::filesystem::path& path);
 
 	// --- Porównanie (tylko odczyt obu plików) ---
@@ -240,6 +242,11 @@ private:
 	[[nodiscard]] std::ptrdiff_t find_edge(const zenkit::WayPoint* a, const zenkit::WayPoint* b) const;
 
 	std::string id_;
+	bool use_grid_ = true;
+	struct TriGrid;
+	[[nodiscard]] std::shared_ptr<TriGrid> build_grid() const;
+	/// Leniwy indeks siatki trójkątów (XZ) dla raycast; geometria nie jest edytowalna, więc nie wymaga unieważniania.
+	mutable std::shared_ptr<TriGrid> grid_;
 	std::filesystem::path source_;
 	zenkit::GameVersion version_ = zenkit::GameVersion::GOTHIC_2;
 	std::unique_ptr<zenkit::World> world_;
