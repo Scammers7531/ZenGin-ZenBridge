@@ -13,7 +13,7 @@
 ## Nie wykonano lub nie zweryfikowano
 - Brak edytora, interfejsu poleceń, parsera i zapisu ZEN.
 - Nie zainstalowano G2MDK ani 2.6a; nie wypakowano pełnych światów.
-- Nie zainstalowano Union, SDK/API Union, CMake, Ninja, MSVC, MSBuild ani Windows SDK.
+- Nie zainstalowano Union, SDK/API Union, MSVC, MSBuild ani Windows SDK.
 - Nie skompilowano testowego programu C++ x86 (brak MSVC i Windows SDK) ani nie otwierano świata w Spacerze.
 - Architektura, język, system budowania i licencja projektu pozostają nierozstrzygnięte.
 - Nie przetestowano zgodności ZenBridge z grą.
