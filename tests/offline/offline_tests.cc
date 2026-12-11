@@ -344,7 +344,7 @@ TEST_CASE("every creatable VOb class survives save and reload") {
 	CHECK(types.size() == 44);
 	s->commit_edit();
 	auto saved = s->save_experimental(out);
-	CHECK(saved["verification"]["vob_count"] == 5 + 43);
+	CHECK(saved["verification"]["vob_count"] == 5 + 44);
 
 	auto reopened = WorldSession::open("r", out);
 	for (auto const& t : types) {
