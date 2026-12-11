@@ -8,14 +8,17 @@ Stan na 2026-12-11. Opis tego, co faktycznie zbudowano, jak to zweryfikowano i c
 
 Komponent offline operuje na plikach `.ZEN` bez gry i bez silnika. Odczyt i struktura pochodzą z ZenKit (MIT, rewizja `b2fb9e19` z łatkami `patches/zenkit/`). Komponent dodaje:
 
-- sesje światów tylko do odczytu, z trwałymi identyfikatorami VObów (`vob:N`, numeracja w kolejności DFS przy otwarciu);
-- zapytania: podsumowanie, wyszukiwanie VObów (nazwa, typ, wizualizacja), hierarchia, szczegóły obiektu, WayNet i freepointy, materiały, geometria (liczności i bounding box), walidacja niezmienników;
-- sesję edycji z raportem zmian: `begin_edit`, `commit_edit`, `rollback_edit`, `changes`. Zmiany poza sesją są odrzucane (`no_edit_session`);
-- operacje: `set_property` (name, preset_name, visual, show_visual, cd_static, cd_dynamic, vob_static, position, rotation), `move_object`, `rotate_object`, `add_object` (tylko `zCVob`), `remove_object` (z ochroną przed usunięciem poddrzewa), `duplicate_object`;
+- sesje światów z trwałymi identyfikatorami VObów (`vob:N`, numeracja DFS przy otwarciu; id nie są ponownie używane);
+- zapytania: podsumowanie, wyszukiwanie VObów (nazwa, typ, wizualizacja), hierarchia, szczegóły obiektu z właściwościami klasy, WayNet i freepointy (`zCVobSpot`), materiały, geometria (liczności, bbox), walidacja niezmienników VOb i WayNet;
+- wyszukiwanie przestrzenne i analiza: `find_near`, `find_in_box`, `surroundings`, `geometry_analysis` (pola powierzchni, wielokąty zdegenerowane i z błędnymi indeksami);
+- zaznaczenia i operacje masowe (`select`, `bulk_set_property`, `bulk_move`, `bulk_remove`, `bulk_duplicate`) — atomowe: błąd cofa całe wywołanie;
+- katalog zasobów VDF/MOD (`asset_mount`, `asset_list`, `asset_info`, `asset_resolve`, `check_world_assets`) na `zenkit::Vfs`;
+- sesję edycji z raportem zmian: `begin_edit`, `commit_edit`, `rollback_edit`, `changes`, oraz `undo`/`redo` (wywołanie masowe = jeden krok; nowa operacja kasuje stos redo). `rollback_edit` cofa tylko operacje bieżącej sesji — wcześniej zatwierdzone zmiany zostają (test regresyjny). Zmiany poza sesją są odrzucane (`no_edit_session`);
+- operacje: `set_property` (pola wspólne oraz właściwości klas: światła, dźwięki, przedmioty, wyzwalacze, MOBy, drzwi, strefy i in.; lista przez `list_properties`), `move_object` (opcja `with_children`), `rotate_object`, `add_object` (43 klasy VOb poza `oCNpc`, z właściwościami), `remove_object`, `duplicate_object` (zachowuje klasę, przesuwa całe poddrzewo), WayNet (`add/remove/set_waypoint`, `connect/disconnect_waypoints`), prefaby (`export_prefab` — eksperymentalny, `import_prefab`);
 - `compare_worlds` (tylko odczyt dwóch plików);
 - `save_experimental` (domyślnie wyłączony, opis w §4).
 
-Interfejs poleceń JSON: 24 polecenia, wykaz maszynowo czytelny przez `capabilities` lub `zenbridge-offline --catalog`.
+Interfejs poleceń JSON: 53 polecenia, wykaz maszynowo czytelny przez `capabilities` lub `zenbridge-offline --catalog`.
 
 ## 2. Budowanie i testy
 
@@ -28,9 +31,9 @@ ctest --test-dir build --output-on-failure   # testy offline
 
 Zależności pobierane przez CMake (FetchContent, przypięte commity): nlohmann/json `9cca280a` (v3.11.3, MIT). Doctest pochodzi z podmodułu ZenKit (`vendor/doctest`).
 
-Zweryfikowano: Linux x86_64, GCC 13.3.0, CMake 3.28.3, Ninja. Wynik: biblioteka i CLI kompilują się bez ostrzeżeń w kodzie ZenBridge; `zenbridge_offline_tests` 12 przypadków, 80 asercji, wszystkie zaliczone.
+Zweryfikowano (**potwierdzone** na danych syntetycznych): Linux x86_64, GCC 13.3.0, CMake 3.28.3, Ninja; `zenbridge_offline_tests` 29 przypadków, 375 asercji, wszystkie zaliczone, także w buildzie ASan+UBSan. GitHub Actions (`.github/workflows/offline-ci.yml`): `linux-gcc-release`, `linux-gcc-asan-ubsan` i `windows-msvc-release` (windows-2022, MSVC) zakończyły się sukcesem dla commitu `d976510`; nowsze commity zweryfikuje kolejny przebieg CI.
 
-**Nie zweryfikowano:** kompilacji na Windows/MSVC (kod jest pisany z myślą o MSVC, ale bez testu nie deklarujemy zgodności), kompilacji Debug z sanitizerami, pracy na prawdziwych światach.
+**Nie zweryfikowano:** pracy na prawdziwych światach i prawdziwych archiwach VDF/MOD (wszystko poniżej jest testowane wyłącznie na danych syntetycznych), działania procesu weryfikacji zapisu na Windows poza testami CI.
 
 ### Testy ZenKit (rewizja po łatkach)
 `reference/ZenKit/build/test-zenkit`: 105 przypadków, 27 zaliczonych, 78 niezaliczonych. Wszystkie błędy to brak plików testowych (`./samples/...`, katalogi `samples/`), a nie błędy kodu. Dane testowe gry nie są dostępne w chmurze i nie mogą tu być pobierane.
@@ -46,10 +49,10 @@ Uwaga: test syntetyczny potwierdza logikę interfejsu, nie zgodność z grą.
 `save_experimental` wymaga `enabled=true`, zapisuje tylko do **nowego** pliku, nie nadpisuje źródła i nie zapisuje, gdy sesja edycji jest aktywna.
 
 Ustalenia z testów, dlaczego zapis jest ograniczony:
-- **Potwierdzone:** świat syntetyczny bez geometrii (brak siatki i BSP), zapisany przez `World::save` i ponownie odczytany, powoduje awarię procesu (SIGSEGV w `zenkit::BspTree::load`). Dlatego zapis jest odrzucany z kodem `geometry_required`. Nie rozwiązano tego w ZenKit ani w ZenBridge; patrz też nierozstrzygnięte punkty w [research/2026-12-11-zenkit-fixes-and-matrix.md](research/2026-12-11-zenkit-fixes-and-matrix.md).
-- **Potwierdzone:** ZenKit nie zachowuje typów VOb innych niż `zCVob` po zapisie i odczycie (`zCVobLevelCompo` wraca jako `zCVob`). Dlatego tworzenie obiektów ograniczono do `zCVob`.
-- **Ryzyko:** ponowny odczyt weryfikacyjny odbywa się w tym samym procesie. Awaria ZenKit przy odczycie zapisanego pliku zakończy proces. Zapis pozostaje wyłączony domyślnie.
-- Weryfikacja po zapisie porównuje tylko liczbę VObów i punktów WayNet. **Pełnej zgodności bajtowej ani round-trip na prawdziwych światach nie sprawdzono.**
+- **Potwierdzone:** awaria (SIGSEGV w `BspTree::load`) przy odczycie zapisanego świata bez geometrii była błędem ZenKit: pusty BSP był odczytywany jako jeden węzeł z losowym zakresem wielokątów (potwierdzone ASan). Naprawia to `patches/zenkit/0003-…`; po poprawce round-trip przechodzi także pod ASan/UBSan. Zabezpieczenie `geometry_required` usunięto.
+- **Potwierdzone:** to nie utrata typu przez ZenKit — `VirtualObject::type` jest ustawiane tylko przy odczycie, a przy zapisie klasę wyznacza typ dynamiczny obiektu. ZenBridge tworzy obiekty jako właściwe podklasy ZenKit (fabryka w `vob_types.cc`); test przechodzi dla wszystkich 43 klas.
+- **Weryfikacja w osobnym procesie (potwierdzone testami):** po zapisie plik jest odczytywany przez `zenbridge-offline --fingerprint` w procesie potomnym z limitem czasu. Awaria, przekroczenie czasu lub różnica odcisków (VOby, WayNet, siatka, BSP — kanonicznie, bez zależności od kolejności) usuwa plik wynikowy i zwraca błąd (`verification_crashed`, `verification_failed`).
+- Odcisk nie obejmuje pól specyficznych dla klas, `dataRaw` ani zgodności bajtowej. **Pełnej zgodności ani round-trip na prawdziwych światach nie potwierdzono.**
 
 ## 5. Konwencje
 
@@ -58,16 +61,18 @@ Ustalenia z testów, dlaczego zapis jest ograniczony:
 - Macierz obrotu: 9 liczb, wierszami; `R^T R = I` i `det R = +1` (inaczej błąd `invalid_rotation`).
 - `rotate_object`: obrót wokół osi świata (mnożenie z lewej), kąt w stopniach.
 - `duplicate_object`: kopia w tym samym rodzicu z przesunięciem pozycji węzła głównego. Obiekty z danymi AI lub menedżerem zdarzeń są odrzucane (`duplicate_unsupported`), bo tych danych nie kopiujemy.
-- Freepointy: punkty WayNet z flagą `free_point` (pole `WayPoint::free_point` w ZenKit). Ta definicja pochodzi z nagłówka ZenKit i nie została potwierdzona na danych gry.
-- Kody błędów: `invalid_json`, `invalid_request`, `unknown_command`, `unknown_param`, `invalid_params`, `unknown_session`, `unknown_object`, `file_not_found`, `world_parse_failed`, `no_edit_session`, `edit_already_active`, `edit_active`, `unsupported_type`, `unknown_field`, `invalid_rotation`, `object_has_children`, `duplicate_unsupported`, `experimental_disabled`, `geometry_required`, `output_exists`, `output_is_source`, `verification_failed`, `internal_error`.
+- Freepointy: **poprawiona interpretacja (hipoteza do potwierdzenia na danych)** — flaga `WayPoint::free_point` w ZenKit oznacza tylko „punkt z listy głównej WayNet”, a freepointy gry to obiekty `zCVobSpot` (FP_*). Raport: `freepoint_report`. WayNet zapisuje wyłącznie punkty z flagą w liście głównej oraz krawędzie; punkt bez flagi i bez krawędzi byłby po zapisie utracony, dlatego walidacja to wykrywa.
+- Pozycje VObów są (hipoteza) w przestrzeni świata, więc przesunięcie rodzica nie przesuwa potomków automatycznie: używaj `with_children` albo duplikacji/importu poddrzewa (te przesuwają całe poddrzewo).
+- Kody błędów: `invalid_json`, `invalid_request`, `unknown_command`, `unknown_param`, `invalid_params`, `unknown_session`, `unknown_object`, `file_not_found`, `world_parse_failed`, `no_edit_session`, `edit_already_active`, `edit_active`, `unsupported_type`, `unknown_field`, `invalid_rotation`, `object_has_children`, `duplicate_unsupported`, `experimental_disabled`, `output_exists`, `output_is_source`, `verification_failed`, `internal_error, `verifier_unavailable`, `invalid_world`, `write_failed`, `verification_crashed`, `waypoint_exists`, `waypoint_has_edges`, `edge_exists`, `edge_not_found`, `asset_not_found`, `catalog_empty`, `mount_failed`, `empty_prefab`.
 
 ## 6. Czego nie ma
 
 - Backend natywny, podgląd 3D, kamera, zaznaczanie i zrzuty ekranu (wymagania fundamentalne wizji; wymagają backendu natywnego lub ZenGin).
-- Dodawanie VObów innych typów niż `zCVob`, edycja danych AI, animacji i wizualizacji innych niż mesh.
-- Edycja geometrii, materiałów i WayNet (tylko odczyt).
+- `oCNpc` nie jest tworzony (typ nieobsługiwany w kopiowaniu); edycja danych AI, animacji i wizualizacji innych niż mesh.
+- Pola specyficzne dla klas poza zarejestrowanymi w `class_properties.cc`; edycja geometrii i materiałów.
+- Informacje o modelach/teksturach z `asset_info` (TEX/MRM/MDL) przez ZenKit — niezweryfikowane na prawdziwych zasobach; ZenKit odczytuje je w tym samym procesie.
 - Trwały zapis (poza eksperymentem).
-- Zgodność z Windows bez testów.
+- Zgodność z Windows: kompilacja MSVC w CI zakończona sukcesem, ale uruchomienie na prawdziwych danych nie było testowane.
 
 ## 7. Licencje i pochodzenie
 

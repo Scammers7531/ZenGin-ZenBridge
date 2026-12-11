@@ -6,6 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-11 — backend offline, etapy 2–3
+- Naprawiono awarię `BspTree::load` (łatka ZenKit 0003, potwierdzone pod ASan); usunięto zabezpieczenie `geometry_required`.
+- Obiekty tworzone jako właściwe podklasy ZenKit (43 klasy), właściwości klas, pełna edycja WayNet; naprawiono błąd `rollback_edit` (nie usuwa już wcześniej zatwierdzonych zmian).
+- Weryfikacja zapisu w osobnym procesie, walidacja VOb i WayNet, CI (Linux, ASan/UBSan, Windows/MSVC).
+- Nowe: wyszukiwanie przestrzenne i analiza geometrii, zaznaczenia i operacje masowe, undo/redo, prefaby, katalog zasobów VDF/MOD (53 polecenia, 29 testów syntetycznych; nic nie potwierdzono na prawdziwych światach).
+
 ### 2026-12-11 — backend offline (src/offline)
 - Dodano [docs/OFFLINE_BACKEND.md](docs/OFFLINE_BACKEND.md): sesje światów tylko do odczytu, zapytania (VOby, hierarchia, WayNet i freepointy, materiały, geometria, walidacja), sesja edycji z raportem zmian, operacje add/remove/duplicate/move/rotate/set_property, porównanie światów i interfejs poleceń JSON (24 polecenia).
 - Dodano [scripts/fetch-zenkit.sh](scripts/fetch-zenkit.sh): powtarzalne pobranie ZenKit `b2fb9e19`, podmoduły i nałożenie `patches/zenkit/` z weryfikacją drzewa git.

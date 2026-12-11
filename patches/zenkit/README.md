@@ -18,6 +18,7 @@
 |---|---|---|
 | `0001-build-msvc-use-MSVC-compatible-strftime-day-month-fo.patch` | `strftime("%-d…")` nie działa w MSVC; pod `_MSC_VER` użyto `%#d` (3 pliki `src/archive/Archive*.cc`). Bez tego zapis na Windows/MSVC nie działa. | `d9285c3f4e8af2210d077623317684ba23953290b397b15934d3a274d0144a31` |
 | `0002-fix-write-correct-ZEN-world-write-defects-found-by-Z.patch` | 7 poprawek zapisu: indeksy wielokątów (`Mesh.cc`), globalna numeracja obiektów (`save_vob_forest`), bitpole `zCVob` (`anim_mode`, `bias`), wersje wizualizacji G2 (64513), klucze `zCVobSound`/`zCMover`/`numTarget`, czyszczenie `colorAniList` (9 plików). | `eea681e11874d26d585e364c8608e3679719b68bc253de0b620b082ad853183f` |
+| `0003-fix-bsp-tolerate-empty-BSP-trees-and-validate-leaf-p.patch` | `BspTree::load`: pusty BSP (`node_count == 0`) nie jest już odczytywany jako jeden węzeł z losowym zakresem wielokątów; zakresy liści są walidowane (`ParserError` zamiast odczytu poza zakresem). Błąd potwierdzony pod ASan; test regresyjny w `tests/offline`. | `72ff4e1ecdb3546ef21f68edf71f9c2cd5ecb84e6945417973eece627e2988c5` |
 
 Pliki mają końce linii LF i są oznaczone w `.gitattributes` jako `-text`, aby Git na Windows ich nie konwertował.
 
@@ -36,10 +37,12 @@ Na Windows przy `core.autocrlf=true` sklonuj z `git -c core.autocrlf=false clone
 
 ## Weryfikacja (2026-12-11)
 
-- **Potwierdzone:** obie łatki nakładają się poleceniem `git am` na czysty klon `b2fb9e1`; wynikowe drzewo (`git rev-parse HEAD^{tree}` = `4920380078d4e39198e0085006792595e9e0bcd3`) jest identyczne z kopią badawczą `build/research/zenkit-src` (lokalną, nieopublikowaną), na której wykonano round-trip 6 światów.
+- **Potwierdzone:** łatki 0001–0002 nakładają się poleceniem `git am` na czysty klon `b2fb9e1`; wynikowe drzewo (`git rev-parse HEAD^{tree}` = `4920380078d4e39198e0085006792595e9e0bcd3`) jest identyczne z kopią badawczą `build/research/zenkit-src` (lokalną, nieopublikowaną), na której wykonano round-trip 6 światów.
 - **Potwierdzone (na lokalnych danych gry):** po łatkach round-trip 6 światów G2/NK — liczba VObów, hierarchia, WayNet, geometria, materiały, lightmapy i BSP zgodne; pozostają różnice `dataRaw`, `originalPose`, reprezentacja bool i chunki B020/C000 (szczegóły w badaniu).
 - **Niesprawdzone:** budowa na Linux/GCC/Clang, testy jednostkowe ZenKit po łatkach, wczytanie zapisanych światów w Spacerze lub grze.
 
 ## Wcześniejsze wersje
 
 `research/zenkit-probe/zenkit-msvc-strftime.patch` i `research/zenkit-probe/zenkit-write-fixes.patch` to pierwotne łatki z badania (format `diff -ruN`, końce linii CRLF, ścieżki względne Windows). Zachowano je dla historii; **nie nakładają się czysto** przez `git apply`. Używaj łatek z tego katalogu.
+
+- **Potwierdzone (2026-12-11, `scripts/fetch-zenkit.sh`):** wszystkie 3 łatki nakładają się na czysty klon; drzewo po trzech łatkach to `704de1a0794ee6b08a283613e730a88d785389eb` (po 0001–0002: `4920380078d4e39198e0085006792595e9e0bcd3`).

@@ -4,7 +4,7 @@ Stan na 2026-12-11. Dotyczy gałęzi `claude/project-thread-eq9gdp` (utworzonej 
 
 ## 1. Co jest w repozytorium
 
-- `scripts/fetch-zenkit.sh` — pobiera ZenKit w rewizji `b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89`, inicjalizuje podmoduły (`vendor/doctest`, `vendor/libsquish`) i nakłada `patches/zenkit/*.patch`. Na końcu sprawdza drzewo git (`4920380078d4e39198e0085006792595e9e0bcd3`).
+- `scripts/fetch-zenkit.sh` — pobiera ZenKit w rewizji `b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89`, inicjalizuje podmoduły (`vendor/doctest`, `vendor/libsquish`) i nakłada `patches/zenkit/*.patch`. Na końcu sprawdza drzewo git (`704de1a0794ee6b08a283613e730a88d785389eb`, 3 łatki).
 - `CMakeLists.txt`, `src/offline/CMakeLists.txt`, `tests/offline/CMakeLists.txt` — build (C++20).
 - `src/offline/` — biblioteka `zenbridge_offline` i program `zenbridge-offline`:
   - `vob_types.*` — nazwy typów VObów;
@@ -29,19 +29,19 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Oczekiwany wynik: `zenbridge_offline_tests` — 12 przypadków, 80 asercji, bez błędów. Testy ZenKit (`reference/ZenKit/build/test-zenkit`) mają 78 niezaliczonych przypadków z powodu braku danych testowych; to nie jest regresja ZenBridge.
+Oczekiwany wynik: `zenbridge_offline_tests` — 29 przypadków, 375 asercji, bez błędów. Testy ZenKit (`reference/ZenKit/build/test-zenkit`) mają 78 niezaliczonych przypadków z powodu braku danych testowych; to nie jest regresja ZenBridge.
 
 Na Windows przy `core.autocrlf=true` sklonuj ZenKit z `git -c core.autocrlf=false` (patrz `patches/zenkit/README.md`), w przeciwnym razie łatki nie nałożą się.
 
 ## 4. Zakres implementacji (co jest, a co nie)
 
-Zrobione i przetestowane syntetycznie: odczyt świata, hierarchia, wyszukiwanie, szczegóły obiektu, WayNet (odczyt), materiały i geometria (liczności, bbox), walidacja, sesja edycji z raportem, `set_property`, `move_object`, `rotate_object`, `add_object` (`zCVob`), `remove_object`, `duplicate_object`, `compare_worlds`, interfejs JSON.
+Zrobione i przetestowane syntetycznie (potwierdzone testami na danych syntetycznych, nie na grze): odczyt świata, hierarchia, wyszukiwanie, szczegóły obiektu i właściwości klas, WayNet (odczyt i pełna edycja punktów oraz krawędzi), freepointy jako `zCVobSpot` (hipoteza), materiały i geometria (liczności, bbox, analiza powierzchni), walidacja, sesja edycji z raportem, undo/redo, `set_property`, `move_object`, `rotate_object`, `add_object` (43 klasy), `remove_object`, `duplicate_object`, zaznaczenia i operacje masowe, wyszukiwanie przestrzenne i otoczenie, prefaby (eksport/import), katalog zasobów VDF/MOD, `compare_worlds`, interfejs JSON (53 polecenia).
 
 Zrobione, ale **niezweryfikowane na grze**: wszystko powyżej dla prawdziwych plików `.ZEN`. Tego nie testowano w chmurze.
 
-Eksperymentalne i domyślnie wyłączone: `save_experimental`. Odrzuca światy bez geometrii, bo ZenKit ulega awarii przy ponownym odczycie takiego pliku. Nie uruchamiaj go na prawdziwych światach bez kopii zapasowej i bez testu w grze.
+Eksperymentalne i domyślnie wyłączone: `save_experimental` i `export_prefab` (wymagają `enabled=true`, zapisują tylko do nowych plików). Zapis jest weryfikowany odczytem w osobnym procesie; mimo to **nie potwierdzono go na prawdziwych światach** — uruchamiaj wyłącznie na kopiach, z oryginałem w trybie tylko do odczytu.
 
-Nie zrobione: backend natywny, podgląd 3D, kamera, zaznaczanie, zrzuty ekranu, edycja WayNet/materiałów/geometrii, dane AI i animacje, zapis trwały, typy VObów inne niż `zCVob` przy tworzeniu.
+Nie zrobione: backend natywny, podgląd 3D, kamera, zrzuty ekranu, edycja materiałów i geometrii, dane AI i animacje, zapis trwały, tworzenie `oCNpc`. Wymaga lokalnej gry: potwierdzenie interpretacji freepointów, round-trip prawdziwych światów, `asset_info` i `check_world_assets` na prawdziwych VDF (mapowanie rozszerzeń to hipoteza), model typów/pozycji w przestrzeni świata.
 
 ## 5. Jak podłączyć backend natywny
 
@@ -56,8 +56,9 @@ Nie kopiuj kodu z `src/native/` do `src/offline/` i odwrotnie. Komponenty mają 
 ## 6. Następne kroki (propozycje)
 
 1. Uruchomić `zenbridge-offline` na prawdziwym świecie z kopii gry (tylko odczyt) i zapisać wynik `summary`, `validate_world`, `waynet_summary` w `docs/research/`.
-2. Zbadać przyczynę awarii przy odczycie zapisu bez geometrii w ZenKit (patrz `research/`), potem odblokować `save_experimental` dla światów z geometrią i wykonać round-trip na kopii.
-3. Ustalić z właścicielem, które typy VObów poza `zCVob` mają być tworzone i jak zachować ich dane.
+   Dodatkowo: `freepoint_report`, `asset_mount` + `check_world_assets` i `export_prefab`/`import_prefab` na kopii świata.
+2. Wykonać round-trip `save_experimental` na kopii prawdziwego świata z geometrią (awaria odczytu pustego BSP jest już naprawiona łatką 0003) i porównać wynik z oryginałem.
+3. Rozszerzyć rejestr właściwości klas (`class_properties.cc`) o kolejne klasy po sprawdzeniu ich na prawdziwych danych.
 4. Zdecydować licencję ZenBridge (M0 w raporcie) przed dołączeniem pochodnych ZenKit do dystrybucji.
 
 ## 7. Zasady
