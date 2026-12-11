@@ -96,6 +96,9 @@ public:
 	void set_verifier_path(std::filesystem::path path) { verifier_ = std::move(path); }
 	/// Limit czasu izolowanego odczytu przy open_world (domyślnie 120 s).
 	void set_open_timeout_ms(unsigned ms) { open_timeout_ms_ = ms; }
+	/// Limit pamięci (MB) procesów potomnych (sprawdzanie przy open_world i weryfikacja zapisu); 0 = bez limitu.
+	/// Domyślnie z zmiennej środowiskowej ZENBRIDGE_CHILD_MEMORY_MB.
+	void set_child_memory_limit_mb(unsigned mb) { child_memory_mb_ = mb; }
 	/// Limit rozmiaru otwieranego pliku świata (0 = bez limitu; domyślnie 1 GiB).
 	void set_max_world_bytes(std::uintmax_t n) { max_world_bytes_ = n; }
 
@@ -117,6 +120,7 @@ private:
 	std::filesystem::path verifier_;
 	std::vector<nlohmann::json> journal_;
 	unsigned open_timeout_ms_ = 120000;
+	unsigned child_memory_mb_ = 0;
 	std::uintmax_t max_world_bytes_ = 1ull << 30;
 };
 

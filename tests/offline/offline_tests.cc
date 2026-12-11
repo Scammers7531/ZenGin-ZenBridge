@@ -3,6 +3,7 @@
 #include "offline/asset_catalog.hh"
 #include "offline/command_api.hh"
 #include "offline/fingerprint.hh"
+#include "offline/process.hh"
 #include "offline/vob_types.hh"
 #include "offline/world_session.hh"
 
@@ -2130,3 +2131,21 @@ TEST_CASE("objects of unknown classes are reported and block save unless explici
 	// Świat bez nieznanych klas nie zgłasza ostrzeżeń.
 	CHECK(WorldSession::open("g", good)->summary()["unknown_classes"].empty());
 }
+
+#if !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
+TEST_CASE("child process memory limit stops runaway allocation") {
+	auto tmp = temp_dir() / "mem_probe.out";
+	// Bez limitu 200 MB mieści się bez problemu.
+	auto free_run = zenbridge::offline::run_process(ZENBRIDGE_VERIFIER_EXE, {"--alloc-for-test", "200"}, tmp, 60000, 0);
+	REQUIRE(free_run.started);
+	CHECK(free_run.exit_code == 0);
+	CHECK(!free_run.crashed);
+	// Z limitem 96 MB potomek musi zawieść (lub limit nie jest wspierany na tej platformie).
+	auto limited = zenbridge::offline::run_process(ZENBRIDGE_VERIFIER_EXE, {"--alloc-for-test", "200"}, tmp, 60000, 96ull << 20);
+	REQUIRE(limited.started);
+	INFO("applied=" << limited.memory_limit_applied << " exit=" << limited.exit_code << " crashed=" << limited.crashed);
+	if (limited.memory_limit_applied) {
+		CHECK((limited.crashed || limited.exit_code != 0));
+	}
+}
+#endif

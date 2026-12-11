@@ -192,6 +192,9 @@ public:
 		verifier_args_ = std::move(args);
 	}
 
+	/// Limit pamięci (MB) procesu weryfikującego zapis; 0 = bez limitu.
+	void set_child_memory_limit_mb(unsigned mb) { child_memory_mb_ = mb; }
+
 	/// Odcisk świata z pliku (wywoływany w procesie weryfikującym).
 	/// Odcisk bieżącego (edytowanego) stanu świata w pamięci.
 	[[nodiscard]] nlohmann::json fingerprint() const;
@@ -272,6 +275,7 @@ private:
 	uint64_t next_id_ = 1;
 	std::filesystem::path verifier_;
 	unsigned verify_timeout_ms_ = 120000;
+	unsigned child_memory_mb_ = 0;
 	std::vector<std::string> verifier_args_ = {"--fingerprint"};
 	bool edit_active_ = false;
 	// Operacje odwrotne bieżącej sesji edycji (wykonywane od końca przy rollback_edit).

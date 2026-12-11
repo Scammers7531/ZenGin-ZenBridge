@@ -4,6 +4,7 @@
 #include "offline/process.hh"
 
 #include <algorithm>
+#include <cstdlib>
 #include <set>
 #include <fstream>
 
@@ -750,6 +751,7 @@ std::vector<CommandSpec> build_commands() {
 CommandApi::CommandApi() : commands_(build_commands()) {
 	auto self = current_executable_path();
 	if (self.filename().string().rfind("zenbridge-offline", 0) == 0) verifier_ = self;
+	if (const char* env = std::getenv("ZENBRIDGE_CHILD_MEMORY_MB")) child_memory_mb_ = static_cast<unsigned>(std::strtoul(env, nullptr, 10));
 }
 
 json CommandApi::catalog() const {
@@ -771,7 +773,7 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 	// awarią, więc przed odczytem w procesie głównym sprawdzamy plik w procesie potomnym z limitem czasu.
 	if (isolated_check && !verifier_.empty() && std::filesystem::exists(verifier_, ec) && std::filesystem::exists(path, ec)) {
 		auto tmp = std::filesystem::temp_directory_path(ec) / ("zenbridge_open_" + std::to_string(next_session_) + ".tmp");
-		auto proc = run_process(verifier_, {"--fingerprint", path.string()}, tmp, open_timeout_ms_);
+		auto proc = run_process(verifier_, {"--fingerprint", path.string()}, tmp, open_timeout_ms_, std::uint64_t(child_memory_mb_) << 20);
 		std::filesystem::remove(tmp, ec);
 		if (proc.started && (proc.timed_out || proc.crashed || proc.exit_code != 0)) {
 			throw OfflineError("world_parse_failed",
@@ -783,6 +785,7 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 	std::string id = "ses_" + std::to_string(next_session_++);
 	auto s = WorldSession::open(id, path);
 	if (!verifier_.empty()) s->set_verifier(verifier_);
+	s->set_child_memory_limit_mb(child_memory_mb_);
 	auto [it, inserted] = sessions_.emplace(id, std::move(s));
 	return *it->second;
 }

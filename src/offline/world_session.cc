@@ -2009,7 +2009,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output, const 
 	auto tmp = std::filesystem::path(work.string() + ".fingerprint.tmp");
 	auto verifier_args = verifier_args_;
 	verifier_args.push_back(work.string());
-	auto proc = run_process(verifier_, verifier_args, tmp, verify_timeout_ms_);
+	auto proc = run_process(verifier_, verifier_args, tmp, verify_timeout_ms_, std::uint64_t(child_memory_mb_) << 20);
 	auto cleanup = [&]() {
 		std::filesystem::remove(tmp, ec);
 	};

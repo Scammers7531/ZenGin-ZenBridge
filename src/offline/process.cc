@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 extern char** environ;
@@ -29,7 +30,8 @@ std::wstring quote(const std::wstring& s) {
 ProcessResult run_process(const std::filesystem::path& exe,
                           const std::vector<std::string>& args,
                           const std::filesystem::path& stdout_file,
-                          unsigned timeout_ms) {
+                          unsigned timeout_ms,
+                          std::uint64_t memory_limit_bytes) {
 	ProcessResult result;
 
 	SECURITY_ATTRIBUTES sa {sizeof(sa), nullptr, TRUE}; // uchwyt dziedziczony
@@ -54,7 +56,8 @@ ProcessResult run_process(const std::filesystem::path& exe,
 	si.hStdError = nul;
 	PROCESS_INFORMATION pi {};
 	// Wyłączamy okno błędu systemu przy awarii potomka, aby nie blokował oczekiwania.
-	BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+	DWORD flags = CREATE_NO_WINDOW | (memory_limit_bytes ? CREATE_SUSPENDED : 0);
+	BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, flags, nullptr, nullptr, &si, &pi);
 	CloseHandle(out);
 	if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
 	if (!ok) {
@@ -62,6 +65,21 @@ ProcessResult run_process(const std::filesystem::path& exe,
 		return result;
 	}
 	result.started = true;
+	HANDLE job = nullptr;
+	if (memory_limit_bytes) {
+		// Obiekt zadania z limitem pamięci procesu; KILL_ON_JOB_CLOSE sprząta potomka, gdyby ZenBridge zakończył się wcześniej.
+		job = CreateJobObjectW(nullptr, nullptr);
+		if (job) {
+			JOBOBJECT_EXTENDED_LIMIT_INFORMATION info {};
+			info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+			info.ProcessMemoryLimit = static_cast<SIZE_T>(memory_limit_bytes);
+			if (SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info, sizeof(info)) &&
+			    AssignProcessToJobObject(job, pi.hProcess)) {
+				result.memory_limit_applied = true;
+			}
+		}
+		ResumeThread(pi.hThread);
+	}
 
 	DWORD wait = WaitForSingleObject(pi.hProcess, timeout_ms);
 	if (wait == WAIT_TIMEOUT) {
@@ -77,6 +95,7 @@ ProcessResult run_process(const std::filesystem::path& exe,
 	}
 	CloseHandle(pi.hThread);
 	CloseHandle(pi.hProcess);
+	if (job) CloseHandle(job);
 	return result;
 }
 
@@ -91,7 +110,8 @@ std::filesystem::path current_executable_path() {
 ProcessResult run_process(const std::filesystem::path& exe,
                           const std::vector<std::string>& args,
                           const std::filesystem::path& stdout_file,
-                          unsigned timeout_ms) {
+                          unsigned timeout_ms,
+                          std::uint64_t memory_limit_bytes) {
 	ProcessResult result;
 
 	posix_spawn_file_actions_t actions;
@@ -115,6 +135,13 @@ ProcessResult run_process(const std::filesystem::path& exe,
 		return result;
 	}
 	result.started = true;
+#if defined(__linux__)
+	if (memory_limit_bytes) {
+		struct rlimit lim {};
+		lim.rlim_cur = lim.rlim_max = static_cast<rlim_t>(memory_limit_bytes);
+		result.memory_limit_applied = prlimit(pid, RLIMIT_AS, &lim, nullptr) == 0;
+	}
+#endif
 
 	auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
 	int status = 0;

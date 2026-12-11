@@ -12,6 +12,8 @@
 #endif
 
 #include <chrono>
+#include <cstring>
+#include <vector>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -42,6 +44,17 @@ int main(int argc, char** argv) {
 		volatile int* null_pointer = nullptr;
 		*null_pointer = 1;
 		return 1;
+	}
+	if (argc >= 3 && std::string(argv[1]) == "--alloc-for-test") {
+		// Zajmuje i dotyka N MB pamięci; przy limicie pamięci kończy się wyjątkiem lub awarią.
+		std::size_t mb = std::strtoul(argv[2], nullptr, 10);
+		std::vector<char*> blocks;
+		for (std::size_t i = 0; i < mb; ++i) {
+			char* b = new char[1 << 20];
+			std::memset(b, 1, 1 << 20);
+			blocks.push_back(b);
+		}
+		return 0;
 	}
 	if (argc >= 2 && std::string(argv[1]) == "--hang-for-test") {
 		std::this_thread::sleep_for(std::chrono::seconds(120));
