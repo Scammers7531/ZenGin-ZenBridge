@@ -179,6 +179,9 @@ public:
 	// --- Zapis (EKSPERYMENTALNY, domyślnie wyłączony w interfejsie) ---
 	/// `backup_dir` (opcjonalnie): przed zapisem plik źródłowy jest kopiowany do tego katalogu
 	/// (`<nazwa>.<fnv1a64>.bak`) i weryfikowany sumą kontrolną FNV-1a 64 (wykrywa przypadkowe uszkodzenia, nie jest kryptograficzna).
+	/// Zezwala na zapis mimo pominiętych nieznanych klas (utrata danych!). Domyślnie false.
+	void set_allow_class_loss(bool allow) { allow_class_loss_ = allow; }
+	[[nodiscard]] const std::vector<std::string>& unknown_classes() const noexcept { return unknown_classes_; }
 	nlohmann::json save_experimental(const std::filesystem::path& output, const std::filesystem::path& backup_dir = {});
 
 	/// Program używany do weryfikacji zapisu w osobnym procesie (zenbridge-offline --fingerprint).
@@ -202,7 +205,8 @@ public:
 private:
 	WorldSession() = default;
 
-	static std::unique_ptr<zenkit::World> load_world(const std::filesystem::path& path, zenkit::GameVersion& version);
+	static std::unique_ptr<zenkit::World> load_world(const std::filesystem::path& path, zenkit::GameVersion& version,
+	                                                 std::vector<std::string>* unknown_classes = nullptr);
 	void reindex();
 	void index_subtree(const std::shared_ptr<zenkit::VirtualObject>& obj, const zenkit::VirtualObject* parent);
 	void unindex_subtree(const zenkit::VirtualObject* obj);
@@ -253,6 +257,9 @@ private:
 	[[nodiscard]] std::shared_ptr<TriGrid> build_grid() const;
 	/// Leniwy indeks siatki trójkątów (XZ) dla raycast; geometria nie jest edytowalna, więc nie wymaga unieważniania.
 	mutable std::shared_ptr<TriGrid> grid_;
+	/// Klasy obiektów nieznane ZenKit przy odczycie: takie obiekty są pomijane i znikną przy zapisie.
+	std::vector<std::string> unknown_classes_;
+	bool allow_class_loss_ = false;
 	std::filesystem::path source_;
 	zenkit::GameVersion version_ = zenkit::GameVersion::GOTHIC_2;
 	std::unique_ptr<zenkit::World> world_;

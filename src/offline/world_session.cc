@@ -7,6 +7,7 @@
 #include "offline/waynet_analysis.hh"
 
 #include <zenkit/Archive.hh>
+#include <zenkit/Logger.hh>
 #include <zenkit/Material.hh>
 #include <zenkit/Stream.hh>
 #include <zenkit/world/WayNet.hh>
@@ -161,15 +162,30 @@ json ChangeRecord::to_json() const {
 // ---------------------------------------------------------------------------
 
 std::unique_ptr<zenkit::World> WorldSession::load_world(const std::filesystem::path& path,
-                                                      zenkit::GameVersion& version) {
+                                                      zenkit::GameVersion& version,
+                                                      std::vector<std::string>* unknown_classes) {
 	std::error_code ec;
 	if (!std::filesystem::is_regular_file(path, ec)) {
 		throw OfflineError("file_not_found", "brak pliku świata", {{"path", path.string()}});
 	}
+	// ZenKit pomija obiekty nieznanych klas i tylko to loguje; przechwytujemy te komunikaty, aby ostrzec o utracie danych.
+	std::set<std::string> unknown;
+	struct LogGuard {
+		explicit LogGuard(std::set<std::string>* sink) {
+			zenkit::Logger::set(zenkit::LogLevel::ERROR, [sink](zenkit::LogLevel, char const*, char const* msg) {
+				static const std::string key = "Unknown object type: ";
+				std::string m = msg ? msg : "";
+				auto pos = m.find(key);
+				if (pos != std::string::npos) sink->insert(m.substr(pos + key.size()));
+			});
+		}
+		~LogGuard() { zenkit::Logger::set_default(zenkit::LogLevel::ERROR); }
+	} guard(&unknown);
 	try {
 		auto reader = zenkit::Read::from(path);
 		auto world = std::make_unique<zenkit::World>();
 		version = world->load(reader.get());
+		if (unknown_classes) unknown_classes->assign(unknown.begin(), unknown.end());
 		return world;
 	} catch (OfflineError&) {
 		throw;
@@ -183,7 +199,7 @@ std::unique_ptr<WorldSession> WorldSession::open(std::string session_id, const s
 	std::unique_ptr<WorldSession> s(new WorldSession());
 	s->id_ = std::move(session_id);
 	s->source_ = path;
-	s->world_ = load_world(path, s->version_);
+	s->world_ = load_world(path, s->version_, &s->unknown_classes_);
 	s->assign_ids_from_scratch();
 	return s;
 }
@@ -400,6 +416,7 @@ json WorldSession::summary() const {
 	    {"waynet_edges", edges},
 	    {"materials", world_->world_mesh.materials.size()},
 	    {"in_edit", edit_active_},
+	    {"unknown_classes", unknown_classes_},
 	    {"pending_changes", [&] { size_t n = 0; (void)changes_report(&n); return n; }()},
 	};
 }
@@ -1939,6 +1956,12 @@ json WorldSession::save_experimental(const std::filesystem::path& output, const 
 		throw OfflineError("verifier_unavailable",
 		                   "brak programu weryfikującego (zenbridge-offline); zapis wymaga izolowanej weryfikacji",
 		                   {{"verifier", verifier_.string()}});
+	}
+	if (!unknown_classes_.empty() && !allow_class_loss_) {
+		throw OfflineError("unknown_classes_would_be_lost",
+		                   "plik zawierał obiekty klas nieznanych ZenKit; zostały pominięte przy odczycie i zniknęłyby z zapisu "
+		                   "(set allow_class_loss=true, aby świadomie zapisać bez nich)",
+		                   {{"classes", unknown_classes_}});
 	}
 	// Nie zapisujemy stanu, który sam łamie niezmienniki.
 	auto pre = validate();

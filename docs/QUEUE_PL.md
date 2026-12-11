@@ -4,9 +4,10 @@ Stan: 2026-12-11. Status: **W** wykonane, **C** częściowe, **N** niewykonane, 
 
 | Pkt | Zadanie | Status | Uwagi |
 |---|---|---|---|
+| 4 | Nieznane klasy obiektów: wykrywanie i blokada zapisu | W | test syntetyczny; zachowanie na prawdziwych modach — B |
 | 4 | Zapis wariantu ASCII | B | wynik negatywny w ZenKit, zob. research/2026-12-11-zenkit-raw-fields.md |
 | 4 | Zapis: wielokrotny zapis, plik tymczasowy, weryfikacja | W | `.zbtmp`, test cykli |
-| 4 | dataRaw, originalPose, nagłówki chunków, nieznane klasy | C | analiza statyczna: [badanie](research/2026-12-11-zenkit-raw-fields.md); dowód wymaga prawdziwych światów (B) |
+| 4 | dataRaw, originalPose, nagłówki chunków | C | analiza statyczna: [badanie](research/2026-12-11-zenkit-raw-fields.md); dowód wymaga prawdziwych światów (B) |
 | 4 | Odporność na uszkodzone pliki | W | `open_world` w procesie potomnym; test 40 losowych mutacji (ASan) |
 | 5 | Operacje VOb: reparent, referencje, rename, grupy, kopiowanie | W | oCNpc eksperymentalnie |
 | 6 | WayNet: analiza, ścieżki, eksport/import | W | |

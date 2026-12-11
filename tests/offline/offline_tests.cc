@@ -2096,3 +2096,37 @@ TEST_CASE("uv analysis flags non-finite, extreme and identical UVs") {
 	auto s3 = WorldSession::from_world("uv3", std::move(w3));
 	CHECK(s3->uv_analysis(1000.0f, 10)["non_finite_uv"] == 1);
 }
+
+TEST_CASE("objects of unknown classes are reported and block save unless explicitly allowed") {
+	auto good = make_fixture("unk_src.zen", true);
+	std::ifstream in(good, std::ios::binary);
+	std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	// Pierwsze wystąpienie "zCVob" zaraz po znaku niebędącym literą (nie wewnątrz dłuższej nazwy) -> "zCXob".
+	size_t pos = 0, found = std::string::npos;
+	while ((pos = bytes.find("zCVob", pos)) != std::string::npos) {
+		char next = pos + 5 < bytes.size() ? bytes[pos + 5] : ' ';
+		if (!std::isalpha(static_cast<unsigned char>(next))) { found = pos; break; }
+		pos += 5;
+	}
+	REQUIRE(found != std::string::npos);
+	bytes[found + 2] = 'X';
+	auto bad = temp_dir() / "unk_mut.zen";
+	{ std::ofstream o(bad, std::ios::binary); o << bytes; }
+	auto s = WorldSession::open("u", bad);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	CHECK(s->summary()["unknown_classes"].size() >= 1);
+	auto out = temp_dir() / "unk_out.zen";
+	fs::remove(out);
+	try {
+		s->save_experimental(out);
+		FAIL("save should have been refused");
+	} catch (OfflineError const& e) {
+		CHECK(e.code() == "unknown_classes_would_be_lost");
+	}
+	CHECK(!fs::exists(out));
+	s->set_allow_class_loss(true);
+	auto r = s->save_experimental(out);
+	CHECK(r["verification"]["differences"] == 0);
+	// Świat bez nieznanych klas nie zgłasza ostrzeżeń.
+	CHECK(WorldSession::open("g", good)->summary()["unknown_classes"].empty());
+}

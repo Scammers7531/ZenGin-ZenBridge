@@ -724,11 +724,13 @@ std::vector<CommandSpec> build_commands() {
 	add("save_experimental", "EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osobnym procesie). Domyślnie wyłączony; wymaga enabled=true.",
 	    {req("session", S, "Identyfikator sesji"), req("output", S, "Nowa ścieżka pliku .ZEN"),
 	     req("enabled", B, "Musi być true, aby zapis został wykonany"),
-	     opt("backup_dir", S, "Katalog kopii zapasowej pliku źródłowego (kopia i suma kontrolna przed zapisem)")},
+	     opt("backup_dir", S, "Katalog kopii zapasowej pliku źródłowego (kopia i suma kontrolna przed zapisem)"),
+	     opt("allow_class_loss", B, "Zezwól na zapis mimo pominiętych nieznanych klas obiektów (utrata danych; domyślnie false)")},
 	    false, true, [](CommandApi& api, const Params& p) {
 		    if (!p.boolean("enabled", false)) {
 			    throw OfflineError("experimental_disabled", "zapis jest eksperymentalny i domyślnie wyłączony");
 		    }
+		    api.session(p).set_allow_class_loss(p.boolean("allow_class_loss", false));
 		    std::filesystem::path bd;
 		    if (p.has("backup_dir")) bd = p.str("backup_dir");
 		    return api.session(p).save_experimental(p.str("output"), bd);
