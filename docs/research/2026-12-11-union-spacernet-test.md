@@ -63,3 +63,11 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Test w izolowanej kopii: DLL w `System/Autorun/ZenBridgeNative.dll`. Union załadował go; plik `zenbridge-native.log` zawiera `DLL_PROCESS_ATTACH`. **Potwierdzone.**
 - Proces testowy zamknięty; oryginalna gra nie ma pliku pluginu.
 - Następny krok: inicjalizacja z użyciem mechanizmów Union/Spacer.NET (bez zgadywania adresów hooków).
+
+## Krok 2: hak na CGameManager::Run (test, wynik negatywny)
+
+- Plugin `src/native/plugin/zenbridge_plugin.cc` (wersja 2): Detours (MIT, z referencyjnego checkoutu, nie kopiowany do `src/`) zakłada hak na `CGameManager::Run` pod adresem `0x00425830` (adres z gothic-api, nieweryfikowany dla tej wersji exe). Plugin pobiera też polecenia z pliku `zenbridge-cmd.txt` na wątku silnika.
+- Zbudowano 32-bit (`build/native/ZenBridgeNative.dll`, 24 576 B). Hak zainstalowany (log: `Run hook installed`).
+- **Wynik:** pierwsze wywołanie haka z wątku silnika **nie pojawiło się** w ciągu ok. 3 minut obserwacji, mimo że edytor Spacer.NET działa i odpowiada. Nie wiadomo, czy Spacer.NET omija wejście funkcji, czy adres jest niepoprawny dla tej kompilacji. Nie zakładam tego bez weryfikacji.
+- Proces zakończony, oryginalna gra nietknięta.
+- Następny krok: nie zgadywać adresu. Zweryfikować adres przez sygnaturę bajtową i symbol z gothic-api oraz sprawdzić, jak Union/Spacer.NET zakładają własny hak (`HOOK ... AS(&CGameManager::Run, &CGameManager::Run_Spacer)` w `Spacer_Loop.cpp`), i użyć tego samego mechanizmu.

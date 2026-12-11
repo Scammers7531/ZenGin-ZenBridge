@@ -28,3 +28,11 @@ See the Polish report for details and next steps.
 - Engine side (`World.cpp`, `SpacerApp::SaveWorld`): shows the loading form (`Show()`, not modal), runs `HandleWorldBeforeSave`, requires a compiled world, calls `SaveFile`, then `HandleWorldAfterSave`.
 - Hypothesis (not confirmed): the keyboard flow hit a path without the dialog, or `SaveFile` ran for a long time and blocked the UI thread. Not yet measured.
 - Minimal plugin `src/native/plugin/zenbridge_plugin.cc` (32-bit) loaded by Union from `System/Autorun`: log shows `DLL_PROCESS_ATTACH` (confirmed). Test process stopped; original game has no plugin.
+
+## Step 2: CGameManager::Run hook (test, negative result)
+
+- Plugin v2 installs a Detours hook (MIT, from the reference checkout) at `CGameManager::Run` `0x00425830` (gothic-api address, not verified for this exe build) and drains `zenbridge-cmd.txt` on the engine thread.
+- Built as 32-bit. Log shows `Run hook installed`.
+- **Result:** the first engine-thread call was **not** observed in about 3 minutes, although the editor responds. Either Spacer.NET bypasses this entry or the address is wrong for this build. Not assumed without verification.
+- Process stopped; original game untouched.
+- Next: verify the address by byte signature and the gothic-api symbol, and use the same hook mechanism as Spacer.NET (`HOOK ... AS(&CGameManager::Run, ...)`).
