@@ -53,3 +53,10 @@ See the Polish report for details and next steps.
 - **Control (Union without Spacer.NET, Spacer components moved to `sandbox/spacer-parked/`):** before our `DllMain` the `CGameManager::Run` entry is unmodified. The earlier JMP came from Spacer.NET (confirmed). Union alone reaches the game window after about 4 minutes (confirmed).
 - **Plugin v4** uses `Union::CreateHook` on `oCGame::RenderBlit`. Built as 32-bit (59 392 B). Union loads it (`DLL_PROCESS_ATTACH` confirmed). The RenderBlit hook has not fired yet: it only runs in a world, and menu navigation was not verified in this session.
 - Blocker (documented): test in a loaded world (menu navigation by keyboard, with a screenshot before confirming). Processes stopped; original game and DevBridge untouched.
+
+## Step 5: menu hooks (zCMenu::HandleFrame, zCMenu::Render), Spacer-free test (result: not confirmed)
+
+- Plugin v5 adds `Union::CreateHook` on `zCMenu::HandleFrame` (`0x004DC1C0`) and `zCMenu::Render` (`0x004DDC20`), same mechanism as DevBridge. Built as 32-bit with no errors.
+- Spacer-free test: Union loads the plugin (`DLL_PROCESS_ATTACH` confirmed) and the game window appears. **No menu hook log line appeared in about 5 minutes.**
+- Possible causes (not verified): the game was still on intro or start screens that do not take this path; the hook was not applied; the call goes another way. Without a screenshot (DirectX is not captured by GDI) the game state cannot be confirmed.
+- Blocker: a way to read the game state before gameplay is needed. Processes stopped; original game untouched.

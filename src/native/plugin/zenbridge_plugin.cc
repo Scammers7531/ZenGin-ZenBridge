@@ -32,8 +32,33 @@ void AppendLog(const char* message) {
 #define GOTHIC_NAMESPACE Gothic_II_Addon
 HOOKSPACE(Gothic_II_Addon, GetGameVersion() == Engine_G2A);
 #include "ZenGin/Gothic_II_Addon/API/oGame.h"
+#include "ZenGin/Gothic_II_Addon/API/zMenu.h"
 
 namespace GOTHIC_NAMESPACE {
+
+// Menu hooks: run before any world is loaded (DevBridge uses the same pair).
+unsigned long g_menuHandleFrames = 0;
+unsigned long g_menuRenders = 0;
+
+void __fastcall ZenBridgeMenuHandleFrame(zCMenu* self, void* edx, int frameTime);
+auto MenuHandleFrameHook = Union::CreateHook(
+    SIGNATURE_OF(&zCMenu::HandleFrame), &ZenBridgeMenuHandleFrame, Union::HookType::Hook_Detours);
+
+void __fastcall ZenBridgeMenuHandleFrame(zCMenu* self, void* edx, int frameTime) {
+  ++g_menuHandleFrames;
+  if (g_menuHandleFrames == 1) AppendLog("zenbridge-native: first zCMenu::HandleFrame (menu stage)");
+  MenuHandleFrameHook(self, edx, frameTime);
+}
+
+void __fastcall ZenBridgeMenuRender(zCMenu* self, void* edx);
+auto MenuRenderHook = Union::CreateHook(
+    SIGNATURE_OF(&zCMenu::Render), &ZenBridgeMenuRender, Union::HookType::Hook_Detours);
+
+void __fastcall ZenBridgeMenuRender(zCMenu* self, void* edx) {
+  ++g_menuRenders;
+  if (g_menuRenders == 1) AppendLog("zenbridge-native: first zCMenu::Render (menu stage)");
+  MenuRenderHook(self, edx);
+}
 
 // Per-frame engine-thread hook (same method as DevBridge's RenderBlit hook).
 void __fastcall ZenBridgeRenderBlit(oCGame* self, void* vtable);

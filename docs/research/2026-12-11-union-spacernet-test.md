@@ -100,3 +100,10 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 
 **Blokada (udokumentowana):** test haka klatki wymaga uruchomienia świata w grze. Nawigacja w menu głównym (klawiatura) nie została zweryfikowana w tej sesji: okno gry nie było na pierwszym planie. Następny krok: wejść do świata w menu (wybór „Nowa gra” klawiaturą, z zrzutem przed potwierdzeniem) i sprawdzić log `RenderBlit frames=…`.
 - Procesy testowe zamknięte; oryginalna gra i DevBridge nietknięte.
+
+## Krok 5: hooki menu (zCMenu::HandleFrame, zCMenu::Render), test bez Spacer.NET (wynik: nie potwierdzono)
+
+- Plugin v5 (`src/native/plugin/zenbridge_plugin.cc`) dodaje `Union::CreateHook` na `zCMenu::HandleFrame` (sygnatura `0x004DC1C0`) i `zCMenu::Render` (`0x004DDC20`), z logowaniem pierwszego wywołania. Mechanizm jak w DevBridge. Skompilowany x86, 0 błędów.
+- Test w kopii bez Spacer.NET: Union załadował plugin (`DLL_PROCESS_ATTACH`), okno gry `Gothic II - 2.6 (fix)` pojawiło się. **Przez ok. 5 minut nie pojawił się żaden wpis z hooków menu** (ani `zCMenu::HandleFrame`, ani `zCMenu::Render`).
+- Możliwe przyczyny (nieweryfikowane): gra stała na ekranie intro lub na ekranie startowym, który nie używa tych metod w tej ścieżce; hak nie został zastosowany; wywołanie idzie inną drogą. Bez zrzutu ekranu (DirectX nie jest przechwytywany przez GDI) nie da się rozstrzygnąć, w którym stanie jest gra.
+- Blokada: potrzebna diagnostyka stanu gry przed rozgrywką (np. hook na zdarzenie intro lub bezpieczny odczyt globalnego stanu menu). Procesy zamknięte; oryginalna gra nietknięta.
