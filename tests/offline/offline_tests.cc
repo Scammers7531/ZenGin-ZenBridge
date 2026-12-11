@@ -1019,13 +1019,13 @@ TEST_CASE("raycast, overlaps, placement and place_on_ground") {
 	s->undo(1);
 	CHECK(s->get_object(ids)["position"][1].get<double>() == doctest::Approx(7.0));
 	// Brak podłoża: błąd i brak zmian.
-	std::string far;
+	std::string far_id;
 	auto found_c = s->find_vobs(std::string("C"), std::nullopt, std::nullopt, 5);
 	for (auto const& o : found_c["objects"]) {
-		if (o["name"] == "C") far = o["id"].get<std::string>();
+		if (o["name"] == "C") far_id = o["id"].get<std::string>();
 	}
-	REQUIRE(!far.empty());
-	CHECK_THROWS_AS(s->place_on_ground(far, 0.0f, false), OfflineError);
+	REQUIRE(!far_id.empty());
+	CHECK_THROWS_AS(s->place_on_ground(far_id, 0.0f, false), OfflineError);
 	CHECK(s->changes()["changes"].size() == 0); // nieudane place_on_ground nic nie zmienia; udane zostało cofnięte
 	s->rollback_edit();
 }
