@@ -1025,3 +1025,45 @@ TEST_CASE("raycast, overlaps, placement and place_on_ground") {
 	CHECK(s->changes()["changes"].size() == 0); // nieudane place_on_ground nic nie zmienia; udane zostało cofnięte
 	s->rollback_edit();
 }
+
+TEST_CASE("fingerprint covers class-specific properties") {
+	auto build = [](float range, const char* key) {
+		zenkit::World w;
+		w.way_net = std::make_shared<zenkit::WayNet>();
+		auto light = std::static_pointer_cast<zenkit::VLight>(create_vob(zenkit::VirtualObjectType::zCVobLight));
+		light->vob_name = "L";
+		light->range = range;
+		auto door = std::static_pointer_cast<zenkit::VDoor>(create_vob(zenkit::VirtualObjectType::oCMobDoor));
+		door->vob_name = "D";
+		door->key = key;
+		w.world_vobs = {light, door};
+		return world_fingerprint(w);
+	};
+	auto base = build(100.0f, "K1");
+	CHECK(build(100.0f, "K1") == base);
+	auto diff_range = diff_fingerprints(base, build(101.0f, "K1"), 10);
+	REQUIRE(diff_range.size() == 1);
+	CHECK(diff_range[0]["where"] == "vobs[0].props");
+	auto diff_key = diff_fingerprints(base, build(100.0f, "K2"), 10);
+	REQUIRE(diff_key.size() == 1);
+	CHECK(diff_key[0]["where"] == "vobs[1].props");
+
+	// Zapis i odczyt zachowują właściwości (odcisk przed i po jest identyczny).
+	zenkit::World w;
+	w.way_net = std::make_shared<zenkit::WayNet>();
+	auto sound = std::static_pointer_cast<zenkit::VSound>(create_vob(zenkit::VirtualObjectType::zCVobSound));
+	sound->vob_name = "S";
+	sound->volume = 42.0f;
+	auto trig = std::static_pointer_cast<zenkit::VTrigger>(create_vob(zenkit::VirtualObjectType::zCTrigger));
+	trig->vob_name = "T";
+	trig->target = "X";
+	w.world_vobs = {sound, trig};
+	auto path = temp_dir() / "fp_props.zen";
+	{
+		std::shared_ptr<zenkit::Object> root(&w, [](zenkit::Object*) {});
+		auto out = zenkit::Write::to(path);
+		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINARY);
+		ar->write_object(root, zenkit::GameVersion::GOTHIC_2);
+	}
+	CHECK(WorldSession::fingerprint_file(path) == world_fingerprint(w));
+}

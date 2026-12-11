@@ -1,5 +1,7 @@
 #include "offline/fingerprint.hh"
 
+#include "offline/class_properties.hh"
+
 #include "offline/vob_types.hh"
 
 #include <algorithm>
@@ -49,12 +51,16 @@ json vob_row(const VirtualObject& o) {
 		for (unsigned r = 0; r < 3; ++r) row.push_back(o.rotation.columns[c][r]);
 	}
 	row.push_back(o.children.size());
+	// Właściwości specyficzne dla klasy (te same, które edytuje set_property).
+	json props = json::object();
+	for (auto const* cp : class_properties_for(o)) props[cp->name] = cp->get(o);
+	row.push_back(std::move(props));
 	return row;
 }
 
 const char* kRowFields[] = {"type", "name", "preset", "visual", "show_visual", "cd_static", "cd_dynamic", "vob_static",
                             "pos.x", "pos.y", "pos.z", "rot0", "rot1", "rot2", "rot3", "rot4", "rot5", "rot6", "rot7",
-                            "rot8", "children"};
+                            "rot8", "children", "props"};
 
 } // namespace
 
