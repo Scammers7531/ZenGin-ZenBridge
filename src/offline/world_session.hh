@@ -148,6 +148,9 @@ public:
 	/// Przesunięcie/skala/obrót UV wielu wielokątów wokół pivot (jedna operacja undo).
 	nlohmann::json transform_uv(const std::vector<size_t>& polygons, const std::array<float, 2>& offset,
 	                            const std::array<float, 2>& scale, float rotate_degrees, const std::array<float, 2>& pivot);
+	/// Klatki kluczowe kamery fabularnej (zCCSCamera): dodanie/usunięcie przez odczyt-modyfikację-zapis właściwości (undo).
+	nlohmann::json camera_add_frame(const std::string& id, bool target, const nlohmann::json& frame, std::optional<size_t> index);
+	nlohmann::json camera_remove_frame(const std::string& id, bool target, size_t index);
 	/// Wielokąty wg materiału (indeks) i/lub fragmentu nazwy tekstury; tylko odczyt.
 	[[nodiscard]] nlohmann::json find_polygons(std::optional<size_t> material, const std::string& texture_contains, size_t limit, size_t offset) const;
 	/// Przypisuje wielokątom inny materiał (jeden krok undo).

@@ -2,6 +2,7 @@
 
 #include "offline/errors.hh"
 
+#include <zenkit/vobs/Camera.hh>
 #include <zenkit/vobs/Light.hh>
 #include <zenkit/vobs/Misc.hh>
 #include <zenkit/vobs/MovableObject.hh>
@@ -214,6 +215,110 @@ ClassProperty light_range_scale() {
 	return p;
 }
 
+json mat3_flat(const zenkit::Mat3& m) {
+	json a = json::array();
+	for (int c = 0; c < 3; ++c) for (int r = 0; r < 3; ++r) a.push_back(m.columns[c][r]);
+	return a;
+}
+
+json frame_json(const zenkit::VCameraTrajectoryFrame& f) {
+	json pose = json::array();
+	for (int c = 0; c < 4; ++c) for (int r = 0; r < 4; ++r) pose.push_back(f.original_pose.columns[c][r]);
+	return json {{"position", json::array({f.position.x, f.position.y, f.position.z})}, {"rotation", mat3_flat(f.rotation)},
+	             {"time", f.time}, {"roll_angle", f.roll_angle}, {"fov_scale", f.fov_scale},
+	             {"motion_type", static_cast<std::uint32_t>(f.motion_type)}, {"motion_type_fov", static_cast<std::uint32_t>(f.motion_type_fov)},
+	             {"motion_type_roll", static_cast<std::uint32_t>(f.motion_type_roll)},
+	             {"motion_type_time_scale", static_cast<std::uint32_t>(f.motion_type_time_scale)},
+	             {"tension", f.tension}, {"bias", f.cam_bias}, {"continuity", f.continuity}, {"time_scale", f.time_scale},
+	             {"time_fixed", f.time_fixed}, {"original_pose", pose}};
+}
+
+float num_field(const json& o, const char* key, float def, const std::string& n) {
+	if (!o.contains(key)) return def;
+	if (!o[key].is_number() || !std::isfinite(o[key].get<double>()) || std::fabs(o[key].get<double>()) > 1.0e9) bad(n, "finite numbers in frame fields");
+	return o[key].get<float>();
+}
+std::uint32_t enum_field(const json& o, const char* key, const std::string& n) {
+	if (!o.contains(key)) return 0;
+	if (!o[key].is_number_integer() || o[key].get<int64_t>() < 0 || o[key].get<int64_t>() > 6) bad(n, "motion type 0..6");
+	return o[key].get<std::uint32_t>();
+}
+
+std::shared_ptr<zenkit::VCameraTrajectoryFrame> frame_from(const json& o, const std::string& n) {
+	if (!o.is_object() || !o.contains("position")) bad(n, "frame objects with position [x,y,z]");
+	auto f = std::make_shared<zenkit::VCameraTrajectoryFrame>();
+	f->type = zenkit::VirtualObjectType::zCCamTrj_KeyFrame;
+	auto const& pos = o["position"];
+	if (!pos.is_array() || pos.size() != 3) bad(n, "position [x,y,z]");
+	float pv[3];
+	for (int i = 0; i < 3; ++i) {
+		if (!pos[i].is_number() || !std::isfinite(pos[i].get<double>()) || std::fabs(pos[i].get<double>()) > 1.0e9) bad(n, "finite position");
+		pv[i] = pos[i].get<float>();
+	}
+	f->position = zenkit::Vec3(pv[0], pv[1], pv[2]);
+	f->rotation = zenkit::Mat3(zenkit::Vec3(1, 0, 0), zenkit::Vec3(0, 1, 0), zenkit::Vec3(0, 0, 1));
+	if (o.contains("rotation")) {
+		auto const& r = o["rotation"];
+		if (!r.is_array() || r.size() != 9) bad(n, "rotation: 9 numbers (column-major as returned)");
+		for (int c = 0; c < 3; ++c) for (int rr = 0; rr < 3; ++rr) {
+			if (!r[c * 3 + rr].is_number() || !std::isfinite(r[c * 3 + rr].get<double>())) bad(n, "finite rotation");
+			f->rotation.columns[c][rr] = r[c * 3 + rr].get<float>();
+		}
+	}
+	f->time = num_field(o, "time", 0.0f, n);
+	f->roll_angle = num_field(o, "roll_angle", 0.0f, n);
+	f->fov_scale = num_field(o, "fov_scale", 1.0f, n);
+	f->motion_type = static_cast<zenkit::CameraMotion>(enum_field(o, "motion_type", n));
+	f->motion_type_fov = static_cast<zenkit::CameraMotion>(enum_field(o, "motion_type_fov", n));
+	f->motion_type_roll = static_cast<zenkit::CameraMotion>(enum_field(o, "motion_type_roll", n));
+	f->motion_type_time_scale = static_cast<zenkit::CameraMotion>(enum_field(o, "motion_type_time_scale", n));
+	f->tension = num_field(o, "tension", 0.0f, n);
+	f->cam_bias = num_field(o, "bias", 0.0f, n);
+	f->continuity = num_field(o, "continuity", 0.0f, n);
+	f->time_scale = num_field(o, "time_scale", 1.0f, n);
+	f->time_fixed = o.contains("time_fixed") && o["time_fixed"].is_boolean() && o["time_fixed"].get<bool>();
+	if (o.contains("original_pose")) {
+		auto const& m = o["original_pose"];
+		if (!m.is_array() || m.size() != 16) bad(n, "original_pose: 16 numbers");
+		for (int c = 0; c < 4; ++c) for (int r = 0; r < 4; ++r) {
+			if (!m[c * 4 + r].is_number() || !std::isfinite(m[c * 4 + r].get<double>())) bad(n, "finite original_pose");
+			f->original_pose.columns[c][r] = m[c * 4 + r].get<float>();
+		}
+	} else {
+		// Hipoteza: originalPose to macierz położenia klatki w chwili utworzenia (obrót + przesunięcie).
+		for (int c = 0; c < 3; ++c) for (int r = 0; r < 3; ++r) f->original_pose.columns[c][r] = f->rotation.columns[c][r];
+		f->original_pose.columns[3] = zenkit::Vec4(f->position.x, f->position.y, f->position.z, 1.0f);
+		f->original_pose.columns[0][3] = f->original_pose.columns[1][3] = f->original_pose.columns[2][3] = 0.0f;
+	}
+	return f;
+}
+
+ClassProperty camera_frames(const char* name, bool target) {
+	ClassProperty p;
+	p.name = name;
+	p.owner_class = "VCutsceneCamera";
+	p.kind = PropKind::Json;
+	p.applies = [](const VirtualObject& o) { return dynamic_cast<const zenkit::VCutsceneCamera*>(&o) != nullptr; };
+	p.get = [target](const VirtualObject& o) {
+		auto const& c = static_cast<const zenkit::VCutsceneCamera&>(o);
+		json arr = json::array();
+		for (auto const& f : target ? c.target_frames : c.trajectory_frames) {
+			if (f) arr.push_back(frame_json(*f));
+		}
+		return arr;
+	};
+	std::string n = name;
+	p.set = [target, n](VirtualObject& o, const json& v) {
+		if (!v.is_array() || v.size() > 1000) bad(n, "array of up to 1000 frame objects");
+		std::vector<std::shared_ptr<zenkit::VCameraTrajectoryFrame>> out;
+		for (auto const& e : v) out.push_back(frame_from(e, n));
+		auto& c = static_cast<zenkit::VCutsceneCamera&>(o);
+		(target ? c.target_frames : c.trajectory_frames) = std::move(out);
+		(target ? c.target_count : c.position_count) = static_cast<std::int32_t>((target ? c.target_frames : c.trajectory_frames).size());
+	};
+	return p;
+}
+
 #define ZB_P(T, field) make<zenkit::T>(#T, #field, &zenkit::T::field)
 #define ZB_PN(T, field, exposed) make<zenkit::T>(#T, exposed, &zenkit::T::field)
 
@@ -235,6 +340,23 @@ const std::vector<ClassProperty>& registry() {
 	    light_color(),
 	    light_color_list(),
 	    light_range_scale(),
+
+	    ZB_P(VCutsceneCamera, ignore_for_vob_rotation),
+	    ZB_P(VCutsceneCamera, ignore_for_vob_rotation_target),
+	    ZB_P(VCutsceneCamera, adapt),
+	    ZB_P(VCutsceneCamera, ease_first),
+	    ZB_P(VCutsceneCamera, ease_last),
+	    ZB_P(VCutsceneCamera, total_duration),
+	    ZB_P(VCutsceneCamera, auto_focus_vob),
+	    ZB_P(VCutsceneCamera, auto_player_movable),
+	    ZB_P(VCutsceneCamera, auto_untrigger_last),
+	    ZB_P(VCutsceneCamera, auto_untrigger_last_delay),
+	    make_enum<zenkit::VCutsceneCamera, zenkit::CameraCoordinateReference>("VCutsceneCamera", "trajectory_for", &zenkit::VCutsceneCamera::trajectory_for, 1),
+	    make_enum<zenkit::VCutsceneCamera, zenkit::CameraCoordinateReference>("VCutsceneCamera", "target_trajectory_for", &zenkit::VCutsceneCamera::target_trajectory_for, 1),
+	    make_enum<zenkit::VCutsceneCamera, zenkit::CameraLoop>("VCutsceneCamera", "loop_mode", &zenkit::VCutsceneCamera::loop_mode, 2),
+	    make_enum<zenkit::VCutsceneCamera, zenkit::CameraLerpType>("VCutsceneCamera", "lerp_mode", &zenkit::VCutsceneCamera::lerp_mode, 3),
+	    camera_frames("position_frames", false),
+	    camera_frames("target_frames", true),
 
 	    ZB_P(VSound, volume),
 	    ZB_P(VSound, random_delay),

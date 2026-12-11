@@ -36,7 +36,7 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 | 13 | Światła i presety świateł | `Light_CreateVob`, `Light_AddPreset`, `Light_ApplyPresetOnLightVobs`, `Light_SavePresets` | O | biblioteka presetów ZenBridge: `light_presets`, `light_preset_create/set/delete/from_vob/apply`, eksport/import JSON; pełne właściwości świateł. Plik presetów silnika (`LoadLightPresets`) — format niezbadany, B |
 | 14 | Efekty cząsteczkowe (PFX) | `CreatePFX`, `GetAllPfx`, `UpdatePFXField`, `PfxEditorApplyOnMesh` | C | VOb z efektem; edytor PFX (pliki PFX ze skryptów) — B/N |
 | 15 | Ruchomi (mover): klucze, spline kamery | `InsertNewSplineKey`, `SetMoverToKey`, `RemoveAllMoverKeys*`, `OnAddKey` | C | `keyframes`, `speed_mode`, `lerp_mode` movera (zapis zweryfikowany syntetycznie); spline kamery — N |
-| 16 | Kamera (kamery Spacera, ścieżki) | `CameraRun`, `InsertNewCamera`, `SetCameraPos`, `GetCurrentCameraPos` | N | `camera_get/set` zarezerwowane jako `unsupported_by_backend` |
+| 16 | Kamera (kamery Spacera, ścieżki) | `CameraRun`, `InsertNewCamera`, `SetCameraPos`, `GetCurrentCameraPos` | C | kamery fabularne zCCSCamera: właściwości, klatki pozycji i celu (`position_frames`, `target_frames`, `camera_add_frame`, `camera_remove_frame`), zapis zweryfikowany syntetycznie; kamera podglądu (`camera_get/set`) — N |
 | 17 | Podgląd 3D, tryby renderowania, zrzuty | `SetRenderMode`, `RenderSelectedVob`, `RenderItem`, `RenderPFX` | N | wymaganie fundamentalne wizji; niezaczęte |
 | 18 | Triggery: źródła, wysyłanie, kolizje | `CollectTriggerSources`, `SendTrigger`, `SetCollTrigger` | C | analiza referencji tekstowych (`find_references`); wysyłanie w silniku — N |
 | 19 | Spawn/NPC: listy, promień | `Spawn_Collect`, `Spawn_AddInList`, `Spawn_SetRadius` | — | do zbadania w kodzie Spacer.NET |
@@ -50,8 +50,8 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 ## Stan zbiorczy (do aktualizacji po każdym etapie)
 
 - Obszary w pełni offline (O): 6, 7, 8, 9, 10, 12, 13, 20, 23, 24 — **10 z 25**.
-- Częściowo (C): 1, 3, 4, 5, 11, 14, 15, 18, 22, 25 — **10 z 25**.
-- Wymagają silnika (N): 2, 16, 17, 21 — **4 z 25**.
+- Częściowo (C): 1, 3, 4, 5, 11, 14, 15, 16, 18, 22, 25 — **11 z 25**.
+- Wymagają silnika (N): 2, 17, 21 — **3 z 25** (obszar 16 częściowo offline).
 - Niezaczęte (—): 19 — **1 z 25**.
 - Status „O" nie oznacza zgodności z Gothic II: potwierdzone tylko na danych syntetycznych.
 

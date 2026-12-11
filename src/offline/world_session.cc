@@ -10,6 +10,7 @@
 #include <zenkit/Logger.hh>
 #include <zenkit/Material.hh>
 #include <zenkit/Stream.hh>
+#include <zenkit/vobs/Camera.hh>
 #include <zenkit/world/WayNet.hh>
 
 #include <algorithm>
@@ -665,6 +666,30 @@ json WorldSession::uv_analysis(float extreme_limit, size_t limit) const {
 	             {"identical_uv_polygons", flat_uv}, {"feature_index_out_of_range", bad_feature},
 	             {"extreme_limit", extreme_limit}, {"samples", samples},
 	             {"note", "heurystyka: jednakowe UV we wszystkich wierzchołkach to prawdopodobny błąd mapowania; nie ma odpowiednika w ZenGin (hipoteza)"}};
+}
+
+json WorldSession::camera_add_frame(const std::string& id, bool target, const json& frame, std::optional<size_t> index) {
+	require_edit("camera_add_frame");
+	auto obj = shared_object(id);
+	if (!dynamic_cast<zenkit::VCutsceneCamera*>(obj.get())) throw OfflineError("not_a_camera", "obiekt nie jest kamerą fabularną (zCCSCamera)", {{"id", id}});
+	const char* field = target ? "target_frames" : "position_frames";
+	json list = find_class_property(*obj, field)->get(*obj);
+	if (index && *index > list.size()) throw OfflineError("invalid_params", "index poza zakresem", {{"index", *index}, {"count", list.size()}});
+	list.insert(list.begin() + static_cast<std::ptrdiff_t>(index.value_or(list.size())), frame);
+	set_property(id, field, list);
+	return json {{"id", id}, {"frames", list.size()}, {"target", target}};
+}
+
+json WorldSession::camera_remove_frame(const std::string& id, bool target, size_t index) {
+	require_edit("camera_remove_frame");
+	auto obj = shared_object(id);
+	if (!dynamic_cast<zenkit::VCutsceneCamera*>(obj.get())) throw OfflineError("not_a_camera", "obiekt nie jest kamerą fabularną (zCCSCamera)", {{"id", id}});
+	const char* field = target ? "target_frames" : "position_frames";
+	json list = find_class_property(*obj, field)->get(*obj);
+	if (index >= list.size()) throw OfflineError("invalid_params", "index poza zakresem", {{"index", index}, {"count", list.size()}});
+	list.erase(list.begin() + static_cast<std::ptrdiff_t>(index));
+	set_property(id, field, list);
+	return json {{"id", id}, {"frames", list.size()}, {"target", target}};
 }
 
 json WorldSession::get_polygon(size_t polygon) const {

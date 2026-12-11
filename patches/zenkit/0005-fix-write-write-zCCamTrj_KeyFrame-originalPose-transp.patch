@@ -1,0 +1,30 @@
+From db3cdea7dd0ec0eb8757b54f7dd1bcb8be0744d1 Mon Sep 17 00:00:00 2001
+From: ZenBridge <zenbridge@localhost>
+Date: Fri, 11 Dec 2026 23:44:02 +0000
+Subject: [PATCH] fix(write): write zCCamTrj_KeyFrame originalPose transposed
+ like it is read
+
+Read::read_mat4 transposes the 16 floats it reads, but VCameraTrajectoryFrame::save wrote original_pose untransposed, so every read-modify-write of a world transposed the originalPose of all camera key frames.
+---
+ src/vobs/Camera.cc | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/src/vobs/Camera.cc b/src/vobs/Camera.cc
+index 97c037c..68da599 100644
+--- a/src/vobs/Camera.cc
++++ b/src/vobs/Camera.cc
+@@ -44,8 +44,10 @@ namespace zenkit {
+ 		w.write_float("continuity", this->continuity);
+ 		w.write_float("timeScale", this->time_scale);
+ 		w.write_bool("timeIsFixed", this->time_fixed);
++		// Read::read_mat4 transposes what it reads, so the matrix has to be transposed back when writing it.
++		auto original_pose_raw = this->original_pose.transpose();
+ 		w.write_raw("originalPose",
+-		            reinterpret_cast<std::byte const*>(this->original_pose.pointer()),
++		            reinterpret_cast<std::byte const*>(original_pose_raw.pointer()),
+ 		            4 * 4 * sizeof(float));
+ 	}
+ 
+-- 
+2.43.0
+

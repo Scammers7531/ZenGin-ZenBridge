@@ -2388,3 +2388,44 @@ TEST_CASE("UV editing: set, transform, undo and verified save") {
 	auto re = WorldSession::open("r", out);
 	CHECK(re->fingerprint()["mesh"]["uv_hash"] == s->fingerprint()["mesh"]["uv_hash"]);
 }
+
+TEST_CASE("cutscene cameras: properties, key frames, undo and verified save") {
+	auto s = WorldSession::open("cam", make_fixture("camera.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	s->begin_edit();
+	auto id = s->add_object("zCCSCamera", "CAM_1", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt, json {{"loop_mode", 1}, {"total_duration", 12.5}})["id"].get<std::string>();
+	CHECK_THROWS_AS(s->set_property(id, "loop_mode", 7), OfflineError);
+	CHECK_THROWS_AS(s->camera_add_frame("vob:1", false, json {{"position", {0, 0, 0}}}, std::nullopt), OfflineError); // nie kamera
+	CHECK_THROWS_AS(s->camera_add_frame(id, false, json {{"time", 1}}, std::nullopt), OfflineError);               // brak position
+	CHECK_THROWS_AS(s->camera_add_frame(id, false, json {{"position", {0, 0}}}, std::nullopt), OfflineError);
+	CHECK_THROWS_AS(s->camera_add_frame(id, false, json {{"position", {0, 0, 0}}, {"motion_type", 99}}, std::nullopt), OfflineError);
+	s->camera_add_frame(id, false, json {{"position", {0, 0, 0}}, {"time", 0.0}, {"fov_scale", 1.0}}, std::nullopt);
+	s->camera_add_frame(id, false, json {{"position", {100, 50, 0}}, {"time", 1.0}, {"roll_angle", 15.0}, {"motion_type", 2}}, std::nullopt);
+	s->camera_add_frame(id, false, json {{"position", {50, 20, 0}}, {"time", 0.5}}, 1); // wstawienie w środek
+	s->camera_add_frame(id, true, json {{"position", {100, 50, 100}}, {"time", 0.0}}, std::nullopt);
+	auto props = s->get_object(id)["properties"];
+	CHECK(props["position_frames"].size() == 3);
+	CHECK(props["position_frames"][1]["position"][0] == 50);
+	CHECK(props["target_frames"].size() == 1);
+	s->camera_remove_frame(id, false, 1);
+	CHECK(s->get_object(id)["properties"]["position_frames"].size() == 2);
+	CHECK_THROWS_AS(s->camera_remove_frame(id, false, 5), OfflineError);
+	s->undo();
+	CHECK(s->get_object(id)["properties"]["position_frames"].size() == 3);
+	s->redo();
+	s->commit_edit();
+	auto out = temp_dir() / "camera_out.zen";
+	fs::remove(out);
+	json saved;
+	try { saved = s->save_experimental(out); } catch (OfflineError const& e) { for (auto const& d : e.details()["differences"]) MESSAGE(d["where"].get<std::string>() << " " << json::diff(d["expected"], d["actual"]).dump().substr(0, 800)); throw; }
+	CHECK(saved["verification"]["differences"] == 0);
+	auto re = WorldSession::open("r", out);
+	auto rid = re->find_vobs(std::string("CAM_1"), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
+	auto rp = re->get_object(rid)["properties"];
+	CHECK(rp["position_frames"].size() == 2);
+	CHECK(rp["position_frames"][1]["roll_angle"] == 15.0);
+	CHECK(rp["position_frames"][1]["motion_type"] == 2);
+	CHECK(rp["target_frames"].size() == 1);
+	CHECK(rp["loop_mode"] == 1);
+	CHECK(rp["total_duration"] == 12.5);
+}

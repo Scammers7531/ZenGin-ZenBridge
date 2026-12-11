@@ -376,6 +376,27 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).set_material(static_cast<size_t>(index), p.str("field"), p.raw("value"));
 	    });
 
+	add("camera_add_frame", "Dodaje klatkę kluczową do kamery fabularnej (zCCSCamera): pozycji (target=false) lub celu (target=true).",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator kamery"), req("frame", O, "Klatka: position [x,y,z], time, roll_angle, fov_scale, motion_type..., tension, bias, continuity, time_scale"),
+	     opt("target", B, "true = klatki celu (domyślnie false)"), opt("index", I, "Pozycja wstawienia (domyślnie na końcu)")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    std::optional<size_t> idx;
+		    if (p.has("index")) {
+			    auto i = p.integer("index", -1);
+			    if (i < 0) throw OfflineError("invalid_params", "index musi być >= 0");
+			    idx = static_cast<size_t>(i);
+		    }
+		    return api.session(p).camera_add_frame(p.str("id"), p.boolean("target", false), p.raw("frame"), idx);
+	    });
+
+	add("camera_remove_frame", "Usuwa klatkę kluczową kamery fabularnej.",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator kamery"), req("index", I, "Indeks klatki"), opt("target", B, "true = klatki celu")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    auto i = p.integer("index", -1);
+		    if (i < 0) throw OfflineError("invalid_params", "index musi być >= 0");
+		    return api.session(p).camera_remove_frame(p.str("id"), p.boolean("target", false), static_cast<size_t>(i));
+	    });
+
 	add("get_polygon", "Szczegóły wielokąta siatki: wierzchołki, UV, normalne, materiał (tylko odczyt).",
 	    {req("session", S, "Identyfikator sesji"), req("polygon", I, "Indeks wielokąta")}, false, false,
 	    [](CommandApi& api, const Params& p) {

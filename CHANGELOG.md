@@ -18,8 +18,9 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Zapis ASCII (`format=ascii`) dzięki łatce ZenKit 0004 (3 błędy zapisu ASCII); weryfikacja z tolerancją liczb.
 - Limit pamięci procesów potomnych (Linux `prlimit`, Windows obiekt zadania; `ZENBRIDGE_CHILD_MEMORY_MB`).
 - Presety świateł (biblioteka, zastosowanie, import/eksport), pełne właściwości świateł; edycja UV (`get_polygon`, `set_polygon_uv`, `transform_uv`, UV w odcisku).
+- Kamery fabularne (zCCSCamera): właściwości i klatki kluczowe; łatka ZenKit 0005 (transpozycja `originalPose` klatek kamer przy zapisie).
 - Kopia zapasowa pliku źródłowego przed zapisem (`backup_dir`, suma FNV-1a 64) i limit rozmiaru otwieranego świata (`file_too_large`).
-- WayNet: `rename_waypoints_prefix`, `merge_waypoints`, `find_close_waypoints` (101 poleceń).
+- WayNet: `rename_waypoints_prefix`, `merge_waypoints`, `find_close_waypoints` (103 poleceń).
 - Testy uszkodzonych archiwów VDF (śmieci, pusty, brak pliku, obcięcia) — bez awarii.
 
 ### 2026-12-11 — backend offline, etap 5

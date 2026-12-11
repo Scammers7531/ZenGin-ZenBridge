@@ -306,6 +306,25 @@ Edytuje materiał siatki świata (indeks z list_materials): name, texture, color
 - `field`* (string): Pole
 - `value`* (any): Wartość
 
+## `camera_add_frame` [E]
+
+Dodaje klatkę kluczową do kamery fabularnej (zCCSCamera): pozycji (target=false) lub celu (target=true).
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator kamery
+- `frame`* (object): Klatka: position [x,y,z], time, roll_angle, fov_scale, motion_type..., tension, bias, continuity, time_scale
+- `target` (boolean): true = klatki celu (domyślnie false)
+- `index` (integer): Pozycja wstawienia (domyślnie na końcu)
+
+## `camera_remove_frame` [E]
+
+Usuwa klatkę kluczową kamery fabularnej.
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator kamery
+- `index`* (integer): Indeks klatki
+- `target` (boolean): true = klatki celu
+
 ## `get_polygon`
 
 Szczegóły wielokąta siatki: wierzchołki, UV, normalne, materiał (tylko odczyt).
