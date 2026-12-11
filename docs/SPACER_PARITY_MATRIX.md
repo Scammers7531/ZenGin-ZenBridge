@@ -33,7 +33,7 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 | 12 | Wizualizacje: kontrola brakujących, VDF | `CheckBadVisuals`, `VisualIsInVDF`, `SaveVobVisualsUnique`, `CallFindSuchVisualsDebug` | O | `check_world_assets`, katalog VDF |
 | 13 | Światła i presety świateł | `Light_CreateVob`, `Light_AddPreset`, `Light_ApplyPresetOnLightVobs`, `Light_SavePresets` | C | właściwości świateł; presety Spacera — — (format pliku presetów do zbadania) |
 | 14 | Efekty cząsteczkowe (PFX) | `CreatePFX`, `GetAllPfx`, `UpdatePFXField`, `PfxEditorApplyOnMesh` | C | VOb z efektem; edytor PFX (pliki PFX ze skryptów) — B/N |
-| 15 | Ruchomi (mover): klucze, spline kamery | `InsertNewSplineKey`, `SetMoverToKey`, `RemoveAllMoverKeys*`, `OnAddKey` | C | właściwości VMover; edycja kluczy — — |
+| 15 | Ruchomi (mover): klucze, spline kamery | `InsertNewSplineKey`, `SetMoverToKey`, `RemoveAllMoverKeys*`, `OnAddKey` | C | `keyframes`, `speed_mode`, `lerp_mode` movera (zapis zweryfikowany syntetycznie); spline kamery — N |
 | 16 | Kamera (kamery Spacera, ścieżki) | `CameraRun`, `InsertNewCamera`, `SetCameraPos`, `GetCurrentCameraPos` | N | `camera_get/set` zarezerwowane jako `unsupported_by_backend` |
 | 17 | Podgląd 3D, tryby renderowania, zrzuty | `SetRenderMode`, `RenderSelectedVob`, `RenderItem`, `RenderPFX` | N | wymaganie fundamentalne wizji; niezaczęte |
 | 18 | Triggery: źródła, wysyłanie, kolizje | `CollectTriggerSources`, `SendTrigger`, `SetCollTrigger` | C | analiza referencji tekstowych (`find_references`); wysyłanie w silniku — N |
@@ -56,6 +56,6 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 ## Plan uzupełniania
 
 1. Przegląd dokumentacji Spacera II/G2MDK i kodu Spacer.NET, żeby uzupełnić luki między listą `Extern_*` a Spacerem II (hipoteza w nagłówku).
-2. Obszary możliwe offline: filtry materiałów i wybór poligonów (11), klucze moverów (15), presety świateł (13), UV (20), spawn (19).
+2. Obszary możliwe offline: filtry materiałów i wybór poligonów (11), presety świateł (13), UV (20), spawn (19).
 3. Obszary natywne (2, 16, 17, 21, część 4 i 18): backend natywny — zadanie agenta lokalnego, kontrakt: [NATIVE_BACKEND_CONTRACT.md](NATIVE_BACKEND_CONTRACT.md).
 4. Po każdym etapie aktualizować tę macierz i `docs/QUEUE_PL.md`.

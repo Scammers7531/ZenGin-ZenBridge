@@ -13,7 +13,7 @@
 
 namespace zenbridge::offline {
 
-enum class PropKind { Bool, Int, Float, String };
+enum class PropKind { Bool, Int, Float, String, Json };
 
 struct ClassProperty {
 	std::string name;

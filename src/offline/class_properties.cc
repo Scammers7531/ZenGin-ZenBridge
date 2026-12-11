@@ -72,6 +72,69 @@ ClassProperty make(const char* owner, const char* name, M C::*member) {
 	return p;
 }
 
+ClassProperty mover_enum(const char* name, uint32_t max_value, bool speed) {
+	ClassProperty p;
+	p.name = name;
+	p.owner_class = "VMover";
+	p.kind = PropKind::Int;
+	p.applies = [](const VirtualObject& o) { return dynamic_cast<const zenkit::VMover*>(&o) != nullptr; };
+	p.get = [speed](const VirtualObject& o) {
+		auto const& m = static_cast<const zenkit::VMover&>(o);
+		return json(static_cast<uint32_t>(speed ? static_cast<uint32_t>(m.speed_mode) : static_cast<uint32_t>(m.lerp_mode)));
+	};
+	std::string n = name;
+	p.set = [speed, n, max_value](VirtualObject& o, const json& v) {
+		if (!v.is_number_integer() || v.get<int64_t>() < 0 || v.get<int64_t>() > static_cast<int64_t>(max_value)) {
+			bad(n, "integer in enum range");
+		}
+		auto& m = static_cast<zenkit::VMover&>(o);
+		auto x = v.get<uint32_t>();
+		if (speed) m.speed_mode = static_cast<zenkit::MoverSpeedType>(x);
+		else m.lerp_mode = static_cast<zenkit::MoverLerpType>(x);
+	};
+	return p;
+}
+
+// Klatki kluczowe movera: tablica {"position":[x,y,z], "rotation":[x,y,z,w]} (kwaternion).
+ClassProperty mover_keyframes() {
+	ClassProperty p;
+	p.name = "keyframes";
+	p.owner_class = "VMover";
+	p.kind = PropKind::Json;
+	p.applies = [](const VirtualObject& o) { return dynamic_cast<const zenkit::VMover*>(&o) != nullptr; };
+	p.get = [](const VirtualObject& o) {
+		json arr = json::array();
+		for (auto const& k : static_cast<const zenkit::VMover&>(o).keyframes) {
+			arr.push_back({{"position", json::array({k.position.x, k.position.y, k.position.z})},
+			               {"rotation", json::array({k.rotation.x, k.rotation.y, k.rotation.z, k.rotation.w})}});
+		}
+		return arr;
+	};
+	p.set = [](VirtualObject& o, const json& v) {
+		if (!v.is_array() || v.size() > 1000) bad("keyframes", "array of up to 1000 {position[3], rotation[4]}");
+		std::vector<zenkit::AnimationSample> out;
+		for (auto const& k : v) {
+			if (!k.is_object() || !k.contains("position") || !k.contains("rotation")) bad("keyframes", "objects with position and rotation");
+			auto const& pos = k["position"];
+			auto const& rot = k["rotation"];
+			if (!pos.is_array() || pos.size() != 3 || !rot.is_array() || rot.size() != 4) bad("keyframes", "position[3], rotation[4]");
+			float f[7];
+			for (int i = 0; i < 3; ++i) {
+				if (!pos[i].is_number()) bad("keyframes", "numbers");
+				f[i] = pos[i].get<float>();
+			}
+			for (int i = 0; i < 4; ++i) {
+				if (!rot[i].is_number()) bad("keyframes", "numbers");
+				f[3 + i] = rot[i].get<float>();
+			}
+			for (float x : f) if (!std::isfinite(x) || std::fabs(x) > 1.0e9f) bad("keyframes", "finite numbers");
+			out.push_back(zenkit::AnimationSample {{f[0], f[1], f[2]}, zenkit::Quat {f[6], f[3], f[4], f[5]}});
+		}
+		static_cast<zenkit::VMover&>(o).keyframes = std::move(out);
+	};
+	return p;
+}
+
 #define ZB_P(T, field) make<zenkit::T>(#T, #field, &zenkit::T::field)
 #define ZB_PN(T, field, exposed) make<zenkit::T>(#T, exposed, &zenkit::T::field)
 
@@ -200,6 +263,9 @@ const std::vector<ClassProperty>& registry() {
 	    ZB_P(VNpc, npc_instance),
 	    ZB_P(VNpc, model_fatness),
 	    ZB_PN(VZoneFarPlane, inner_range_percentage, "inner_range_percentage"),
+	    mover_enum("lerp_mode", 1, false),
+	    mover_enum("speed_mode", 6, true),
+	    mover_keyframes(),
 	};
 	return all;
 }
@@ -212,6 +278,7 @@ const char* prop_kind_name(PropKind kind) {
 	case PropKind::Int: return "integer";
 	case PropKind::Float: return "number";
 	case PropKind::String: return "string";
+	case PropKind::Json: return "array/object";
 	}
 	return "unknown";
 }
@@ -227,7 +294,7 @@ std::vector<const ClassProperty*> class_properties_for(const VirtualObject& obj)
 std::string property_persistence_note(const zenkit::VirtualObject& obj, std::string_view name) {
 	// ZenKit zapisuje moveSpeed/speedType/lerpType wyłącznie, gdy mover ma klatki kluczowe (Trigger.cc, VMover::save).
 	if (auto const* mover = dynamic_cast<const zenkit::VMover*>(&obj)) {
-		if ((name == "speed") && mover->keyframes.empty()) {
+		if ((name == "speed" || name == "lerp_mode" || name == "speed_mode") && mover->keyframes.empty()) {
 			return "mover bez klatek kluczowych: wartość nie jest zapisywana w pliku ZEN (ZenKit pomija ją przy zapisie)";
 		}
 	}

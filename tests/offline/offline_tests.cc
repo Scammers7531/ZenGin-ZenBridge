@@ -1944,3 +1944,33 @@ TEST_CASE("bbox editing: validation, undo and verified save") {
 	auto re = WorldSession::open("r", out);
 	CHECK(re->get_object(id)["bbox"]["max"][0] == 4);
 }
+
+TEST_CASE("mover keyframes: validation and verified save round trip") {
+	auto s = WorldSession::open("t", make_fixture("mover_kf.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto out = temp_dir() / "mover_kf_out.zen";
+	fs::remove(out);
+	s->begin_edit();
+	auto mv = s->add_object("zCMover", "MVK", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt, json::object());
+	std::string id = mv["id"];
+	CHECK_THROWS_AS(s->set_property(id, "keyframes", json("x")), OfflineError);
+	CHECK_THROWS_AS(s->set_property(id, "keyframes", json::array({json {{"position", {1, 2}}, {"rotation", {0, 0, 0, 1}}}})), OfflineError);
+	CHECK_THROWS_AS(s->set_property(id, "speed_mode", 99), OfflineError);
+	json kf = json::array({json {{"position", {0, 0, 0}}, {"rotation", {0, 0, 0, 1}}},
+	                       json {{"position", {0, 100, 0}}, {"rotation", {0, 0, 0.5, 0.5}}}});
+	s->set_property(id, "keyframes", kf);
+	auto sp = s->set_property(id, "speed", 5.0);
+	CHECK(!sp.contains("warnings"));
+	s->set_property(id, "speed_mode", 2);
+	s->set_property(id, "lerp_mode", 1);
+	s->commit_edit();
+	auto saved = s->save_experimental(out);
+	CHECK(saved["verification"]["differences"] == 0);
+	auto re = WorldSession::open("r", out);
+	auto rid = re->find_vobs("MVK", std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
+	auto props = re->get_object(rid)["properties"];
+	CHECK(props["keyframes"].size() == 2);
+	CHECK(props["keyframes"][1]["position"][1] == 100);
+	CHECK(props["speed_mode"] == 2);
+	CHECK(props["lerp_mode"] == 1);
+}
