@@ -1,0 +1,317 @@
+#include "offline/command_api.hh"
+
+#include "offline/errors.hh"
+
+#include <algorithm>
+
+namespace zenbridge::offline {
+
+using json = nlohmann::json;
+
+namespace {
+
+constexpr const char* kApiVersion = "0.1.0";
+constexpr int kProtocol = 1;
+
+const char* type_label(ParamType t) {
+	switch (t) {
+	case ParamType::String: return "string";
+	case ParamType::Number: return "number";
+	case ParamType::Integer: return "integer";
+	case ParamType::Boolean: return "boolean";
+	case ParamType::Vec3: return "vec3 [x,y,z]";
+	case ParamType::Mat9: return "mat9 [9 liczb, macierz 3x3 wierszami]";
+	case ParamType::Any: return "any";
+	}
+	return "any";
+}
+
+bool matches(const json& v, ParamType t) {
+	switch (t) {
+	case ParamType::String: return v.is_string();
+	case ParamType::Number: return v.is_number();
+	case ParamType::Integer: return v.is_number_integer();
+	case ParamType::Boolean: return v.is_boolean();
+	case ParamType::Vec3:
+		return v.is_array() && v.size() == 3 && std::all_of(v.begin(), v.end(), [](const json& x) { return x.is_number(); });
+	case ParamType::Mat9:
+		return v.is_array() && v.size() == 9 && std::all_of(v.begin(), v.end(), [](const json& x) { return x.is_number(); });
+	case ParamType::Any: return true;
+	}
+	return false;
+}
+
+json spec_json(const CommandSpec& spec) {
+	json params = json::array();
+	for (auto const& p : spec.params) {
+		params.push_back({{"name", p.name}, {"type", type_label(p.type)}, {"required", p.required},
+		                  {"description", p.description}});
+	}
+	return json {{"name", spec.name},
+	             {"description", spec.description},
+	             {"params", params},
+	             {"requires_edit_session", spec.requires_edit_session},
+	             {"experimental", spec.experimental}};
+}
+
+json error_response(const std::string& command, const std::string& code, const std::string& message, json details) {
+	return json {{"ok", false},
+	             {"command", command},
+	             {"error", {{"code", code}, {"message", message}, {"details", std::move(details)}}}};
+}
+
+ParamSpec req(std::string name, ParamType t, std::string desc) {
+	return {std::move(name), t, true, std::move(desc)};
+}
+ParamSpec opt(std::string name, ParamType t, std::string desc) {
+	return {std::move(name), t, false, std::move(desc)};
+}
+
+std::vector<CommandSpec> build_commands() {
+	std::vector<CommandSpec> c;
+	auto add = [&](std::string name, std::string desc, std::vector<ParamSpec> params, bool edit, bool experimental,
+	               std::function<json(CommandApi&, const Params&)> fn) {
+		c.push_back({std::move(name), std::move(desc), std::move(params), edit, experimental, std::move(fn)});
+	};
+	const auto S = ParamType::String;
+	const auto N = ParamType::Number;
+	const auto I = ParamType::Integer;
+	const auto B = ParamType::Boolean;
+	const auto V = ParamType::Vec3;
+	const auto M = ParamType::Mat9;
+	const auto A = ParamType::Any;
+
+	add("capabilities", "Wykaz poleceń z parametrami i flagami.", {}, false, false,
+	    [](CommandApi& api, const Params&) { return api.catalog(); });
+
+	add("open_world", "Otwiera świat ZEN w trybie tylko do odczytu i zwraca identyfikator sesji.",
+	    {req("path", S, "Ścieżka do pliku .ZEN")}, false, false,
+	    [](CommandApi& api, const Params& p) {
+		    auto& s = api.open_session(p.str("path"));
+		    return s.summary();
+	    });
+
+	add("close_world", "Zamyka sesję świata.", {req("session", S, "Identyfikator sesji")}, false, false,
+	    [](CommandApi& api, const Params& p) {
+		    api.close_session(p.str("session"));
+		    return json {{"closed", p.str("session")}};
+	    });
+
+	add("world_summary", "Liczności i stan sesji.", {req("session", S, "Identyfikator sesji")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).summary(); });
+
+	add("find_vobs", "Wyszukuje VOby po fragmencie nazwy, typie i wizualizacji.",
+	    {req("session", S, "Identyfikator sesji"), opt("name_contains", S, "Fragment nazwy (bez wielkości liter)"),
+	     opt("type", S, "Dokładna nazwa typu VOb, np. zCVob"), opt("visual_contains", S, "Fragment nazwy wizualizacji"),
+	     opt("limit", I, "Maksymalna liczba zwracanych obiektów (domyślnie 100, maks. 1000)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 1000));
+		    return api.session(p).find_vobs(p.opt_str("name_contains"), p.opt_str("type"), p.opt_str("visual_contains"),
+		                                    limit);
+	    });
+
+	add("get_hierarchy", "Hierarchia VObów (drzewo) od korzeni lub wskazanego obiektu.",
+	    {req("session", S, "Identyfikator sesji"), opt("root_id", S, "Identyfikator węzła początkowego"),
+	     opt("max_depth", I, "Maksymalna głębokość; -1 = bez ograniczenia (domyślnie 3)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).hierarchy(p.opt_str("root_id"), static_cast<int>(p.integer("max_depth", 3)));
+	    });
+
+	add("get_object", "Szczegóły obiektu: pozycja, obrót, flagi i wizualizacja.",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu, np. vob:12")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).get_object(p.str("id")); });
+
+	add("waynet_summary", "Liczności WayNet: punkty, freepointy, krawędzie.", {req("session", S, "Identyfikator sesji")},
+	    false, false, [](CommandApi& api, const Params& p) { return api.session(p).waynet_summary(); });
+
+	add("list_waypoints", "Lista punktów WayNet (opcjonalnie tylko freepointy).",
+	    {req("session", S, "Identyfikator sesji"), opt("free_points_only", B, "Tylko freepointy"),
+	     opt("limit", I, "Maksymalna liczba zwracanych punktów (domyślnie 200)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 200), 1, 5000));
+		    return api.session(p).list_waypoints(p.boolean("free_points_only", false), limit);
+	    });
+
+	add("list_materials", "Materiały świata (z siatki geometrii).", {req("session", S, "Identyfikator sesji")}, false,
+	    false, [](CommandApi& api, const Params& p) { return api.session(p).materials(); });
+
+	add("geometry_summary", "Liczności geometrii i ograniczający prostopadłościan.",
+	    {req("session", S, "Identyfikator sesji")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).geometry_summary(); });
+
+	add("validate_world", "Sprawdza niezmienniki: identyfikatory, pozycje, macierze obrotu, nazwy.",
+	    {req("session", S, "Identyfikator sesji")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).validate(); });
+
+	add("begin_edit", "Rozpoczyna sesję edycji (wymagana przez polecenia zmieniające).",
+	    {req("session", S, "Identyfikator sesji")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).begin_edit(); });
+
+	add("commit_edit", "Zatwierdza sesję edycji i zwraca raport zmian.", {req("session", S, "Identyfikator sesji")},
+	    true, false, [](CommandApi& api, const Params& p) { return api.session(p).commit_edit(); });
+
+	add("rollback_edit", "Wycofuje sesję edycji (przywraca stan z pliku źródłowego).",
+	    {req("session", S, "Identyfikator sesji")}, true, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).rollback_edit(); });
+
+	add("changes", "Raport zmian bieżącej sesji edycji.", {req("session", S, "Identyfikator sesji")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).changes(); });
+
+	add("set_property", "Ustawia pole obiektu (name, preset_name, visual, show_visual, cd_static, cd_dynamic, vob_static, position, rotation).",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"), req("field", S, "Nazwa pola"),
+	     req("value", A, "Nowa wartość")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).set_property(p.str("id"), p.str("field"), p.raw("value"));
+	    });
+
+	add("move_object", "Przesuwa obiekt do pozycji lub o wektor.",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"),
+	     req("position", V, "Pozycja lub przesunięcie"), opt("relative", B, "true = przesunięcie względne")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).move_object(p.str("id"), p.vec3("position", {}), p.boolean("relative", false));
+	    });
+
+	add("rotate_object", "Obraca obiekt wokół osi świata o kąt w stopniach.",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"),
+	     req("axis", V, "Oś obrotu (zostanie znormalizowana)"), req("degrees", N, "Kąt w stopniach")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).rotate_object(p.str("id"), p.vec3("axis", {}), p.number("degrees"));
+	    });
+
+	add("add_object", "Dodaje obiekt VOb typu zCVob.",
+	    {req("session", S, "Identyfikator sesji"), req("type", S, "Nazwa typu VOb"), req("name", S, "Nazwa obiektu"),
+	     req("position", V, "Pozycja"), opt("rotation", M, "Macierz obrotu 3x3 wierszami"),
+	     opt("visual", S, "Nazwa pliku mesh (np. wizualizacja)"), opt("parent_id", S, "Rodzic w hierarchii")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).add_object(p.str("type"), p.str("name"), p.vec3("position", {}), p.mat9("rotation"),
+		                                     p.opt_str("visual"), p.opt_str("parent_id"));
+	    });
+
+	add("remove_object", "Usuwa obiekt (i jego poddrzewo, gdy recursive=true).",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"),
+	     opt("recursive", B, "Usuń także obiekty podrzędne")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).remove_object(p.str("id"), p.boolean("recursive", false));
+	    });
+
+	add("duplicate_object", "Duplikuje obiekt wraz z poddrzewem w tym samym rodzicu, z przesunięciem.",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"),
+	     opt("offset", V, "Przesunięcie kopii (domyślnie [0,0,0])")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).duplicate_object(p.str("id"), p.vec3("offset", {0.0f, 0.0f, 0.0f}));
+	    });
+
+	add("save_experimental", "EKSPERYMENTALNY zapis do NOWEGO pliku (tylko światy z geometrią). Domyślnie wyłączony; wymaga enabled=true.",
+	    {req("session", S, "Identyfikator sesji"), req("output", S, "Nowa ścieżka pliku .ZEN"),
+	     req("enabled", B, "Musi być true, aby zapis został wykonany")},
+	    false, true, [](CommandApi& api, const Params& p) {
+		    if (!p.boolean("enabled", false)) {
+			    throw OfflineError("experimental_disabled", "zapis jest eksperymentalny i domyślnie wyłączony");
+		    }
+		    return api.session(p).save_experimental(p.str("output"));
+	    });
+
+	add("compare_worlds", "Porównuje dwa światy (tylko odczyt): typy, nazwy, pozycje, WayNet, geometria.",
+	    {req("path_a", S, "Pierwszy plik .ZEN"), req("path_b", S, "Drugi plik .ZEN")}, false, false,
+	    [](CommandApi&, const Params& p) {
+		    return WorldSession::compare(p.str("path_a"), p.str("path_b"));
+	    });
+
+	return c;
+}
+
+} // namespace
+
+CommandApi::CommandApi() : commands_(build_commands()) {}
+
+json CommandApi::catalog() const {
+	json list = json::array();
+	for (auto const& spec : commands_) list.push_back(spec_json(spec));
+	return json {{"api_version", kApiVersion}, {"protocol", kProtocol}, {"commands", list}};
+}
+
+WorldSession& CommandApi::open_session(const std::filesystem::path& path) {
+	std::string id = "ses_" + std::to_string(next_session_++);
+	auto s = WorldSession::open(id, path);
+	auto [it, inserted] = sessions_.emplace(id, std::move(s));
+	return *it->second;
+}
+
+void CommandApi::close_session(const std::string& id) {
+	if (sessions_.erase(id) == 0) {
+		throw OfflineError("unknown_session", "nieznana sesja", {{"session", id}});
+	}
+}
+
+WorldSession& CommandApi::session(const Params& params) {
+	auto id = params.str("session");
+	auto it = sessions_.find(id);
+	if (it == sessions_.end()) {
+		throw OfflineError("unknown_session", "nieznana sesja", {{"session", id}});
+	}
+	return *it->second;
+}
+
+json CommandApi::execute(const json& request) {
+	std::string command;
+	try {
+		if (!request.is_object() || !request.contains("command") || !request["command"].is_string()) {
+			throw OfflineError("invalid_request", "żądanie musi być obiektem z polem \"command\"");
+		}
+		command = request["command"].get<std::string>();
+		json params_json = request.value("params", json::object());
+		if (!params_json.is_object()) {
+			throw OfflineError("invalid_params", "pole \"params\" musi być obiektem");
+		}
+
+		auto it = std::find_if(commands_.begin(), commands_.end(), [&](const CommandSpec& s) { return s.name == command; });
+		if (it == commands_.end()) {
+			throw OfflineError("unknown_command", "nieznane polecenie", {{"command", command}});
+		}
+		const CommandSpec& spec = *it;
+
+		// Walidacja: parametry nieznane, brakujące i błędnych typów.
+		for (auto const& [key, value] : params_json.items()) {
+			auto p = std::find_if(spec.params.begin(), spec.params.end(), [&](const ParamSpec& s) { return s.name == key; });
+			if (p == spec.params.end()) {
+				throw OfflineError("unknown_param", "nieznany parametr", {{"param", key}, {"command", command}});
+			}
+			if (!matches(value, p->type)) {
+				throw OfflineError("invalid_params", "parametr ma niewłaściwy typ",
+				                   {{"param", key}, {"expected", type_label(p->type)}});
+			}
+		}
+		for (auto const& p : spec.params) {
+			if (p.required && !params_json.contains(p.name)) {
+				throw OfflineError("invalid_params", "brak wymaganego parametru", {{"param", p.name}});
+			}
+		}
+
+		Params params(params_json);
+		json result = spec.handler(*this, params);
+
+		json response = {{"ok", true}, {"command", command}, {"result", result}};
+		if (spec.requires_edit_session) {
+			response["note"] = "polecenie zmienia stan w sesji edycji; zatwierdź commit_edit, aby zachować raport";
+		}
+		return response;
+	} catch (OfflineError const& e) {
+		return error_response(command, e.code(), e.what(), e.details());
+	} catch (json::exception const& e) {
+		return error_response(command, "invalid_params", "niepoprawny typ wartości", {{"detail", e.what()}});
+	} catch (std::exception const& e) {
+		return error_response(command, "internal_error", e.what(), json::object());
+	}
+}
+
+json CommandApi::execute_line(std::string_view line) {
+	json request;
+	try {
+		request = json::parse(line);
+	} catch (json::parse_error const& e) {
+		return error_response("", "invalid_json", "nie udało się odczytać JSON", {{"detail", e.what()}});
+	}
+	return execute(request);
+}
+
+} // namespace zenbridge::offline
