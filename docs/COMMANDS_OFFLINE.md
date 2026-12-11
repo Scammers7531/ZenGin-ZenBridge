@@ -500,6 +500,14 @@ Otoczenie obiektu: liczności po typach, najbliższe obiekty, waypoint i freepoi
 - `id`* (string): Identyfikator obiektu
 - `radius` (number): Promień (domyślnie 500)
 
+## `uv_analysis`
+
+Analiza UV siatki: wartości NaN/skrajne, wielokąty o jednakowych UV, błędne indeksy cech (tylko odczyt).
+
+- `session`* (string): Identyfikator sesji
+- `extreme_limit` (number): Próg skrajnej wartości UV (domyślnie 1000)
+- `limit` (integer): Maks. liczba przykładów (domyślnie 50)
+
 ## `geometry_analysis`
 
 Analiza siatki świata: pole powierzchni, materiały, portale, wielokąty zdegenerowane i błędne.

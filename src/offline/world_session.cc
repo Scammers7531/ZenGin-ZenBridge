@@ -606,6 +606,50 @@ json WorldSession::materials() const {
 	return json {{"count", items.size()}, {"items", items}};
 }
 
+json WorldSession::uv_analysis(float extreme_limit, size_t limit) const {
+	const auto& mesh = world_->world_mesh;
+	size_t non_finite = 0, extreme = 0, flat_uv = 0, bad_feature = 0, checked = 0;
+	json samples = json::array();
+	auto note = [&](size_t pi, const char* kind) {
+		if (samples.size() < limit) samples.push_back({{"polygon", pi}, {"problem", kind}});
+	};
+	for (size_t pi = 0; pi < mesh.geometry.size(); ++pi) {
+		auto const& p = mesh.geometry[pi];
+		if (p.index_count < 3 || p.index_offset + p.index_count > mesh.polygon_feature_indices.size()) continue;
+		++checked;
+		bool nf = false, ex = false, bf = false;
+		float u0 = 0, v0 = 0;
+		bool all_same = true;
+		for (size_t i = 0; i < p.index_count; ++i) {
+			auto fi = mesh.polygon_feature_indices[p.index_offset + i];
+			if (fi >= mesh.features.size()) {
+				bf = true;
+				continue;
+			}
+			auto const& uv = mesh.features[fi].texture;
+			if (!std::isfinite(uv.x) || !std::isfinite(uv.y)) {
+				nf = true;
+				continue;
+			}
+			if (std::fabs(uv.x) > extreme_limit || std::fabs(uv.y) > extreme_limit) ex = true;
+			if (i == 0) {
+				u0 = uv.x;
+				v0 = uv.y;
+			} else if (uv.x != u0 || uv.y != v0) {
+				all_same = false;
+			}
+		}
+		if (bf) { ++bad_feature; note(pi, "feature_index_out_of_range"); }
+		if (nf) { ++non_finite; note(pi, "non_finite_uv"); }
+		if (ex) { ++extreme; note(pi, "extreme_uv"); }
+		if (!nf && !bf && all_same && p.index_count >= 3) { ++flat_uv; note(pi, "identical_uv_all_vertices"); }
+	}
+	return json {{"polygons_checked", checked}, {"non_finite_uv", non_finite}, {"extreme_uv", extreme},
+	             {"identical_uv_polygons", flat_uv}, {"feature_index_out_of_range", bad_feature},
+	             {"extreme_limit", extreme_limit}, {"samples", samples},
+	             {"note", "heurystyka: jednakowe UV we wszystkich wierzchołkach to prawdopodobny błąd mapowania; nie ma odpowiednika w ZenGin (hipoteza)"}};
+}
+
 json WorldSession::find_polygons(std::optional<size_t> material, const std::string& texture_contains, size_t limit, size_t offset) const {
 	const auto& mesh = world_->world_mesh;
 	auto lower = [](std::string t) {

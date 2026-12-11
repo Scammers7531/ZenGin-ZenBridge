@@ -2075,3 +2075,24 @@ TEST_CASE("randomly mutated world files never crash or hang the main process") {
 	}
 	CHECK(opened + rejected == 40);
 }
+
+TEST_CASE("uv analysis flags non-finite, extreme and identical UVs") {
+	auto w = make_floor_world();
+	auto& m = w->world_mesh;
+	m.features[0].texture = {0.5f, 0.5f}; // jedna cecha dla wszystkich wierzchołków -> identyczne UV
+	auto s = WorldSession::from_world("uv", std::move(w));
+	auto r = s->uv_analysis(1000.0f, 10);
+	CHECK(r["polygons_checked"] == 1);
+	CHECK(r["identical_uv_polygons"] == 1);
+	CHECK(r["non_finite_uv"] == 0);
+
+	auto w2 = make_floor_world();
+	w2->world_mesh.features[0].texture = {5000.0f, 1.0f};
+	auto s2 = WorldSession::from_world("uv2", std::move(w2));
+	CHECK(s2->uv_analysis(1000.0f, 10)["extreme_uv"] == 1);
+
+	auto w3 = make_floor_world();
+	w3->world_mesh.features[0].texture = {std::nanf(""), 1.0f};
+	auto s3 = WorldSession::from_world("uv3", std::move(w3));
+	CHECK(s3->uv_analysis(1000.0f, 10)["non_finite_uv"] == 1);
+}

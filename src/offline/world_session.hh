@@ -77,6 +77,8 @@ public:
 	                                         std::optional<std::string> type, size_t limit) const;
 	[[nodiscard]] nlohmann::json surroundings(const std::string& id, float radius) const;
 	[[nodiscard]] nlohmann::json geometry_analysis() const;
+	/// Analiza współrzędnych tekstur: wartości nieskończone/NaN, skrajne, wielokąty o jednakowych UV (tylko odczyt).
+	[[nodiscard]] nlohmann::json uv_analysis(float extreme_limit, size_t limit) const;
 	/// Promień względem trójkątów siatki świata (pełne przeszukanie; bez struktury przyspieszającej).
 	[[nodiscard]] nlohmann::json raycast(const std::array<float, 3>& origin, const std::array<float, 3>& direction,
 	                                     float max_distance) const;

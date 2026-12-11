@@ -571,6 +571,14 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).surroundings(p.str("id"), radius);
 	    });
 
+	add("uv_analysis", "Analiza UV siatki: wartości NaN/skrajne, wielokąty o jednakowych UV, błędne indeksy cech (tylko odczyt).",
+	    {req("session", S, "Identyfikator sesji"), opt("extreme_limit", N, "Próg skrajnej wartości UV (domyślnie 1000)"),
+	     opt("limit", I, "Maks. liczba przykładów (domyślnie 50)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).uv_analysis(static_cast<float>(p.has("extreme_limit") ? p.number("extreme_limit") : 1000.0),
+		                                      static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 50), 1, 1000)));
+	    });
+
 	add("geometry_analysis", "Analiza siatki świata: pole powierzchni, materiały, portale, wielokąty zdegenerowane i błędne.",
 	    {req("session", S, "Identyfikator sesji")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).geometry_analysis(); });
