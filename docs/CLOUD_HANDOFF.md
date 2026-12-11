@@ -22,19 +22,19 @@ Pełny opis: [PROJECT_VISION.md](PROJECT_VISION.md). Architektura hybrydowa jest
 
 - Repozytorium: `https://github.com/Scammers7531/ZenGin-ZenBridge`
 - Gałąź do pracy agenta: `claude/project-thread-05y4en` (wymagana przez zasady pracy w tym projekcie).
-- `origin/main` do tej pory zawierał rewizję `2ab2604`. Prace przygotowawcze są na gałęzi wskazanej w historii commitów od `d535944`. Identyfikator ostatniego commita znajdziesz przez `git log` na gałęzi.
+- `origin/main` do tej pory zawierał rewizję `2ab2604`. Prace przygotowawcze są na gałęzi wskazanej w historii commitów od `cd98f54`. Identyfikator ostatniego commita znajdziesz przez `git log` na gałęzi.
 - Pliki gry, światy, kopie zapasowe, logi i wyniki ze `sandbox/` są w `.gitignore` i **nie są w repozytorium**. Nie wolno ich dodawać.
 
 Ważne commity (od najstarszego):
 
 | Commit | Zawartość |
 |---|---|
-| `d535944` | Środowisko przygotowawcze i porządki |
-| `29e3c22` | Światy testowe (opis pochodzenia, bez plików) i badanie odczytu ZenKit |
-| `390e0b6` | Analiza przyczyn zapisu ZenKit i natywnego zapisu w SpacerNET_Union |
-| `e94830e` | Poprawki zapisu ZenKit jako patch, eksporty SpacerNET, macierz funkcji |
-| `6a6d40f` | Dokumentacja wizji (PL/EN) |
-| `2febe8f`, `61b7704`, `bbccd64`, `bb5195c` | Trzy próby testu w silniku (wynik negatywny) |
+| `cd98f54` | Środowisko przygotowawcze i porządki |
+| `d01f5c8` | Światy testowe (opis pochodzenia, bez plików) i badanie odczytu ZenKit |
+| `ffc95f4` | Analiza przyczyn zapisu ZenKit i natywnego zapisu w SpacerNET_Union |
+| `4f5bc9a` | Poprawki zapisu ZenKit jako patch, eksporty SpacerNET, macierz funkcji |
+| `b7e27b0` | Dokumentacja wizji (PL/EN) |
+| `365d16b`, `c605278`, `8c92209`, `7dd7410` | Trzy próby testu w silniku (wynik negatywny) |
 
 ## 3. Wyniki badań (potwierdzone i testy statyczne)
 
@@ -46,7 +46,7 @@ Każde twierdzenie jest oznaczone jako **potwierdzone** (wynik na rzeczywistych 
 
 ### 3.2 Zapis ZenKit i poprawki
 - **Potwierdzone:** zapis `World::save()` bez poprawek zmienia dane. Na Windows wymagana łatka `strftime` (MSVC).
-- Siedem błędów zapisu naprawiono w kopii badawczej. Patch: [research/zenkit-probe/zenkit-write-fixes.patch](../research/zenkit-probe/zenkit-write-fixes.patch) (12 plików, `diff -ruN` względem ZenKit `b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89`).
+- Siedem błędów zapisu naprawiono w kopii badawczej. Łatki do nałożenia (`git am`, format `git format-patch`, dwie części: MSVC strftime i siedem poprawek zapisu): [patches/zenkit/](../patches/zenkit/), z licencją MIT ZenKit i opisem w [README](../patches/zenkit/README.md). Starsze łatki `research/zenkit-probe/*.patch` (`diff -ruN`) zostają dla historii i nie nakładają się przez `git apply`.
 - **Potwierdzone:** po poprawkach liczba różniących się linii zrzutu spadła z 15 158 do 63 (NK OLDWORLD), z 20 249 do 73 (NK ADDONWORLD), z 43 148 do 235 (NK NEWWORLD). Dla G2: OLDWORLD 63, NEWWORLD 219, DRAGONISLAND 110.
 - **Otwarte:** rekordy `dataRaw` (14–49 rekordów), `originalPose` i wersja nagłówka `zCCamTrj_KeyFrame`, chunk `B020` (ostrzeżenie o 1 bajcie i długość nagłówka), `C000` (hash BSP), reprezentacja bool (`0xFFFFFFFF` → `1`), różnica między przebiegami 1 i 2. Szczegóły: [docs/research/2026-12-11-zenkit-fixes-and-matrix.md](research/2026-12-11-zenkit-fixes-and-matrix.md), sekcja 3.
 - **Test statyczny:** patch przechodzi `patch -p1 --dry-run` na czystej kopii `reference/ZenKit` (pełne drzewo `src/` i `include/`).
@@ -102,7 +102,7 @@ Przed każdym push: sprawdź `git diff --stat` i przeszukaj zmiany pod kątem ś
 Poniższe zadania nie wymagają `game/` ani uruchamiania gry. **Żadne z nich nie zostało jeszcze rozpoczęte.** Wymagają zatwierdzenia właściciela przed implementacją.
 
 1. **Schemat danych świata w JSON** (projekt, bez kodu): opis VObów, WayNet i materiałów na podstawie klas z `gothic-api` i dokumentacji ZenKit.
-2. **Zbudowanie ZenKit z patchem** w chmurze (x64): sklonować ZenKit w rewizji `b2fb9e19`, zastosować `zenkit-write-fixes.patch`, uruchomić testy ZenKit. To tylko weryfikacja budowy, bez danych gry.
+2. **Zbudowanie ZenKit z patchem** w chmurze (x64): sklonować ZenKit w rewizji `b2fb9e19`, nałożyć `patches/zenkit/*.patch` (`git am`), uruchomić testy ZenKit. To tylko weryfikacja budowy, bez danych gry.
 3. **Generator syntetycznych światów testowych** (ZEN tworzony od zera) do testów regresji zapisu, bez użycia plików gry.
 4. **Przegląd licencji** zależności i aktualizacja `THIRD_PARTY_NOTICES.md` na podstawie `REFERENCE_SOURCES.lock.json`.
 5. **Szkielet dokumentacji API dla agentów** (opisy poleceń, nie implementacja) zgodnie z [AI_USAGE.md](AI_USAGE.md).

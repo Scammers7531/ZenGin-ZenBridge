@@ -29,12 +29,12 @@ Key commits (oldest first):
 
 | Commit | Content |
 |---|---|
-| `d535944` | Environment preparation and cleanup |
-| `29e3c22` | Test worlds (provenance only, no files) and ZenKit read research |
-| `390e0b6` | Analysis of ZenKit write defects and native saving in SpacerNET_Union |
-| `e94830e` | ZenKit write fixes as a patch, SpacerNET exports, feature matrix |
-| `6a6d40f` | Vision documentation (PL/EN) |
-| `2febe8f`, `61b7704`, `bbccd64`, `bb5195c` | Three engine test attempts (negative result) |
+| `cd98f54` | Environment preparation and cleanup |
+| `d01f5c8` | Test worlds (provenance only, no files) and ZenKit read research |
+| `ffc95f4` | Analysis of ZenKit write defects and native saving in SpacerNET_Union |
+| `4f5bc9a` | ZenKit write fixes as a patch, SpacerNET exports, feature matrix |
+| `b7e27b0` | Vision documentation (PL/EN) |
+| `365d16b`, `c605278`, `8c92209`, `7dd7410` | Three engine test attempts (negative result) |
 
 ## 3. Research results (confirmed and static tests)
 
@@ -46,7 +46,7 @@ Each claim is marked **confirmed** (result on real data), **static test** (code,
 
 ### 3.2 ZenKit writing and fixes
 - **Confirmed:** `World::save()` without fixes changes data. On Windows the `strftime` patch (MSVC) is required.
-- Seven write defects were fixed in a research copy. Patch: [research/zenkit-probe/zenkit-write-fixes.patch](../research/zenkit-probe/zenkit-write-fixes.patch) (12 files, `diff -ruN` against ZenKit `b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89`).
+- Seven write defects were fixed in a research copy. Patches to apply (`git am`, `git format-patch` format, two parts: MSVC strftime and the seven write fixes): [patches/zenkit/](../patches/zenkit/), with the ZenKit MIT licence and a description in the [README](../patches/zenkit/README.md). The older `research/zenkit-probe/*.patch` files (`diff -ruN`) are kept for history and do not apply cleanly with `git apply`.
 - **Confirmed:** after the fixes, the number of differing dump lines fell from 15,158 to 63 (NK OLDWORLD), from 20,249 to 73 (NK ADDONWORLD), from 43,148 to 235 (NK NEWWORLD). G2: OLDWORLD 63, NEWWORLD 219, DRAGONISLAND 110.
 - **Open:** `dataRaw` records (14–49 records), `originalPose` and header version of `zCCamTrj_KeyFrame`, chunk `B020` (1-byte overflow warning and header length), `C000` (BSP hash), bool representation (`0xFFFFFFFF` → `1`), and the difference between passes 1 and 2. See [docs/research/2026-12-11-zenkit-fixes-and-matrix.en.md](research/2026-12-11-zenkit-fixes-and-matrix.en.md), section 3.
 - **Static test:** the patch passes `patch -p1 --dry-run` on a clean copy of `reference/ZenKit` (full `src/` and `include/` trees).
@@ -102,7 +102,7 @@ Before every push: check `git diff --stat` and search the changes for `C:\`, `ga
 These tasks need neither `game/` nor running the game. **None of them has been started.** Each needs the owner's approval before implementation.
 
 1. **JSON schema for world data** (design only): objects (VObs), WayNet and materials, based on `gothic-api` classes and ZenKit documentation.
-2. **Build ZenKit with the patch** in the cloud (x64): clone ZenKit at `b2fb9e19`, apply `zenkit-write-fixes.patch`, run ZenKit tests. Build verification only, no game data.
+2. **Build ZenKit with the patch** in the cloud (x64): clone ZenKit at `b2fb9e19`, apply `patches/zenkit/*.patch` (`git am`), run ZenKit tests. Build verification only, no game data.
 3. **Generator of synthetic test worlds** (ZEN created from scratch) for write regression tests, without game files.
 4. **Licence review** of dependencies and an update of `THIRD_PARTY_NOTICES.md` based on `REFERENCE_SOURCES.lock.json`.
 5. **API documentation skeleton for agents** (command descriptions, not implementation), following [AI_USAGE.md](AI_USAGE.md).
