@@ -82,12 +82,23 @@ void __fastcall HookedRun(void* self, void* /*edx*/) {
   g_originalRun(self);
 }
 
+// Logs the first 8 bytes at an address as hex (diagnostics only).
+void LogBytes(const char* label, uintptr_t addr) {
+  const unsigned char* p = reinterpret_cast<const unsigned char*>(addr);
+  char buf[160];
+  sprintf_s(buf, "zenbridge-native: %s %02X %02X %02X %02X %02X %02X %02X %02X", label,
+            p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
+  AppendLog(buf);
+}
+
 bool InstallRunHook() {
+  LogBytes("bytes before attach at CGameManager::Run:", kCGameManagerRunAddr);
   g_originalRun = reinterpret_cast<RunFn>(kCGameManagerRunAddr);
   if (DetourTransactionBegin() != NO_ERROR) return false;
   DetourUpdateThread(GetCurrentThread());
   DetourAttach(reinterpret_cast<PVOID*>(&g_originalRun), reinterpret_cast<PVOID>(&HookedRun));
   LONG rc = DetourTransactionCommit();
+  LogBytes("bytes after attach at CGameManager::Run:", kCGameManagerRunAddr);
   return rc == NO_ERROR;
 }
 

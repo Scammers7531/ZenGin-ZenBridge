@@ -36,3 +36,11 @@ See the Polish report for details and next steps.
 - **Result:** the first engine-thread call was **not** observed in about 3 minutes, although the editor responds. Either Spacer.NET bypasses this entry or the address is wrong for this build. Not assumed without verification.
 - Process stopped; original game untouched.
 - Next: verify the address by byte signature and the gothic-api symbol, and use the same hook mechanism as Spacer.NET (`HOOK ... AS(&CGameManager::Run, ...)`).
+
+## Step 3: verifying the CGameManager::Run address (static test + in-process observation)
+
+- gothic-api addresses for `CGameManager::Run` (`0x00425830`), `oGame::LoadGame` (`0x006C65A0`) and `oGame::Render` (`0x006C86A0`) point at MSVC-style function prologues. This is only static evidence, not confirmed calls.
+- **Observed in process:** before our `DetourAttach`, the first 5 bytes at `0x425830` were already a JMP (`E9 …`), while the original exe file has `6A FF 68 …`. So Union/Spacer.NET hooked this entry before our `DllMain` ran; our hook was layered on top of theirs.
+- After our attach the bytes changed again (new JMP), but our `HookedRun` was not called within about 3 minutes.
+- Likely cause (hypothesis): Union/Spacer.NET install their hook after our `DllMain` and overwrite the entry. Next: install through Union's hook API in the proper init order, or chain onto the existing JMP target, not a raw overwrite in `DllMain`.
+- Processes stopped; the original `game/System/Gothic2.exe` bytes at that address are unchanged.

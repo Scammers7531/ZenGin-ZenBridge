@@ -71,3 +71,11 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - **Wynik:** pierwsze wywołanie haka z wątku silnika **nie pojawiło się** w ciągu ok. 3 minut obserwacji, mimo że edytor Spacer.NET działa i odpowiada. Nie wiadomo, czy Spacer.NET omija wejście funkcji, czy adres jest niepoprawny dla tej kompilacji. Nie zakładam tego bez weryfikacji.
 - Proces zakończony, oryginalna gra nietknięta.
 - Następny krok: nie zgadywać adresu. Zweryfikować adres przez sygnaturę bajtową i symbol z gothic-api oraz sprawdzić, jak Union/Spacer.NET zakładają własny hak (`HOOK ... AS(&CGameManager::Run, &CGameManager::Run_Spacer)` w `Spacer_Loop.cpp`), i użyć tego samego mechanizmu.
+
+## Krok 3: weryfikacja adresu CGameManager::Run (test statyczny + obserwacja w procesie)
+
+- Adresy z gothic-api (`Names.txt`, `oGameManager.h`) dla `CGameManager::Run` (`0x00425830`), `oGame::LoadGame` (`0x006C65A0`), `oGame::Render` (`0x006C86A0`) prowadzą do bajtów zgodnych z prologami funkcji MSVC (ramka SEH `6A FF 68 … 64 A1` dla Run i Render; `83 EC 08 53 55 56 57 8B D9` dla LoadGame, czyli thiscall z `this` w ECX). To tylko przesłanka (**test statyczny**), nie potwierdzenie wywołania.
+- **Potwierdzone w procesie (obserwacja):** tuż przed `DetourAttach` pierwsze 5 bajtów na `0x425830` to już `E9 3B E2 0D 72` (JMP rel32), a w pliku exe są oryginalne `6A FF 68 …`. Oznacza to, że hak na `CGameManager::Run` został już założony przez Union/Spacer.NET, zanim nasz plugin wykonał `DllMain`. Nasz hak został nałożony na cudzy hak.
+- Po naszym `DetourAttach` bajty zmieniły się na `E9 7B B8 1A 74`, czyli Detours zapisał nowy skok. Nasz `HookedRun` nie został jednak wywołany w ciągu ok. 3 minut (proces odpowiadał, potem zawieszał się na oknie edytora). Najbardziej prawdopodobna przyczyna: Union/Spacer.NET zakłada własny hak po naszym `DllMain` i nadpisuje wejście. To hipoteza do sprawdzenia.
+- Wniosek: aby uniknąć konfliktu, hak powinien być zakładany w kolejności Union (np. przez API haków Union) albo jako łańcuch na aktualnym celu skoku (`0x725…` / `0x74…` w procesie), a nie przez surowe nadpisanie w `DllMain`.
+- Procesy zamknięte; oryginalny `game/System/Gothic2.exe` ma nietknięte bajty na tym adresie.
