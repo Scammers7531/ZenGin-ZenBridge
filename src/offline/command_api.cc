@@ -200,6 +200,36 @@ std::vector<CommandSpec> build_commands() {
 		                                         p.boolean("with_children", false));
 	    });
 
+	add("asset_mount", "Montuje archiwum VDF/MOD lub katalog z zasobami do katalogu zasobów (kolejne nadpisują wcześniejsze).",
+	    {req("path", S, "Plik VDF/MOD lub katalog")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.assets().mount(p.str("path")); });
+
+	add("asset_stats", "Statystyki katalogu zasobów (liczba wpisów, rozszerzenia).", {}, false, false,
+	    [](CommandApi& api, const Params&) { return api.assets().stats(); });
+
+	add("asset_list", "Wyszukuje zasoby po fragmencie nazwy i/lub rozszerzeniu.",
+	    {opt("contains", S, "Fragment nazwy"), opt("extension", S, "Rozszerzenie, np. TEX"), opt("limit", I, "Limit (domyślnie 100)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 5000));
+		    return api.assets().list(p.opt_str("contains").value_or(""), p.opt_str("extension").value_or(""), limit);
+	    });
+
+	add("asset_info", "Informacje o zasobie; dla TEX/MRM/MDL także dane odczytane przez ZenKit.",
+	    {req("name", S, "Nazwa zasobu")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.assets().info(p.str("name")); });
+
+	add("asset_resolve", "Zamienia nazwę wizualizacji VOb (np. .3DS) na nazwę zasobu w katalogu (heurystyka).",
+	    {req("visual", S, "Nazwa wizualizacji")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.assets().resolve_visual(p.str("visual")); });
+
+	add("check_world_assets", "Sprawdza, czy wizualizacje VOb świata istnieją w zamontowanym katalogu zasobów.",
+	    {req("session", S, "Identyfikator sesji"), opt("limit", I, "Limit list (domyślnie 100)")}, false, false,
+	    [](CommandApi& api, const Params& p) {
+		    if (api.assets().empty()) throw OfflineError("catalog_empty", "najpierw zamontuj zasoby (asset_mount)");
+		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 5000));
+		    return api.assets().check_visuals(api.session(p).visual_names(), limit);
+	    });
+
 	add("export_prefab", "EKSPERYMENTALNY eksport poddrzewa VOb do nowego pliku ZEN (prefab); wymaga enabled=true.",
 	    {req("session", S, "Identyfikator sesji"), req("id", S, "Korzeń poddrzewa"), req("output", S, "Nowy plik .ZEN"),
 	     req("enabled", B, "Musi być true"), opt("recenter", B, "Przesuń korzeń do początku układu (domyślnie true)")},

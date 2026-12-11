@@ -8,6 +8,8 @@ add_library(zenbridge_offline
   process.cc
   class_properties.hh
   class_properties.cc
+  asset_catalog.hh
+  asset_catalog.cc
   world_session.hh
   world_session.cc
   command_api.hh

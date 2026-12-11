@@ -69,6 +69,8 @@ public:
 	                                         std::optional<std::string> type, size_t limit) const;
 	[[nodiscard]] nlohmann::json surroundings(const std::string& id, float radius) const;
 	[[nodiscard]] nlohmann::json geometry_analysis() const;
+	/// Wszystkie niepuste nazwy wizualizacji VOb wraz z liczbą użyć.
+	[[nodiscard]] std::map<std::string, size_t> visual_names() const;
 
 	// --- Zaznaczenia i operacje masowe (atomowe: błąd cofa całe wywołanie) ---
 	nlohmann::json select_set(const std::string& name, const nlohmann::json& targets);

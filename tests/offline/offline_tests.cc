@@ -7,6 +7,7 @@
 
 #include <zenkit/Archive.hh>
 #include <zenkit/Stream.hh>
+#include <zenkit/Vfs.hh>
 #include <zenkit/World.hh>
 #include <zenkit/world/WayNet.hh>
 #include <zenkit/vobs/Light.hh>
@@ -902,4 +903,43 @@ TEST_CASE("prefab export and import round-trip a subtree") {
 	s->rollback_edit();
 
 	CHECK_THROWS_AS(s->import_prefab(temp_dir() / "nie_ma.zen", std::nullopt, {0, 0, 0}), OfflineError);
+}
+
+TEST_CASE("asset catalog mounts a VDF, resolves visuals and checks a world") {
+	static const std::byte payload[8] = {};
+	zenkit::Vfs vfs;
+	vfs.mount(zenkit::VfsNode::file("NOT_A_TEXTURE-C.TEX", zenkit::VfsFileDescriptor(payload, sizeof(payload), false)), "/");
+	vfs.mount(zenkit::VfsNode::file("CHEST.MRM", zenkit::VfsFileDescriptor(payload, sizeof(payload), false)), "/");
+	vfs.mount(zenkit::VfsNode::file("OTHER.WAV", zenkit::VfsFileDescriptor(payload, sizeof(payload), false)), "/");
+	auto vdf = temp_dir() / "assets_test.vdf";
+	fs::remove(vdf);
+	{
+		auto w = zenkit::Write::to(vdf);
+		vfs.save(w.get(), zenkit::GameVersion::GOTHIC_2);
+	}
+
+	CommandApi api;
+	auto ok = [&](json req) { return api.execute(req); };
+	auto no = ok({{"command", "check_world_assets"}, {"params", {{"session", "x"}}}});
+	CHECK(no["ok"] == false);
+
+	auto m = ok({{"command", "asset_mount"}, {"params", {{"path", vdf.string()}}}});
+	REQUIRE(m["ok"] == true);
+	CHECK(m["result"]["entries"] == 3);
+	auto l = ok({{"command", "asset_list"}, {"params", {{"extension", "tex"}}}});
+	CHECK(l["result"]["total_matches"] == 1);
+	CHECK(ok({{"command", "asset_resolve"}, {"params", {{"visual", "wall.tga"}}}})["result"]["candidates"][0] == "WALL-C.TEX");
+	CHECK(ok({{"command", "asset_resolve"}, {"params", {{"visual", "chest.3ds"}}}})["result"]["found"] == "CHEST.MRM");
+	// Uszkodzona tekstura nie zabija procesu; błąd odczytu jest zgłaszany.
+	auto info = ok({{"command", "asset_info"}, {"params", {{"name", "not_a_texture-c.tex"}}}});
+	REQUIRE(info["ok"] == true);
+	CHECK(info["result"]["size"] == 8);
+	CHECK(ok({{"command", "asset_info"}, {"params", {{"name", "brak.tex"}}}})["ok"] == false);
+
+	auto opened = ok({{"command", "open_world"}, {"params", {{"path", make_fixture("assets_world.zen", true).string()}}}});
+	REQUIRE(opened["ok"] == true);
+	auto sid = opened["result"]["session"].get<std::string>();
+	auto chk = ok({{"command", "check_world_assets"}, {"params", {{"session", sid}}}});
+	REQUIRE(chk["ok"] == true);
+	CHECK(chk["result"]["found"] == 1); // CHEST.3DS -> CHEST.MRM
 }

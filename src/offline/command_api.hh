@@ -2,6 +2,7 @@
 // pod ten sam kontrakt poleceń; nazwy i kody błędów są stabilnym API dla agentów.
 #pragma once
 
+#include "offline/asset_catalog.hh"
 #include "offline/world_session.hh"
 
 #include <nlohmann/json.hpp>
@@ -97,10 +98,12 @@ public:
 	WorldSession& session(const Params& params);
 	WorldSession& open_session(const std::filesystem::path& path);
 	void close_session(const std::string& id);
+	AssetCatalog& assets() { return assets_; }
 
 private:
 	std::vector<CommandSpec> commands_;
 	std::map<std::string, std::unique_ptr<WorldSession>> sessions_;
+	AssetCatalog assets_;
 	uint64_t next_session_ = 1;
 	std::filesystem::path verifier_;
 };

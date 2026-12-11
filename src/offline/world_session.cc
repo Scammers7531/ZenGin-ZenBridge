@@ -1177,6 +1177,14 @@ json WorldSession::surroundings(const std::string& id, float radius) const {
 	             {"nearest_freepoint_spot", spot}};
 }
 
+std::map<std::string, size_t> WorldSession::visual_names() const {
+	std::map<std::string, size_t> out;
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		if (o.visual && !o.visual->name.empty()) out[o.visual->name]++;
+	});
+	return out;
+}
+
 json WorldSession::geometry_analysis() const {
 	const auto& mesh = world_->world_mesh;
 	struct Acc { size_t polygons = 0; double area = 0; };
