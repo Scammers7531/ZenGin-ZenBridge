@@ -943,3 +943,85 @@ TEST_CASE("asset catalog mounts a VDF, resolves visuals and checks a world") {
 	REQUIRE(chk["ok"] == true);
 	CHECK(chk["result"]["found"] == 1); // CHEST.3DS -> CHEST.MRM
 }
+
+namespace {
+std::unique_ptr<zenkit::World> make_floor_world() {
+	auto w = std::make_unique<zenkit::World>();
+	w->way_net = std::make_shared<zenkit::WayNet>();
+	auto& m = w->world_mesh;
+	m.vertices = {{0, 0, 0}, {10, 0, 0}, {10, 0, 10}, {0, 0, 10}};
+	zenkit::Material mat;
+	mat.name = "FLOOR";
+	m.materials = {mat};
+	zenkit::Polygon p {};
+	p.material = 0;
+	p.index_offset = 0;
+	p.index_count = 4;
+	m.polygon_vertex_indices = {0, 1, 2, 3};
+	m.geometry.push_back(p);
+	auto box = [](float x0, float y0, float z0, float x1, float y1, float z1) {
+		zenkit::AxisAlignedBoundingBox b;
+		b.min = {x0, y0, z0};
+		b.max = {x1, y1, z1};
+		return b;
+	};
+	auto mk = [&](const char* name, zenkit::Vec3 pos, zenkit::AxisAlignedBoundingBox b) {
+		auto v = std::make_shared<zenkit::VirtualObject>();
+		v->vob_name = name;
+		v->position = pos;
+		v->bbox = b;
+		return v;
+	};
+	auto a = mk("A", {5, 7, 5}, box(4, 6, 4, 6, 8, 6));
+	auto b = mk("B", {5.5f, 7, 5}, box(5, 6, 4, 7, 8, 6));
+	auto c = mk("C", {20, 0, 20}, box(19, 0, 19, 21, 1, 21));
+	auto child = mk("CHILD", {5, 7, 5}, box(4, 6, 4, 6, 8, 6));
+	a->children.push_back(child);
+	w->world_vobs = {a, b, c};
+	return w;
+}
+} // namespace
+
+TEST_CASE("raycast, overlaps, placement and place_on_ground") {
+	auto s = WorldSession::from_world("f", make_floor_world());
+
+	auto hit = s->raycast({5, 10, 5}, {0, -1, 0}, 100.0f);
+	REQUIRE(hit["hit"] == true);
+	CHECK(hit["distance"].get<double>() == doctest::Approx(10.0));
+	CHECK(hit["material"] == "FLOOR");
+	CHECK(std::fabs(hit["normal"][1].get<double>()) == doctest::Approx(1.0));
+	CHECK(s->raycast({50, 10, 50}, {0, -1, 0}, 100.0f)["hit"] == false);
+	CHECK(s->raycast({5, 10, 5}, {0, -1, 0}, 5.0f)["hit"] == false); // za daleko
+	CHECK_THROWS_AS(s->raycast({5, 10, 5}, {0, 0, 0}, 100.0f), OfflineError);
+	CHECK_THROWS_AS(s->raycast({5, 10, 5}, {0, -1, 0}, -1.0f), OfflineError);
+
+	auto ov = s->find_overlaps(std::nullopt, 0.0f, 10);
+	CHECK(ov["total_pairs"] == 2); // A-B i B-CHILD; para A-CHILD pominięta (przodek-potomek)
+	CHECK(ov["pairs"][0]["a_name"] != ov["pairs"][0]["b_name"]);
+
+	auto free_spot = s->placement_check({8, 1, 8}, {0.5f, 0.5f, 0.5f});
+	CHECK(free_spot["free"] == true);  // nad podłogą, bez kolizji
+	CHECK(s->placement_check({8, 0, 8}, {0.5f, 0.5f, 0.5f})["free"] == false); // dotyka podłogi
+	auto air = s->placement_check({5, 20, 5}, {1, 1, 1});
+	CHECK(air["free"] == true);
+	CHECK(air["ground"]["distance"].get<double>() == doctest::Approx(20.0));
+	auto crowded = s->placement_check({5, 7, 5}, {1, 1, 1});
+	CHECK(crowded["overlapping_vobs"].get<int>() >= 3);
+
+	s->begin_edit();
+	auto ids = s->find_vobs(std::string("A"), std::nullopt, std::nullopt, 5)["objects"][0]["id"].get<std::string>();
+	auto r = s->place_on_ground(ids, 1.0f, false);
+	CHECK(s->get_object(ids)["position"][1].get<double>() == doctest::Approx(1.0));
+	s->undo(1);
+	CHECK(s->get_object(ids)["position"][1].get<double>() == doctest::Approx(7.0));
+	// Brak podłoża: błąd i brak zmian.
+	std::string far;
+	auto found_c = s->find_vobs(std::string("C"), std::nullopt, std::nullopt, 5);
+	for (auto const& o : found_c["objects"]) {
+		if (o["name"] == "C") far = o["id"].get<std::string>();
+	}
+	REQUIRE(!far.empty());
+	CHECK_THROWS_AS(s->place_on_ground(far, 0.0f, false), OfflineError);
+	CHECK(s->changes()["changes"].size() == 0); // nieudane place_on_ground nic nie zmienia; udane zostało cofnięte
+	s->rollback_edit();
+}

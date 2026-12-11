@@ -69,6 +69,16 @@ public:
 	                                         std::optional<std::string> type, size_t limit) const;
 	[[nodiscard]] nlohmann::json surroundings(const std::string& id, float radius) const;
 	[[nodiscard]] nlohmann::json geometry_analysis() const;
+	/// Promień względem trójkątów siatki świata (pełne przeszukanie; bez struktury przyspieszającej).
+	[[nodiscard]] nlohmann::json raycast(const std::array<float, 3>& origin, const std::array<float, 3>& direction,
+	                                     float max_distance) const;
+	/// Pary VObów o nakładających się bboxach (z marginesem), bez par przodek-potomek.
+	[[nodiscard]] nlohmann::json find_overlaps(std::optional<std::string> type, float margin, size_t limit) const;
+	/// Kontrola miejsca na obiekt: podłoże pod środkiem, kolidujące VOby i wielokąty siatki w prostopadłościanie.
+	[[nodiscard]] nlohmann::json placement_check(const std::array<float, 3>& center,
+	                                             const std::array<float, 3>& half_extents) const;
+	/// Opuszcza obiekt na podłoże (promień w dół); wymaga sesji edycji.
+	nlohmann::json place_on_ground(const std::string& id, float offset_y, bool with_children);
 	/// Wszystkie niepuste nazwy wizualizacji VOb wraz z liczbą użyć.
 	[[nodiscard]] std::map<std::string, size_t> visual_names() const;
 

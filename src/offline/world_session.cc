@@ -1830,4 +1830,192 @@ json WorldSession::import_prefab(const std::filesystem::path& path, std::optiona
 	});
 }
 
+// ---------------------------------------------------------------------------
+// Kolizje, promienie i rozmieszczanie
+// ---------------------------------------------------------------------------
+
+namespace {
+struct RayHit {
+	double t = 0;
+	size_t polygon = 0;
+	std::array<double, 3> normal {};
+};
+
+// Möller–Trumbore, obustronny.
+bool ray_triangle(const double o[3], const double d[3], const zenkit::Vec3& a, const zenkit::Vec3& b,
+                  const zenkit::Vec3& c, double& t_out, std::array<double, 3>& n_out) {
+	double e1[3] = {b.x - double(a.x), b.y - double(a.y), b.z - double(a.z)};
+	double e2[3] = {c.x - double(a.x), c.y - double(a.y), c.z - double(a.z)};
+	double p[3] = {d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]};
+	double det = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2];
+	if (std::fabs(det) < 1e-12) return false;
+	double inv = 1.0 / det;
+	double tv[3] = {o[0] - a.x, o[1] - a.y, o[2] - a.z};
+	double u = (tv[0] * p[0] + tv[1] * p[1] + tv[2] * p[2]) * inv;
+	if (u < 0.0 || u > 1.0) return false;
+	double q[3] = {tv[1] * e1[2] - tv[2] * e1[1], tv[2] * e1[0] - tv[0] * e1[2], tv[0] * e1[1] - tv[1] * e1[0]};
+	double v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) * inv;
+	if (v < 0.0 || u + v > 1.0) return false;
+	double t = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) * inv;
+	if (t < 0.0) return false;
+	t_out = t;
+	double nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0];
+	double len = std::sqrt(nx * nx + ny * ny + nz * nz);
+	if (len > 0) {
+		nx /= len;
+		ny /= len;
+		nz /= len;
+	}
+	n_out = {nx, ny, nz};
+	return true;
+}
+
+// Wywołuje fn(polygon_index, a, b, c) dla każdego trójkąta wachlarza poprawnych wielokątów.
+template <class Fn> void for_each_triangle(const zenkit::Mesh& mesh, Fn&& fn) {
+	for (size_t pi = 0; pi < mesh.geometry.size(); ++pi) {
+		auto const& p = mesh.geometry[pi];
+		if (p.index_count < 3 || p.index_offset + p.index_count > mesh.polygon_vertex_indices.size()) continue;
+		bool ok = true;
+		for (size_t i = 0; i < p.index_count; ++i) {
+			if (mesh.polygon_vertex_indices[p.index_offset + i] >= mesh.vertices.size()) ok = false;
+		}
+		if (!ok) continue;
+		auto v = [&](size_t i) -> const zenkit::Vec3& {
+			return mesh.vertices[mesh.polygon_vertex_indices[p.index_offset + i]];
+		};
+		for (size_t i = 1; i + 1 < p.index_count; ++i) fn(pi, v(0), v(i), v(i + 1));
+	}
+}
+
+bool aabb_overlap(const zenkit::AxisAlignedBoundingBox& a, const zenkit::AxisAlignedBoundingBox& b, float margin) {
+	return a.min.x - margin <= b.max.x && a.max.x + margin >= b.min.x && a.min.y - margin <= b.max.y &&
+	       a.max.y + margin >= b.min.y && a.min.z - margin <= b.max.z && a.max.z + margin >= b.min.z;
+}
+bool bbox_valid(const zenkit::AxisAlignedBoundingBox& b) {
+	return std::isfinite(b.min.x) && std::isfinite(b.max.x) && std::isfinite(b.min.y) && std::isfinite(b.max.y) &&
+	       std::isfinite(b.min.z) && std::isfinite(b.max.z) && b.min.x <= b.max.x && b.min.y <= b.max.y &&
+	       b.min.z <= b.max.z && !(b.min.x == 0 && b.max.x == 0 && b.min.y == 0 && b.max.y == 0 && b.min.z == 0 && b.max.z == 0);
+}
+} // namespace
+
+json WorldSession::raycast(const std::array<float, 3>& origin, const std::array<float, 3>& direction,
+                           float max_distance) const {
+	require_finite(to_vec3(origin), "origin");
+	double len = std::sqrt(double(direction[0]) * direction[0] + double(direction[1]) * direction[1] +
+	                       double(direction[2]) * direction[2]);
+	if (!(len > 1e-9) || !std::isfinite(len)) throw OfflineError("invalid_params", "direction musi być niezerowym wektorem");
+	if (!(max_distance > 0) || !std::isfinite(max_distance)) throw OfflineError("invalid_params", "max_distance musi być > 0");
+	double o[3] = {origin[0], origin[1], origin[2]};
+	double d[3] = {direction[0] / len, direction[1] / len, direction[2] / len};
+	const auto& mesh = world_->world_mesh;
+	bool hit = false;
+	RayHit best;
+	best.t = max_distance;
+	for_each_triangle(mesh, [&](size_t pi, const zenkit::Vec3& a, const zenkit::Vec3& b, const zenkit::Vec3& c) {
+		double t;
+		std::array<double, 3> n;
+		if (ray_triangle(o, d, a, b, c, t, n) && t <= best.t) {
+			if (!hit || t < best.t) {
+				best.t = t;
+				best.polygon = pi;
+				best.normal = n;
+				hit = true;
+			}
+		}
+	});
+	if (!hit) return json {{"hit", false}, {"polygons_tested", mesh.geometry.size()}};
+	auto const& poly = mesh.geometry[best.polygon];
+	std::string mat = poly.material < mesh.materials.size() ? mesh.materials[poly.material].name : "?";
+	return json {{"hit", true}, {"distance", best.t},
+	             {"point", json::array({o[0] + d[0] * best.t, o[1] + d[1] * best.t, o[2] + d[2] * best.t})},
+	             {"normal", json::array({best.normal[0], best.normal[1], best.normal[2]})},
+	             {"polygon", best.polygon}, {"material", mat}};
+}
+
+json WorldSession::find_overlaps(std::optional<std::string> type, float margin, size_t limit) const {
+	if (!(margin >= 0) || !std::isfinite(margin)) throw OfflineError("invalid_params", "margin musi być >= 0");
+	if (type && !vob_type_from_name(*type)) throw OfflineError("invalid_params", "nieznany typ VOb", {{"type", *type}});
+	struct Item {
+		const VirtualObject* obj;
+		zenkit::AxisAlignedBoundingBox box;
+	};
+	std::vector<Item> items;
+	size_t without_bbox = 0;
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		if (type && vob_type_name(vob_type_of(o)) != *type) return;
+		if (!bbox_valid(o.bbox)) {
+			++without_bbox;
+			return;
+		}
+		items.push_back({&o, o.bbox});
+	});
+	std::sort(items.begin(), items.end(), [](Item const& a, Item const& b) { return a.box.min.x < b.box.min.x; });
+	auto is_ancestor = [&](const VirtualObject* anc, const VirtualObject* node) {
+		for (auto it = parent_of_.find(node); it != parent_of_.end(); it = parent_of_.find(it->second)) {
+			if (it->second == anc) return true;
+		}
+		return false;
+	};
+	json pairs = json::array();
+	size_t total = 0;
+	for (size_t i = 0; i < items.size(); ++i) {
+		for (size_t j = i + 1; j < items.size(); ++j) {
+			if (items[j].box.min.x - margin > items[i].box.max.x) break; // sweep po osi X
+			if (!aabb_overlap(items[i].box, items[j].box, margin)) continue;
+			if (is_ancestor(items[i].obj, items[j].obj) || is_ancestor(items[j].obj, items[i].obj)) continue;
+			++total;
+			if (pairs.size() < limit) {
+				pairs.push_back(json {{"a", id_of(items[i].obj)}, {"b", id_of(items[j].obj)},
+				                      {"a_name", items[i].obj->vob_name}, {"b_name", items[j].obj->vob_name}});
+			}
+		}
+	}
+	return json {{"total_pairs", total}, {"returned", pairs.size()}, {"pairs", pairs},
+	             {"objects_without_bbox", without_bbox},
+	             {"note", "bboxy pochodzą z pliku; obiekty dodane w sesji nie mają bboxa i są pomijane"}};
+}
+
+json WorldSession::placement_check(const std::array<float, 3>& c, const std::array<float, 3>& h) const {
+	zenkit::Vec3 cv = to_vec3(c);
+	require_finite(cv, "center");
+	for (float x : h) {
+		if (!(x >= 0) || !std::isfinite(x)) throw OfflineError("invalid_params", "half_extents muszą być >= 0");
+	}
+	zenkit::AxisAlignedBoundingBox box;
+	box.min = zenkit::Vec3(c[0] - h[0], c[1] - h[1], c[2] - h[2]);
+	box.max = zenkit::Vec3(c[0] + h[0], c[1] + h[1], c[2] + h[2]);
+	json vobs = json::array();
+	size_t vob_hits = 0;
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		if (!bbox_valid(o.bbox) || !aabb_overlap(o.bbox, box, 0)) return;
+		++vob_hits;
+		if (vobs.size() < 50) vobs.push_back(json {{"id", id_of(&o)}, {"name", o.vob_name}});
+	});
+	std::set<size_t> polys;
+	for_each_triangle(world_->world_mesh, [&](size_t pi, const zenkit::Vec3& a, const zenkit::Vec3& b, const zenkit::Vec3& cc) {
+		zenkit::AxisAlignedBoundingBox t;
+		t.min = zenkit::Vec3(std::min({a.x, b.x, cc.x}), std::min({a.y, b.y, cc.y}), std::min({a.z, b.z, cc.z}));
+		t.max = zenkit::Vec3(std::max({a.x, b.x, cc.x}), std::max({a.y, b.y, cc.y}), std::max({a.z, b.z, cc.z}));
+		if (aabb_overlap(t, box, 0)) polys.insert(pi);
+	});
+	auto ground = raycast({c[0], c[1], c[2]}, {0, -1, 0}, 1.0e6f);
+	json out {{"overlapping_vobs", vob_hits}, {"vobs", vobs}, {"overlapping_polygons", polys.size()}, {"ground", ground},
+	          {"note", "wielokąty: test bboxów trójkątów (przybliżenie, możliwe fałszywe trafienia)"}};
+	out["free"] = vob_hits == 0 && polys.empty();
+	return out;
+}
+
+json WorldSession::place_on_ground(const std::string& id, float offset_y, bool with_children) {
+	require_edit("place_on_ground");
+	auto obj = shared_object(id);
+	if (!std::isfinite(offset_y)) throw OfflineError("invalid_params", "offset_y musi być skończone");
+	// Start nieco ponad obiektem, aby nie przebić się przez podłogę, gdy obiekt już leży na niej.
+	auto hit = raycast({obj->position.x, obj->position.y + 50.0f, obj->position.z}, {0, -1, 0}, 1.0e6f);
+	if (!hit["hit"].get<bool>()) throw OfflineError("no_ground", "pod obiektem nie ma geometrii", {{"id", id}});
+	float y = static_cast<float>(hit["point"][1].get<double>()) + offset_y;
+	auto res = move_object(id, {obj->position.x, y, obj->position.z}, false, with_children);
+	res["ground"] = hit;
+	return res;
+}
+
 } // namespace zenbridge::offline

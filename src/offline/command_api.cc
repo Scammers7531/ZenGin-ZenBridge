@@ -230,6 +230,36 @@ std::vector<CommandSpec> build_commands() {
 		    return api.assets().check_visuals(api.session(p).visual_names(), limit);
 	    });
 
+	add("raycast", "Promień względem siatki świata: najbliższe trafienie (odległość, punkt, normalna, materiał).",
+	    {req("session", S, "Identyfikator sesji"), req("origin", V, "Początek promienia"), req("direction", V, "Kierunek"),
+	     opt("max_distance", N, "Maks. odległość (domyślnie 100000)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).raycast(p.vec3("origin", {}), p.vec3("direction", {}),
+		                                  static_cast<float>(p.has("max_distance") ? p.number("max_distance") : 100000.0));
+	    });
+
+	add("find_overlaps", "Pary VObów o nakładających się bboxach (bez par przodek-potomek).",
+	    {req("session", S, "Identyfikator sesji"), opt("type", S, "Ogranicz do klasy"), opt("margin", N, "Margines"),
+	     opt("limit", I, "Limit par (domyślnie 100)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 5000));
+		    return api.session(p).find_overlaps(p.opt_str("type"), static_cast<float>(p.has("margin") ? p.number("margin") : 0.0), limit);
+	    });
+
+	add("placement_check", "Czy w prostopadłościanie jest miejsce: podłoże, kolidujące VOby i wielokąty.",
+	    {req("session", S, "Identyfikator sesji"), req("center", V, "Środek"), req("half_extents", V, "Połowy rozmiarów")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).placement_check(p.vec3("center", {}), p.vec3("half_extents", {}));
+	    });
+
+	add("place_on_ground", "Opuszcza obiekt na geometrię pod nim.",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"), opt("offset_y", N, "Wysokość nad podłożem"),
+	     opt("with_children", B, "Przesuń też potomków")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).place_on_ground(p.str("id"), static_cast<float>(p.has("offset_y") ? p.number("offset_y") : 0.0),
+		                                          p.boolean("with_children", false));
+	    });
+
 	add("export_prefab", "EKSPERYMENTALNY eksport poddrzewa VOb do nowego pliku ZEN (prefab); wymaga enabled=true.",
 	    {req("session", S, "Identyfikator sesji"), req("id", S, "Korzeń poddrzewa"), req("output", S, "Nowy plik .ZEN"),
 	     req("enabled", B, "Musi być true"), opt("recenter", B, "Przesuń korzeń do początku układu (domyślnie true)")},
