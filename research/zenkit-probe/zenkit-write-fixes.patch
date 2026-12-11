@@ -1,0 +1,229 @@
+diff -ruN a/include/zenkit/vobs/VirtualObject.hh b/include/zenkit/vobs/VirtualObject.hh
+--- a/include/zenkit/vobs/VirtualObject.hh	2026-12-11 20:49:19.893044000 +0100
++++ b/include/zenkit/vobs/VirtualObject.hh	2026-12-11 20:49:20.498887600 +0100
+@@ -98,11 +98,13 @@
+ 		std::string name;
+ 	};
+ 
+-	struct VisualMesh final : Visual {
++	struct VisualMesh final : Visual {
++		[[nodiscard]] ZKAPI uint16_t get_version_identifier(GameVersion game) const override;
+ 		ZK_OBJECT(ObjectType::zCMesh);
+ 	};
+ 
+-	struct VisualMultiResolutionMesh final : Visual {
++	struct VisualMultiResolutionMesh final : Visual {
++		[[nodiscard]] ZKAPI uint16_t get_version_identifier(GameVersion game) const override;
+ 		ZK_OBJECT(ObjectType::zCProgMeshProto);
+ 	};
+ 
+@@ -124,7 +126,8 @@
+ 
+ 	/// \brief Decal visual configuration for VObs.
+ 	/// \see https://zk.gothickit.dev/engine/objects/zCDecal/
+-	struct VisualDecal final : Visual {
++	struct VisualDecal final : Visual {
++		[[nodiscard]] ZKAPI uint16_t get_version_identifier(GameVersion game) const override;
+ 		ZK_OBJECT(ObjectType::zCDecal);
+ 
+ 		/// \brief The size of the decal texture as a 2-dimensional vector.
+diff -ruN a/include/zenkit/world/VobTree.hh b/include/zenkit/world/VobTree.hh
+--- a/include/zenkit/world/VobTree.hh	2026-12-11 20:49:19.908669700 +0100
++++ b/include/zenkit/world/VobTree.hh	2026-12-11 20:49:20.514527000 +0100
+@@ -13,5 +13,6 @@
+ 	/// \param version The version of Gothic being used.
+ 	/// \return The tree parsed.
+ 	ZKAPI std::shared_ptr<VirtualObject> parse_vob_tree(ReadArchive& in, GameVersion version);
+-	ZKAPI void save_vob_tree(WriteArchive& w, GameVersion version, std::shared_ptr<VirtualObject> const& obj);
++	ZKAPI void save_vob_tree(WriteArchive& w, GameVersion version, std::shared_ptr<VirtualObject> const& obj);
++ZKAPI void save_vob_forest(WriteArchive& w, GameVersion version, std::vector<std::shared_ptr<VirtualObject>> const& roots);
+ } // namespace zenkit
+diff -ruN a/src/Mesh.cc b/src/Mesh.cc
+--- a/src/Mesh.cc	2026-12-11 20:49:19.481751500 +0100
++++ b/src/Mesh.cc	2026-12-11 20:49:20.122861400 +0100
+@@ -331,8 +331,8 @@
+ 						c->write_ushort(this->polygon_vertex_indices[poly.index_offset + i]);
+ 						c->write_uint(this->polygon_feature_indices[poly.index_offset + i]);
+ 					} else {
+-						c->write_uint(this->polygons.vertex_indices[poly.index_offset + i]);
+-						c->write_uint(this->polygons.feature_indices[poly.index_offset + i]);
++						c->write_uint(this->polygon_vertex_indices[poly.index_offset + i]);
++						c->write_uint(this->polygon_feature_indices[poly.index_offset + i]);
+ 					}
+ 				}
+ 			}
+diff -ruN a/src/World.cc b/src/World.cc
+--- a/src/World.cc	2026-12-11 20:49:19.575500100 +0100
++++ b/src/World.cc	2026-12-11 20:49:20.200969500 +0100
+@@ -196,9 +196,7 @@
+ 
+ 		w.write_object_begin("VobTree", "", 0);
+ 		w.write_int("childs0", this->world_vobs.size());
+-		for (auto& root : this->world_vobs) {
+-			save_vob_tree(w, version, root);
+-		}
++		save_vob_forest(w, version, this->world_vobs);
+ 		w.write_object_end();
+ 
+ 		if (w.is_save_game()) {
+diff -ruN a/src/archive/ArchiveAscii.cc b/src/archive/ArchiveAscii.cc
+--- a/src/archive/ArchiveAscii.cc	2026-12-11 20:49:19.591124500 +0100
++++ b/src/archive/ArchiveAscii.cc	2026-12-11 20:49:20.232218200 +0100
+@@ -428,7 +428,11 @@
+ 		std::time_t clk;
+ 		std::time(&clk);
+ 		auto* time = std::localtime(&clk);
+-		strftime(date_buffer, 20, "%-d.%-m.%Y %H:%M:%S", time);
++		#ifdef _MSC_VER
++		strftime(date_buffer, 20, "%#d.%#m.%Y %H:%M:%S", time); // ZenBridge research patch: MSVC has no %-d
++#else
++		strftime(date_buffer, 20, "%-d.%-m.%Y %H:%M:%S", time);
++#endif
+ 
+ 		this->_m_write->write_line("ZenGin Archive");
+ 		this->_m_write->write_line("ver 1");
+diff -ruN a/src/archive/ArchiveBinary.cc b/src/archive/ArchiveBinary.cc
+--- a/src/archive/ArchiveBinary.cc	2026-12-11 20:49:19.606752200 +0100
++++ b/src/archive/ArchiveBinary.cc	2026-12-11 20:49:20.232218200 +0100
+@@ -244,7 +244,11 @@
+ 		std::time_t clk;
+ 		std::time(&clk);
+ 		auto* time = std::localtime(&clk);
+-		strftime(date_buffer, 20, "%-d.%-m.%Y %H:%M:%S", time);
++		#ifdef _MSC_VER
++		strftime(date_buffer, 20, "%#d.%#m.%Y %H:%M:%S", time); // ZenBridge research patch: MSVC has no %-d
++#else
++		strftime(date_buffer, 20, "%-d.%-m.%Y %H:%M:%S", time);
++#endif
+ 
+ 		this->_m_write->write_line("ZenGin Archive");
+ 		this->_m_write->write_line("ver 1");
+diff -ruN a/src/archive/ArchiveBinsafe.cc b/src/archive/ArchiveBinsafe.cc
+--- a/src/archive/ArchiveBinsafe.cc	2026-12-11 20:49:19.606752200 +0100
++++ b/src/archive/ArchiveBinsafe.cc	2026-12-11 20:49:20.247842400 +0100
+@@ -409,7 +409,11 @@
+ 		std::time_t clk;
+ 		std::time(&clk);
+ 		auto* time = std::localtime(&clk);
+-		strftime(date_buffer, 20, "%-d.%-m.%Y %H:%M:%S", time);
++		#ifdef _MSC_VER
++		strftime(date_buffer, 20, "%#d.%#m.%Y %H:%M:%S", time); // ZenBridge research patch: MSVC has no %-d
++#else
++		strftime(date_buffer, 20, "%-d.%-m.%Y %H:%M:%S", time);
++#endif
+ 
+ 		this->_m_write->write_line("ZenGin Archive");
+ 		this->_m_write->write_line("ver 1");
+diff -ruN a/src/vobs/Light.cc b/src/vobs/Light.cc
+--- a/src/vobs/Light.cc	2026-12-11 20:49:19.637998900 +0100
++++ b/src/vobs/Light.cc	2026-12-11 20:49:20.263469100 +0100
+@@ -101,7 +101,7 @@
+ 			w.write_float("rangeAniFPS", this->range_animation_fps);
+ 			w.write_bool("rangeAniSmooth", this->range_animation_smooth);
+ 
+-			os.clear();
++			os.str(std::string {}); os.clear();
+ 			for (auto& c : this->color_animation_list) {
+ 				os << "(" << static_cast<int>(c.r) << " " << static_cast<int>(c.g) << " " << static_cast<int>(c.b)
+ 				   << ") ";
+diff -ruN a/src/vobs/Sound.cc b/src/vobs/Sound.cc
+--- a/src/vobs/Sound.cc	2026-12-11 20:49:19.653625200 +0100
++++ b/src/vobs/Sound.cc	2026-12-11 20:49:20.279094500 +0100
+@@ -32,15 +32,15 @@
+ 	void VSound::save(WriteArchive& w, GameVersion version) const {
+ 		VirtualObject::save(w, version);
+ 		w.write_float("sndVolume", this->volume);
+-		w.write_enum("sndVolume", static_cast<std::uint32_t>(this->mode));
+-		w.write_float("sndVolume", this->random_delay);
+-		w.write_float("sndVolume", this->random_delay_var);
+-		w.write_bool("sndVolume", this->initially_playing);
+-		w.write_bool("sndVolume", this->ambient3d);
+-		w.write_bool("sndVolume", this->obstruction);
+-		w.write_float("sndVolume", this->cone_angle);
+-		w.write_enum("sndVolume", static_cast<std::uint32_t>(this->volume_type));
+-		w.write_float("sndVolume", this->radius);
++		w.write_enum("sndMode", static_cast<std::uint32_t>(this->mode));
++		w.write_float("sndRandDelay", this->random_delay);
++		w.write_float("sndRandDelayVar", this->random_delay_var);
++		w.write_bool("sndStartOn", this->initially_playing);
++		w.write_bool("sndAmbient3D", this->ambient3d);
++		w.write_bool("sndObstruction", this->obstruction);
++		w.write_float("sndConeAngle", this->cone_angle);
++		w.write_enum("sndVolType", static_cast<std::uint32_t>(this->volume_type));
++		w.write_float("sndRadius", this->radius);
+ 		w.write_string("sndName", this->sound_name);
+ 
+ 		if (w.is_save_game()) {
+diff -ruN a/src/vobs/Trigger.cc b/src/vobs/Trigger.cc
+--- a/src/vobs/Trigger.cc	2026-12-11 20:49:19.653625200 +0100
++++ b/src/vobs/Trigger.cc	2026-12-11 20:49:20.279094500 +0100
+@@ -135,9 +135,9 @@
+ 	void VMover::save(WriteArchive& w, GameVersion version) const {
+ 		VTrigger::save(w, version);
+ 		w.write_enum("moverBehavior", static_cast<std::uint32_t>(this->behavior));
+-		w.write_float("autoLinkEnabled", this->touch_blocker_damage);
+-		w.write_float("autoLinkEnabled", this->stay_open_time_sec);
+-		w.write_bool("autoLinkEnabled", this->locked);
++		w.write_float("touchBlockerDamage", this->touch_blocker_damage);
++		w.write_float("stayOpenTimeSec", this->stay_open_time_sec);
++		w.write_bool("moverLocked", this->locked);
+ 		w.write_bool("autoLinkEnabled", this->auto_link);
+ 
+ 		if (version == GameVersion::GOTHIC_2) {
+@@ -219,7 +219,7 @@
+ 		VTrigger::save(w, version);
+ 		w.write_enum("listProcess", static_cast<std::uint32_t>(this->mode));
+ 
+-		w.write_byte("numTargets", this->targets.size());
++		w.write_byte("numTarget", this->targets.size());
+ 		for (auto i = 0u; i < this->targets.size(); ++i) {
+ 			w.write_string("triggerTarget" + std::to_string(i), targets[i].name);
+ 			w.write_float("fireDelay" + std::to_string(i), targets[i].delay);
+diff -ruN a/src/vobs/VirtualObject.cc b/src/vobs/VirtualObject.cc
+--- a/src/vobs/VirtualObject.cc	2026-12-11 20:49:19.653625200 +0100
++++ b/src/vobs/VirtualObject.cc	2026-12-11 20:49:20.294718100 +0100
+@@ -106,7 +106,7 @@
+ 			this->physics_enabled = static_cast<bool>((bit1 & 0b000000001000000u) >> 6u);
+ 
+ 			if (version == GameVersion::GOTHIC_2) {
+-				this->anim_mode = static_cast<AnimationType>(bit1 & 0b000000110000000u >> 7u);
++				this->anim_mode = static_cast<AnimationType>((bit1 & 0b000000110000000u) >> 7u);
+ 				this->bias = static_cast<std::int32_t>((bit1 & 0b011111000000000u) >> 9u);
+ 				this->ambient = static_cast<bool>((bit1 & 0b100000000000000u) >> 14u);
+ 
+@@ -239,8 +239,8 @@
+ 			}
+ 
+ 			if (version == GameVersion::GOTHIC_2) {
+-				bit1 |= (static_cast<uint8_t>(this->anim_mode) & 2) << 7u;
+-				bit1 |= (static_cast<uint8_t>(this->bias) & 0b11111) << 13u;
++				bit1 |= (static_cast<uint8_t>(this->anim_mode) & 3) << 7u;
++				bit1 |= (static_cast<uint8_t>(this->bias) & 0b11111) << 9u;
+ 				bit1 |= this->ambient << 14u;
+ 
+ 				pw->write_ushort(bit1);
+@@ -404,4 +404,10 @@
+ 		w.write_object("vob", this->vob.lock(), version);
+ 		w.write_object("owner", this->owner.lock(), version);
+ 	}
++uint16_t VisualMesh::get_version_identifier(GameVersion game) const { return game == GameVersion::GOTHIC_2 ? 64513 : 0; }
++
++uint16_t VisualMultiResolutionMesh::get_version_identifier(GameVersion game) const { return game == GameVersion::GOTHIC_2 ? 64513 : 0; }
++
++uint16_t VisualDecal::get_version_identifier(GameVersion game) const { return game == GameVersion::GOTHIC_2 ? 64513 : 0; }
++
+ } // namespace zenkit
+diff -ruN a/src/world/VobTree.cc b/src/world/VobTree.cc
+--- a/src/world/VobTree.cc	2026-12-11 20:49:19.669251500 +0100
++++ b/src/world/VobTree.cc	2026-12-11 20:49:20.310342500 +0100
+@@ -56,4 +56,10 @@
+ 		uint32_t n = 0;
+ 		save_vob_tree(w, version, obj, n);
+ 	}
++	void save_vob_forest(WriteArchive& w, GameVersion version, std::vector<std::shared_ptr<VirtualObject>> const& roots) {
++		uint32_t n = 1; // global pre-order numbering; childs0 (root count) is written by the caller
++		for (auto& root : roots) {
++			save_vob_tree(w, version, root, n);
++		}
++	}
+ } // namespace zenkit

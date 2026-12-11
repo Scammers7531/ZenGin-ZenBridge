@@ -6,6 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-11 — poprawki zapisu ZenKit, eksporty SpacerNET i macierz
+- Naprawiono siedem błędów zapisu ZenKit w kopii badawczej (łatka esearch/zenkit-probe/zenkit-write-fixes.patch); round-trip 6 światów bez błędów odczytu, liczba różniących się linii zrzutu spadła do 63–235 na świat.
+- Otwarte: rekordy dataRaw, pozycja kamery originalPose, chunk B020 i C000.
+- Przeanalizowano 180 eksportów i 104 wywołania UI SpacerNET_Union; opisano ASCII_PROPS, podział operacji i plan v1 (raport: docs/research/2026-12-11-zenkit-fixes-and-matrix.md).
+- Union runtime nie został zainstalowany; wymaga zgody właściciela na pobranie podmodułów.
+
 ### 2026-12-11 — przyczyny różnic zapisu i natywny zapis Spacer.NET
 - Ustalono przyczyny wszystkich różnic zapisu ZenKit 1.3.0 i odróżniono utratę danych od zmian reprezentacji, kolejności i identyfikatorów.
 - Przeanalizowano natywne otwieranie, edycję (ASCII_PROPS) i zapis światów w SpacerNET_Union; opisano warianty adaptacji bez forka i hybrydę ZenKit + ZenGin.

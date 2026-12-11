@@ -6,6 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-11 — ZenKit write fixes, SpacerNET exports and matrix
+- Seven ZenKit write defects fixed in a research copy (patch esearch/zenkit-probe/zenkit-write-fixes.patch); round-trip of 6 worlds reads without errors.
+- Still open: dataRaw records, camera originalPose, chunks B020 and C000.
+- Analysed 180 exports and 104 UI callbacks of SpacerNET_Union, ASCII_PROPS, operation split and the v1 plan (report: docs/research/2026-12-11-zenkit-fixes-and-matrix.en.md).
+- The Union runtime is not installed; it needs owner approval for the submodule downloads.
+
 ### 2026-12-11 — save differences and native Spacer.NET saving
 - Located the causes of all ZenKit 1.3.0 save differences and separated data loss from representation, order and identifier changes.
 - Analysed native world loading, property editing (ASCII_PROPS) and saving in SpacerNET_Union; described no-fork adaptation options and a ZenKit + ZenGin hybrid.
