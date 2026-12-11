@@ -1,0 +1,162 @@
+#include "offline/fingerprint.hh"
+
+#include "offline/vob_types.hh"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <functional>
+#include <string>
+
+namespace zenbridge::offline {
+
+using json = nlohmann::json;
+using zenkit::VirtualObject;
+
+namespace {
+
+// FNV-1a po bajtach float: odporny na zaokrąglenia tekstowe, deterministyczny.
+uint64_t fnv_floats(const std::vector<zenkit::Vec3>& v) {
+	uint64_t h = 1469598103934665603ULL;
+	for (auto const& p : v) {
+		for (float f : {p.x, p.y, p.z}) {
+			uint32_t bits;
+			std::memcpy(&bits, &f, sizeof bits);
+			for (int i = 0; i < 4; ++i) {
+				h ^= (bits >> (8 * i)) & 0xFFu;
+				h *= 1099511628211ULL;
+			}
+		}
+	}
+	return h;
+}
+
+json vob_row(const VirtualObject& o) {
+	json row = json::array();
+	row.push_back(std::string(vob_type_name(vob_type_of(o))));
+	row.push_back(o.vob_name);
+	row.push_back(o.preset_name);
+	row.push_back(o.visual ? o.visual->name : std::string());
+	row.push_back(o.show_visual);
+	row.push_back(o.cd_static);
+	row.push_back(o.cd_dynamic);
+	row.push_back(o.vob_static);
+	row.push_back(o.position.x);
+	row.push_back(o.position.y);
+	row.push_back(o.position.z);
+	for (int c = 0; c < 3; ++c) {
+		for (unsigned r = 0; r < 3; ++r) row.push_back(o.rotation.columns[c][r]);
+	}
+	row.push_back(o.children.size());
+	return row;
+}
+
+const char* kRowFields[] = {"type", "name", "preset", "visual", "show_visual", "cd_static", "cd_dynamic", "vob_static",
+                            "pos.x", "pos.y", "pos.z", "rot0", "rot1", "rot2", "rot3", "rot4", "rot5", "rot6", "rot7",
+                            "rot8", "children"};
+
+} // namespace
+
+json world_fingerprint(const zenkit::World& world) {
+	json vobs = json::array();
+	std::function<void(const VirtualObject&)> rec = [&](const VirtualObject& o) {
+		vobs.push_back(vob_row(o));
+		for (auto const& c : o.children) {
+			if (c) rec(*c);
+		}
+	};
+	for (auto const& r : world.world_vobs) {
+		if (r) rec(*r);
+	}
+
+	// WayNet porównujemy kanonicznie (po nazwie): ZenKit przy zapisie i odczycie zmienia kolejność punktów
+	// (najpierw lista główna, potem punkty z krawędzi), co nie zmienia sieci.
+	json waypoints = json::array();
+	json edges = json::array();
+	if (world.way_net) {
+		auto const& pts = world.way_net->points;
+		for (auto const& p : pts) {
+			waypoints.push_back(json::array({p->name, p->position.x, p->position.y, p->position.z, p->direction.x,
+			                                 p->direction.y, p->direction.z, p->water_depth, p->under_water,
+			                                 p->free_point}));
+		}
+		for (auto const& e : world.way_net->edges) {
+			auto a = e.first ? e.first->name : std::string();
+			auto b = e.second ? e.second->name : std::string();
+			if (b < a) std::swap(a, b);
+			edges.push_back(json::array({a, b}));
+		}
+		auto by_first = [](const json& x, const json& y) { return x.dump() < y.dump(); };
+		std::sort(waypoints.begin(), waypoints.end(), by_first);
+		std::sort(edges.begin(), edges.end(), by_first);
+	}
+
+	json materials = json::array();
+	for (auto const& m : world.world_mesh.materials) {
+		materials.push_back(json::array({m.name, m.texture, m.disable_collision, m.disable_lightmap}));
+	}
+
+	return json {
+	    {"vobs", vobs},
+	    {"waypoints", waypoints},
+	    {"edges", edges},
+	    {"mesh", {{"vertices", world.world_mesh.vertices.size()},
+	              {"vertex_hash", std::to_string(fnv_floats(world.world_mesh.vertices))},
+	              {"polygons", world.world_mesh.geometry.size()},
+	              {"features", world.world_mesh.features.size()},
+	              {"lightmaps", world.world_mesh.lightmaps.size()},
+	              {"materials", materials}}},
+	    {"bsp", {{"nodes", world.world_bsp_tree.nodes.size()},
+	             {"leaves", world.world_bsp_tree.leaf_node_indices.size()},
+	             {"polygon_indices", world.world_bsp_tree.polygon_indices.size()},
+	             {"sectors", world.world_bsp_tree.sectors.size()}}},
+	};
+}
+
+json diff_fingerprints(const json& expected, const json& actual, size_t max_items) {
+	json out = json::array();
+	auto add = [&](const std::string& where, const json& e, const json& a) {
+		if (out.size() < max_items) out.push_back({{"where", where}, {"expected", e}, {"actual", a}});
+	};
+
+	auto compare_lists = [&](const char* name, const json& e, const json& a) {
+		if (!e.is_array() || !a.is_array()) {
+			add(name, e, a);
+			return;
+		}
+		if (e.size() != a.size()) add(std::string(name) + ".count", e.size(), a.size());
+		size_t n = std::min(e.size(), a.size());
+		for (size_t i = 0; i < n && out.size() < max_items; ++i) {
+			if (e[i] == a[i]) continue;
+			if (e[i].is_array() && a[i].is_array() && e[i].size() == a[i].size()) {
+				for (size_t k = 0; k < e[i].size(); ++k) {
+					if (e[i][k] != a[i][k]) {
+						std::string field = (std::string(name) == "vobs" && k < std::size(kRowFields))
+						                        ? kRowFields[k]
+						                        : std::to_string(k);
+						add(std::string(name) + "[" + std::to_string(i) + "]." + field, e[i][k], a[i][k]);
+					}
+				}
+			} else {
+				add(std::string(name) + "[" + std::to_string(i) + "]", e[i], a[i]);
+			}
+		}
+	};
+
+	for (const char* key : {"vobs", "waypoints", "edges"}) {
+		compare_lists(key, expected.value(key, json::array()), actual.value(key, json::array()));
+	}
+	for (const char* section : {"mesh", "bsp"}) {
+		const json& e = expected.value(section, json::object());
+		const json& a = actual.value(section, json::object());
+		for (auto it = e.begin(); it != e.end(); ++it) {
+			if (!a.contains(it.key()) || a[it.key()] != it.value()) {
+				add(std::string(section) + "." + it.key(), it.value(), a.value(it.key(), json(nullptr)));
+			}
+		}
+	}
+	return out;
+}
+
+} // namespace zenbridge::offline

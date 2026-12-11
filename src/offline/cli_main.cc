@@ -2,14 +2,51 @@
 //   zenbridge-offline                  czyta żądania ze stdin, zwraca po jednej odpowiedzi na linię
 //   zenbridge-offline '<żądanie JSON>' wykonuje jedno żądanie
 //   zenbridge-offline --catalog        wypisuje wykaz poleceń
+//   zenbridge-offline --fingerprint P  odcisk świata P (używany do weryfikacji zapisu w osobnym procesie)
 #include "offline/command_api.hh"
 
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
+#include <chrono>
+#include <cstdlib>
 #include <iostream>
 #include <string>
+#include <thread>
 
 int main(int argc, char** argv) {
+#if defined(_WIN32)
+	// Awaria procesu potomnego nie może blokować weryfikacji oknem błędu systemu.
+	SetErrorMode(SEM_NOGPFAULTERRORBOX | SEM_FAILCRITICALERRORS);
+	_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
 	using zenbridge::offline::CommandApi;
 	CommandApi api;
+
+	// Tryb weryfikatora: odczyt pliku i wypisanie odcisku. Awaria odczytu zabija tylko ten proces.
+	if (argc >= 3 && std::string(argv[1]) == "--fingerprint") {
+		try {
+			std::cout << zenbridge::offline::WorldSession::fingerprint_file(argv[2]).dump() << '\n';
+			return 0;
+		} catch (std::exception const& e) {
+			std::cerr << e.what() << '\n';
+			return 2;
+		}
+	}
+	// Hak testowy: symuluje awarię weryfikatora (używany tylko przez testy regresji).
+	if (argc >= 2 && std::string(argv[1]) == "--abort-for-test") {
+		// Naruszenie ochrony pamięci: sygnał SIGSEGV (POSIX) lub wyjątek 0xC0000005 (Windows).
+		volatile int* null_pointer = nullptr;
+		*null_pointer = 1;
+		return 1;
+	}
+	if (argc >= 2 && std::string(argv[1]) == "--hang-for-test") {
+		std::this_thread::sleep_for(std::chrono::seconds(120));
+		return 0;
+	}
 
 	if (argc >= 2 && std::string(argv[1]) == "--catalog") {
 		std::cout << api.catalog().dump() << '\n';

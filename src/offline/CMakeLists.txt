@@ -2,6 +2,12 @@ add_library(zenbridge_offline
   errors.hh
   vob_types.hh
   vob_types.cc
+  fingerprint.hh
+  fingerprint.cc
+  process.hh
+  process.cc
+  class_properties.hh
+  class_properties.cc
   world_session.hh
   world_session.cc
   command_api.hh

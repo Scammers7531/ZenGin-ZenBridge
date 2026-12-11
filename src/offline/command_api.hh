@@ -18,7 +18,7 @@
 
 namespace zenbridge::offline {
 
-enum class ParamType { String, Number, Integer, Boolean, Vec3, Mat9, Any };
+enum class ParamType { String, Number, Integer, Boolean, Vec3, Mat9, Object, Any };
 
 struct ParamSpec {
 	std::string name;
@@ -60,6 +60,9 @@ public:
 		return out;
 	}
 	[[nodiscard]] const nlohmann::json& raw(const std::string& name) const { return obj_.at(name); }
+	[[nodiscard]] nlohmann::json object_or_empty(const std::string& name) const {
+		return has(name) ? obj_.at(name) : nlohmann::json::object();
+	}
 
 private:
 	const nlohmann::json& obj_;
@@ -88,6 +91,9 @@ public:
 	/// Maszynowo czytelny wykaz poleceń.
 	[[nodiscard]] nlohmann::json catalog() const;
 
+	/// Program weryfikujący zapisy (domyślnie bieżący plik wykonywalny, jeśli to zenbridge-offline).
+	void set_verifier_path(std::filesystem::path path) { verifier_ = std::move(path); }
+
 	WorldSession& session(const Params& params);
 	WorldSession& open_session(const std::filesystem::path& path);
 	void close_session(const std::string& id);
@@ -96,6 +102,7 @@ private:
 	std::vector<CommandSpec> commands_;
 	std::map<std::string, std::unique_ptr<WorldSession>> sessions_;
 	uint64_t next_session_ = 1;
+	std::filesystem::path verifier_;
 };
 
 } // namespace zenbridge::offline

@@ -1,5 +1,8 @@
 #include "offline/world_session.hh"
 
+#include "offline/class_properties.hh"
+#include "offline/fingerprint.hh"
+#include "offline/process.hh"
 #include "offline/vob_types.hh"
 
 #include <zenkit/Archive.hh>
@@ -10,6 +13,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <fstream>
 #include <set>
 #include <sstream>
 #include <system_error>
@@ -360,6 +364,9 @@ json WorldSession::get_object(const std::string& id) const {
 	if (o.visual) {
 		out["visual_type"] = static_cast<int>(o.visual->type);
 	}
+	json props = json::object();
+	for (auto const* p : class_properties_for(o)) props[p->name] = p->get(o);
+	out["properties"] = props;
 	out["has_ai"] = o.ai != nullptr;
 	out["has_event_manager"] = o.event_manager != nullptr;
 	return out;
@@ -367,21 +374,37 @@ json WorldSession::get_object(const std::string& id) const {
 
 json WorldSession::waynet_summary() const {
 	const auto* wn = world_->way_net.get();
-	size_t free_points = 0;
+	size_t main_list = 0, fp_named = 0, wp_named = 0, isolated = 0;
 	if (wn) {
 		for (auto const& p : wn->points) {
-			if (p && p->free_point) ++free_points;
+			if (!p) continue;
+			if (p->free_point) ++main_list;
+			if (p->name.rfind("FP_", 0) == 0) ++fp_named;
+			if (p->name.rfind("WP_", 0) == 0) ++wp_named;
+			bool connected = false;
+			for (auto const& e : wn->edges) {
+				if (e.first == p || e.second == p) {
+					connected = true;
+					break;
+				}
+			}
+			if (!connected) ++isolated;
 		}
 	}
 	return json {
 	    {"present", wn != nullptr},
 	    {"waypoints", wn ? wn->points.size() : 0},
-	    {"free_points", free_points},
 	    {"edges", wn ? wn->edges.size() : 0},
+	    // Punkty z listy głównej pliku (numWaypoints). ZenKit nazywa je free_point, ale to NIE potwierdza,
+	    // że są to freepointy Gothica (patrz freepoint_report).
+	    {"main_list_points", main_list},
+	    {"fp_named_waypoints", fp_named},
+	    {"wp_named_waypoints", wp_named},
+	    {"isolated_waypoints", isolated},
 	};
 }
 
-json WorldSession::list_waypoints(bool free_points_only, size_t limit) const {
+json WorldSession::list_waypoints(bool main_list_only, size_t limit) const {
 	json items = json::array();
 	size_t total = 0;
 	const auto* wn = world_->way_net.get();
@@ -389,21 +412,81 @@ json WorldSession::list_waypoints(bool free_points_only, size_t limit) const {
 		for (size_t i = 0; i < wn->points.size(); ++i) {
 			const auto& p = wn->points[i];
 			if (!p) continue;
-			if (free_points_only && !p->free_point) continue;
+			if (main_list_only && !p->free_point) continue;
 			++total;
 			if (items.size() >= limit) continue;
+			size_t degree = 0;
+			for (auto const& e : wn->edges) {
+				if (e.first == p || e.second == p) ++degree;
+			}
 			items.push_back({
-			    {"id", "wp:" + std::to_string(i)},
+			    {"id", p->name},
 			    {"name", p->name},
 			    {"position", vec_json(p->position)},
 			    {"direction", vec_json(p->direction)},
 			    {"water_depth", p->water_depth},
 			    {"under_water", p->under_water},
-			    {"free_point", p->free_point},
+			    {"in_main_list", p->free_point},
+			    {"edges", degree},
 			});
 		}
 	}
 	return json {{"total", total}, {"returned", items.size()}, {"items", items}};
+}
+
+json WorldSession::list_freepoints(size_t limit) const {
+	json items = json::array();
+	size_t total = 0;
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		if (vob_type_of(o) != zenkit::VirtualObjectType::zCVobSpot) return;
+		++total;
+		if (items.size() >= limit) return;
+		auto j = vob_json(o, false);
+		j["fp_named"] = o.vob_name.rfind("FP_", 0) == 0;
+		items.push_back(j);
+	});
+	return json {{"total", total}, {"returned", items.size()}, {"items", items},
+	             {"definition", "VOby zCVobSpot (w Gothicu freepointy FP_*); zgodnie z dokumentacją ZenKit zCVobSpot jest odpowiednikiem freepointu"}};
+}
+
+json WorldSession::freepoint_report() const {
+	size_t spots = 0, spots_fp = 0;
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		if (vob_type_of(o) == zenkit::VirtualObjectType::zCVobSpot) {
+			++spots;
+			if (o.vob_name.rfind("FP_", 0) == 0) ++spots_fp;
+		}
+	});
+	auto wn = waynet_summary();
+	size_t wp_fp = wn["fp_named_waypoints"].get<size_t>();
+	std::string verdict = "nierozstrzygnięte (brak danych FP_ w tym świecie)";
+	if (spots_fp > 0 && wp_fp == 0) {
+		verdict = "freepointy FP_* są VObami zCVobSpot; punkty WayNet to waypointy (zgodne z dokumentacją ZenKit)";
+	} else if (wp_fp > 0 && spots_fp == 0) {
+		verdict = "nazwy FP_* występują w WayNecie, nie w zCVobSpot; interpretacja wymaga ręcznej weryfikacji";
+	} else if (wp_fp > 0 && spots_fp > 0) {
+		verdict = "nazwy FP_* występują zarówno w zCVobSpot, jak i w WayNecie; interpretacja wymaga ręcznej weryfikacji";
+	}
+	return json {
+	    {"vob_spots", spots},
+	    {"vob_spots_fp_named", spots_fp},
+	    {"waypoints", wn["waypoints"]},
+	    {"waypoints_fp_named", wp_fp},
+	    {"waypoints_wp_named", wn["wp_named_waypoints"]},
+	    {"main_list_points", wn["main_list_points"]},
+	    {"verdict", verdict},
+	    {"status", "hipoteza: potwierdzenie wymaga prawdziwych światów (uruchom na kopii świata z gry)"},
+	};
+}
+
+json WorldSession::list_properties(const std::string& id) const {
+	const auto& o = object(id);
+	json items = json::array();
+	for (auto const* p : class_properties_for(o)) {
+		items.push_back({{"name", p->name}, {"type", prop_kind_name(p->kind)}, {"class", p->owner_class},
+		                 {"value", p->get(o)}});
+	}
+	return json {{"id", id}, {"type", std::string(vob_type_name(vob_type_of(o)))}, {"properties", items}};
 }
 
 json WorldSession::materials() const {
@@ -467,6 +550,39 @@ json WorldSession::validate() const {
 		}
 		if (o.vob_name.empty()) add("warning", id, "pusta nazwa obiektu");
 	});
+	if (const auto* wn = world_->way_net.get()) {
+		std::set<std::string> names;
+		std::set<const zenkit::WayPoint*> known;
+		for (auto const& p : wn->points) {
+			if (!p) {
+				add("error", "waynet", "pusty wskaźnik punktu");
+				continue;
+			}
+			known.insert(p.get());
+			if (p->name.empty()) add("error", "wp:?", "waypoint bez nazwy");
+			else if (!names.insert(p->name).second) add("error", "wp:" + p->name, "zduplikowana nazwa waypointu");
+			for (float f : {p->position.x, p->position.y, p->position.z}) {
+				if (!std::isfinite(f) || std::fabs(f) > kMaxCoordinate) {
+					add("error", "wp:" + p->name, "pozycja poza zakresem lub nieskończona");
+					break;
+				}
+			}
+		}
+		std::set<std::pair<const zenkit::WayPoint*, const zenkit::WayPoint*>> seen;
+		for (auto const& e : wn->edges) {
+			if (!e.first || !e.second || !known.count(e.first.get()) || !known.count(e.second.get())) {
+				add("error", "waynet", "krawędź wskazuje punkt spoza listy punktów");
+				continue;
+			}
+			if (e.first == e.second) add("error", "wp:" + e.first->name, "krawędź łączy punkt z samym sobą");
+			const zenkit::WayPoint* lo = e.first.get();
+			const zenkit::WayPoint* hi = e.second.get();
+			if (std::less<const zenkit::WayPoint*> {}(hi, lo)) std::swap(lo, hi);
+			if (!seen.insert({lo, hi}).second) {
+				add("warning", "wp:" + e.first->name, "zduplikowana krawędź do " + e.second->name);
+			}
+		}
+	}
 	bool ok = true;
 	for (auto const& i : issues) {
 		if (i["severity"] == "error") ok = false;
@@ -620,10 +736,22 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 		validate_rotation(m);
 		before = rotation_json(obj->rotation);
 		obj->rotation = m;
+	} else if (const auto* prop = find_class_property(*obj, field)) {
+		json old = prop->get(*obj);
+		prop->set(*obj, value);
+		json now = prop->get(*obj);
+		undo_.push_back([obj, prop, old]() { prop->set(*obj, old); });
+		record({"set_property", id, field, old, now});
+		return json {{"id", id}, {"field", field}, {"before", old}, {"after", now}};
 	} else {
 		throw OfflineError("unknown_field", "nieobsługiwane pole", {{"field", field},
 		    {"supported", json::array({"name", "preset_name", "visual", "show_visual", "cd_static", "cd_dynamic",
-		                              "vob_static", "position", "rotation"})}});
+		                              "vob_static", "position", "rotation"})},
+		    {"class_properties", [&] {
+			    json names = json::array();
+			    for (auto const* p : class_properties_for(*obj)) names.push_back(p->name);
+			    return names;
+		    }()}});
 	}
 	json after;
 	if (field == "position") {
@@ -702,7 +830,8 @@ json WorldSession::add_object(const std::string& type,
                               const std::array<float, 3>& position,
                               const std::optional<std::array<float, 9>>& rotation,
                               const std::optional<std::string>& visual,
-                              const std::optional<std::string>& parent_id) {
+                              const std::optional<std::string>& parent_id,
+                              const json& properties) {
 	require_edit("add_object");
 	auto vtype = vob_type_from_name(type);
 	if (!vtype) {
@@ -727,6 +856,17 @@ json WorldSession::add_object(const std::string& type,
 		auto m = to_mat3(*rotation);
 		validate_rotation(m);
 		obj->rotation = m;
+	}
+	if (!properties.is_object()) {
+		throw OfflineError("invalid_params", "properties musi być obiektem");
+	}
+	for (auto const& [key, value] : properties.items()) {
+		const auto* prop = find_class_property(*obj, key);
+		if (!prop) {
+			throw OfflineError("unknown_property", "właściwość nie istnieje dla tej klasy",
+			                   {{"property", key}, {"type", type}});
+		}
+		prop->set(*obj, value);
 	}
 	if (visual) {
 		if (visual->empty()) throw OfflineError("invalid_params", "visual nie może być pusty");
@@ -835,8 +975,194 @@ json WorldSession::duplicate_object(const std::string& id, const std::array<floa
 }
 
 // ---------------------------------------------------------------------------
+// WayNet
+// ---------------------------------------------------------------------------
+
+std::shared_ptr<zenkit::WayPoint> WorldSession::find_waypoint(const std::string& name) const {
+	if (world_->way_net) {
+		for (auto const& p : world_->way_net->points) {
+			if (p && p->name == name) return p;
+		}
+	}
+	throw OfflineError("unknown_waypoint", "nieznany waypoint", {{"name", name}});
+}
+
+std::ptrdiff_t WorldSession::find_edge(const zenkit::WayPoint* a, const zenkit::WayPoint* b) const {
+	if (!world_->way_net) return -1;
+	auto const& edges = world_->way_net->edges;
+	for (size_t i = 0; i < edges.size(); ++i) {
+		if ((edges[i].first.get() == a && edges[i].second.get() == b) ||
+		    (edges[i].first.get() == b && edges[i].second.get() == a)) {
+			return static_cast<std::ptrdiff_t>(i);
+		}
+	}
+	return -1;
+}
+
+namespace {
+json waypoint_json(const zenkit::WayPoint& p) {
+	return json {{"name", p.name}, {"position", vec_json(p.position)}, {"direction", vec_json(p.direction)},
+	             {"water_depth", p.water_depth}, {"under_water", p.under_water}, {"in_main_list", p.free_point}};
+}
+} // namespace
+
+json WorldSession::add_waypoint(const std::string& name, const std::array<float, 3>& position,
+                                const std::array<float, 3>& direction, bool in_main_list) {
+	require_edit("add_waypoint");
+	checked_name(json(name), "name");
+	if (name.empty()) throw OfflineError("invalid_params", "name nie może być pusty");
+	auto pos = to_vec3(position);
+	auto dir = to_vec3(direction);
+	require_finite(pos, "position");
+	require_finite(dir, "direction");
+	if (world_->way_net) {
+		for (auto const& p : world_->way_net->points) {
+			if (p && p->name == name) {
+				throw OfflineError("waypoint_exists", "waypoint o tej nazwie już istnieje", {{"name", name}});
+			}
+		}
+	}
+	bool created_net = false;
+	if (!world_->way_net) {
+		world_->way_net = std::make_shared<zenkit::WayNet>();
+		created_net = true;
+	}
+	auto wp = std::make_shared<zenkit::WayPoint>();
+	wp->name = name;
+	wp->position = pos;
+	wp->direction = dir;
+	wp->water_depth = 0;
+	wp->under_water = false;
+	// ZenKit zapisuje w liście głównej tylko punkty z flagą; punkt bez krawędzi i bez flagi zginąłby przy zapisie.
+	wp->free_point = in_main_list;
+	world_->way_net->points.push_back(wp);
+	undo_.push_back([this, wp, created_net]() {
+		auto& pts = world_->way_net->points;
+		pts.erase(std::remove(pts.begin(), pts.end(), wp), pts.end());
+		if (created_net) world_->way_net.reset();
+	});
+	auto after = waypoint_json(*wp);
+	record({"add_waypoint", "wp:" + name, "", nullptr, after});
+	return json {{"name", name}, {"waypoint", after}};
+}
+
+json WorldSession::remove_waypoint(const std::string& name, bool remove_edges) {
+	require_edit("remove_waypoint");
+	auto wp = find_waypoint(name);
+	auto& wn = *world_->way_net;
+	std::vector<std::pair<size_t, std::pair<std::shared_ptr<zenkit::WayPoint>, std::shared_ptr<zenkit::WayPoint>>>> removed;
+	for (size_t i = 0; i < wn.edges.size(); ++i) {
+		if (wn.edges[i].first == wp || wn.edges[i].second == wp) removed.push_back({i, wn.edges[i]});
+	}
+	if (!removed.empty() && !remove_edges) {
+		throw OfflineError("waypoint_has_edges", "waypoint ma krawędzie; użyj remove_edges=true",
+		                   {{"name", name}, {"edges", removed.size()}});
+	}
+	json before = waypoint_json(*wp);
+	for (auto it = removed.rbegin(); it != removed.rend(); ++it) {
+		wn.edges.erase(wn.edges.begin() + static_cast<std::ptrdiff_t>(it->first));
+	}
+	auto pos = std::find(wn.points.begin(), wn.points.end(), wp);
+	size_t index = static_cast<size_t>(pos - wn.points.begin());
+	wn.points.erase(pos);
+	undo_.push_back([this, wp, index, removed]() {
+		auto& net = *world_->way_net;
+		net.points.insert(net.points.begin() + static_cast<std::ptrdiff_t>(std::min(index, net.points.size())), wp);
+		for (auto const& r : removed) {
+			net.edges.insert(net.edges.begin() + static_cast<std::ptrdiff_t>(std::min(r.first, net.edges.size())), r.second);
+		}
+	});
+	record({"remove_waypoint", "wp:" + name, "", before, nullptr});
+	return json {{"name", name}, {"removed_edges", removed.size()}};
+}
+
+json WorldSession::set_waypoint(const std::string& name, const std::string& field, const json& value) {
+	require_edit("set_waypoint");
+	auto wp = find_waypoint(name);
+	json before = waypoint_json(*wp);
+	auto snapshot = *wp;
+	if (field == "name") {
+		auto n = checked_name(value, "name");
+		if (n.empty()) throw OfflineError("invalid_params", "name nie może być pusty");
+		if (n != wp->name) {
+			for (auto const& p : world_->way_net->points) {
+				if (p && p->name == n) throw OfflineError("waypoint_exists", "waypoint o tej nazwie już istnieje", {{"name", n}});
+			}
+		}
+		wp->name = n;
+	} else if (field == "position" || field == "direction") {
+		if (!value.is_array() || value.size() != 3) {
+			throw OfflineError("invalid_params", field + ": wymagane 3 liczby");
+		}
+		for (auto const& x : value) {
+			if (!x.is_number()) throw OfflineError("invalid_params", field + ": wymagane liczby");
+		}
+		auto v = to_vec3(array3(value));
+		require_finite(v, field.c_str());
+		(field == "position" ? wp->position : wp->direction) = v;
+	} else if (field == "water_depth") {
+		if (!value.is_number_integer()) throw OfflineError("invalid_params", "water_depth musi być liczbą całkowitą");
+		wp->water_depth = value.get<std::int32_t>();
+	} else if (field == "under_water" || field == "in_main_list") {
+		if (!value.is_boolean()) throw OfflineError("invalid_params", field + " musi być wartością logiczną");
+		(field == "under_water" ? wp->under_water : wp->free_point) = value.get<bool>();
+	} else {
+		throw OfflineError("unknown_field", "nieobsługiwane pole waypointu",
+		                   {{"field", field}, {"supported", json::array({"name", "position", "direction", "water_depth", "under_water", "in_main_list"})}});
+	}
+	undo_.push_back([wp, snapshot]() {
+		wp->name = snapshot.name;
+		wp->position = snapshot.position;
+		wp->direction = snapshot.direction;
+		wp->water_depth = snapshot.water_depth;
+		wp->under_water = snapshot.under_water;
+		wp->free_point = snapshot.free_point;
+	});
+	json after = waypoint_json(*wp);
+	record({"set_waypoint", "wp:" + name, field, before, after});
+	return json {{"name", wp->name}, {"before", before}, {"after", after}};
+}
+
+json WorldSession::connect_waypoints(const std::string& a, const std::string& b) {
+	require_edit("connect_waypoints");
+	auto pa = find_waypoint(a);
+	auto pb = find_waypoint(b);
+	if (pa == pb) throw OfflineError("invalid_params", "nie można połączyć punktu z samym sobą", {{"name", a}});
+	if (find_edge(pa.get(), pb.get()) >= 0) {
+		throw OfflineError("edge_exists", "krawędź już istnieje", {{"a", a}, {"b", b}});
+	}
+	world_->way_net->edges.emplace_back(pa, pb);
+	undo_.push_back([this]() { world_->way_net->edges.pop_back(); });
+	record({"connect_waypoints", "wp:" + a, "edge", nullptr, json::array({a, b})});
+	return json {{"a", a}, {"b", b}, {"edges", world_->way_net->edges.size()}};
+}
+
+json WorldSession::disconnect_waypoints(const std::string& a, const std::string& b) {
+	require_edit("disconnect_waypoints");
+	auto pa = find_waypoint(a);
+	auto pb = find_waypoint(b);
+	auto idx = find_edge(pa.get(), pb.get());
+	if (idx < 0) throw OfflineError("edge_not_found", "krawędź nie istnieje", {{"a", a}, {"b", b}});
+	auto& edges = world_->way_net->edges;
+	auto edge = edges[static_cast<size_t>(idx)];
+	edges.erase(edges.begin() + idx);
+	undo_.push_back([this, edge, idx]() {
+		auto& e = world_->way_net->edges;
+		e.insert(e.begin() + std::min<std::ptrdiff_t>(idx, static_cast<std::ptrdiff_t>(e.size())), edge);
+	});
+	record({"disconnect_waypoints", "wp:" + a, "edge", json::array({a, b}), nullptr});
+	return json {{"a", a}, {"b", b}, {"edges", edges.size()}};
+}
+
+// ---------------------------------------------------------------------------
 // Zapis eksperymentalny
 // ---------------------------------------------------------------------------
+
+json WorldSession::fingerprint_file(const std::filesystem::path& path) {
+	zenkit::GameVersion version = zenkit::GameVersion::GOTHIC_2;
+	auto world = load_world(path, version);
+	return world_fingerprint(*world);
+}
 
 json WorldSession::save_experimental(const std::filesystem::path& output) {
 	if (edit_active_) {
@@ -850,37 +1176,87 @@ json WorldSession::save_experimental(const std::filesystem::path& output) {
 	if (std::filesystem::weakly_canonical(output, ec) == std::filesystem::weakly_canonical(source_, ec)) {
 		throw OfflineError("output_is_source", "zapis nie może nadpisać pliku źródłowego");
 	}
-	{
+	// Weryfikacja odbywa się w osobnym procesie; bez niej nie zapisujemy.
+	if (verifier_.empty() || !std::filesystem::exists(verifier_, ec)) {
+		throw OfflineError("verifier_unavailable",
+		                   "brak programu weryfikującego (zenbridge-offline); zapis wymaga izolowanej weryfikacji",
+		                   {{"verifier", verifier_.string()}});
+	}
+	// Nie zapisujemy stanu, który sam łamie niezmienniki.
+	auto pre = validate();
+	if (!pre["ok"].get<bool>()) {
+		throw OfflineError("invalid_world", "stan świata w pamięci nie przechodzi walidacji", pre);
+	}
+
+	try {
 		auto out = zenkit::Write::to(output);
 		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINARY);
 		// Nie-właścicielski shared_ptr: świat pozostaje własnością sesji.
 		std::shared_ptr<zenkit::Object> root(world_.get(), [](zenkit::Object*) {});
 		ar->write_object(root, version_);
+	} catch (std::exception const& e) {
+		std::filesystem::remove(output, ec);
+		throw OfflineError("write_failed", std::string("zapis nie powiódł się: ") + e.what());
 	}
 
-	// Weryfikacja: ponowny odczyt pliku wynikowego i porównanie liczności.
-	json verified;
-	{
-		zenkit::GameVersion reread_version = version_;
-		auto reread = load_world(output, reread_version);
-		size_t vobs = count_vobs(reread->world_vobs);
-		size_t points = reread->way_net ? reread->way_net->points.size() : 0;
-		size_t expected_vobs = 0;
-		visit([&](const VirtualObject&, const VirtualObject*, int) { ++expected_vobs; });
-		size_t expected_points = world_->way_net ? world_->way_net->points.size() : 0;
-		verified = {{"vob_count", vobs}, {"waypoints", points},
-		            {"expected_vob_count", expected_vobs}, {"expected_waypoints", expected_points}};
-		if (vobs != expected_vobs || points != expected_points) {
-			std::filesystem::remove(output, ec);
-			throw OfflineError("verification_failed", "ponowny odczyt nie zgadza się z pamięcią; plik usunięto",
-			                   verified);
-		}
+	// Ponowny odczyt w procesie potomnym: awaria odczytu nie zabija procesu ZenBridge.
+	auto tmp = std::filesystem::path(output.string() + ".fingerprint.tmp");
+	auto verifier_args = verifier_args_;
+	verifier_args.push_back(output.string());
+	auto proc = run_process(verifier_, verifier_args, tmp, verify_timeout_ms_);
+	auto cleanup = [&]() {
+		std::filesystem::remove(tmp, ec);
+	};
+	auto fail = [&](const char* code, const char* message, json details) {
+		cleanup();
+		std::filesystem::remove(output, ec);
+		throw OfflineError(code, message, std::move(details));
+	};
+	if (!proc.started) {
+		fail("verifier_unavailable", "nie udało się uruchomić weryfikatora; plik usunięto", {{"error", proc.error}});
+	}
+	if (proc.timed_out) {
+		fail("verification_crashed", "weryfikator przekroczył limit czasu; plik usunięto",
+		     {{"timeout_ms", verify_timeout_ms_}});
+	}
+	if (proc.crashed) {
+		fail("verification_crashed", "odczyt zapisanego pliku zakończył się awarią procesu potomnego; plik usunięto",
+		     {{"signal", proc.signal}, {"exit_code", proc.exit_code}});
+	}
+	if (proc.exit_code != 0) {
+		fail("verification_failed", "weryfikator nie odczytał zapisanego pliku; plik usunięto",
+		     {{"exit_code", proc.exit_code}});
+	}
+
+	json actual;
+	try {
+		std::ifstream in(tmp, std::ios::binary);
+		actual = json::parse(in);
+	} catch (std::exception const& e) {
+		fail("verification_failed", "nie udało się odczytać odcisku świata; plik usunięto", {{"detail", e.what()}});
+	}
+	cleanup();
+
+	json expected = world_fingerprint(*world_);
+	json diffs = diff_fingerprints(expected, actual, 50);
+	json summary = {{"vob_count", actual["vobs"].size()},
+	                {"waypoints", actual["waypoints"].size()},
+	                {"edges", actual["edges"].size()},
+	                {"vertices", actual["mesh"]["vertices"]},
+	                {"bsp_nodes", actual["bsp"]["nodes"]},
+	                {"differences", diffs.size()}};
+	if (!diffs.empty()) {
+		std::filesystem::remove(output, ec);
+		throw OfflineError("verification_failed", "zapisany świat różni się od stanu w pamięci; plik usunięto",
+		                   {{"summary", summary}, {"differences", diffs}});
 	}
 	return json {
 	    {"output", output.string()},
 	    {"experimental", true},
-	    {"integrity", "liczba VObów i punktów WayNet zgodna po ponownym odczycie; pełna zgodność bajtowa NIE jest sprawdzona"},
-	    {"verification", verified},
+	    {"integrity",
+	     "po ponownym odczycie (osobny proces) zgodne: każdy VOb (typ, nazwa, transformacja, wizualizacja, flagi), "
+	     "WayNet, siatka i BSP. NIE sprawdzono: pola specyficzne dla klas, dataRaw, zgodność bajtowa, odczyt w grze."},
+	    {"verification", summary},
 	};
 }
 

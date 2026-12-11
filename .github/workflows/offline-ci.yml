@@ -1,0 +1,69 @@
+name: offline-ci
+
+# Kompilacja i testy komponentów offline (src/offline) na Linux (GCC) i Windows (MSVC),
+# oraz przebieg Linux z ASan/UBSan. Testy używają wyłącznie danych syntetycznych.
+on:
+  push:
+    branches: [ "claude/project-thread-eq9gdp" ]
+    paths-ignore: [ "docs/**", "*.md" ]
+  pull_request:
+    paths-ignore: [ "docs/**", "*.md" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-gcc-release
+            os: ubuntu-24.04
+            config: Release
+            generator: Ninja
+            sanitize: ""
+          - name: linux-gcc-asan-ubsan
+            os: ubuntu-24.04
+            config: Debug
+            generator: Ninja
+            sanitize: "-fsanitize=address,undefined -fno-omit-frame-pointer"
+          - name: windows-msvc-release
+            os: windows-2022
+            config: Release
+            generator: "Visual Studio 17 2022"
+            sanitize: ""
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep line endings (patches need LF)
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - name: Install Ninja (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Fetch ZenKit with patches
+        run: scripts/fetch-zenkit.sh
+
+      - name: Configure
+        env:
+          CXXFLAGS: ${{ matrix.sanitize }}
+          LDFLAGS: ${{ matrix.sanitize }}
+        run: >
+          cmake -S . -B build -G "${{ matrix.generator }}"
+          -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+
+      - name: Build
+        run: cmake --build build --config ${{ matrix.config }} --parallel 4
+
+      - name: Test
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure

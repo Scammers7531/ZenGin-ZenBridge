@@ -1,0 +1,35 @@
+// ZenBridge offline – typowane właściwości klas specjalnych VObów (światła, dźwięki, triggery, MOB-y, strefy...).
+// Deskryptory wskazują bezpośrednio pola struktur ZenKit, więc nie powstaje równoległy model danych.
+#pragma once
+
+#include <zenkit/vobs/VirtualObject.hh>
+
+#include <nlohmann/json.hpp>
+
+#include <functional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace zenbridge::offline {
+
+enum class PropKind { Bool, Int, Float, String };
+
+struct ClassProperty {
+	std::string name;
+	PropKind kind;
+	std::string owner_class;
+	std::function<bool(const zenkit::VirtualObject&)> applies;
+	std::function<nlohmann::json(const zenkit::VirtualObject&)> get;
+	/// Waliduje wartość i zapisuje; rzuca OfflineError("invalid_params") przy błędzie.
+	std::function<void(zenkit::VirtualObject&, const nlohmann::json&)> set;
+};
+
+[[nodiscard]] const char* prop_kind_name(PropKind kind);
+
+/// Właściwości dostępne dla klasy dynamicznej obiektu (wraz z klasami bazowymi).
+[[nodiscard]] std::vector<const ClassProperty*> class_properties_for(const zenkit::VirtualObject& obj);
+
+[[nodiscard]] const ClassProperty* find_class_property(const zenkit::VirtualObject& obj, std::string_view name);
+
+} // namespace zenbridge::offline

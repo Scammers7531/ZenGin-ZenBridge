@@ -1,6 +1,7 @@
 #include "offline/command_api.hh"
 
 #include "offline/errors.hh"
+#include "offline/process.hh"
 
 #include <algorithm>
 
@@ -21,6 +22,7 @@ const char* type_label(ParamType t) {
 	case ParamType::Boolean: return "boolean";
 	case ParamType::Vec3: return "vec3 [x,y,z]";
 	case ParamType::Mat9: return "mat9 [9 liczb, macierz 3x3 wierszami]";
+	case ParamType::Object: return "object";
 	case ParamType::Any: return "any";
 	}
 	return "any";
@@ -36,6 +38,7 @@ bool matches(const json& v, ParamType t) {
 		return v.is_array() && v.size() == 3 && std::all_of(v.begin(), v.end(), [](const json& x) { return x.is_number(); });
 	case ParamType::Mat9:
 		return v.is_array() && v.size() == 9 && std::all_of(v.begin(), v.end(), [](const json& x) { return x.is_number(); });
+	case ParamType::Object: return v.is_object();
 	case ParamType::Any: return true;
 	}
 	return false;
@@ -80,6 +83,7 @@ std::vector<CommandSpec> build_commands() {
 	const auto V = ParamType::Vec3;
 	const auto M = ParamType::Mat9;
 	const auto A = ParamType::Any;
+	const auto O = ParamType::Object;
 
 	add("capabilities", "Wykaz poleceń z parametrami i flagami.", {}, false, false,
 	    [](CommandApi& api, const Params&) { return api.catalog(); });
@@ -125,12 +129,27 @@ std::vector<CommandSpec> build_commands() {
 	    false, false, [](CommandApi& api, const Params& p) { return api.session(p).waynet_summary(); });
 
 	add("list_waypoints", "Lista punktów WayNet (opcjonalnie tylko freepointy).",
-	    {req("session", S, "Identyfikator sesji"), opt("free_points_only", B, "Tylko freepointy"),
+	    {req("session", S, "Identyfikator sesji"), opt("main_list_only", B, "Tylko punkty z listy głównej pliku (flaga free_point w ZenKit)"),
 	     opt("limit", I, "Maksymalna liczba zwracanych punktów (domyślnie 200)")},
 	    false, false, [](CommandApi& api, const Params& p) {
 		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 200), 1, 5000));
-		    return api.session(p).list_waypoints(p.boolean("free_points_only", false), limit);
+		    return api.session(p).list_waypoints(p.boolean("main_list_only", false), limit);
 	    });
+
+	add("list_freepoints", "Freepointy: VOby zCVobSpot (zwykle FP_*).",
+	    {req("session", S, "Identyfikator sesji"), opt("limit", I, "Maksymalna liczba wyników (domyślnie 200)")}, false,
+	    false, [](CommandApi& api, const Params& p) {
+		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 200), 1, 5000));
+		    return api.session(p).list_freepoints(limit);
+	    });
+
+	add("freepoint_report", "Zlicza FP_* w zCVobSpot i w WayNecie, aby potwierdzić interpretację freepointów na danych.",
+	    {req("session", S, "Identyfikator sesji")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).freepoint_report(); });
+
+	add("list_properties", "Właściwości klasy obiektu (nazwa, typ, wartość) edytowalne przez set_property.",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).list_properties(p.str("id")); });
 
 	add("list_materials", "Materiały świata (z siatki geometrii).", {req("session", S, "Identyfikator sesji")}, false,
 	    false, [](CommandApi& api, const Params& p) { return api.session(p).materials(); });
@@ -157,7 +176,7 @@ std::vector<CommandSpec> build_commands() {
 	add("changes", "Raport zmian bieżącej sesji edycji.", {req("session", S, "Identyfikator sesji")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).changes(); });
 
-	add("set_property", "Ustawia pole obiektu (name, preset_name, visual, show_visual, cd_static, cd_dynamic, vob_static, position, rotation).",
+	add("set_property", "Ustawia pole obiektu: wspólne (name, preset_name, visual, show_visual, cd_static, cd_dynamic, vob_static, position, rotation) lub właściwość klasy (list_properties).",
 	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"), req("field", S, "Nazwa pola"),
 	     req("value", A, "Nowa wartość")},
 	    true, false, [](CommandApi& api, const Params& p) {
@@ -178,13 +197,49 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).rotate_object(p.str("id"), p.vec3("axis", {}), p.number("degrees"));
 	    });
 
-	add("add_object", "Dodaje obiekt VOb typu zCVob.",
+	add("add_object", "Dodaje obiekt VOb dowolnej obsługiwanej klasy (wszystkie poza oCNpc), z opcjonalnymi właściwościami klasy.",
 	    {req("session", S, "Identyfikator sesji"), req("type", S, "Nazwa typu VOb"), req("name", S, "Nazwa obiektu"),
 	     req("position", V, "Pozycja"), opt("rotation", M, "Macierz obrotu 3x3 wierszami"),
-	     opt("visual", S, "Nazwa pliku mesh (np. wizualizacja)"), opt("parent_id", S, "Rodzic w hierarchii")},
+	     opt("visual", S, "Nazwa pliku mesh (np. wizualizacja)"), opt("parent_id", S, "Rodzic w hierarchii"),
+	     opt("properties", O, "Właściwości klasy, np. {\"range\": 500} (patrz list_properties)")},
 	    true, false, [](CommandApi& api, const Params& p) {
 		    return api.session(p).add_object(p.str("type"), p.str("name"), p.vec3("position", {}), p.mat9("rotation"),
-		                                     p.opt_str("visual"), p.opt_str("parent_id"));
+		                                     p.opt_str("visual"), p.opt_str("parent_id"), p.object_or_empty("properties"));
+	    });
+
+	add("add_waypoint", "Dodaje waypoint WayNet (nazwa musi być unikalna).",
+	    {req("session", S, "Identyfikator sesji"), req("name", S, "Unikalna nazwa, np. WP_TEST_01"),
+	     req("position", V, "Pozycja"), opt("direction", V, "Kierunek (domyślnie [1,0,0])"),
+	     opt("in_main_list", B, "Zapisz w liście głównej pliku (domyślnie true)")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).add_waypoint(p.str("name"), p.vec3("position", {}), p.vec3("direction", {1, 0, 0}),
+		                                       p.boolean("in_main_list", true));
+	    });
+
+	add("remove_waypoint", "Usuwa waypoint; z remove_edges=true także jego krawędzie.",
+	    {req("session", S, "Identyfikator sesji"), req("name", S, "Nazwa waypointu"),
+	     opt("remove_edges", B, "Usuń także krawędzie punktu")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).remove_waypoint(p.str("name"), p.boolean("remove_edges", false));
+	    });
+
+	add("set_waypoint", "Zmienia pole waypointu (name, position, direction, water_depth, under_water, in_main_list).",
+	    {req("session", S, "Identyfikator sesji"), req("name", S, "Nazwa waypointu"), req("field", S, "Pole"),
+	     req("value", A, "Nowa wartość")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).set_waypoint(p.str("name"), p.str("field"), p.raw("value"));
+	    });
+
+	add("connect_waypoints", "Dodaje krawędź WayNet między dwoma waypointami.",
+	    {req("session", S, "Identyfikator sesji"), req("a", S, "Nazwa pierwszego punktu"), req("b", S, "Nazwa drugiego punktu")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).connect_waypoints(p.str("a"), p.str("b"));
+	    });
+
+	add("disconnect_waypoints", "Usuwa krawędź WayNet między dwoma waypointami.",
+	    {req("session", S, "Identyfikator sesji"), req("a", S, "Nazwa pierwszego punktu"), req("b", S, "Nazwa drugiego punktu")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).disconnect_waypoints(p.str("a"), p.str("b"));
 	    });
 
 	add("remove_object", "Usuwa obiekt (i jego poddrzewo, gdy recursive=true).",
@@ -222,7 +277,10 @@ std::vector<CommandSpec> build_commands() {
 
 } // namespace
 
-CommandApi::CommandApi() : commands_(build_commands()) {}
+CommandApi::CommandApi() : commands_(build_commands()) {
+	auto self = current_executable_path();
+	if (self.filename().string().rfind("zenbridge-offline", 0) == 0) verifier_ = self;
+}
 
 json CommandApi::catalog() const {
 	json list = json::array();
@@ -233,6 +291,7 @@ json CommandApi::catalog() const {
 WorldSession& CommandApi::open_session(const std::filesystem::path& path) {
 	std::string id = "ses_" + std::to_string(next_session_++);
 	auto s = WorldSession::open(id, path);
+	if (!verifier_.empty()) s->set_verifier(verifier_);
 	auto [it, inserted] = sessions_.emplace(id, std::move(s));
 	return *it->second;
 }

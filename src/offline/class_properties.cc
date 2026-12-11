@@ -1,0 +1,196 @@
+#include "offline/class_properties.hh"
+
+#include "offline/errors.hh"
+
+#include <zenkit/vobs/Light.hh>
+#include <zenkit/vobs/Misc.hh>
+#include <zenkit/vobs/MovableObject.hh>
+#include <zenkit/vobs/Sound.hh>
+#include <zenkit/vobs/Trigger.hh>
+#include <zenkit/vobs/Zone.hh>
+
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <type_traits>
+
+namespace zenbridge::offline {
+
+using json = nlohmann::json;
+using zenkit::VirtualObject;
+
+namespace {
+
+[[noreturn]] void bad(const std::string& name, const char* expected) {
+	throw OfflineError("invalid_params", "niepoprawna wartość właściwości " + name,
+	                   {{"property", name}, {"expected", expected}});
+}
+
+template <class T, class C, class M>
+ClassProperty make(const char* owner, const char* name, M C::*member) {
+	ClassProperty p;
+	p.name = name;
+	p.owner_class = owner;
+	p.applies = [](const VirtualObject& o) { return dynamic_cast<const T*>(&o) != nullptr; };
+	p.get = [member](const VirtualObject& o) { return json(static_cast<const T&>(o).*member); };
+	std::string n = name;
+	if constexpr (std::is_same_v<M, bool>) {
+		p.kind = PropKind::Bool;
+		p.set = [member, n](VirtualObject& o, const json& v) {
+			if (!v.is_boolean()) bad(n, "boolean");
+			static_cast<T&>(o).*member = v.get<bool>();
+		};
+	} else if constexpr (std::is_integral_v<M>) {
+		p.kind = PropKind::Int;
+		p.set = [member, n](VirtualObject& o, const json& v) {
+			if (!v.is_number_integer()) bad(n, "integer");
+			auto x = v.get<int64_t>();
+			if (x < std::numeric_limits<M>::min() || x > std::numeric_limits<M>::max()) bad(n, "integer in range");
+			static_cast<T&>(o).*member = static_cast<M>(x);
+		};
+	} else if constexpr (std::is_floating_point_v<M>) {
+		p.kind = PropKind::Float;
+		p.set = [member, n](VirtualObject& o, const json& v) {
+			if (!v.is_number()) bad(n, "number");
+			auto x = v.get<double>();
+			if (!std::isfinite(x) || std::fabs(x) > 1.0e9) bad(n, "finite number");
+			static_cast<T&>(o).*member = static_cast<M>(x);
+		};
+	} else {
+		static_assert(std::is_same_v<M, std::string>);
+		p.kind = PropKind::String;
+		p.set = [member, n](VirtualObject& o, const json& v) {
+			if (!v.is_string()) bad(n, "string");
+			auto s = v.get<std::string>();
+			if (s.size() > 1024) bad(n, "string up to 1024 bytes");
+			for (unsigned char c : s) {
+				if (c < 0x20 || c == 0x7f) bad(n, "string without control characters");
+			}
+			static_cast<T&>(o).*member = std::move(s);
+		};
+	}
+	return p;
+}
+
+#define ZB_P(T, field) make<zenkit::T>(#T, #field, &zenkit::T::field)
+#define ZB_PN(T, field, exposed) make<zenkit::T>(#T, exposed, &zenkit::T::field)
+
+const std::vector<ClassProperty>& registry() {
+	static const std::vector<ClassProperty> all = {
+	    ZB_P(VLight, range),
+	    ZB_P(VLight, is_static),
+	    ZB_P(VLight, cone_angle),
+	    ZB_P(VLight, on),
+
+	    ZB_P(VSound, volume),
+	    ZB_P(VSound, random_delay),
+	    ZB_P(VSound, random_delay_var),
+	    ZB_P(VSound, initially_playing),
+	    ZB_P(VSound, ambient3d),
+	    ZB_P(VSound, obstruction),
+	    ZB_P(VSound, cone_angle),
+	    ZB_P(VSound, radius),
+	    ZB_P(VSound, sound_name),
+	    ZB_P(VSoundDaytime, start_time),
+	    ZB_P(VSoundDaytime, end_time),
+	    ZB_P(VSoundDaytime, sound_name2),
+
+	    ZB_P(VItem, instance),
+	    ZB_PN(VItem, s_amount, "amount"),
+	    ZB_PN(VItem, s_flags, "flags"),
+
+	    ZB_P(VMessageFilter, target),
+	    ZB_P(VCodeMaster, target),
+	    ZB_P(VCodeMaster, ordered),
+	    ZB_P(VCodeMaster, first_false_is_failure),
+	    ZB_P(VCodeMaster, failure_target),
+	    ZB_P(VCodeMaster, untriggered_cancels),
+
+	    ZB_P(VTrigger, target),
+	    ZB_P(VTrigger, start_enabled),
+	    ZB_P(VTrigger, send_untrigger),
+	    ZB_P(VTrigger, react_to_on_trigger),
+	    ZB_P(VTrigger, react_to_on_touch),
+	    ZB_P(VTrigger, react_to_on_damage),
+	    ZB_P(VTrigger, respond_to_object),
+	    ZB_P(VTrigger, respond_to_pc),
+	    ZB_P(VTrigger, respond_to_npc),
+	    ZB_P(VTrigger, vob_target),
+	    ZB_P(VTrigger, max_activation_count),
+	    ZB_P(VTrigger, retrigger_delay_sec),
+	    ZB_P(VTrigger, damage_threshold),
+	    ZB_P(VTrigger, fire_delay_sec),
+	    ZB_P(VTriggerScript, function),
+	    ZB_P(VTriggerChangeLevel, level_name),
+	    ZB_P(VTriggerChangeLevel, start_vob),
+
+	    ZB_PN(VMovableObject, name, "mob_name"),
+	    ZB_P(VMovableObject, hp),
+	    ZB_P(VMovableObject, damage),
+	    ZB_P(VMovableObject, movable),
+	    ZB_P(VMovableObject, takable),
+	    ZB_P(VMovableObject, focus_override),
+	    ZB_P(VMovableObject, visual_destroyed),
+	    ZB_P(VMovableObject, owner),
+	    ZB_P(VMovableObject, owner_guild),
+	    ZB_P(VMovableObject, destroyed),
+	    ZB_PN(VInteractiveObject, state_count, "state_count"),
+	    ZB_PN(VInteractiveObject, target, "mob_target"),
+	    ZB_P(VInteractiveObject, item),
+	    ZB_P(VInteractiveObject, condition_function),
+	    ZB_P(VInteractiveObject, on_state_change_function),
+	    ZB_P(VInteractiveObject, rewind),
+	    ZB_PN(VContainer, locked, "locked"),
+	    ZB_PN(VContainer, key, "key"),
+	    ZB_PN(VContainer, pick_string, "pick_string"),
+	    ZB_P(VContainer, contents),
+	    ZB_PN(VDoor, locked, "locked"),
+	    ZB_PN(VDoor, key, "key"),
+	    ZB_PN(VDoor, pick_string, "pick_string"),
+	    ZB_P(VFire, slot),
+	    ZB_P(VFire, vob_tree),
+
+	    ZB_PN(VZoneMusic, enabled, "enabled"),
+	    ZB_PN(VZoneMusic, priority, "priority"),
+	    ZB_P(VZoneMusic, ellipsoid),
+	    ZB_P(VZoneMusic, reverb),
+	    ZB_PN(VZoneMusic, volume, "volume"),
+	    ZB_PN(VZoneMusic, loop, "loop"),
+	    ZB_P(VZoneFog, range_center),
+	    ZB_PN(VZoneFog, inner_range_percentage, "inner_range_percentage"),
+	    ZB_P(VZoneFog, fade_out_sky),
+	    ZB_P(VZoneFog, override_color),
+	    ZB_P(VZoneFarPlane, vob_far_plane_z),
+	    ZB_PN(VZoneFarPlane, inner_range_percentage, "inner_range_percentage"),
+	};
+	return all;
+}
+
+} // namespace
+
+const char* prop_kind_name(PropKind kind) {
+	switch (kind) {
+	case PropKind::Bool: return "boolean";
+	case PropKind::Int: return "integer";
+	case PropKind::Float: return "number";
+	case PropKind::String: return "string";
+	}
+	return "unknown";
+}
+
+std::vector<const ClassProperty*> class_properties_for(const VirtualObject& obj) {
+	std::vector<const ClassProperty*> out;
+	for (auto const& p : registry()) {
+		if (p.applies(obj)) out.push_back(&p);
+	}
+	return out;
+}
+
+const ClassProperty* find_class_property(const VirtualObject& obj, std::string_view name) {
+	for (auto const& p : registry()) {
+		if (p.name == name && p.applies(obj)) return &p;
+	}
+	return nullptr;
+}
+
+} // namespace zenbridge::offline

@@ -1,6 +1,7 @@
 // Testy jednostkowe i integracyjne backendu offline. Światy testowe są SYNTETYCZNE:
 // generowane w kodzie i zapisywane do katalogu tymczasowego. Nie używają plików gry.
 #include "offline/command_api.hh"
+#include "offline/fingerprint.hh"
 #include "offline/vob_types.hh"
 #include "offline/world_session.hh"
 
@@ -20,7 +21,9 @@
 
 #include <cmath>
 #include <filesystem>
+#include <map>
 #include <memory>
+#include <set>
 #include <string>
 
 using json = nlohmann::json;
@@ -116,10 +119,11 @@ TEST_CASE("open synthetic world: counts, hierarchy and waynet") {
 	CHECK(sum["game"] == "gothic2");
 
 	auto wn = s->waynet_summary();
-	CHECK(wn["free_points"] == 1);
-	auto fps = s->list_waypoints(true, 10);
-	REQUIRE(fps["items"].size() == 1);
-	CHECK(fps["items"][0]["name"] == "FP_ROAM_1");
+	CHECK(wn["main_list_points"] == 1);
+	CHECK(wn["fp_named_waypoints"] == 1);
+	auto main_list = s->list_waypoints(true, 10);
+	REQUIRE(main_list["items"].size() == 1);
+	CHECK(main_list["items"][0]["name"] == "FP_ROAM_1");
 
 	auto h = s->hierarchy(std::nullopt, -1);
 	CHECK(h["roots"][0]["name"] == "LEVEL");
@@ -289,6 +293,7 @@ TEST_CASE("command API: strict params, catalog and error envelope") {
 
 TEST_CASE("experimental save is disabled by default and refuses unsafe targets") {
 	CommandApi api;
+	api.set_verifier_path(ZENBRIDGE_VERIFIER_EXE);
 	auto src = make_fixture("save_src.zen");
 	auto opened = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}});
 	auto ses = opened["result"]["session"].get<std::string>();
@@ -325,6 +330,7 @@ TEST_CASE("every creatable VOb class survives save and reload") {
 	auto out = temp_dir() / "types_out.zen";
 	fs::remove(out);
 	auto s = WorldSession::open("t", src);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
 	s->begin_edit();
 	std::vector<std::string> types;
 	for (int i = 0; i <= 43; ++i) {
@@ -446,4 +452,256 @@ TEST_CASE("rollback keeps previously committed changes") {
 	auto h = s->hierarchy(std::string("vob:1"), 1);
 	CHECK(h["roots"][0]["children"][0]["name"] == "COMMITTED");
 	CHECK(h["roots"][0]["children"][1]["name"] == "GROUP");
+}
+
+TEST_CASE("save verification runs in a separate process and survives its crash") {
+	auto src = make_fixture("iso_src.zen");
+
+	// Brak weryfikatora: zapis nie jest wykonywany.
+	{
+		auto s = WorldSession::open("t", src);
+		auto out = temp_dir() / "iso_none.zen";
+		fs::remove(out);
+		try {
+			s->save_experimental(out);
+			FAIL("expected verifier_unavailable");
+		} catch (OfflineError const& e) {
+			CHECK(e.code() == "verifier_unavailable");
+		}
+		CHECK_FALSE(fs::exists(out));
+	}
+
+	// Awaria procesu weryfikującego: ZenBridge żyje, plik wynikowy jest usuwany.
+	{
+		auto s = WorldSession::open("t", src);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE, 20000, {"--abort-for-test"});
+		auto out = temp_dir() / "iso_crash.zen";
+		fs::remove(out);
+		try {
+			s->save_experimental(out);
+			FAIL("expected verification_crashed");
+		} catch (OfflineError const& e) {
+			// Pod ASan awarię zgłasza środowisko uruchomieniowe sanitizera i kończy proces kodem != 0.
+			CHECK((e.code() == "verification_crashed" || e.code() == "verification_failed"));
+		}
+		CHECK_FALSE(fs::exists(out));
+	}
+
+	// Przekroczenie limitu czasu.
+	{
+		auto s = WorldSession::open("t", src);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE, 400, {"--hang-for-test"});
+		auto out = temp_dir() / "iso_hang.zen";
+		fs::remove(out);
+		try {
+			s->save_experimental(out);
+			FAIL("expected verification_crashed");
+		} catch (OfflineError const& e) {
+			CHECK(e.code() == "verification_crashed");
+			CHECK(e.details().contains("timeout_ms"));
+		}
+		CHECK_FALSE(fs::exists(out));
+	}
+
+	// Poprawny przebieg.
+	{
+		auto s = WorldSession::open("t", src);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		auto out = temp_dir() / "iso_ok.zen";
+		fs::remove(out);
+		auto r = s->save_experimental(out);
+		CHECK(r["verification"]["differences"] == 0);
+		CHECK(r["verification"]["vob_count"] == 5);
+		CHECK(r["verification"]["waypoints"] == 3);
+		CHECK(fs::exists(out));
+		CHECK_FALSE(fs::exists(out.string() + ".fingerprint.tmp"));
+	}
+}
+
+TEST_CASE("fingerprint comparison detects field-level differences") {
+	auto s = WorldSession::open("t", make_fixture("fp.zen"));
+	auto base = WorldSession::fingerprint_file(make_fixture("fp.zen"));
+	CHECK(diff_fingerprints(base, base).empty());
+
+	auto changed = base;
+	changed["vobs"][1][1] = "ZMIENIONA";            // nazwa
+	changed["vobs"][2][8] = 99.5;                   // pozycja x
+	changed["vobs"][0][3] = "INNY.3DS";             // wizualizacja
+	changed["waypoints"][1][9] = true;              // flaga listy głównej
+	changed["edges"][0][1] = "WP_ZLY";              // krawędź WayNet
+	changed["mesh"]["vertices"] = 12;
+	auto diffs = diff_fingerprints(base, changed);
+	std::set<std::string> where;
+	for (auto const& d : diffs) where.insert(d["where"].get<std::string>());
+	CHECK(where.count("vobs[1].name") == 1);
+	CHECK(where.count("vobs[2].pos.x") == 1);
+	CHECK(where.count("vobs[0].visual") == 1);
+	CHECK(where.count("waypoints[1].9") == 1);
+	CHECK(where.count("edges[0].1") == 1);
+	CHECK(where.count("mesh.vertices") == 1);
+
+	auto fewer = base;
+	fewer["vobs"].erase(fewer["vobs"].begin());
+	auto d2 = diff_fingerprints(base, fewer);
+	CHECK(d2.size() >= 1);
+	CHECK(d2[0]["where"] == "vobs.count");
+}
+
+TEST_CASE("freepoints are zCVobSpot objects and the report states the verdict") {
+	auto s = WorldSession::open("t", make_fixture("fp_report.zen"));
+	// Fixture: waypoint FP_ROAM_1 w WayNecie, brak zCVobSpot -> interpretacja wymaga weryfikacji.
+	auto r0 = s->freepoint_report();
+	CHECK(r0["vob_spots"] == 0);
+	CHECK(r0["waypoints_fp_named"] == 1);
+	CHECK(r0["verdict"].get<std::string>().find("WayNecie") != std::string::npos);
+
+	s->begin_edit();
+	s->add_object("zCVobSpot", "FP_STAND_A", {1, 2, 3}, std::nullopt, std::nullopt, std::nullopt);
+	s->add_object("zCVobSpot", "SPOT_OTHER", {4, 5, 6}, std::nullopt, std::nullopt, std::nullopt);
+	s->commit_edit();
+	auto list = s->list_freepoints(10);
+	CHECK(list["total"] == 2);
+	CHECK(list["items"][0]["fp_named"] == true);
+	CHECK(list["items"][1]["fp_named"] == false);
+	CHECK(s->freepoint_report()["vob_spots_fp_named"] == 1);
+}
+
+TEST_CASE("class properties: list, set, validate, undo") {
+	auto s = WorldSession::open("t", make_fixture("props.zen"));
+	s->begin_edit();
+	auto door = s->add_object("oCMobDoor", "DOOR_A", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt,
+	                          json {{"locked", true}, {"key", "KEY_A"}, {"hp", 7}});
+	auto id = door["id"].get<std::string>();
+	auto props = s->list_properties(id);
+	std::map<std::string, json> by_name;
+	for (auto const& p : props["properties"]) by_name[p["name"]] = p;
+	CHECK(by_name.at("locked")["value"] == true);
+	CHECK(by_name.at("key")["value"] == "KEY_A");
+	CHECK(by_name.at("hp")["value"] == 7);          // odziedziczone z VMovableObject
+	CHECK(by_name.at("hp")["type"] == "integer");
+
+	auto changed = s->set_property(id, "pick_string", json("LRL"));
+	CHECK(changed["before"] == "");
+	CHECK(changed["after"] == "LRL");
+
+	for (auto const& bad : {json(5), json(nullptr), json::array()}) {
+		try {
+			s->set_property(id, "locked", bad);
+			FAIL("expected invalid_params");
+		} catch (OfflineError const& e) {
+			CHECK(e.code() == "invalid_params");
+		}
+	}
+	try {
+		s->add_object("zCVob", "X", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt, json {{"range", 1}});
+		FAIL("expected unknown_property");
+	} catch (OfflineError const& e) {
+		CHECK(e.code() == "unknown_property");
+	}
+	try {
+		s->set_property(id, "hp", json(1e12));
+		FAIL("expected invalid_params");
+	} catch (OfflineError const& e) {
+		CHECK(e.code() == "invalid_params");
+	}
+	s->commit_edit();
+
+	// Cofnięcie zmiany właściwości klasy.
+	s->begin_edit();
+	s->set_property(id, "locked", json(false));
+	s->set_property(id, "key", json("KEY_B"));
+	s->rollback_edit();
+	auto after = s->get_object(id);
+	CHECK(after["properties"]["locked"] == true);
+	CHECK(after["properties"]["key"] == "KEY_A");
+	CHECK(after["type"] == "oCMobDoor");
+}
+
+TEST_CASE("waynet editing: add, connect, rename, remove, rollback and save round trip") {
+	auto s = WorldSession::open("t", make_fixture("wn_edit.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	CHECK(s->summary()["waypoints"] == 3);
+
+	s->begin_edit();
+	s->add_waypoint("WP_NEW", {20, 0, 0}, {0, 1, 0}, true);
+	s->connect_waypoints("WP_B", "WP_NEW");
+	CHECK_THROWS_AS(s->connect_waypoints("WP_NEW", "WP_B"), OfflineError); // ta sama krawędź w drugą stronę
+	CHECK_THROWS_AS(s->add_waypoint("WP_NEW", {0, 0, 0}, {1, 0, 0}, true), OfflineError);
+	CHECK_THROWS_AS(s->connect_waypoints("WP_NEW", "WP_NEW"), OfflineError);
+	CHECK_THROWS_AS(s->connect_waypoints("WP_NEW", "NIE_MA"), OfflineError);
+	s->set_waypoint("WP_NEW", "name", json("WP_RENAMED"));
+	s->set_waypoint("WP_RENAMED", "position", json::array({21, 1, 2}));
+	CHECK_THROWS_AS(s->set_waypoint("WP_RENAMED", "name", json("WP_A")), OfflineError);
+	CHECK_THROWS_AS(s->remove_waypoint("WP_B", false), OfflineError); // ma krawędzie
+	auto rem = s->remove_waypoint("WP_A", true);
+	CHECK(rem["removed_edges"] == 1);
+	auto commit = s->commit_edit();
+	CHECK(commit["validation"]["ok"] == true);
+	CHECK(s->summary()["waypoints"] == 3); // 3 + 1 - 1
+	CHECK(s->summary()["waynet_edges"] == 2); // FP-B, B-RENAMED
+
+	// Rollback nie rusza zatwierdzonego stanu.
+	s->begin_edit();
+	s->disconnect_waypoints("WP_B", "WP_RENAMED");
+	s->remove_waypoint("FP_ROAM_1", true);
+	s->add_waypoint("WP_TEMP", {0, 0, 0}, {1, 0, 0}, false);
+	s->rollback_edit();
+	CHECK(s->summary()["waypoints"] == 3);
+	CHECK(s->summary()["waynet_edges"] == 2);
+	auto list = s->list_waypoints(false, 10);
+	std::set<std::string> names;
+	for (auto const& i : list["items"]) names.insert(i["name"]);
+	CHECK(names == std::set<std::string> {"FP_ROAM_1", "WP_B", "WP_RENAMED"});
+
+	// Zapis i pełna weryfikacja w osobnym procesie.
+	auto out = temp_dir() / "wn_edit_out.zen";
+	fs::remove(out);
+	auto saved = s->save_experimental(out);
+	CHECK(saved["verification"]["differences"] == 0);
+	auto reopened = WorldSession::open("r", out);
+	CHECK(reopened->summary()["waypoints"] == 3);
+	auto rp = reopened->list_waypoints(false, 10);
+	bool found = false;
+	for (auto const& i : rp["items"]) {
+		if (i["name"] == "WP_RENAMED") {
+			found = true;
+			CHECK(i["position"][0] == 21.0);
+		}
+	}
+	CHECK(found);
+	CHECK(reopened->validate()["ok"] == true);
+}
+
+TEST_CASE("validation reports waynet problems") {
+	auto s = WorldSession::open("t", make_fixture("wn_valid.zen"));
+	s->begin_edit();
+	s->add_waypoint("WP_LONE", {0, 0, 0}, {1, 0, 0}, false);
+	auto commit = s->commit_edit();
+	CHECK(commit["validation"]["ok"] == true);
+	CHECK(s->waynet_summary()["isolated_waypoints"] == 1);
+}
+
+TEST_CASE("verification refuses a save that would lose a waypoint") {
+	// Punkt poza listą główną i bez krawędzi nie przetrwa zapisu ZenKit; weryfikacja musi to wykryć.
+	auto s = WorldSession::open("t", make_fixture("lose.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	s->begin_edit();
+	s->add_waypoint("WP_LOST", {1, 1, 1}, {1, 0, 0}, false);
+	s->commit_edit();
+	auto out = temp_dir() / "lose_out.zen";
+	fs::remove(out);
+	try {
+		s->save_experimental(out);
+		FAIL("expected verification_failed");
+	} catch (OfflineError const& e) {
+		CHECK(e.code() == "verification_failed");
+		CHECK(e.details()["differences"].size() >= 1);
+	}
+	CHECK_FALSE(fs::exists(out));
+
+	// Z flagą listy głównej ten sam punkt przechodzi weryfikację.
+	s->begin_edit();
+	s->set_waypoint("WP_LOST", "in_main_list", json(true));
+	s->commit_edit();
+	CHECK(s->save_experimental(out)["verification"]["differences"] == 0);
 }
