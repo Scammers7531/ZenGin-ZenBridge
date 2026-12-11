@@ -8,10 +8,11 @@ To dokument kierunkowy dla agentów AI i ludzi rozwijających ZenBridge. Każdy 
 
 ## Misja
 
-ZenBridge ma być niezależnym narzędziem, które pozwala agentom AI **analizować, edytować i weryfikować światy ZenGin**, w szczególności pliki ZEN Gothic II: Noc Kruka. Docelowo ma dawać agentom możliwości porównywalne z edytorem Spacer, ale przez przewidywalny, udokumentowany i maszynowo czytelny interfejs, dostosowany do automatyzacji zamiast do pracy myszą.
+ZenBridge jest **niezależnym, publicznym edytorem światów Gothica, zaprojektowanym przede wszystkim z myślą o agentach AI** — odpowiednikiem klasycznego Spacera, w którym operacje wykonuje się poleceniami programowymi zamiast myszą i klawiaturą. Pierwszy cel: Gothic II: Noc Kruka. Ma graficzny podgląd świata 3D (preferencyjnie renderowany przez ZenGin) sterowany programowo i jednolity interfejs, za którym integruje istniejące narzędzia modderskie. Dla użytkownika jest jednym spójnym programem. Obowiązująca wizja (decyzja właściciela z 2026-12-11): [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md).
 
 ## Docelowe zastosowania
 
+- Graficzny podgląd 3D: programowa kamera, zrzuty ekranu, podświetlanie, granice obiektów, WayNet i freepointy, obserwowanie zmian agenta.
 - Inspekcja świata: struktura, hierarchia VObów, klasy i właściwości, WayNet, zasoby, warianty formatu.
 - Wyszukiwanie i raportowanie: zapytania o obiekty, statystyki, wykrywanie błędów i niespójności.
 - Kontrolowana edycja: dodawanie, usuwanie, przenoszenie i zmiana właściwości VObów, edycja WayNet i freepointów.
@@ -22,22 +23,23 @@ ZenBridge ma być niezależnym narzędziem, które pozwala agentom AI **analizow
 
 ## Granice projektu
 
-- ZenBridge jest projektem niezależnym, a nie forkiem Spacer.NET, ZenKit ani innego edytora.
+- ZenBridge jest projektem niezależnym, a nie forkiem Spacer.NET, ZenKit ani innego edytora; nie jest też rozszerzeniem DevBridge.
+- Nie jest wyłącznie parserem ZEN ani wyłącznie narzędziem konsolowym do analizy światów.
 - Nie jest narzędziem do diagnostyki działającej gry — to zadanie DevBridge.
 - Nie dystrybuuje plików gry, światów, modyfikacji ani zasobów chronionych prawem autorskim.
 - Nie wymaga konkretnego dostawcy AI, modelu, konta, klucza API ani komputera autora.
-- Klasyczny interfejs graficzny nie jest wczesnym priorytetem.
+- Podgląd 3D jest wymaganiem fundamentalnym; odtworzenie całego klasycznego interfejsu Spacera nie jest wymagane, a ręczna obsługa jest funkcją dodatkową. *(Zastępuje wcześniejsze „Klasyczny interfejs graficzny nie jest wczesnym priorytetem” — decyzja z 2026-12-11.)*
 - Nie edytuje domyślnie oryginalnych instalacji ani światów użytkownika (zob. [bezpieczeństwo](docs/SAFETY.md)).
 
 ## Założenia technologiczne
 
-Stan na 2026-12-11. **Architektura, język, system budowania i licencja nie są wybrane** — wymagają audytu i decyzji właściciela.
+Stan na 2026-12-11. **Preferowany kierunek: architektura hybrydowa** (decyzja właściciela). Szczegóły architektury, język, system budowania i licencja nie są wybrane — wymagają badań i decyzji właściciela.
 
 - Platforma docelowa użytkownika: Windows; pierwszy cel gry: Gothic II: Noc Kruka 2.6 z G2MDK 2.6/2.6a.
-- Rozważane warianty: narzędzie offline czytające i zapisujące formaty bezpośrednio; natywny plugin ZenGin/Union; hybryda ze stabilnym interfejsem dla agentów i jednym lub kilkoma backendami. Kryteria opisuje [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- Hybryda: własny program główny i jednolity interfejs poleceń; backend offline (zweryfikowany ZenKit); backend natywny (ZenGin + Union); zaadaptowane mechanizmy Spacer.NET; podgląd 3D renderowany przez silnik Gothica; warstwa bezpieczeństwa. Agent nie wybiera backendów. Podział odpowiedzialności i sposób uruchamiania środowiska natywnego — do ustalenia w badaniach. Zob. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Dostępny i zweryfikowany jest współdzielony toolchain Windows x86/x64 (MSVC, Windows SDK, CMake, Ninja) — zob. [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md). Jego dostępność nie przesądza o wyborze C++.
 - Interfejs dla agentów powinien być lokalny, deterministyczny, opisany schematem i niezależny od dostawcy AI.
-- Ponowne użycie istniejących rozwiązań (np. ZenKit, Spacer.NET) jest dopuszczalne tylko po audycie technicznym i licencyjnym, z zachowaniem pochodzenia.
+- Integracja istniejących rozwiązań (SpacerNET_Union, SpacerNET_Interface, ZenKit, Phoenix Studio, Union API, Gothic API, ZenGin, doświadczenia DevBridge) jest podstawowym celem pierwszej głównej wersji — po audycie technicznym i licencyjnym, z zachowaniem pochodzenia. Nie implementujemy od podstaw tego, co już istnieje.
 
 ## Podział odpowiedzialności: agent AI a ZenBridge
 
@@ -78,18 +80,19 @@ Wszystkie pozycje są **planami**, nie funkcjami. Szczegóły: [docs/FEATURES.md
 7. Bezpieczny zapis: kopia zapasowa, zapis do osobnego pliku, weryfikacja, diff, wycofanie.
 8. Operacje masowe i transakcyjne, import i eksport fragmentów, scalanie światów.
 9. Opisy możliwości i schematy dla agentów, raporty operacji.
-10. Opcjonalna integracja z DevBridge.
+10. Podgląd 3D: renderowanie przez ZenGin, kamera, zrzuty ekranu, podświetlanie, granice, WayNet, podgląd zasobów, historia operacji i stan edytora — wszystko programowo.
+11. Dane przestrzenne dla agentów: geometria, odległości, kolizje, powierzchnia pod obiektem; kompilacja świata i światła.
+12. Opcjonalna integracja z DevBridge.
 
 ## Wstępny kierunek rozwoju
 
 Plan kierunkowy do zatwierdzenia przez właściciela; kolejność może się zmienić po audycie. Techniczny backlog: [docs/ROADMAP.md](docs/ROADMAP.md).
 
-1. **Audyt** formatów i istniejących narzędzi (ZenKit, phoenix-studio, Spacer.NET, AST World Editor, Gothic/Union API), licencji i zależności; uzyskanie światów testowych z kopii gry.
-2. **Decyzja architektoniczna** właściciela: offline / plugin / hybryda, język, system budowania, licencja.
-3. **Odczyt i analiza bez zapisu** — pierwszy działający, testowalny etap.
-4. **Walidacja i porównywanie światów.**
-5. **Bezpieczna edycja** z kopiami zapasowymi, zapisem do osobnego pliku i weryfikacją.
-6. **Rozszerzona edycja** i operacje masowe; potem dystrybucja i opcjonalna współpraca z DevBridge.
+1. **Badania** formatów i istniejących narzędzi (ZenKit, Phoenix Studio, SpacerNET_Union/Interface, AST World Editor, Gothic/Union API), licencji i zależności oraz renderowania i programowej kamery w ZenGin.
+2. **Decyzja właściciela** o szczegółach hybrydy: podział komponentów, uruchamianie środowiska natywnego, język, system budowania, licencja.
+3. **Fundament**: program główny, jednolity interfejs, backend offline (odczyt, zapytania, walidacja, diff) i natywny (wczytanie świata, podgląd 3D, kamera, zrzuty ekranu). To wewnętrzne wersje rozwojowe — sam odczyt i analiza ZEN nie realizują celu projektu.
+4. **Bezpieczna edycja** z kopiami zapasowymi, zapisem do osobnego pliku, weryfikacją i podglądem zmian.
+5. **Pełny zakres 1.0**: pełnoprawny edytor świata dla agentów AI; potem autorskie funkcje i opcjonalna współpraca z DevBridge.
 
 ## Kryteria dojrzałości
 
@@ -99,7 +102,9 @@ Plan kierunkowy do zatwierdzenia przez właściciela; kolejność może się zmi
 | 1 — analiza | Odczyt rzeczywistych światów G2 NK bez zapisu; wyniki porównane z niezależnym narzędziem; testy automatyczne na kopiach. |
 | 2 — walidacja | Wykrywanie błędów struktury i zgodności; diff dwóch światów; udokumentowany interfejs dla agentów. |
 | 3 — edycja | Zapis do osobnego pliku z kopią zapasową; zapis→odczyt zachowuje niezmienione dane; świat otwiera się w Spacerze i w grze na kopii testowej. |
-| 4 — wydanie | Powtarzalny build, instalacja bez kompilatora, dokumentacja PL/EN, licencja wybrana, testy zgodności. |
+| 4 — wydanie 1.0 | Pełnoprawny edytor dla agentów AI z podglądem 3D i programową kamerą; scenariusz referencyjny z [docs/AI_USAGE.md](docs/AI_USAGE.md) wykonany bez ręcznej obsługi; powtarzalny build, instalacja bez kompilatora, dokumentacja PL/EN, licencja wybrana, testy zgodności. |
+
+Poziomy 1–3 opisują wewnętrzne etapy rozwojowe, a nie zakres pierwszej głównej wersji.
 
 Poziom uznaje się za osiągnięty tylko na podstawie udokumentowanych testów na rzeczywistych plikach. Udany build nie jest dowodem działania.
 

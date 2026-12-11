@@ -6,6 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-11 — fundamentalna wizja projektu
+- Zapisano decyzję właściciela o fundamentalnej wizji: ZenBridge to niezależny, publiczny edytor światów Gothica dla agentów AI (programowy odpowiednik Spacera), z podglądem 3D renderowanym preferencyjnie przez ZenGin, pełną dostępnością programową, integracją istniejących narzędzi i preferowaną architekturą hybrydową ([docs/DECISIONS.md](docs/DECISIONS.md), [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md)).
+- Zaktualizowano README, AGENTS, PROJECT, PROJECT_GOALS, ARCHITECTURE, FEATURES, AI_USAGE, ROADMAP i PROJECT_STATUS; PROJECT_VISION, FEATURES i AI_USAGE przepisano po polsku.
+- Oznaczono jako zastąpione założenia: „interfejs graficzny nie jest wczesnym priorytetem”, „architektura otwarta” oraz traktowanie analizy ZEN tylko do odczytu jako pierwszego celu produktu. Wyniki badań zachowano bez zmian.
+- Nie rozpoczęto implementacji.
+
 ### 2026-12-11 — poprawki zapisu ZenKit, eksporty SpacerNET i macierz
 - Naprawiono siedem błędów zapisu ZenKit w kopii badawczej (łatka esearch/zenkit-probe/zenkit-write-fixes.patch); round-trip 6 światów bez błędów odczytu, liczba różniących się linii zrzutu spadła do 63–235 na świat.
 - Otwarte: rekordy dataRaw, pozycja kamery originalPose, chunk B020 i C000.

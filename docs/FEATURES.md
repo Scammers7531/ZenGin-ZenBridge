@@ -1,30 +1,55 @@
-# Feature plan
+# Planowane funkcjonalności
 
-Every item below is a **planned capability**, not an implemented feature. Technical feasibility and format support have not yet been established.
+Każda pozycja to **planowana możliwość**, a nie zaimplementowana funkcja. Wykonalność techniczna wielu pozycji nie jest jeszcze potwierdzona. Kierunek: [PROJECT_VISION.md](PROJECT_VISION.md). Gdzie to możliwe, funkcje mają pochodzić z integracji istniejących narzędzi (ZenKit, SpacerNET_Union, Phoenix Studio, Union/Gothic API, ZenGin), a nie z implementacji od podstaw.
 
-## World data
+Wszystkie funkcje — w tym kamera, podgląd, zaznaczanie i zrzuty ekranu — muszą być **dostępne programowo** przez jednolity interfejs ZenBridge.
 
-- Open and inspect ZEN files; report their structure and format variant.
-- Create and save worlds, with a safe write workflow and clear validation.
-- Import/export world fragments, merge worlds, and investigate world/light compilation where feasible.
+## Dane świata
 
-## VObs and special classes
+- Otwieranie i inspekcja plików ZEN; raport struktury i wariantu formatu.
+- Tworzenie i zapis światów z bezpiecznym procesem zapisu i walidacją.
+- Import/eksport fragmentów, scalanie światów, kompilacja świata i światła (natywnie).
 
-- Search and filter objects; add, remove, copy, move, rotate, group, and edit properties.
-- Inspect hierarchy, visual resources, and class-specific properties.
-- Support relevant triggers, movers, lights, sounds, music/environment zones, items, containers, doors, and interactive objects.
+## VOby i klasy specjalne
 
-## WayNet and navigation
+- Wyszukiwanie i filtrowanie; dodawanie, usuwanie, kopiowanie, przesuwanie, obracanie, grupowanie, edycja właściwości.
+- Hierarchia, zasoby wizualne, właściwości specyficzne dla klas.
+- Triggery, movery, światła, dźwięki, strefy muzyki i środowiska, przedmioty, pojemniki, drzwi, obiekty interaktywne.
+- Dopasowanie położenia do powierzchni, sprawdzanie kolizji.
 
-- Inspect and validate WayNet; create, delete, move, rename, and connect waypoints.
-- Create and edit freepoints and report navigation problems.
+## WayNet i nawigacja
 
-## Automation and safety
+- Inspekcja i walidacja WayNetu; tworzenie, usuwanie, przesuwanie, zmiana nazw i łączenie waypointów.
+- Tworzenie i edycja freepointów; raport problemów nawigacyjnych.
 
-- Provide validated single and bulk operations, machine-readable capability descriptions, and operation reports.
-- Back up before writes, preserve recoverability, support undo where feasible, and log actionable errors.
-- Require explicit targets and predictable outcomes; prevent accidental overwrites.
+## Graficzny podgląd 3D (wymaganie fundamentalne)
 
-## Delivery goals
+- Renderowanie świata 3D silnikiem ZenGin (preferowane).
+- Programowe sterowanie kamerą: swobodny ruch, ustawienie na obiekcie lub współrzędnych.
+- Zrzuty ekranu na żądanie, zwracane programowo.
+- Podświetlanie obiektów, wizualizacja granic (bounding box), WayNetu i freepointów.
+- Podgląd modeli i zasobów.
+- Obserwowanie zmian wykonywanych przez agenta; informacje o wybranym obiekcie.
+- Historia operacji, błędy i stan edytora.
+- Ręczna obsługa — funkcja dodatkowa; pełne GUI Spacera nie jest wymagane.
 
-Public source, reproducible builds, releases, configurable game discovery, installation checks, documented commands, examples, compatibility guidance, updates, and uninstall instructions are future requirements. They are not implemented now.
+## Dane dla agentów
+
+- Współrzędne i właściwości obiektów, hierarchia świata, geometria.
+- Odległości, kolizje, powierzchnia pod obiektem.
+- Wyniki walidacji i raporty wykonanych zmian.
+- Opisy możliwości i schematy poleceń czytelne maszynowo.
+
+## Automatyzacja i bezpieczeństwo
+
+- Walidowane operacje pojedyncze i masowe, raporty operacji.
+- Kopia zapasowa przed zapisem, możliwość odzyskania danych, cofanie tam, gdzie to wykonalne, czytelne błędy.
+- Jawne cele i przewidywalne wyniki; ochrona przed przypadkowym nadpisaniem (zob. [SAFETY.md](SAFETY.md)).
+
+## Cele dostarczania
+
+Publiczne źródła, powtarzalny build, wydania, wykrywanie instalacji gry, kontrola instalacji, udokumentowane polecenia, przykłady, informacje o zgodności, aktualizacje i deinstalacja. Własny system wersjonowania ZenBridge. Obecnie niezaimplementowane.
+
+## Poza zakresem 1.0
+
+Autorskie możliwości ZenBridge wykraczające poza integrację istniejących narzędzi — po zbudowaniu solidnej podstawy.

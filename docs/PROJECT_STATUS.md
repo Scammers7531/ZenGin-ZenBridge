@@ -23,4 +23,6 @@
 
 ## Ocena gotowości
 
-**GOTOWE** do rozpoczęcia rozwoju w zakresie analizy tylko do odczytu (odczyt, zapytania, walidacja, diff) na ZenKit. **WARUNKOWO GOTOWE** dla zapisu światów: wymaga decyzji o architekturze, poprawek zapisu ZenKit lub natywnego backendu ZenGin oraz testów w silniku. Szczegóły: [ROADMAP](ROADMAP.md).
+Kierunek nadrzędny od 2026-12-11: [PROJECT_VISION.md](PROJECT_VISION.md) — edytor świata dla agentów AI z podglądem 3D przez ZenGin; sam odczyt i analiza ZEN nie realizują celu projektu. Badania renderowania i programowej kamery w ZenGin oraz sposobu uruchamiania środowiska natywnego są otwarte ([ROADMAP](ROADMAP.md), etap 1).
+
+**GOTOWE** do rozpoczęcia prac nad backendem offline w zakresie tylko do odczytu (odczyt, zapytania, walidacja, diff) na ZenKit — jako element fundamentu, nie cel produktu. **WARUNKOWO GOTOWE** dla zapisu światów: wymaga decyzji o architekturze, poprawek zapisu ZenKit lub natywnego backendu ZenGin oraz testów w silniku. Szczegóły: [ROADMAP](ROADMAP.md).

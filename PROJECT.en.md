@@ -26,7 +26,7 @@ ZenBridge is meant to be an independent tool that lets AI agents **inspect, edit
 - It does not diagnose the running game — that is DevBridge's job.
 - It does not distribute game files, worlds, mods or copyrighted assets.
 - It does not require a specific AI vendor, model, account, API key or the author's computer.
-- A classic GUI is not an early priority.
+- A 3D world view (preferably rendered by ZenGin) is a fundamental requirement; recreating the full classic Spacer UI is not required. (Supersedes "A classic GUI is not an early priority" — owner decision 2026-12-11, see the Polish [PROJECT.md](PROJECT.md) and [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md).)
 - It does not edit original installations or user worlds in place by default (see [safety](docs/SAFETY.en.md)).
 
 ## Technology assumptions

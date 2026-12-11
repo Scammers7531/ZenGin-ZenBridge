@@ -6,7 +6,7 @@ Instrukcje są obowiązkowe dla każdego agenta AI (niezależnie od dostawcy i m
 
 ## Obowiązkowa procedura rozpoczynania i wznawiania prac
 
-1. Przeczytaj [PROJECT.md](PROJECT.md) — misję, granice i kryteria dojrzałości.
+1. Przeczytaj [PROJECT.md](PROJECT.md) — misję, granice i kryteria dojrzałości — oraz [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md) — obowiązującą wizję projektu.
 2. Przeczytaj [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), [CHANGELOG.md](CHANGELOG.md), [docs/DECISIONS.md](docs/DECISIONS.md) i [docs/SAFETY.md](docs/SAFETY.md).
 3. Sprawdź `git status` i `git log`. Niezacommitowane zmiany mogą być wynikiem wcześniejszej pracy — nie cofaj ich bez sprawdzenia.
 4. Sprawdź środowisko: `pwsh -File scripts/verify-toolchain.ps1` (zob. [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)).
@@ -17,6 +17,15 @@ Instrukcje są obowiązkowe dla każdego agenta AI (niezależnie od dostawcy i m
 - Polski jest podstawowym językiem projektu, dokumentacji, instrukcji i raportów.
 - Dokumentację publiczną utrzymuj w wersjach PL (`*.md`) i EN (`*.en.md`); najpierw aktualizuj polską. W razie rozbieżności obowiązuje polska.
 - Nie tłumacz identyfikatorów kodu, nazw API ani oryginalnych informacji licencyjnych.
+
+## Wizja projektu (obowiązująca od 2026-12-11)
+- ZenBridge jest **niezależnym, publicznym edytorem światów Gothica dla agentów AI** — odpowiednikiem Spacera sterowanym poleceniami programowymi, a dla użytkownika jednym spójnym programem.
+- Nie traktuj ZenBridge jako wyłącznie parsera ZEN, narzędzia konsolowego, wersji ZenKit, forka Spacer.NET ani rozszerzenia DevBridge. **Sam odczyt i analiza ZEN nie realizują celu projektu.**
+- **Podgląd 3D (renderowany preferencyjnie przez ZenGin) jest wymaganiem fundamentalnym.** Kamera, zaznaczanie i zrzuty ekranu muszą być dostępne programowo.
+- Każda istotna funkcja ma być dostępna programowo; podstawowe operacje muszą działać także dla agentów bez analizy obrazu.
+- Najpierw integruj istniejące, sprawdzone i zgodne licencyjnie rozwiązania (SpacerNET_Union, SpacerNET_Interface, ZenKit, Phoenix Studio, Union API, Gothic API, ZenGin, doświadczenia DevBridge); nie implementuj ich od podstaw.
+- Agent korzysta z jednego interfejsu ZenBridge; backendy (offline/natywny) są szczegółem wewnętrznym.
+- Nie przesądzaj szczegółów implementacyjnych architektury hybrydowej bez badań i decyzji właściciela. Szczegóły: [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Granice projektu
 - ZenBridge jest niezależnym projektem, a nie forkiem. Zachowuj odrębną historię, repozytorium i dokumentację.
