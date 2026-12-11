@@ -117,3 +117,10 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Kopia testowa ma `playLogoVideos=0`, więc logo nie blokują startu.
 - Wniosek: haki są aktywne, ale gra nie wchodzi w te ścieżki w obserwowanym czasie. Nie wiem, na jakim ekranie stoi gra. Potrzebny jest sposób odczytu stanu bez zrzutu GDI (DirectX): np. log z pętli wątku pluginu, który odczytuje stan globalny (`ogame`, `gameMan`) i zapisuje go co kilka sekund.
 - Procesy zamknięte; oryginalna gra nietknięta.
+
+## Krok 7: wątek odczytu stanu (wynik: brak logu, przyczyna nieznana)
+
+- Dodano do pluginu wątek `StateReadoutThread` (co 5 s loguje `gameMan`, `ogame` i liczniki hooków). Kompilacja x86 bez błędów.
+- Test w kopii bez Spacer.NET: okno przeszło przez „Union Splash” do `Gothic II - 2.6 (fix)` po ok. 4–5 minutach, ale **w logu nie pojawiła się ani jedna linia stanu** (tylko `HookSpace active=1` i `DLL_PROCESS_ATTACH`). Proces nie zakończył się, nie zgłosił błędu.
+- Możliwe przyczyny (nie sprawdzone): wątek nie został uruchomiony przez loader lock przy `DllMain`; `Sleep` nie wróciło; zapis do logu z wątku nie działa. Najbliższe sprawdzenie: utworzenie wątku poza `DllMain` (np. po wejściu do hooka) albo log w `DllMain` przed `CreateThread`, z kodem błędu.
+- Procesy zamknięte; oryginalna gra nietknięta.

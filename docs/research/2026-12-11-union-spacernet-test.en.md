@@ -70,3 +70,10 @@ See the Polish report for details and next steps.
 - The test copy has `playLogoVideos=0`, so logos do not block startup.
 - Conclusion: the hooks are active, but the game did not take these paths in the observed time. The screen the game is on is unknown. A state readout from a plugin thread (reading `ogame`/`gameMan` and logging periodically) is the next diagnostic.
 - Processes stopped; original game untouched.
+
+## Step 7: state readout thread (result: no log lines, cause unknown)
+
+- Added `StateReadoutThread` (every 5 s logs `gameMan`, `ogame` and hook counters). Builds x86 with no errors.
+- Spacer-free test: the window went from "Union Splash" to `Gothic II - 2.6 (fix)` after about 4–5 minutes, but **no state line was logged** (only `HookSpace active=1` and `DLL_PROCESS_ATTACH`). The process did not crash.
+- Possible causes (not checked): the thread did not start due to the loader lock during `DllMain`; `Sleep` did not return; logging from the thread fails. Next check: create the thread after the first hook call, or log the `CreateThread` result from `DllMain`.
+- Processes stopped; original game untouched.

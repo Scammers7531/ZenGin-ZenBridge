@@ -103,11 +103,27 @@ void __fastcall ZenBridgeRenderBlit(oCGame* self, void* vtable) {
 #undef GOTHIC_NAMESPACE
 HOOKSPACE(Global, true);
 
+// Diagnostic state readout from a plugin thread (every 5 s): reads the engine
+// globals and the hook counters, so the log shows which stage the game is in.
+DWORD WINAPI StateReadoutThread(LPVOID) {
+  for (;;) {
+    Sleep(5000);
+    char buf[256];
+    sprintf_s(buf, "zenbridge-native: state gameMan=%p ogame=%p menuHandleFrame=%lu menuRender=%lu initScreenMenu=%lu renderBlit=%lu",
+              static_cast<void*>(Gothic_II_Addon::gameMan), static_cast<void*>(Gothic_II_Addon::ogame),
+              Gothic_II_Addon::g_menuHandleFrames, Gothic_II_Addon::g_menuRenders,
+              Gothic_II_Addon::g_initScreenMenus, g_frames);
+    AppendLog(buf);
+  }
+  return 0;
+}
+
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved*/) {
   switch (reason) {
     case DLL_PROCESS_ATTACH:
       DisableThreadLibraryCalls(module);
       AppendLog("zenbridge-native: DLL_PROCESS_ATTACH");
+      CreateThread(nullptr, 0, StateReadoutThread, nullptr, 0, nullptr);
       break;
     case DLL_PROCESS_DETACH:
       AppendLog("zenbridge-native: DLL_PROCESS_DETACH");
