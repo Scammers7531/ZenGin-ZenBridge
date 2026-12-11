@@ -962,6 +962,8 @@ std::unique_ptr<zenkit::World> make_floor_world() {
 	p.index_offset = 0;
 	p.index_count = 4;
 	m.polygon_vertex_indices = {0, 1, 2, 3};
+	m.polygon_feature_indices = {0, 0, 0, 0};
+	m.features.emplace_back();
 	m.geometry.push_back(p);
 	auto box = [](float x0, float y0, float z0, float x1, float y1, float z1) {
 		zenkit::AxisAlignedBoundingBox b;
@@ -1690,6 +1692,7 @@ std::unique_ptr<zenkit::World> make_large_world(size_t n_vobs, size_t grid, size
 	zenkit::Material mat;
 	mat.name = "TERRAIN";
 	m.materials = {mat};
+	m.features.emplace_back();
 	for (size_t z = 0; z <= grid; ++z) {
 		for (size_t x = 0; x <= grid; ++x) m.vertices.push_back({float(x * 100), float((x + z) % 7), float(z * 100)});
 	}
@@ -1700,7 +1703,10 @@ std::unique_ptr<zenkit::World> make_large_world(size_t n_vobs, size_t grid, size
 			p.material = 0;
 			p.index_offset = m.polygon_vertex_indices.size();
 			p.index_count = 4;
-			for (auto i : {v0, v2, v3, v1}) m.polygon_vertex_indices.push_back(i);
+			for (auto i : {v0, v2, v3, v1}) {
+				m.polygon_vertex_indices.push_back(i);
+				m.polygon_feature_indices.push_back(0);
+			}
 			m.geometry.push_back(p);
 		}
 	}
@@ -1776,4 +1782,51 @@ TEST_CASE("performance on a synthetic large world (timings are printed; limits a
 	std::cerr << "\n[perf] build=" << t_build << " ms, index=" << t_index << " ms (" << n << " VOb + groups)\n";
 	for (auto const& [name, ms] : t) std::cerr << "[perf] " << name << ": " << ms << " ms\n";
 	for (auto const& [name, ms] : t) CHECK_MESSAGE(ms < 60000.0, name);
+}
+
+TEST_CASE("repeated save and reload cycles are stable and leave no temporary files") {
+	auto check_cycles = [&](std::unique_ptr<WorldSession> s, const char* tag) {
+		auto base = s->fingerprint();
+		std::filesystem::path prev;
+		for (int i = 0; i < 4; ++i) {
+			auto out = temp_dir() / (std::string("cycle_") + tag + "_" + std::to_string(i) + ".zen");
+			fs::remove(out);
+			s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+			json r;
+			try {
+				r = s->save_experimental(out);
+			} catch (OfflineError const& e) {
+				FAIL(tag << ": " << e.code() << " " << e.details().dump());
+			}
+			CHECK(r["verification"]["differences"] == 0);
+			CHECK_FALSE(fs::exists(out.string() + ".zbtmp"));
+			CHECK_FALSE(fs::exists(out.string() + ".zbtmp.fingerprint.tmp"));
+			CHECK(WorldSession::fingerprint_file(out) == base);
+			s = WorldSession::open("cycle", out);
+			CHECK(s->fingerprint() == base);
+		}
+	};
+	check_cycles(WorldSession::open("c1", make_fixture("cycle_src.zen", true)), "fixture");
+	check_cycles(WorldSession::from_world("c2", make_floor_world()), "floor");
+
+	// Niespójna siatka (brak indeksów cech) jest odrzucana przed zapisem, zamiast zakończyć proces awarią ZenKit.
+	{
+		auto bad = WorldSession::from_world("c5", make_geometry_world());
+		bad->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		try {
+			bad->save_experimental(temp_dir() / "cycle_bad_mesh.zen");
+			FAIL("expected invalid_world");
+		} catch (OfflineError const& e) {
+			CHECK(e.code() == "invalid_world");
+		}
+	}
+
+	// Nieudany zapis nie zostawia pliku docelowego ani tymczasowego.
+	auto s = WorldSession::from_world("c4", make_floor_world());
+	s->set_verifier(temp_dir() / "brak_weryfikatora.exe");
+	auto out = temp_dir() / "cycle_fail.zen";
+	fs::remove(out);
+	CHECK_THROWS_AS(s->save_experimental(out), OfflineError);
+	CHECK_FALSE(fs::exists(out));
+	CHECK_FALSE(fs::exists(out.string() + ".zbtmp"));
 }

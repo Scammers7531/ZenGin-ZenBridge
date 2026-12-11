@@ -706,6 +706,20 @@ json WorldSession::validate() const {
 		}
 		if (o.vob_name.empty()) add("warning", id, "pusta nazwa obiektu");
 	});
+	{
+		// Mesh::save w ZenKit indeksuje polygon_feature_indices bez sprawdzania zakresu (potwierdzone ASan),
+		// więc niespójna siatka zakończyłaby zapis awarią.
+		const auto& mesh = world_->world_mesh;
+		if (!mesh.geometry.empty() && mesh.polygon_feature_indices.size() < mesh.polygon_vertex_indices.size()) {
+			add("error", "mesh", "polygon_feature_indices jest krótsze niż polygon_vertex_indices; zapis siatki byłby niebezpieczny");
+		}
+		for (auto const& p : mesh.geometry) {
+			if (p.index_offset + p.index_count > mesh.polygon_vertex_indices.size()) {
+				add("error", "mesh", "wielokąt wychodzi poza polygon_vertex_indices");
+				break;
+			}
+		}
+	}
 	if (const auto* wn = world_->way_net.get()) {
 		std::set<std::string> names;
 		std::set<const zenkit::WayPoint*> known;
@@ -1718,28 +1732,30 @@ json WorldSession::save_experimental(const std::filesystem::path& output) {
 		throw OfflineError("invalid_world", "stan świata w pamięci nie przechodzi walidacji", pre);
 	}
 
+	auto work = std::filesystem::path(output.string() + ".zbtmp"); // zapis i weryfikacja na pliku tymczasowym
+	std::filesystem::remove(work, ec);
 	try {
-		auto out = zenkit::Write::to(output);
+		auto out = zenkit::Write::to(work);
 		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINARY);
 		// Nie-właścicielski shared_ptr: świat pozostaje własnością sesji.
 		std::shared_ptr<zenkit::Object> root(world_.get(), [](zenkit::Object*) {});
 		ar->write_object(root, version_);
 	} catch (std::exception const& e) {
-		std::filesystem::remove(output, ec);
+		std::filesystem::remove(work, ec);
 		throw OfflineError("write_failed", std::string("zapis nie powiódł się: ") + e.what());
 	}
 
 	// Ponowny odczyt w procesie potomnym: awaria odczytu nie zabija procesu ZenBridge.
-	auto tmp = std::filesystem::path(output.string() + ".fingerprint.tmp");
+	auto tmp = std::filesystem::path(work.string() + ".fingerprint.tmp");
 	auto verifier_args = verifier_args_;
-	verifier_args.push_back(output.string());
+	verifier_args.push_back(work.string());
 	auto proc = run_process(verifier_, verifier_args, tmp, verify_timeout_ms_);
 	auto cleanup = [&]() {
 		std::filesystem::remove(tmp, ec);
 	};
 	auto fail = [&](const char* code, const char* message, json details) {
 		cleanup();
-		std::filesystem::remove(output, ec);
+		std::filesystem::remove(work, ec);
 		throw OfflineError(code, message, std::move(details));
 	};
 	if (!proc.started) {
@@ -1776,16 +1792,22 @@ json WorldSession::save_experimental(const std::filesystem::path& output) {
 	                {"bsp_nodes", actual["bsp"]["nodes"]},
 	                {"differences", diffs.size()}};
 	if (!diffs.empty()) {
-		std::filesystem::remove(output, ec);
+		std::filesystem::remove(work, ec);
 		throw OfflineError("verification_failed", "zapisany świat różni się od stanu w pamięci; plik usunięto",
 		                   {{"summary", summary}, {"differences", diffs}});
+	}
+	// Zatwierdzenie: dopiero zweryfikowany plik tymczasowy zajmuje docelową nazwę (rename w obrębie katalogu).
+	std::filesystem::rename(work, output, ec);
+	if (ec) {
+		std::filesystem::remove(work, ec);
+		throw OfflineError("write_failed", "nie udało się zatwierdzić pliku (rename)", {{"output", output.string()}});
 	}
 	return json {
 	    {"output", output.string()},
 	    {"experimental", true},
 	    {"integrity",
-	     "po ponownym odczycie (osobny proces) zgodne: każdy VOb (typ, nazwa, transformacja, wizualizacja, flagi), "
-	     "WayNet, siatka i BSP. NIE sprawdzono: pola specyficzne dla klas, dataRaw, zgodność bajtowa, odczyt w grze."},
+	     "po ponownym odczycie (osobny proces) zgodne: każdy VOb (typ, nazwa, transformacja, wizualizacja, flagi, "
+	     "właściwości klas), WayNet, siatka (w tym materiały) i BSP. NIE sprawdzono: dataRaw, zgodność bajtowa, odczyt w grze."},
 	    {"verification", summary},
 	};
 }
