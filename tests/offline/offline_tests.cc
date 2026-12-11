@@ -1920,3 +1920,27 @@ TEST_CASE("waynet helpers: prefix rename, merge, close points") {
 	s->rollback_edit();
 	CHECK(s->summary()["waypoints"] == 3);
 }
+
+TEST_CASE("bbox editing: validation, undo and verified save") {
+	auto src = make_fixture("bbox_src.zen");
+	auto out = temp_dir() / "bbox_out.zen";
+	fs::remove(out);
+	auto s = WorldSession::open("b", src);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto found = s->find_vobs("", std::nullopt, std::nullopt, 1);
+	std::string id = found["objects"][0]["id"];
+	s->begin_edit();
+	CHECK_THROWS_AS(s->set_property(id, "bbox", json::array()), OfflineError);
+	CHECK_THROWS_AS(s->set_property(id, "bbox", {{"min", {1, 1, 1}}, {"max", {0, 0, 0}}}), OfflineError);
+	auto r = s->set_property(id, "bbox", {{"min", {-1, -2, -3}}, {"max", {4, 5, 6}}});
+	CHECK(r["after"]["max"][2] == 6);
+	CHECK(s->get_object(id)["bbox"]["min"][1] == -2);
+	s->undo();
+	CHECK(s->get_object(id)["bbox"]["min"][1] != -2);
+	s->redo();
+	s->commit_edit();
+	auto saved = s->save_experimental(out);
+	CHECK(saved["verification"]["differences"] == 0);
+	auto re = WorldSession::open("r", out);
+	CHECK(re->get_object(id)["bbox"]["max"][0] == 4);
+}

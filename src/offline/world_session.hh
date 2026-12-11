@@ -225,6 +225,7 @@ private:
 		bool show_visual = false, cd_static = true, cd_dynamic = true, vob_static = false;
 		zenkit::Vec3 position;
 		zenkit::Mat3 rotation;
+		zenkit::AxisAlignedBoundingBox bbox;
 	};
 	static FieldSnapshot capture_fields(const zenkit::VirtualObject& obj);
 	static void apply_fields(zenkit::VirtualObject& obj, const FieldSnapshot& f);

@@ -50,6 +50,7 @@ json vob_row(const VirtualObject& o) {
 	for (int c = 0; c < 3; ++c) {
 		for (unsigned r = 0; r < 3; ++r) row.push_back(o.rotation.columns[c][r]);
 	}
+	for (float f : {o.bbox.min.x, o.bbox.min.y, o.bbox.min.z, o.bbox.max.x, o.bbox.max.y, o.bbox.max.z}) row.push_back(f);
 	row.push_back(o.children.size());
 	// Właściwości specyficzne dla klasy (te same, które edytuje set_property).
 	json props = json::object();
@@ -63,7 +64,7 @@ json vob_row(const VirtualObject& o) {
 
 const char* kRowFields[] = {"type", "name", "preset", "visual", "show_visual", "cd_static", "cd_dynamic", "vob_static",
                             "pos.x", "pos.y", "pos.z", "rot0", "rot1", "rot2", "rot3", "rot4", "rot5", "rot6", "rot7",
-                            "rot8", "children", "props"};
+                            "rot8", "bb.min.x", "bb.min.y", "bb.min.z", "bb.max.x", "bb.max.y", "bb.max.z", "children", "props"};
 
 } // namespace
 

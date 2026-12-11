@@ -27,7 +27,7 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 | 6 | Transformacje: przesuwanie, obrót, undo ruchu | `MoveSelectedVobs`, `RotateSelectedVobs`, `UndoSelectionMove`, `RestorePosition` | O | undo/redo ogólne |
 | 7 | Hierarchia: rodzic, globalny rodzic | `ChangeVobParent`, `ReparentSelectedVobs`, `MakeGlobalParent`, `RemoveAsParent`, `CleanGlobalParent` | O | `reparent_object`, `group_objects` |
 | 8 | Wyszukiwanie VObów, nazwy, unikalność | `SearchVobs`, `SearchVobList`, `VobNameExist`, `CheckUniqueNameExist`, `SetRenameOptions` | O | `find_vobs`, `rename_object`, `find_references` |
-| 9 | BBox | `GetBBox`, `SetBBox`, `CanEditBboxCurrentVob` | C | odczyt; edycja bbox — — |
+| 9 | BBox | `GetBBox`, `SetBBox`, `CanEditBboxCurrentVob` | O | `set_property` pole `bbox` (z undo); bbox w odcisku świata |
 | 10 | WayNet i freepointy | `CreateWaypoint`, `ConnectWP`, `DisconnectWP`, `CreateFreePoint`, `AnalyseWaynet` | O | analiza, ścieżki, scalanie, zmiana nazw |
 | 11 | Materiały i filtry materiałów, wybór poligonów | `SelectMat`, `FillMat_*`, `MatFilter_*`, `Filter_CreateNewMaterial`, `OnExitPolySelectMod` | C | edycja materiału po indeksie; filtry i wybór poligonów — — |
 | 12 | Wizualizacje: kontrola brakujących, VDF | `CheckBadVisuals`, `VisualIsInVDF`, `SaveVobVisualsUnique`, `CallFindSuchVisualsDebug` | O | `check_world_assets`, katalog VDF |
@@ -47,8 +47,8 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 
 ## Stan zbiorczy (do aktualizacji po każdym etapie)
 
-- Obszary w pełni offline (O): 6, 7, 8, 10, 12, 23, 24 — **7 z 25**.
-- Częściowo (C): 1, 3, 4, 5, 9, 11, 13, 14, 15, 18, 20, 22, 25 — **13 z 25**.
+- Obszary w pełni offline (O): 6, 7, 8, 9, 10, 12, 23, 24 — **8 z 25**.
+- Częściowo (C): 1, 3, 4, 5, 11, 13, 14, 15, 18, 20, 22, 25 — **12 z 25**.
 - Wymagają silnika (N): 2, 16, 17, 21 — **4 z 25**.
 - Niezaczęte (—): 19 — **1 z 25**.
 - Status „O" nie oznacza zgodności z Gothic II: potwierdzone tylko na danych syntetycznych.
@@ -56,6 +56,6 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 ## Plan uzupełniania
 
 1. Przegląd dokumentacji Spacera II/G2MDK i kodu Spacer.NET, żeby uzupełnić luki między listą `Extern_*` a Spacerem II (hipoteza w nagłówku).
-2. Obszary możliwe offline: edycja bbox (9), filtry materiałów i wybór poligonów (11), klucze moverów (15), presety świateł (13), UV (20), spawn (19).
+2. Obszary możliwe offline: filtry materiałów i wybór poligonów (11), klucze moverów (15), presety świateł (13), UV (20), spawn (19).
 3. Obszary natywne (2, 16, 17, 21, część 4 i 18): backend natywny — zadanie agenta lokalnego, kontrakt: [NATIVE_BACKEND_CONTRACT.md](NATIVE_BACKEND_CONTRACT.md).
 4. Po każdym etapie aktualizować tę macierz i `docs/QUEUE_PL.md`.

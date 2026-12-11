@@ -334,7 +334,7 @@ WorldSession::Slot WorldSession::slot_of(const std::shared_ptr<VirtualObject>& o
 
 WorldSession::FieldSnapshot WorldSession::capture_fields(const VirtualObject& obj) {
 	return FieldSnapshot {obj.vob_name, obj.preset_name, obj.visual, obj.visual ? obj.visual->name : std::string(),
-	                      obj.show_visual, obj.cd_static, obj.cd_dynamic, obj.vob_static, obj.position, obj.rotation};
+	                      obj.show_visual, obj.cd_static, obj.cd_dynamic, obj.vob_static, obj.position, obj.rotation, obj.bbox};
 }
 
 void WorldSession::apply_fields(VirtualObject& obj, const FieldSnapshot& f) {
@@ -348,6 +348,7 @@ void WorldSession::apply_fields(VirtualObject& obj, const FieldSnapshot& f) {
 	obj.vob_static = f.vob_static;
 	obj.position = f.position;
 	obj.rotation = f.rotation;
+	obj.bbox = f.bbox;
 }
 
 void WorldSession::push_field_op(const std::shared_ptr<VirtualObject>& obj, const FieldSnapshot& before) {
@@ -374,6 +375,7 @@ json WorldSession::vob_json(const VirtualObject& obj, bool detailed) const {
 		out["cd_dynamic"] = obj.cd_dynamic;
 		out["vob_static"] = obj.vob_static;
 		out["preset_name"] = obj.preset_name;
+		out["bbox"] = {{"min", vec_json(obj.bbox.min)}, {"max", vec_json(obj.bbox.max)}};
 	}
 	return out;
 }
@@ -928,6 +930,22 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 		validate_rotation(m);
 		before = rotation_json(obj->rotation);
 		obj->rotation = m;
+	} else if (field == "bbox") {
+		if (!value.is_object() || !value.contains("min") || !value.contains("max")) {
+			throw OfflineError("invalid_params", "bbox: wymagany obiekt {min:[x,y,z], max:[x,y,z]}");
+		}
+		for (const char* k : {"min", "max"}) {
+			if (!value[k].is_array() || value[k].size() != 3) throw OfflineError("invalid_params", "bbox: min i max to 3 liczby");
+			for (auto const& x : value[k]) if (!x.is_number()) throw OfflineError("invalid_params", "bbox: wymagane liczby");
+		}
+		auto lo = to_vec3(array3(value["min"]));
+		auto hi = to_vec3(array3(value["max"]));
+		require_finite(lo, "bbox.min");
+		require_finite(hi, "bbox.max");
+		if (lo.x > hi.x || lo.y > hi.y || lo.z > hi.z) throw OfflineError("invalid_params", "bbox: min musi być <= max");
+		before = {{"min", vec_json(obj->bbox.min)}, {"max", vec_json(obj->bbox.max)}};
+		obj->bbox.min = lo;
+		obj->bbox.max = hi;
 	} else if (const auto* prop = find_class_property(*obj, field)) {
 		json old = prop->get(*obj);
 		prop->set(*obj, value);
@@ -940,7 +958,7 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 	} else {
 		throw OfflineError("unknown_field", "nieobsługiwane pole", {{"field", field},
 		    {"supported", json::array({"name", "preset_name", "visual", "show_visual", "cd_static", "cd_dynamic",
-		                              "vob_static", "position", "rotation"})},
+		                              "vob_static", "position", "rotation", "bbox"})},
 		    {"class_properties", [&] {
 			    json names = json::array();
 			    for (auto const* p : class_properties_for(*obj)) names.push_back(p->name);
@@ -952,6 +970,8 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 		after = vec_json(obj->position);
 	} else if (field == "rotation") {
 		after = rotation_json(obj->rotation);
+	} else if (field == "bbox") {
+		after = {{"min", vec_json(obj->bbox.min)}, {"max", vec_json(obj->bbox.max)}};
 	} else if (field == "visual") {
 		after = obj->visual->name;
 	} else if (field == "name") {
