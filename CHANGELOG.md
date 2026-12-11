@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-11 — backend offline (src/offline)
+- Dodano [docs/OFFLINE_BACKEND.md](docs/OFFLINE_BACKEND.md): sesje światów tylko do odczytu, zapytania (VOby, hierarchia, WayNet i freepointy, materiały, geometria, walidacja), sesja edycji z raportem zmian, operacje add/remove/duplicate/move/rotate/set_property, porównanie światów i interfejs poleceń JSON (24 polecenia).
+- Dodano [scripts/fetch-zenkit.sh](scripts/fetch-zenkit.sh): powtarzalne pobranie ZenKit `b2fb9e19`, podmoduły i nałożenie `patches/zenkit/` z weryfikacją drzewa git.
+- Zapis (`save_experimental`) jest domyślnie wyłączony, zapisuje tylko do nowego pliku i odrzuca światy bez geometrii (ponowny odczyt takiego pliku przez ZenKit ulega awarii).
+- Testy: 12 przypadków syntetycznych (bez danych gry), zaliczone na Linux/GCC 13. Nie testowano na prawdziwych światach ani na Windows.
+- Instrukcja przejęcia dla agenta lokalnego: [docs/HANDOVER_OFFLINE_PL.md](docs/HANDOVER_OFFLINE_PL.md).
+
 ### 2026-12-11 — przygotowanie do pracy w chmurze
 - Dodano [docs/CLOUD_HANDOFF.md](docs/CLOUD_HANDOFF.md) (PL, obowiązujący) i wersję EN: stan projektu, wyniki badań, zadania możliwe bez gry, zasady publikacji.
 - Dodano lokalizacje i rewizje referencji oraz zależności Union API do [docs/REFERENCE_SOURCES.lock.json](docs/REFERENCE_SOURCES.lock.json) (Gothic API, Union API, Detours, zlib, ogg, vorbis) z licencjami.
@@ -19,7 +26,8 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Nie rozpoczęto implementacji.
 
 ### 2026-12-11 — poprawki zapisu ZenKit, eksporty SpacerNET i macierz
-- Naprawiono siedem błędów zapisu ZenKit w kopii badawczej (łatka research/zenkit-probe/zenkit-write-fixes.patch); round-trip 6 światów bez błędów odczytu, liczba różniących się linii zrzutu spadła do 63–235 na świat.
+- Naprawiono siedem błędów zapisu ZenKit w kopii badawczej (łatka 
+research/zenkit-probe/zenkit-write-fixes.patch); round-trip 6 światów bez błędów odczytu, liczba różniących się linii zrzutu spadła do 63–235 na świat.
 - Otwarte: rekordy dataRaw, pozycja kamery originalPose, chunk B020 i C000.
 - Przeanalizowano 180 eksportów i 104 wywołania UI SpacerNET_Union; opisano ASCII_PROPS, podział operacji i plan v1 (raport: docs/research/2026-12-11-zenkit-fixes-and-matrix.md).
 - Union runtime nie został zainstalowany; wymaga zgody właściciela na pobranie podmodułów.

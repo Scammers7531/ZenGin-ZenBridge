@@ -6,6 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-11 — offline backend (src/offline)
+- Added [docs/OFFLINE_BACKEND.en.md](docs/OFFLINE_BACKEND.en.md) (summary; the Polish `docs/OFFLINE_BACKEND.md` is authoritative): read-only world sessions, queries, edit sessions with change reports, JSON command interface (24 commands).
+- Added [scripts/fetch-zenkit.sh](scripts/fetch-zenkit.sh): repeatable fetch of ZenKit `b2fb9e19`, submodules and `patches/zenkit/`, with a git tree check.
+- Experimental save is off by default, writes only to new files and refuses worlds without geometry.
+- 12 synthetic tests pass on Linux/GCC 13. Not tested on real worlds or on Windows.
+
 ### 2026-12-11 — preparation for cloud work
 - Added [docs/CLOUD_HANDOFF.en.md](docs/CLOUD_HANDOFF.en.md) (EN; the Polish `docs/CLOUD_HANDOFF.md` is authoritative): project state, research results, tasks possible without the game, publication rules.
 - Added locations and revisions of references and Union API dependencies to [docs/REFERENCE_SOURCES.lock.json](docs/REFERENCE_SOURCES.lock.json) (Gothic API, Union API, Detours, zlib, ogg, vorbis) with licences.
@@ -13,7 +19,8 @@ No release has been published yet.
 - Fixed the ZenKit patch path in this entry and removed a private path from the test prototype.
 
 ### 2026-12-11 — ZenKit write fixes, SpacerNET exports and matrix
-- Seven ZenKit write defects fixed in a research copy (patch research/zenkit-probe/zenkit-write-fixes.patch); round-trip of 6 worlds reads without errors.
+- Seven ZenKit write defects fixed in a research copy (patch 
+research/zenkit-probe/zenkit-write-fixes.patch); round-trip of 6 worlds reads without errors.
 - Still open: dataRaw records, camera originalPose, chunks B020 and C000.
 - Analysed 180 exports and 104 UI callbacks of SpacerNET_Union, ASCII_PROPS, operation split and the v1 plan (report: docs/research/2026-12-11-zenkit-fixes-and-matrix.en.md).
 - The Union runtime is not installed; it needs owner approval for the submodule downloads.
