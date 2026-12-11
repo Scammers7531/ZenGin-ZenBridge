@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-11 — backend offline, etap 5
+- 84 polecenia ([docs/COMMANDS_OFFLINE.md](docs/COMMANDS_OFFLINE.md)): analiza WayNet (ścieżki, osiągalność, izolowane części, eksport/import), relacje VOb (reparent, referencje, bezpieczna zmiana nazwy, grupy, kopiowanie między światami), `batch` z `atomic`/`dry_run`, `journal`/`replay`, `describe_command`, stronicowanie, wersja protokołu.
+- Katalog VDF: wiele archiwów z priorytetami, duplikaty, porównanie, bezpieczne wypakowanie, zależności, miniatury, tworzenie archiwów.
+- Zapis przez plik tymczasowy `.zbtmp` z weryfikacją w osobnym procesie i atomową zmianą nazwy; odrzucanie niespójnych siatek przed zapisem; testy wielokrotnego zapisu.
+- Indeksowanie przyrostowe (cofnięcie 2000 przesunięć z 14 s do <1 ms w Debug); testy wydajności na 20 tys. VOb.
+- Nadal: nic nie potwierdzono na prawdziwych światach; zapis pozostaje eksperymentalny i domyślnie wyłączony.
+
 ### 2026-12-11 — backend offline, etap 4
 - Kolizje i rozmieszczanie (`raycast`, `find_overlaps`, `placement_check`, `place_on_ground`), edycja materiałów, eksport tekstur (TGA) i siatek (OBJ), info o MDH/MAN/MDM.
 - Odciski światów obejmują właściwości klas; `oCNpc` eksperymentalnie; izolowane sprawdzanie plików przy `open_world`; `backend_info` i kontrakt backendów ([docs/NATIVE_BACKEND_CONTRACT.md](docs/NATIVE_BACKEND_CONTRACT.md)).
