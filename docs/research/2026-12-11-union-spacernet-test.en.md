@@ -60,3 +60,13 @@ See the Polish report for details and next steps.
 - Spacer-free test: Union loads the plugin (`DLL_PROCESS_ATTACH` confirmed) and the game window appears. **No menu hook log line appeared in about 5 minutes.**
 - Possible causes (not verified): the game was still on intro or start screens that do not take this path; the hook was not applied; the call goes another way. Without a screenshot (DirectX is not captured by GDI) the game state cannot be confirmed.
 - Blocker: a way to read the game state before gameplay is needed. Processes stopped; original game untouched.
+
+## Step 6: hook activity diagnostics (result: hooks enabled, no calls observed in the menu)
+
+- Engine version: bytes at `+0x1000` in `Gothic2.exe` match gothic-api `bytecodeForG2A`. `GetGameVersion()` returns `Engine_G2A`, so the `HOOKSPACE` condition holds (confirmed from the file).
+- Union `HookSpace` is active when hooks are created: log `HookSpace active=1` (confirmed in process).
+- `Union::CreateHook` enables the detour immediately; no enable error was logged, so the hooks are installed.
+- The `CGameManager::InitScreen_Menu` and `zCMenu` hooks did not log a call in about 5 minutes. `RenderBlit` did not fire (expected outside a world).
+- The test copy has `playLogoVideos=0`, so logos do not block startup.
+- Conclusion: the hooks are active, but the game did not take these paths in the observed time. The screen the game is on is unknown. A state readout from a plugin thread (reading `ogame`/`gameMan` and logging periodically) is the next diagnostic.
+- Processes stopped; original game untouched.

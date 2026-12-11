@@ -107,3 +107,13 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Test w kopii bez Spacer.NET: Union załadował plugin (`DLL_PROCESS_ATTACH`), okno gry `Gothic II - 2.6 (fix)` pojawiło się. **Przez ok. 5 minut nie pojawił się żaden wpis z hooków menu** (ani `zCMenu::HandleFrame`, ani `zCMenu::Render`).
 - Możliwe przyczyny (nieweryfikowane): gra stała na ekranie intro lub na ekranie startowym, który nie używa tych metod w tej ścieżce; hak nie został zastosowany; wywołanie idzie inną drogą. Bez zrzutu ekranu (DirectX nie jest przechwytywany przez GDI) nie da się rozstrzygnąć, w którym stanie jest gra.
 - Blokada: potrzebna diagnostyka stanu gry przed rozgrywką (np. hook na zdarzenie intro lub bezpieczny odczyt globalnego stanu menu). Procesy zamknięte; oryginalna gra nietknięta.
+
+## Krok 6: diagnostyka aktywności hooków (wynik: hooki włączone, brak wywołań w menu)
+
+- Wersja silnika: bajty w `Gothic2.exe` pod `+0x1000` zgadzają się z `bytecodeForG2A` z gothic-api (`C7 05 14 1E 8C 00 FF FF FF FF C3`). `GetGameVersion()` zwraca `Engine_G2A`, więc warunek `HOOKSPACE` jest spełniony (**potwierdzone**, odczyt pliku).
+- Union `HookSpace` jest aktywny podczas tworzenia haków: log `HookSpace active=1` (**potwierdzone** w procesie).
+- `Union::CreateHook` włącza detour od razu (`Hook.h`); brak wpisów o błędzie włączenia, więc haki są założone.
+- Hak `CGameManager::InitScreen_Menu` (`0x00426210`) i hak `zCMenu::HandleFrame`/`Render` nie zalogowały wywołania w ciągu ok. 5 minut. `RenderBlit` nie został wywołany (oczekiwane poza światem).
+- Kopia testowa ma `playLogoVideos=0`, więc logo nie blokują startu.
+- Wniosek: haki są aktywne, ale gra nie wchodzi w te ścieżki w obserwowanym czasie. Nie wiem, na jakim ekranie stoi gra. Potrzebny jest sposób odczytu stanu bez zrzutu GDI (DirectX): np. log z pętli wątku pluginu, który odczytuje stan globalny (`ogame`, `gameMan`) i zapisuje go co kilka sekund.
+- Procesy zamknięte; oryginalna gra nietknięta.

@@ -33,8 +33,30 @@ void AppendLog(const char* message) {
 HOOKSPACE(Gothic_II_Addon, GetGameVersion() == Engine_G2A);
 #include "ZenGin/Gothic_II_Addon/API/oGame.h"
 #include "ZenGin/Gothic_II_Addon/API/zMenu.h"
+#include "ZenGin/Gothic_II_Addon/API/oGameManager.h"
 
 namespace GOTHIC_NAMESPACE {
+
+// Diagnostic: is the Union hook space active when hooks are created?
+// If it is not, CreateHook silently returns a no-op hook.
+static const bool g_hookSpaceDiag = [] {
+  char buf[160];
+  sprintf_s(buf, "zenbridge-native: HookSpace active=%d", (int)Union::HookSpace::GetCurrentInstance().IsActive());
+  AppendLog(buf);
+  return true;
+}();
+
+// Pre-gameplay hook: CGameManager::InitScreen_Menu (gothic-api signature).
+unsigned long g_initScreenMenus = 0;
+void __fastcall ZenBridgeInitScreenMenu(CGameManager* self, void* edx);
+auto InitScreenMenuHook = Union::CreateHook(
+    SIGNATURE_OF(&CGameManager::InitScreen_Menu), &ZenBridgeInitScreenMenu, Union::HookType::Hook_Detours);
+
+void __fastcall ZenBridgeInitScreenMenu(CGameManager* self, void* edx) {
+  ++g_initScreenMenus;
+  if (g_initScreenMenus == 1) AppendLog("zenbridge-native: first CGameManager::InitScreen_Menu (pre-gameplay)");
+  InitScreenMenuHook(self, edx);
+}
 
 // Menu hooks: run before any world is loaded (DevBridge uses the same pair).
 unsigned long g_menuHandleFrames = 0;
