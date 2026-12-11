@@ -751,11 +751,11 @@ TEST_CASE("geometry analysis computes areas and flags broken polygons") {
 TEST_CASE("spatial queries: near, box, surroundings") {
 	auto s = WorldSession::open("t", make_fixture("spatial.zen"));
 	// CHEST (10,0,5), GROUP (20,0,0), LAMP (21,3,0), FLAG (-4,1,2), LEVEL (0,0,0)
-	auto near = s->find_near({10, 0, 5}, 12.0f, std::nullopt, 10);
-	CHECK(near["total_matches"] == 3); // CHEST, LEVEL, GROUP
-	CHECK(near["objects"][0]["name"] == "CHEST");
-	CHECK(near["objects"][0]["distance"].get<double>() == doctest::Approx(0.0));
-	CHECK(near["objects"][1]["distance"].get<double>() <= near["objects"][2]["distance"].get<double>());
+	auto near_hits = s->find_near({10, 0, 5}, 12.0f, std::nullopt, 10);
+	CHECK(near_hits["total_matches"] == 3); // CHEST, LEVEL, GROUP
+	CHECK(near_hits["objects"][0]["name"] == "CHEST");
+	CHECK(near_hits["objects"][0]["distance"].get<double>() == doctest::Approx(0.0));
+	CHECK(near_hits["objects"][1]["distance"].get<double>() <= near_hits["objects"][2]["distance"].get<double>());
 
 	auto box = s->find_in_box({-5, -1, -1}, {1, 2, 3}, std::nullopt, 10);
 	CHECK(box["total_matches"] == 2); // LEVEL, FLAG

@@ -1143,10 +1143,10 @@ json WorldSession::find_in_box(const std::array<float, 3>& min, const std::array
 json WorldSession::surroundings(const std::string& id, float radius) const {
 	const auto& center = object(id);
 	std::array<float, 3> c {center.position.x, center.position.y, center.position.z};
-	auto near = find_near(c, radius, std::nullopt, 1000000);
+	auto near_set = find_near(c, radius, std::nullopt, 1000000);
 	std::map<std::string, size_t> by_type;
 	json nearest = json::array();
-	for (auto const& o : near["objects"]) {
+	for (auto const& o : near_set["objects"]) {
 		if (o["id"] == id) continue;
 		by_type[o["type"].get<std::string>()]++;
 		if (nearest.size() < 5) nearest.push_back(o);
@@ -1172,7 +1172,7 @@ json WorldSession::surroundings(const std::string& id, float radius) const {
 			spot = {{"id", id_of(&o)}, {"name", o.vob_name}, {"distance", std::sqrt(d)}};
 		}
 	});
-	return json {{"id", id}, {"radius", radius}, {"objects_in_radius", near["total_matches"].get<size_t>() - 1},
+	return json {{"id", id}, {"radius", radius}, {"objects_in_radius", near_set["total_matches"].get<size_t>() - 1},
 	             {"by_type", by_type}, {"nearest", nearest}, {"nearest_waypoint", waypoint},
 	             {"nearest_freepoint_spot", spot}};
 }
