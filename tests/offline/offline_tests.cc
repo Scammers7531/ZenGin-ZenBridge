@@ -1678,3 +1678,102 @@ TEST_CASE("asset catalog: priorities, duplicates, archive comparison, safe extra
 	CHECK_THROWS_AS(tc.thumbnail("T-C.TEX", 0, temp_dir() / "thumb0.tga"), OfflineError);
 	CHECK_THROWS_AS(tc.dependencies("T-C.TEX"), OfflineError); // TEX nie ma zależności
 }
+
+#include <chrono>
+
+namespace {
+// Syntetyczny duży świat: n_vobs obiektów w grupach po 100, siatka terenu (grid x grid pól), n_wp waypointów.
+std::unique_ptr<zenkit::World> make_large_world(size_t n_vobs, size_t grid, size_t n_wp) {
+	auto w = std::make_unique<zenkit::World>();
+	w->way_net = std::make_shared<zenkit::WayNet>();
+	auto& m = w->world_mesh;
+	zenkit::Material mat;
+	mat.name = "TERRAIN";
+	m.materials = {mat};
+	for (size_t z = 0; z <= grid; ++z) {
+		for (size_t x = 0; x <= grid; ++x) m.vertices.push_back({float(x * 100), float((x + z) % 7), float(z * 100)});
+	}
+	for (size_t z = 0; z < grid; ++z) {
+		for (size_t x = 0; x < grid; ++x) {
+			uint32_t v0 = static_cast<uint32_t>(z * (grid + 1) + x), v1 = v0 + 1, v2 = v0 + static_cast<uint32_t>(grid + 1), v3 = v2 + 1;
+			zenkit::Polygon p {};
+			p.material = 0;
+			p.index_offset = m.polygon_vertex_indices.size();
+			p.index_count = 4;
+			for (auto i : {v0, v2, v3, v1}) m.polygon_vertex_indices.push_back(i);
+			m.geometry.push_back(p);
+		}
+	}
+	std::shared_ptr<zenkit::VirtualObject> group;
+	for (size_t i = 0; i < n_vobs; ++i) {
+		if (i % 100 == 0) {
+			group = std::make_shared<zenkit::VirtualObject>();
+			group->vob_name = "GROUP_" + std::to_string(i / 100);
+			w->world_vobs.push_back(group);
+		}
+		auto v = std::make_shared<zenkit::VirtualObject>();
+		v->vob_name = "OBJ_" + std::to_string(i);
+		float x = float((i * 37) % (grid * 100)), z = float((i * 91) % (grid * 100));
+		v->position = {x, 5, z};
+		v->bbox.min = {x - 20, 0, z - 20};
+		v->bbox.max = {x + 20, 40, z + 20};
+		group->children.push_back(v);
+	}
+	std::vector<std::shared_ptr<zenkit::WayPoint>> pts;
+	for (size_t i = 0; i < n_wp; ++i) {
+		auto p = std::make_shared<zenkit::WayPoint>();
+		p->name = "WP_" + std::to_string(i);
+		p->position = {float((i % 100) * 50), 0, float((i / 100) * 50)};
+		p->free_point = true;
+		w->way_net->points.push_back(p);
+		pts.push_back(p);
+	}
+	for (size_t i = 1; i < n_wp; ++i) w->way_net->edges.emplace_back(pts[i - 1], pts[i]);
+	return w;
+}
+struct Stopwatch {
+	std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+	double ms() const { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
+};
+} // namespace
+
+TEST_CASE("performance on a synthetic large world (timings are printed; limits are generous)") {
+	const size_t n = 20000, grid = 100, n_wp = 5000;
+	Stopwatch sw;
+	auto world = make_large_world(n, grid, n_wp);
+	double t_build = sw.ms();
+	sw = Stopwatch {};
+	auto s = WorldSession::from_world("big", std::move(world));
+	double t_index = sw.ms();
+	std::vector<std::pair<std::string, double>> t;
+	auto time = [&](const char* name, auto&& fn) {
+		Stopwatch w;
+		fn();
+		t.push_back({name, w.ms()});
+	};
+	time("find_vobs(name)", [&] { CHECK(s->find_vobs(std::string("OBJ_199"), std::nullopt, std::nullopt, 50)["total_matches"].get<int>() > 0); });
+	time("find_near", [&] { CHECK(s->find_near({5000, 5, 5000}, 800.0f, std::nullopt, 100)["total_matches"].get<int>() >= 0); });
+	time("find_overlaps", [&] { (void)s->find_overlaps(std::nullopt, 0.0f, 10); });
+	time("raycast (10000 polygons)", [&] { CHECK(s->raycast({5000, 500, 5000}, {0, -1, 0}, 1000.0f)["hit"] == true); });
+	time("geometry_analysis", [&] { CHECK(s->geometry_analysis()["polygons"] == grid * grid); });
+	time("validate", [&] { CHECK(s->validate()["ok"] == true); });
+	time("waynet_summary", [&] { CHECK(s->waynet_summary()["waypoints"] == n_wp); });
+	time("waynet_analysis", [&] { CHECK(s->waynet_analysis(5)["components"] == 1); });
+	time("waypoint_path (5000 hops)", [&] { CHECK(s->waypoint_path("WP_0", "WP_4999")["found"] == true); });
+	time("fingerprint", [&] { (void)s->fingerprint(); });
+	s->begin_edit();
+	time("bulk_move 2000", [&] {
+		json ids = json::array();
+		for (int i = 2; i < 2002; ++i) ids.push_back("vob:" + std::to_string(i));
+		s->bulk_move(json {{"ids", ids}}, {1, 0, 0});
+	});
+	time("undo bulk_move", [&] { s->undo(1); });
+	time("add_object x200", [&] {
+		for (int i = 0; i < 200; ++i) s->add_object("zCVob", "NEW_" + std::to_string(i), {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt);
+	});
+	time("undo 200 adds", [&] { s->undo(200); });
+	s->rollback_edit();
+	std::cerr << "\n[perf] build=" << t_build << " ms, index=" << t_index << " ms (" << n << " VOb + groups)\n";
+	for (auto const& [name, ms] : t) std::cerr << "[perf] " << name << ": " << ms << " ms\n";
+	for (auto const& [name, ms] : t) CHECK_MESSAGE(ms < 60000.0, name);
+}

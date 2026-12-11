@@ -245,6 +245,24 @@ void WorldSession::reindex() {
 	}
 }
 
+void WorldSession::index_subtree(const std::shared_ptr<VirtualObject>& obj, const VirtualObject* parent) {
+	if (!obj) return;
+	if (id_of_.find(obj.get()) == id_of_.end()) {
+		id_of_[obj.get()] = allocate_id();
+		retained_.push_back(obj);
+	}
+	by_id_[id_of_[obj.get()]] = obj;
+	parent_of_[obj.get()] = parent;
+	for (auto const& ch : obj->children) index_subtree(ch, obj.get());
+}
+
+void WorldSession::unindex_subtree(const VirtualObject* obj) {
+	if (!obj) return;
+	for (auto const& ch : obj->children) unindex_subtree(ch.get());
+	if (auto it = id_of_.find(obj); it != id_of_.end()) by_id_.erase(it->second);
+	parent_of_.erase(obj);
+}
+
 std::string WorldSession::id_of(const VirtualObject* obj) const {
 	auto it = id_of_.find(obj);
 	return it == id_of_.end() ? std::string() : it->second;
@@ -286,7 +304,6 @@ void WorldSession::undo_all() {
 	while (cursor_ > 0) {
 		ops_[cursor_ - 1].undo();
 		--cursor_;
-		reindex();
 	}
 	ops_.clear();
 }
@@ -452,19 +469,17 @@ json WorldSession::waynet_summary() const {
 	const auto* wn = world_->way_net.get();
 	size_t main_list = 0, fp_named = 0, wp_named = 0, isolated = 0;
 	if (wn) {
+		std::unordered_map<const zenkit::WayPoint*, size_t> degree;
+		for (auto const& e : wn->edges) {
+			if (e.first) degree[e.first.get()]++;
+			if (e.second) degree[e.second.get()]++;
+		}
 		for (auto const& p : wn->points) {
 			if (!p) continue;
 			if (p->free_point) ++main_list;
 			if (p->name.rfind("FP_", 0) == 0) ++fp_named;
 			if (p->name.rfind("WP_", 0) == 0) ++wp_named;
-			bool connected = false;
-			for (auto const& e : wn->edges) {
-				if (e.first == p || e.second == p) {
-					connected = true;
-					break;
-				}
-			}
-			if (!connected) ++isolated;
+			if (!degree.count(p.get())) ++isolated;
 		}
 	}
 	return json {
@@ -485,16 +500,18 @@ json WorldSession::list_waypoints(bool main_list_only, size_t limit, size_t offs
 	size_t total = 0;
 	const auto* wn = world_->way_net.get();
 	if (wn) {
+		std::unordered_map<const zenkit::WayPoint*, size_t> degrees;
+		for (auto const& e : wn->edges) {
+			if (e.first) degrees[e.first.get()]++;
+			if (e.second) degrees[e.second.get()]++;
+		}
 		for (size_t i = 0; i < wn->points.size(); ++i) {
 			const auto& p = wn->points[i];
 			if (!p) continue;
 			if (main_list_only && !p->free_point) continue;
 			++total;
 			if (total <= offset || items.size() >= limit) continue;
-			size_t degree = 0;
-			for (auto const& e : wn->edges) {
-				if (e.first == p || e.second == p) ++degree;
-			}
+			size_t degree = degrees.count(p.get()) ? degrees[p.get()] : 0;
 			items.push_back({
 			    {"id", p->name},
 			    {"name", p->name},
@@ -771,7 +788,6 @@ json WorldSession::undo(size_t steps) {
 		while (cursor_ > 0 && ops_[cursor_ - 1].group == group) {
 			ops_[cursor_ - 1].undo();
 			--cursor_;
-			reindex();
 		}
 		++done;
 	}
@@ -786,7 +802,6 @@ json WorldSession::redo(size_t steps) {
 		while (cursor_ < ops_.size() && ops_[cursor_].group == group) {
 			ops_[cursor_].redo();
 			++cursor_;
-			reindex();
 		}
 		++done;
 	}
@@ -811,7 +826,6 @@ void WorldSession::rollback_to(size_t mark) {
 	while (cursor_ > mark) {
 		ops_[cursor_ - 1].undo();
 		--cursor_;
-		reindex();
 	}
 	ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(mark), ops_.end());
 }
@@ -833,7 +847,10 @@ WorldSession::Slot WorldSession::detach(const std::shared_ptr<VirtualObject>& ob
 	auto pos = std::find_if(list.begin(), list.end(),
 	                        [&](const std::shared_ptr<VirtualObject>& c) { return c.get() == obj.get(); });
 	slot.index = static_cast<size_t>(pos - list.begin());
-	if (pos != list.end()) list.erase(pos);
+	if (pos != list.end()) {
+		list.erase(pos);
+		unindex_subtree(obj.get());
+	}
 	return slot;
 }
 
@@ -841,6 +858,7 @@ void WorldSession::attach(const std::shared_ptr<VirtualObject>& obj, const Slot&
 	auto& list = slot.parent ? slot.parent->children : world_->world_vobs;
 	auto index = std::min(slot.index, list.size());
 	list.insert(list.begin() + static_cast<std::ptrdiff_t>(index), obj);
+	index_subtree(obj, slot.parent.get());
 }
 
 json WorldSession::set_property(const std::string& id, const std::string& field, const json& value) {
@@ -1077,7 +1095,7 @@ json WorldSession::add_object(const std::string& type,
 	std::string new_id = allocate_id();
 	retained_.push_back(obj);
 	id_of_[obj.get()] = new_id;
-	reindex();
+	index_subtree(obj, parent.get());
 	{
 		auto slot = slot_of(obj);
 		push_op([this, obj]() { detach(obj); }, [this, obj, slot]() { attach(obj, slot); });
@@ -1111,7 +1129,6 @@ json WorldSession::remove_object(const std::string& id, bool recursive) {
 	// Odłączenie od rodzica lub od korzeni świata; obiekt pozostaje w pamięci (retained_) do cofnięcia.
 	auto slot = detach(obj);
 	push_op([this, obj, slot]() { attach(obj, slot); }, [this, obj]() { detach(obj); });
-	reindex();
 	record({"remove_object", id, "", before, nullptr});
 	return json {{"id", id}, {"removed_count", removed}};
 }
@@ -1175,7 +1192,7 @@ json WorldSession::duplicate_object(const std::string& id, const std::array<floa
 		for (auto const& c : o->children) assign(c);
 	};
 	assign(clone);
-	reindex();
+	index_subtree(clone, parent);
 	{
 		auto slot = slot_of(clone);
 		push_op([this, clone]() { detach(clone); }, [this, clone, slot]() { attach(clone, slot); });
@@ -1352,7 +1369,6 @@ template <class Fn> json WorldSession::atomically(Fn&& fn) {
 		while (cursor_ > mark) {
 			ops_[cursor_ - 1].undo();
 			--cursor_;
-			reindex();
 		}
 		ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(mark), ops_.end());
 		throw;
@@ -1920,7 +1936,7 @@ json WorldSession::import_prefab(const std::filesystem::path& path, std::optiona
 			prep(root);
 			auto& list = parent ? parent->children : world_->world_vobs;
 			list.push_back(root);
-			reindex();
+			index_subtree(root, parent.get());
 			auto slot = slot_of(root);
 			push_op([this, root]() { detach(root); }, [this, root, slot]() { attach(root, slot); });
 			ids.push_back(id_of(root.get()));
@@ -2224,7 +2240,7 @@ json WorldSession::reparent_object(const std::string& id, const std::optional<st
 	auto old_slot = detach(obj);
 	auto& list = parent ? parent->children : world_->world_vobs;
 	list.push_back(obj);
-	reindex();
+	index_subtree(obj, parent.get());
 	auto new_slot = slot_of(obj);
 	push_op([this, obj, old_slot]() { detach(obj); attach(obj, old_slot); },
 	        [this, obj, new_slot]() { detach(obj); attach(obj, new_slot); });
@@ -2416,7 +2432,7 @@ json WorldSession::copy_objects_from(const WorldSession& source, const std::vect
 			};
 			prep(root);
 			(parent ? parent->children : world_->world_vobs).push_back(root);
-			reindex();
+			index_subtree(root, parent.get());
 			auto slot = slot_of(root);
 			push_op([this, root]() { detach(root); }, [this, root, slot]() { attach(root, slot); });
 			out.push_back(id_of(root.get()));

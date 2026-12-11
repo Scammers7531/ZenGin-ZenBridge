@@ -188,6 +188,8 @@ private:
 
 	static std::unique_ptr<zenkit::World> load_world(const std::filesystem::path& path, zenkit::GameVersion& version);
 	void reindex();
+	void index_subtree(const std::shared_ptr<zenkit::VirtualObject>& obj, const zenkit::VirtualObject* parent);
+	void unindex_subtree(const zenkit::VirtualObject* obj);
 	void assign_ids_from_scratch();
 	[[nodiscard]] const zenkit::VirtualObject& object(const std::string& id) const;
 	[[nodiscard]] std::shared_ptr<zenkit::VirtualObject> shared_object(const std::string& id) const;
