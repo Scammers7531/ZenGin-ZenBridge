@@ -1,5 +1,7 @@
 # Kontrakt integracyjny backendów ZenBridge (szkic 1.0)
 
+[English version](NATIVE_BACKEND_CONTRACT.en.md)
+
 Stan na 2026-12-11. Dokument opisuje, co musi spełnić każdy backend (offline, w przyszłości natywny), aby agent AI korzystał z jednego interfejsu. **Nie opisuje implementacji ZenGin i nie zawiera atrap.** Polecenia zarezerwowane dla backendu natywnego nie są zaimplementowane w offline.
 
 ## Zasady

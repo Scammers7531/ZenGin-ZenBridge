@@ -6,6 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-11 — offline backend, stages 4–6
+- 89 commands ([docs/COMMANDS_OFFLINE.md](docs/COMMANDS_OFFLINE.md), Polish): WayNet analysis/merge/rename, VOb relations (reparent, references, safe rename, groups, copy between worlds), atomic `batch` with `dry_run`, journal/replay, paging, protocol versioning, VDF catalog with priorities and safe extraction, polygon/material editing, bbox and mover keyframes, collision queries with a grid index for raycast.
+- Save goes through a temporary file with child-process verification and atomic rename; optional source backup with checksum; file-size limit on open.
+- Release criterion for 1.0 recorded (functional equivalence with Spacer II) with [docs/SPACER_PARITY_MATRIX.en.md](docs/SPACER_PARITY_MATRIX.en.md).
+- Synthetic tests only (53 cases); CI on Linux, ASan/UBSan and Windows/MSVC. Not tested on real worlds; save stays experimental and disabled by default.
+
 ### 2026-12-11 — offline backend (src/offline)
 - Added [docs/OFFLINE_BACKEND.en.md](docs/OFFLINE_BACKEND.en.md) (summary; the Polish `docs/OFFLINE_BACKEND.md` is authoritative): read-only world sessions, queries, edit sessions with change reports, JSON command interface (24 commands).
 - Added [scripts/fetch-zenkit.sh](scripts/fetch-zenkit.sh): repeatable fetch of ZenKit `b2fb9e19`, submodules and `patches/zenkit/`, with a git tree check.

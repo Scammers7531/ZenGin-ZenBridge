@@ -4,6 +4,8 @@ Stan: 2026-12-11. Dokument roboczy służący do oceny gotowości do wydania 1.0
 
 ## Jak czytać macierz
 
+[English version](SPACER_PARITY_MATRIX.en.md)
+
 **Kryterium 1.0:** pełna równoważność funkcjonalna ze Spacerem II dla Gothic II Noc Kruka, z dostępem programowym dla agentów AI. Nie odtwarzamy GUI, tylko możliwości edytorskie.
 
 **Źródło listy funkcji (test statyczny):** nie dysponujemy kodem ani dokumentacją oryginalnego Spacer2.exe. Listę funkcji zbudowano z eksportów `Extern_*` pluginu SpacerNET_Union (`5b83682d`, 183 unikalne nazwy znalezione w kodzie), który według własnego README oferuje „prawie tę samą funkcjonalność co oryginalny edytor" plus dodatki. **Hipoteza:** Spacer.NET pokrywa funkcje Spacera II. Pozycje dostępne w Spacerze II, a nieobecne w Spacer.NET, trzeba dopisać po przeglądzie dokumentacji G2MDK/Spacera II lub po teście lokalnym.
