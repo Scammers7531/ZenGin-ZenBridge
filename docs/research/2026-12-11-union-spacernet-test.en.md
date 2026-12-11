@@ -15,3 +15,9 @@ Status: **confirmed** (launch and opening a world in the editor), **static test*
 - The rendering and camera were not verified (DirectX output is not captured by GDI).
 
 See the Polish report for details and next steps.
+
+## Second save attempt (2026-12-11, evening)
+
+- The test world reopened from `_WORK/DATA/Worlds` (confirmed title `Spacer.NET (1.60) OLDWORLD_TEST_IN.ZEN`).
+- File > Save ZEN selected via keyboard (confirmed by screenshot). **Negative:** no save dialog appeared, the editor stopped responding (CPU ~330 s) and wrote no file. Input world unchanged (SHA-256 `618B1F7D…`). Process stopped.
+- Native save remains unconfirmed; the cause must be investigated before priorities 4–9.

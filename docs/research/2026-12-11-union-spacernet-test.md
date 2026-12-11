@@ -41,3 +41,10 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 1. Zapis do nowego pliku w `_WORK/DATA/Worlds/` wykonać przez bezpieczne działanie w menu (np. klawiatura po ustawieniu fokusu lub zrzut przed kliknięciem), bez kliknięć w okno zamknięcia.
 2. Porównać wynik z oryginałem (liczba VOB, struktura) i z odczytem ZenKit.
 3. Zidentyfikować w `SPACERUNIONNET.DLL` / `shw32.dll` mechanizmy inicjalizacji wtyczki, zamiast zgadywać adresy hooków.
+
+## Druga próba zapisu (2026-12-11, wieczór)
+
+- Świeże uruchomienie kopii testowej; świat `OLDWORLD_TEST_IN.ZEN` otwarty ponownie z `_WORK/DATA/Worlds` (okno Otwieranie po chwili się pojawiło, nazwę pliku wpisano klawiaturą). Potwierdzone: tytuł okna `Spacer.NET (1.60) OLDWORLD_TEST_IN.ZEN`.
+- Zapis przez klawiaturę: menu File otwarte, pozycje przechodzone strzałkami (wyłączone Merge są pomijane przy nawigacji, zaznaczenie sprawdzone zrzutami), wybrano **Save ZEN…**.
+- **Wynik: negatywny.** Nie pojawiło się okno zapisu, edytor przestał odpowiadać ("brak odpowiedzi") z CPU ~330 s i nie zapisał żadnego pliku. Wejście (SHA-256 `618B1F7D…`) nie zmienione. Proces zakończony, brak procesów gry.
+- Wniosek: Save ZEN w tej wersji Spacer.NET wiesza się w kopii, więc zapis natywny nie jest jeszcze potwierdzony. Kolejne kroki: zbadać przyczynę (np. brak wymaganych plików w `_WORK`, dialog zapisu poza ekranem), a dopiero potem wrócić do priorytetów 4–9.
