@@ -6,6 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-11 — przyczyny różnic zapisu i natywny zapis Spacer.NET
+- Ustalono przyczyny wszystkich różnic zapisu ZenKit 1.3.0 i odróżniono utratę danych od zmian reprezentacji, kolejności i identyfikatorów.
+- Przeanalizowano natywne otwieranie, edycję (ASCII_PROPS) i zapis światów w SpacerNET_Union; opisano warianty adaptacji bez forka i hybrydę ZenKit + ZenGin.
+- Zaktualizowano rekomendację architektury: własna bezstratna warstwa zapisu nie jest przesądzona.
+- Raport: `docs/research/2026-12-11-native-save-spacernet.md`.
+
 ### 2026-12-11 — światy testowe i badanie ZenKit
 - Wypakowano światy Gothic II (NK i klasyczne) z `Worlds*.vdf` narzędziem GothicVDFS 2.6 do `sandbox/worlds/` z SHA-256 i pochodzeniem; oryginalne archiwa niezmienione.
 - Zbudowano ZenKit 1.3.0 poza drzewem i prototyp badawczy `research/zenkit-probe/` (zkprobe, niezależny bsdump, skrypt round-trip).

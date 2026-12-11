@@ -4,6 +4,9 @@ Stan na 2026-12-11.
 
 - ZenBridge nie ma implementacji produktu; wszystkie funkcje edytora są planowane.
 - **Zapis ZenKit 1.3.0 (`World::save()`) jest stratny** dla pełnych światów G2/NK: błędne nazwy kluczy (dźwięki, movery, triggerList), przekodowane packed zCVob (`bias`, `ambient`), uszkodzone `colorAniList`, wersje wizualizacji = 0, dryf indeksów wielokątów, brak idempotencji. Na MSVC zapis bez łatki kończy się awarią (`strftime %-d`). ZenKit zapisuje nazwę użytkownika Windows w nagłówku.
+- Przyczyny różnic zapisu ZenKit są zlokalizowane w kodzie (zob. [badanie](research/2026-12-11-native-save-spacernet.md)); poprawki nie zostały jeszcze wykonane ani przetestowane.
+- Natywny backend ZenGin (Union) wymaga Union runtime, który nie jest zainstalowany; budowa samego Spacer.NET wymagałaby pakietu .NET Framework 4.0 i zestawu `v140_xp` (oba nieobecne).
+- Skutki błędnych nazw kluczy BIN_SAFE dla silnika (odczyt po nazwie) to hipoteza — niesprawdzona w Spacerze/grze.
 - ZenKit pomija nieznane klasy VObów razem z poddrzewem i nie zachowuje nieznanych pól — ryzyko dla światów z modów.
 - ZenKit nie kompiluje świata (BSP, oświetlenie); edycja geometrii offline nie jest możliwa bez dodatkowej pracy lub backendu silnikowego.
 - Wyników zapisu nie sprawdzono w Spacerze ani w grze (wymaga zgody właściciela).

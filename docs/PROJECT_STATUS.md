@@ -9,16 +9,18 @@
 - **Światy testowe**: GothicVDFS 2.6 wypakował 10 plików ZEN (NK: NEWWORLD, OLDWORLD, ADDONWORLD; G2 klasyczny: NEWWORLD, OLDWORLD, DRAGONISLAND; 4 prefaby) do `sandbox/worlds/` z SHA-256 i pochodzeniem; `Worlds*.vdf` niezmienione.
 - **Odczyt ZenKit 1.3.0** (MIT, x64) — 6/6 pełnych światów bez ostrzeżeń; liczby obiektów zgodne z niezależnym czytnikiem `bsdump`.
 - **Zapis ZenKit** — sprawdzony round-trip: na Windows wymaga łatki (`strftime`), a po niej zmienia dane (klucze dźwięków/moverów, packed zCVob, `colorAniList`, wersje wizualizacji, indeksy wielokątów); uszkodzenia narastają z każdym zapisem. Szczegóły: [badanie](research/2026-12-11-zenkit-worlds.md).
-- Rekomendacja architektury przygotowana: [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Przyczyny różnic zapisu ZenKit** ustalone w kodzie (15 pozycji; rzeczywista utrata: indeksy wielokątów NK, bitpole zCVob, `colorAniList`, nieznane klasy, a dla silnika prawdopodobnie błędne klucze). Przeanalizowano natywny zapis i edycję w SpacerNET_Union oraz hybrydę ZenKit + ZenGin: [badanie](research/2026-12-11-native-save-spacernet.md).
+- Rekomendacja architektury (hybryda, bez przesądzania o własnej warstwie zapisu): [ARCHITECTURE.md](ARCHITECTURE.md).
 - Dokumentacja PL/EN, prototyp badawczy `research/zenkit-probe/`.
 
 ## Nie wykonano lub nie zweryfikowano
 - Brak kodu produktu (CLI, parser, zapis ZEN).
 - Wyniki zapisu nie były sprawdzane w Spacerze ani w grze (wymaga zgody; zakres w raporcie badania).
 - Nie zbadano zapisu ZenKit w formacie ASCII/BINARY ani zachowania przy klasach spoza G2 (mody).
+- Union runtime nie jest zainstalowany (wymagany dla natywnego backendu); brak wydania binarnego Spacer.NET.
 - G2MDK nie jest zainstalowany (niepotrzebny do wypakowania światów).
 - Architektura, język, system budowania i licencja czekają na decyzję właściciela.
 
 ## Ocena gotowości
 
-**GOTOWE** do rozpoczęcia rozwoju w zakresie analizy tylko do odczytu (odczyt, zapytania, walidacja, diff) na ZenKit. **WARUNKOWO GOTOWE** dla zapisu światów: wymaga decyzji o architekturze, własnej bezstratnej warstwy zapisu i testów w silniku. Szczegóły: [ROADMAP](ROADMAP.md).
+**GOTOWE** do rozpoczęcia rozwoju w zakresie analizy tylko do odczytu (odczyt, zapytania, walidacja, diff) na ZenKit. **WARUNKOWO GOTOWE** dla zapisu światów: wymaga decyzji o architekturze, poprawek zapisu ZenKit lub natywnego backendu ZenGin oraz testów w silniku. Szczegóły: [ROADMAP](ROADMAP.md).

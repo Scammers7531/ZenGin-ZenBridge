@@ -6,6 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-11 — save differences and native Spacer.NET saving
+- Located the causes of all ZenKit 1.3.0 save differences and separated data loss from representation, order and identifier changes.
+- Analysed native world loading, property editing (ASCII_PROPS) and saving in SpacerNET_Union; described no-fork adaptation options and a ZenKit + ZenGin hybrid.
+- Updated the architecture recommendation: a custom lossless writer is not a foregone conclusion.
+- Report: `docs/research/2026-12-11-native-save-spacernet.md`.
+
 ### 2026-12-11 — test worlds and ZenKit research
 - Extracted Gothic II worlds (NotR and classic) from `Worlds*.vdf` with GothicVDFS 2.6 into `sandbox/worlds/` with SHA-256 and provenance; original archives unchanged.
 - Built ZenKit 1.3.0 out of tree and the research prototype `research/zenkit-probe/` (zkprobe, independent bsdump, round-trip script).

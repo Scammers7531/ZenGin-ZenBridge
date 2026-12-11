@@ -20,6 +20,8 @@
 - [x] ZenKit: odczyt potwierdzony na 6 światach; zapis stratny (zob. [badanie](research/2026-12-11-zenkit-worlds.md)).
 - [x] Niezależny czytnik BIN_SAFE (`research/zenkit-probe/bsdump`) i porównanie z ZenKit.
 - [x] Porównanie ZenKit / Union API / Spacer.NET i rekomendacja ([ARCHITECTURE.md](ARCHITECTURE.md)).
+- [x] Przyczyny różnic zapisu ZenKit, analiza natywnego zapisu w SpacerNET_Union, wariant hybrydowy ([badanie](research/2026-12-11-native-save-spacernet.md)).
+- [ ] Poprawki ZenKit w kopii badawczej i ponowny round-trip.
 - [ ] Weryfikacja wyników round-trip w Spacerze i grze na osobnej kopii (wymaga zgody).
 - [ ] Zapis ZenKit w ASCII/BINARY i światy z modów (opcjonalnie).
 
