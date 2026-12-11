@@ -45,6 +45,28 @@
       "license_file": null,
       "license_observed": null,
       "reuse_status": "No license found; community template, not the official Union SDK. Do not reuse or redistribute without permission."
+    },
+    {
+      "name": "gothic-api",
+      "repository": "https://gitlab.com/union-framework/gothic-api.git",
+      "commit": "6e554b0acb199c9544037fb7136e07fad44a2fc4",
+      "license_file": "LICENSE",
+      "license_observed": "BSD-3-Clause",
+      "use": "Engine addresses and headers for Gothic II NotR; research only, not copied to src/."
+    },
+    {
+      "name": "union-api",
+      "repository": "https://gitlab.com/union-framework/union-api.git",
+      "commit": "167c5573653a8d89c1fee01865b1ac4502935e3f",
+      "license_file": "LICENSE",
+      "license_observed": "BSD-3-Clause",
+      "use": "Built out of tree (x86) for the engine test; source only, no runtime in the repository.",
+      "submodules": [
+        {"path": "dependencies/detours", "repository": "https://github.com/microsoft/Detours.git", "commit": "e4bfd6b03e50de46b47abfbd1e46b384f0c5f833", "license_observed": "MIT"},
+        {"path": "dependencies/zlib", "repository": "https://github.com/madler/zlib.git", "commit": "51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf", "license_observed": "zlib"},
+        {"path": "dependencies/ogg", "repository": "https://github.com/xiph/ogg.git", "commit": "e1774cd77f471443541596e09078e78fdc342e4f", "license_observed": "BSD-3-Clause (Xiph.org COPYING)"},
+        {"path": "dependencies/vorbis", "repository": "https://github.com/xiph/vorbis.git", "commit": "bb4047de4c05712bf1fd49b9584c360b8e4e0adf", "license_observed": "BSD-3-Clause (Xiph.org COPYING)"}
+      ]
     }
   ]
 }

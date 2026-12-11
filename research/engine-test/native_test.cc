@@ -27,7 +27,8 @@ void** g_ogame = reinterpret_cast<void**>(0x00AB0884);                  // oCGam
 
 const int kWarmupFrames = 900;          // liczba wywolan Run przed testem (menu/intro moze trwac dlugo)
 const int kZWldEditorCompiled = 1;      // zWLD_SAVE_EDITOR_COMPILED
-const char kLogPath[] = "C:\\Users\\Zengine\\Desktop\\ZenBridge\\sandbox\\engine-test\\engine-test-log.txt";
+// Ścieżka względna do katalogu roboczego gry (np. game\System w kopii testowej); bez ścieżek maszyny.
+const char kLogPath[] = "engine-test-log.txt";
 const char kWorldIn[] = "OLDWORLD_TEST_IN.ZEN";
 const char kWorldOut[] = "OLDWORLD_TEST_OUT.ZEN";
 

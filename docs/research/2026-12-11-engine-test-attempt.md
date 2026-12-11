@@ -55,5 +55,5 @@ Hook na funkcję wywoływaną w każdej klatce gry, która działa też w menu i
 ## Pliki
 
 - `research/engine-test/native_test.cc`, `research/engine-test/inject.cc` (prototypy badawcze, nie część produktu).
-- Log próby: `sandbox/engine-test/engine-test-log.txt` (lokalny, nie publikować).
+- Log próby: `engine-test-log.txt` w katalogu roboczym gry w kopii testowej (lokalny, nie publikować). Plugin z trzech prób był zbudowany ze ścieżką bezwzględną; w repozytorium zapisano ścieżkę względną, bez ścieżek maszyny.
 - Stan `reference/apis/union-api` nie zmieniony (0 zmian w drzewie).

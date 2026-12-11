@@ -6,6 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-11 — przygotowanie do pracy w chmurze
+- Dodano [docs/CLOUD_HANDOFF.md](docs/CLOUD_HANDOFF.md) (PL, obowiązujący) i wersję EN: stan projektu, wyniki badań, zadania możliwe bez gry, zasady publikacji.
+- Dodano lokalizacje i rewizje referencji oraz zależności Union API do [docs/REFERENCE_SOURCES.lock.json](docs/REFERENCE_SOURCES.lock.json) (Gothic API, Union API, Detours, zlib, ogg, vorbis) z licencjami.
+- Trzecia próba testu w silniku (plugin z hookiem `CGameManager::Run`, wyłączone filmy intro w kopii): plugin się załadował, ale nie zaobserwowano pętli gry; OLDWORLD nie został wczytany ani zapisany. Wynik negatywny z przyczyną nieustaloną: [docs/research/2026-12-11-engine-test-attempt.md](docs/research/2026-12-11-engine-test-attempt.md).
+- Poprawiono ścieżkę do patcha ZenKit w tym wpisie oraz usunięto ścieżkę prywatną z kodu prototypu testu.
+
 ### 2026-12-11 — fundamentalna wizja projektu
 - Zapisano decyzję właściciela o fundamentalnej wizji: ZenBridge to niezależny, publiczny edytor światów Gothica dla agentów AI (programowy odpowiednik Spacera), z podglądem 3D renderowanym preferencyjnie przez ZenGin, pełną dostępnością programową, integracją istniejących narzędzi i preferowaną architekturą hybrydową ([docs/DECISIONS.md](docs/DECISIONS.md), [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md)).
 - Zaktualizowano README, AGENTS, PROJECT, PROJECT_GOALS, ARCHITECTURE, FEATURES, AI_USAGE, ROADMAP i PROJECT_STATUS; PROJECT_VISION, FEATURES i AI_USAGE przepisano po polsku.
@@ -13,7 +19,7 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Nie rozpoczęto implementacji.
 
 ### 2026-12-11 — poprawki zapisu ZenKit, eksporty SpacerNET i macierz
-- Naprawiono siedem błędów zapisu ZenKit w kopii badawczej (łatka esearch/zenkit-probe/zenkit-write-fixes.patch); round-trip 6 światów bez błędów odczytu, liczba różniących się linii zrzutu spadła do 63–235 na świat.
+- Naprawiono siedem błędów zapisu ZenKit w kopii badawczej (łatka research/zenkit-probe/zenkit-write-fixes.patch); round-trip 6 światów bez błędów odczytu, liczba różniących się linii zrzutu spadła do 63–235 na świat.
 - Otwarte: rekordy dataRaw, pozycja kamery originalPose, chunk B020 i C000.
 - Przeanalizowano 180 eksportów i 104 wywołania UI SpacerNET_Union; opisano ASCII_PROPS, podział operacji i plan v1 (raport: docs/research/2026-12-11-zenkit-fixes-and-matrix.md).
 - Union runtime nie został zainstalowany; wymaga zgody właściciela na pobranie podmodułów.

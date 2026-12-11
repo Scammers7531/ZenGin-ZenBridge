@@ -3,6 +3,8 @@
 **Etap: przygotowanie zakończone; gotowe do rozpoczęcia rozwoju (pierwszy etap: analiza tylko do odczytu).** Implementacja produktu nie rozpoczęta. Stan na 2026-12-11.
 
 ## Wykonano i zweryfikowano
+- Przygotowano przekazanie do pracy w chmurze: [CLOUD_HANDOFF.md](CLOUD_HANDOFF.md) (stan, wyniki, referencje z rewizjami i licencjami w [REFERENCE_SOURCES.lock.json](REFERENCE_SOURCES.lock.json), zadania bez gry).
+- Trzy próby testu natywnego w kopii gry: plugin się ładuje i instaluje hook, ale pętla gry nie jest obserwowana; OLDWORLD nie został wczytany. **Brak porównania natywnego z ZenKit** ([raport](research/2026-12-11-engine-test-attempt.md)).
 - Historia Git zachowana; lokalny `main` zawiera prace przygotowawcze (fast-forward, bez push).
 - Bajtowo zgodna kopia testowa Gothic II 2.6 (435 plików, 3 993 244 597 B; SHA-256).
 - Współdzielony toolchain przeszedł `scripts/verify-toolchain.ps1` (VS Build Tools 17.14.46, MSVC 14.44.35207, SDK 10.0.22621, CMake 3.31.9, Ninja 1.12.1).
