@@ -4,6 +4,7 @@
 #include "offline/fingerprint.hh"
 #include "offline/process.hh"
 #include "offline/vob_types.hh"
+#include "offline/waynet_analysis.hh"
 
 #include <zenkit/Archive.hh>
 #include <zenkit/Material.hh>
@@ -2090,6 +2091,81 @@ json WorldSession::place_on_ground(const std::string& id, float offset_y, bool w
 	auto res = move_object(id, {obj->position.x, y, obj->position.z}, false, with_children);
 	res["ground"] = hit;
 	return res;
+}
+
+// ---------------------------------------------------------------------------
+// Analiza i import WayNet
+// ---------------------------------------------------------------------------
+
+namespace {
+const zenkit::WayNet& require_net(const zenkit::World& w) {
+	if (!w.way_net) throw OfflineError("no_waynet", "świat nie ma WayNet");
+	return *w.way_net;
+}
+} // namespace
+
+json WorldSession::waynet_analysis(size_t limit) const { return analyze_waynet(require_net(*world_), limit); }
+json WorldSession::nearest_waypoints(const std::array<float, 3>& pos, size_t k, float max_distance) const {
+	return zenbridge::offline::nearest_waypoints(require_net(*world_), pos, k, max_distance);
+}
+json WorldSession::waypoint_path(const std::string& from, const std::string& to) const {
+	return zenbridge::offline::waypoint_path(require_net(*world_), from, to);
+}
+json WorldSession::waypoint_reachable(const std::string& from, size_t limit) const {
+	return zenbridge::offline::waypoint_reachable(require_net(*world_), from, limit);
+}
+json WorldSession::waynet_export() const { return export_waynet(require_net(*world_)); }
+
+json WorldSession::waynet_import(const json& data, bool skip_existing) {
+	require_edit("waynet_import");
+	if (!data.is_object() || !data.contains("nodes") || !data["nodes"].is_array() || !data.contains("edges") ||
+	    !data["edges"].is_array()) {
+		throw OfflineError("invalid_params", "data musi mieć format zenbridge-waynet-1 (nodes, edges)");
+	}
+	return atomically([&]() {
+		size_t added = 0, skipped = 0, edges = 0, edges_skipped = 0;
+		for (auto const& n : data["nodes"]) {
+			if (!n.is_object() || !n.contains("name") || !n["name"].is_string() || !n.contains("position") ||
+			    !n["position"].is_array() || n["position"].size() != 3) {
+				throw OfflineError("invalid_params", "węzeł wymaga name (tekst) i position [x,y,z]");
+			}
+			auto name = n["name"].get<std::string>();
+			bool exists = false;
+			if (world_->way_net) {
+				for (auto const& p : world_->way_net->points) exists = exists || (p && p->name == name);
+			}
+			if (exists) {
+				if (!skip_existing) throw OfflineError("waypoint_exists", "waypoint o tej nazwie już istnieje", {{"name", name}});
+				++skipped;
+				continue;
+			}
+			std::array<float, 3> pos, dir {0, 0, 1};
+			for (size_t i = 0; i < 3; ++i) {
+				if (!n["position"][i].is_number()) throw OfflineError("invalid_params", "position: wymagane liczby");
+				pos[i] = n["position"][i].get<float>();
+			}
+			if (n.contains("direction") && n["direction"].is_array() && n["direction"].size() == 3) {
+				for (size_t i = 0; i < 3; ++i) dir[i] = n["direction"][i].get<float>();
+			}
+			bool in_main = n.value("in_main_list", true);
+			add_waypoint(name, pos, dir, in_main);
+			++added;
+		}
+		for (auto const& e : data["edges"]) {
+			if (!e.is_object() || !e.contains("a") || !e.contains("b") || !e["a"].is_string() || !e["b"].is_string()) {
+				throw OfflineError("invalid_params", "krawędź wymaga a i b (nazwy)");
+			}
+			auto a = e["a"].get<std::string>(), b = e["b"].get<std::string>();
+			auto pa = find_waypoint(a), pb = find_waypoint(b);
+			if (find_edge(pa.get(), pb.get()) >= 0) {
+				++edges_skipped;
+				continue;
+			}
+			connect_waypoints(a, b);
+			++edges;
+		}
+		return json {{"added_waypoints", added}, {"skipped_waypoints", skipped}, {"added_edges", edges}, {"skipped_edges", edges_skipped}};
+	});
 }
 
 } // namespace zenbridge::offline

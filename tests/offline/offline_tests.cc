@@ -1358,3 +1358,78 @@ TEST_CASE("specialised VOb properties can be set and survive a verified save") {
 	CHECK(fs::exists(out));
 	CHECK(saved.contains("verification"));
 }
+
+namespace {
+std::unique_ptr<zenkit::World> make_net_world() {
+	auto w = std::make_unique<zenkit::World>();
+	w->way_net = std::make_shared<zenkit::WayNet>();
+	auto mk = [&](const char* n, float x, float z) {
+		auto p = std::make_shared<zenkit::WayPoint>();
+		p->name = n;
+		p->position = {x, 0, z};
+		p->free_point = true;
+		w->way_net->points.push_back(p);
+		return p;
+	};
+	auto a = mk("A", 0, 0), b = mk("B", 10, 0), c = mk("C", 10, 10), d = mk("D", 100, 0), e = mk("E", 100, 5);
+	auto f = mk("F", 500, 500);
+	auto g1 = mk("G", 1, 1);
+	auto g2 = mk("G", 2, 2);
+	(void)f; (void)g1; (void)g2;
+	auto& ed = w->way_net->edges;
+	ed.emplace_back(a, b);
+	ed.emplace_back(b, c);
+	ed.emplace_back(a, c); // skrót A-C (długość ~14.1 < 20)
+	ed.emplace_back(d, e);
+	ed.emplace_back(a, a);   // pętla
+	ed.emplace_back(b, a);   // powtórzona (odwrócona A-B)
+	return w;
+}
+} // namespace
+
+TEST_CASE("waynet analysis, nearest, path, reachability, export and import") {
+	auto s = WorldSession::from_world("n", make_net_world());
+	auto an = s->waynet_analysis(50);
+	CHECK(an["duplicate_names"] == 1);
+	CHECK(an["self_loops"] == 1);
+	CHECK(an["repeated_edges"] == 1);
+	CHECK(an["isolated_points"] == 3); // F, G, G
+	CHECK(an["components"] == 5);      // {A,B,C} {D,E} F G G
+	CHECK(an["largest_components"][0]["size"] == 3);
+
+	auto near_wp = s->nearest_waypoints({9, 0, 1}, 2, -1.0f);
+	CHECK(near_wp["items"][0]["name"] == "B");
+	CHECK(s->nearest_waypoints({9, 0, 1}, 5, 3.0f)["returned"] == 1);
+
+	auto path = s->waypoint_path("A", "C");
+	CHECK(path["found"] == true);
+	CHECK(path["hops"] == 1); // skrót
+	CHECK(path["length"].get<double>() == doctest::Approx(std::sqrt(200.0)));
+	CHECK(s->waypoint_path("A", "D")["found"] == false);
+	CHECK_THROWS_AS(s->waypoint_path("A", "NIE_MA"), OfflineError);
+	CHECK(s->waypoint_reachable("A", 10)["reachable"] == 3);
+
+	auto exported = s->waynet_export();
+	CHECK(exported["format"] == "zenbridge-waynet-1");
+	CHECK(exported["nodes"].size() == 8);
+
+	// Import do świata z siecią: pominięcie istniejących, atomowość i undo.
+	s->begin_edit();
+	json data {{"nodes", json::array({json {{"name", "N1"}, {"position", json::array({1, 2, 3})}},
+	                                  json {{"name", "A"}, {"position", json::array({0, 0, 0})}}})},
+	           {"edges", json::array({json {{"a", "N1"}, {"b", "A"}}})}};
+	CHECK_THROWS_AS(s->waynet_import(data, false), OfflineError);
+	CHECK(s->waypoint_reachable("A", 10)["reachable"] == 3); // błąd cofnął N1 (atomowo)
+	auto imp = s->waynet_import(data, true);
+	CHECK(imp["added_waypoints"] == 1);
+	CHECK(imp["skipped_waypoints"] == 1);
+	CHECK(imp["added_edges"] == 1);
+	CHECK(s->waypoint_reachable("A", 10)["reachable"] == 4);
+	s->undo(1);
+	CHECK(s->waypoint_reachable("A", 10)["reachable"] == 3);
+	s->rollback_edit();
+
+	// Świat bez WayNet.
+	auto empty = WorldSession::from_world("e", std::make_unique<zenkit::World>());
+	CHECK_THROWS_AS(empty->waynet_analysis(5), OfflineError);
+}

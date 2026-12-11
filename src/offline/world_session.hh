@@ -59,6 +59,14 @@ public:
 	[[nodiscard]] nlohmann::json list_waypoints(bool main_list_only, size_t limit) const;
 	/// Freepointy (VOby zCVobSpot, zwykle FP_*) oraz raport do potwierdzenia interpretacji na prawdziwych danych.
 	[[nodiscard]] nlohmann::json list_freepoints(size_t limit) const;
+	// --- Analiza WayNet (graf; nie nawigacja silnika) ---
+	[[nodiscard]] nlohmann::json waynet_analysis(size_t limit) const;
+	[[nodiscard]] nlohmann::json nearest_waypoints(const std::array<float, 3>& pos, size_t k, float max_distance) const;
+	[[nodiscard]] nlohmann::json waypoint_path(const std::string& from, const std::string& to) const;
+	[[nodiscard]] nlohmann::json waypoint_reachable(const std::string& from, size_t limit) const;
+	[[nodiscard]] nlohmann::json waynet_export() const;
+	/// Dodaje węzły i krawędzie z formatu `waynet_export` (atomowo, jeden krok undo); istniejące nazwy są pomijane lub błędem.
+	nlohmann::json waynet_import(const nlohmann::json& data, bool skip_existing);
 	[[nodiscard]] nlohmann::json freepoint_report() const;
 	[[nodiscard]] nlohmann::json list_properties(const std::string& id) const;
 

@@ -4,6 +4,7 @@
 #include "offline/process.hh"
 
 #include <algorithm>
+#include <fstream>
 
 namespace zenbridge::offline {
 
@@ -264,6 +265,66 @@ std::vector<CommandSpec> build_commands() {
 		    auto index = p.integer("index", -1);
 		    if (index < 0) throw OfflineError("invalid_params", "index musi być >= 0");
 		    return api.session(p).set_material(static_cast<size_t>(index), p.str("field"), p.raw("value"));
+	    });
+
+	add("waynet_analysis", "Analiza grafu WayNet: duplikaty nazw, błędne krawędzie, punkty izolowane, składowe spójne.",
+	    {req("session", S, "Identyfikator sesji"), opt("limit", I, "Limit list (domyślnie 50)")}, false, false,
+	    [](CommandApi& api, const Params& p) {
+		    return api.session(p).waynet_analysis(static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 50), 1, 5000)));
+	    });
+
+	add("nearest_waypoints", "k najbliższych waypointów do pozycji.",
+	    {req("session", S, "Identyfikator sesji"), req("position", V, "Pozycja"), opt("k", I, "Liczba (domyślnie 5)"),
+	     opt("max_distance", N, "Maks. odległość")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).nearest_waypoints(p.vec3("position", {}), static_cast<size_t>(std::clamp<int64_t>(p.integer("k", 5), 1, 1000)),
+		                                            static_cast<float>(p.has("max_distance") ? p.number("max_distance") : -1.0));
+	    });
+
+	add("waypoint_path", "Najkrótsza ścieżka po krawędziach WayNet między dwoma waypointami (Dijkstra).",
+	    {req("session", S, "Identyfikator sesji"), req("from", S, "Nazwa początkowa"), req("to", S, "Nazwa docelowa")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).waypoint_path(p.str("from"), p.str("to")); });
+
+	add("waypoint_reachable", "Waypointy osiągalne z podanego punktu.",
+	    {req("session", S, "Identyfikator sesji"), req("from", S, "Nazwa początkowa"), opt("limit", I, "Limit nazw (domyślnie 100)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).waypoint_reachable(p.str("from"), static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 100000)));
+	    });
+
+	add("waynet_export", "Dane WayNet (węzły, krawędzie, długości) dla wizualizacji; opcjonalnie do NOWEGO pliku JSON.",
+	    {req("session", S, "Identyfikator sesji"), opt("output", S, "Nowy plik .json")}, false, false,
+	    [](CommandApi& api, const Params& p) {
+		    auto data = api.session(p).waynet_export();
+		    if (auto out = p.opt_str("output")) {
+			    std::error_code ec;
+			    if (std::filesystem::exists(*out, ec)) throw OfflineError("output_exists", "plik już istnieje", {{"output", *out}});
+			    std::ofstream f(*out);
+			    if (!f) throw OfflineError("write_failed", "nie można utworzyć pliku", {{"output", *out}});
+			    f << data.dump(1);
+			    return json {{"output", *out}, {"nodes", data["nodes"].size()}, {"edges", data["edges"].size()}};
+		    }
+		    return data;
+	    });
+
+	add("waynet_import", "Dodaje węzły i krawędzie z danych zenbridge-waynet-1 (obiekt data lub plik path).",
+	    {req("session", S, "Identyfikator sesji"), opt("data", O, "Dane waynet_export"), opt("path", S, "Plik JSON z waynet_export"),
+	     opt("skip_existing", B, "Pomijaj istniejące nazwy (domyślnie false = błąd)")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    json data;
+		    if (p.has("data")) {
+			    data = p.raw("data");
+		    } else if (auto path = p.opt_str("path")) {
+			    std::ifstream f(*path);
+			    if (!f) throw OfflineError("file_not_found", "nie znaleziono pliku", {{"path", *path}});
+			    try {
+				    data = json::parse(f);
+			    } catch (std::exception const& e) {
+				    throw OfflineError("invalid_json", std::string("niepoprawny JSON: ") + e.what());
+			    }
+		    } else {
+			    throw OfflineError("invalid_params", "wymagane data lub path");
+		    }
+		    return api.session(p).waynet_import(data, p.boolean("skip_existing", false));
 	    });
 
 	add("raycast", "Promień względem siatki świata: najbliższe trafienie (odległość, punkt, normalna, materiał).",
