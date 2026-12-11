@@ -64,7 +64,7 @@ Preferowana jest **architektura hybrydowa** z jednym interfejsem dla agenta; age
 
 ## Pierwsza główna wersja
 
-Pierwsza główna wersja (1.0) ma być **pełnoprawnym edytorem świata dla agentów AI**, integrującym możliwie szeroki zakres funkcjonalności istniejących narzędzi, wraz z podglądem 3D. Wewnętrzne wersje rozwojowe mogą zawierać część funkcji, ale nie są tym zakresem. **Sam odczyt i analiza plików ZEN nie realizują głównego celu projektu.** Autorskie możliwości ZenBridge powstaną po zbudowaniu solidnej podstawy. Zob. [PROJECT_GOALS.md](PROJECT_GOALS.md) i [ROADMAP.md](ROADMAP.md).
+Pierwsza główna wersja (1.0) ma być **pełnoprawnym edytorem świata dla agentów AI**, integrującym możliwie szeroki zakres funkcjonalności istniejących narzędzi, wraz z podglądem 3D. Wewnętrzne wersje rozwojowe mogą zawierać część funkcji, ale nie są tym zakresem. **Sam odczyt i analiza plików ZEN nie realizują głównego celu projektu.** Autorskie możliwości ZenBridge powstaną po zbudowaniu solidnej podstawy. **Kryterium wydania 1.0:** pełna równoważność funkcjonalna ze Spacerem II dla Gothic II Noc Kruka (bez odtwarzania GUI), z dostępem programowym dla agentów; ocena według [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Zob. [PROJECT_GOALS.md](PROJECT_GOALS.md) i [ROADMAP.md](ROADMAP.md).
 
 ## Relacja z DevBridge
 

@@ -44,6 +44,10 @@ Właściciel wskazał preferowany kierunek: samodzielny program działający nie
 
 **Konsekwencje:** badania obejmują renderowanie i programową kamerę w ZenGin, sposób uruchamiania środowiska natywnego oraz audyt SpacerNET_Interface, Phoenix Studio i Gothic API. Implementacja nie została rozpoczęta.
 
+## Kryterium wydania 1.0 – decyzja właściciela (2026-12-11)
+
+**Status: obowiązuje.** Wydanie 1.0 wymaga **pełnej równoważności funkcjonalnej z oryginalnym Spacerem II dla Gothic II Noc Kruka**, przy czym wszystkie istotne funkcje edytorskie muszą być dostępne programowo dla agentów AI. Nie odtwarzamy klasycznego interfejsu graficznego Spacera, tylko jego pełne możliwości edytorskie. Gotowość do 1.0 oceniamy według [macierzy zgodności ze Spacerem II](SPACER_PARITY_MATRIX.md). Decyzja nie przerywa bieżących prac implementacyjnych. Uściślenie 2026-12-11: macierz opiera się na eksportach SpacerNET_Union (test statyczny); zgodność z samym Spacerem II to hipoteza do zweryfikowania.
+
 ## Evidence policy
 
 Record future decisions with date, alternatives, evidence, consequences, and any license/compatibility assumptions. Distinguish requirements from hypotheses and implemented facts.

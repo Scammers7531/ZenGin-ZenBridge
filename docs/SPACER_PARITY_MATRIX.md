@@ -1,0 +1,61 @@
+# Macierz zgodności funkcjonalnej ze Spacerem II
+
+Stan: 2026-12-11. Dokument roboczy służący do oceny gotowości do wydania 1.0 ([decyzja o kryterium wydania](DECISIONS.md)).
+
+## Jak czytać macierz
+
+**Kryterium 1.0:** pełna równoważność funkcjonalna ze Spacerem II dla Gothic II Noc Kruka, z dostępem programowym dla agentów AI. Nie odtwarzamy GUI, tylko możliwości edytorskie.
+
+**Źródło listy funkcji (test statyczny):** nie dysponujemy kodem ani dokumentacją oryginalnego Spacer2.exe. Listę funkcji zbudowano z eksportów `Extern_*` pluginu SpacerNET_Union (`5b83682d`, 183 unikalne nazwy znalezione w kodzie), który według własnego README oferuje „prawie tę samą funkcjonalność co oryginalny edytor" plus dodatki. **Hipoteza:** Spacer.NET pokrywa funkcje Spacera II. Pozycje dostępne w Spacerze II, a nieobecne w Spacer.NET, trzeba dopisać po przeglądzie dokumentacji G2MDK/Spacera II lub po teście lokalnym.
+
+**Statusy ZenBridge** (tylko dane syntetyczne, nic nie potwierdzono na prawdziwych światach):
+- **O** — zrealizowane w backendzie offline (testy jednostkowe),
+- **C** — częściowo w backendzie offline,
+- **N** — wymaga backendu natywnego (silnik ZenGin), niezaczęte,
+- **—** — niezaczęte, możliwe offline,
+- **B** — zablokowane do czasu testów na prawdziwych danych Gothica.
+
+Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istnienia funkcji.
+
+| # | Obszar | Spacer.NET (`Extern_*`, przykłady) | ZenBridge | Uwagi |
+|---|---|---|---|---|
+| 1 | Otwieranie/zapis świata, scalanie, zapis poddrzewa VOb | `LoadWorld`, `SaveWorld`, `MergeZen`, `MergeMesh`, `LoadMesh`, `SaveMesh`, `SaveVobTree`, `OpenVobTree`, `ResetWorld` | C | odczyt i zapis eksperymentalny przez ZenKit; scalanie przez `copy_objects_from` i prefaby; zapis skompilowanego świata wymaga silnika (N) |
+| 2 | Kompilacja świata (BSP) i światła | `CompileWorld`, `ComplileLight`, `Light_DynamicCompile`, `IsWorldCompiled` | N | ZenKit nie kompiluje BSP |
+| 3 | Tworzenie/usuwanie VObów, klasy | `CreateItem`, `CreateNewVobVisual`, `RemoveVob`, `AddConvertVob`, `GetConvertSubClasses` | C | 44 klasy tworzone offline; klasy modów i `oCNpc` pełny — B |
+| 4 | Edycja właściwości (ogólna, per klasa) | `GetClassFields`, `GetInstanceProps`, `ApplyProps` | C | rejestr właściwości części klas; pełne właściwości dla każdej klasy przez ASCII_PROPS silnika — N |
+| 5 | Zaznaczanie (pojedyncze, wielokrotne, filtry, przez ściany) | `SelectVob`, `ChangeMultiSelection`, `SetMultiSelectionFilter`, `SetVobPickFilter` | C | zaznaczanie danych (`select`); wybór kursorem/promieniem z widoku — N |
+| 6 | Transformacje: przesuwanie, obrót, undo ruchu | `MoveSelectedVobs`, `RotateSelectedVobs`, `UndoSelectionMove`, `RestorePosition` | O | undo/redo ogólne |
+| 7 | Hierarchia: rodzic, globalny rodzic | `ChangeVobParent`, `ReparentSelectedVobs`, `MakeGlobalParent`, `RemoveAsParent`, `CleanGlobalParent` | O | `reparent_object`, `group_objects` |
+| 8 | Wyszukiwanie VObów, nazwy, unikalność | `SearchVobs`, `SearchVobList`, `VobNameExist`, `CheckUniqueNameExist`, `SetRenameOptions` | O | `find_vobs`, `rename_object`, `find_references` |
+| 9 | BBox | `GetBBox`, `SetBBox`, `CanEditBboxCurrentVob` | C | odczyt; edycja bbox — — |
+| 10 | WayNet i freepointy | `CreateWaypoint`, `ConnectWP`, `DisconnectWP`, `CreateFreePoint`, `AnalyseWaynet` | O | analiza, ścieżki, scalanie, zmiana nazw |
+| 11 | Materiały i filtry materiałów, wybór poligonów | `SelectMat`, `FillMat_*`, `MatFilter_*`, `Filter_CreateNewMaterial`, `OnExitPolySelectMod` | C | edycja materiału po indeksie; filtry i wybór poligonów — — |
+| 12 | Wizualizacje: kontrola brakujących, VDF | `CheckBadVisuals`, `VisualIsInVDF`, `SaveVobVisualsUnique`, `CallFindSuchVisualsDebug` | O | `check_world_assets`, katalog VDF |
+| 13 | Światła i presety świateł | `Light_CreateVob`, `Light_AddPreset`, `Light_ApplyPresetOnLightVobs`, `Light_SavePresets` | C | właściwości świateł; presety Spacera — — (format pliku presetów do zbadania) |
+| 14 | Efekty cząsteczkowe (PFX) | `CreatePFX`, `GetAllPfx`, `UpdatePFXField`, `PfxEditorApplyOnMesh` | C | VOb z efektem; edytor PFX (pliki PFX ze skryptów) — B/N |
+| 15 | Ruchomi (mover): klucze, spline kamery | `InsertNewSplineKey`, `SetMoverToKey`, `RemoveAllMoverKeys*`, `OnAddKey` | C | właściwości VMover; edycja kluczy — — |
+| 16 | Kamera (kamery Spacera, ścieżki) | `CameraRun`, `InsertNewCamera`, `SetCameraPos`, `GetCurrentCameraPos` | N | `camera_get/set` zarezerwowane jako `unsupported_by_backend` |
+| 17 | Podgląd 3D, tryby renderowania, zrzuty | `SetRenderMode`, `RenderSelectedVob`, `RenderItem`, `RenderPFX` | N | wymaganie fundamentalne wizji; niezaczęte |
+| 18 | Triggery: źródła, wysyłanie, kolizje | `CollectTriggerSources`, `SendTrigger`, `SetCollTrigger` | C | analiza referencji tekstowych (`find_references`); wysyłanie w silniku — N |
+| 19 | Spawn/NPC: listy, promień | `Spawn_Collect`, `Spawn_AddInList`, `Spawn_SetRadius` | — | do zbadania w kodzie Spacer.NET |
+| 20 | UV i poligony siatki | `UV_FindErrors`, `UV_SetPolyRadius`, `GetPolysCount` | C | analiza geometrii (zdegenerowane wielokąty); UV — — |
+| 21 | Dźwięk, muzyka, czas, deszcz, trawa | `PlaySound`, `PlayMusic`, `SetTime`, `ChangeRain`, `ToggleNoGrass` | N | ustawienia środowiska w świecie (strefy) — C |
+| 22 | Ustawienia, makra, opcje | `GetSetting*`, `AddMacrosCmd`, `RunMacrosCmd`, `GetIniKey` | C | `batch`, `journal`, `replay` zastępują makra |
+| 23 | Porównanie światów/VObów, raporty | `CompareVobsPrepare`, `CompareVobsAfter`, `ReportCreateAll` | O | `compare_worlds`, odciski, `changes` |
+| 24 | Prefaby i presety VObów | `Camera_CreateVobFromPreset`, `SendNewKeyPreset` | O | `export/import_prefab` (eksperymentalne) |
+| 25 | Mody/zasoby: Union, VDF | `Union_FileExists`, `IsGameModActive` | C | VDF/MOD offline; kontekst modu w silniku — N |
+
+## Stan zbiorczy (do aktualizacji po każdym etapie)
+
+- Obszary w pełni offline (O): 6, 7, 8, 10, 12, 23, 24 — **7 z 25**.
+- Częściowo (C): 1, 3, 4, 5, 9, 11, 13, 14, 15, 18, 20, 22, 25 — **13 z 25**.
+- Wymagają silnika (N): 2, 16, 17, 21 — **4 z 25**.
+- Niezaczęte (—): 19 — **1 z 25**.
+- Status „O" nie oznacza zgodności z Gothic II: potwierdzone tylko na danych syntetycznych.
+
+## Plan uzupełniania
+
+1. Przegląd dokumentacji Spacera II/G2MDK i kodu Spacer.NET, żeby uzupełnić luki między listą `Extern_*` a Spacerem II (hipoteza w nagłówku).
+2. Obszary możliwe offline: edycja bbox (9), filtry materiałów i wybór poligonów (11), klucze moverów (15), presety świateł (13), UV (20), spawn (19).
+3. Obszary natywne (2, 16, 17, 21, część 4 i 18): backend natywny — zadanie agenta lokalnego, kontrakt: [NATIVE_BACKEND_CONTRACT.md](NATIVE_BACKEND_CONTRACT.md).
+4. Po każdym etapie aktualizować tę macierz i `docs/QUEUE_PL.md`.
