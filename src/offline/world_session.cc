@@ -872,6 +872,24 @@ json light_preset_json(const zenkit::VLight& l) {
 void apply_preset_fields(zenkit::VLight& dst, const zenkit::VLight& src) {
 	static_cast<zenkit::LightPreset&>(dst) = static_cast<const zenkit::LightPreset&>(src);
 }
+std::shared_ptr<zenkit::Visual> make_visual_for(const std::string& name) {
+	// Klasa wizualizacji wynika z rozszerzenia (hipoteza B: zgodnie z konwencją silnika Gothic).
+	std::string ext;
+	if (auto dot = name.rfind('.'); dot != std::string::npos) {
+		ext = name.substr(dot + 1);
+		for (auto& c : ext) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+	}
+	std::shared_ptr<zenkit::Visual> v;
+	if (ext == "PFX") v = std::make_shared<zenkit::VisualParticleEffect>(), v->type = zenkit::VisualType::PARTICLE_EFFECT;
+	else if (ext == "MDS" || ext == "MDL" || ext == "MDM" || ext == "ASC") v = std::make_shared<zenkit::VisualModel>(), v->type = zenkit::VisualType::MODEL;
+	else if (ext == "MMS" || ext == "MMB") v = std::make_shared<zenkit::VisualMorphMesh>(), v->type = zenkit::VisualType::MORPH_MESH;
+	else if (ext == "MRM") v = std::make_shared<zenkit::VisualMultiResolutionMesh>(), v->type = zenkit::VisualType::MULTI_RESOLUTION_MESH;
+	else if (ext == "TGA") v = std::make_shared<zenkit::VisualDecal>(), v->type = zenkit::VisualType::DECAL;
+	else v = std::make_shared<zenkit::VisualMesh>(), v->type = zenkit::VisualType::MESH;
+	v->name = name;
+	return v;
+}
+
 } // namespace
 
 json WorldSession::light_presets() const {
@@ -1300,12 +1318,7 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 		}
 		before = (obj->visual && !obj->visual->name.empty()) ? json(obj->visual->name) : json(nullptr);
 		// Wizualizacje inne niż mesh mogą być współdzielone po duplikacji: zastępujemy je, nie edytujemy.
-		if (!obj->visual || obj->visual->type != zenkit::VisualType::MESH) {
-			auto v = std::make_shared<zenkit::VisualMesh>();
-			v->type = zenkit::VisualType::MESH;
-			obj->visual = v;
-		}
-		obj->visual->name = name;
+		obj->visual = make_visual_for(name);
 	} else if (field == "show_visual" || field == "cd_static" || field == "cd_dynamic" || field == "vob_static") {
 		if (!value.is_boolean()) {
 			throw OfflineError("invalid_params", field + " musi być wartością logiczną");
@@ -1519,10 +1532,7 @@ json WorldSession::add_object(const std::string& type,
 	}
 	if (visual) {
 		if (visual->empty()) throw OfflineError("invalid_params", "visual nie może być pusty");
-		auto v = std::make_shared<zenkit::VisualMesh>();
-		v->type = zenkit::VisualType::MESH;
-		v->name = *visual;
-		obj->visual = v;
+		obj->visual = make_visual_for(*visual);
 		obj->show_visual = true;
 	}
 

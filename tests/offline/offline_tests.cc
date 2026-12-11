@@ -2429,3 +2429,37 @@ TEST_CASE("cutscene cameras: properties, key frames, undo and verified save") {
 	CHECK(rp["loop_mode"] == 1);
 	CHECK(rp["total_duration"] == 12.5);
 }
+
+TEST_CASE("visual classes follow the extension (PFX, model, morph mesh, decal) and survive a verified save") {
+	auto s = WorldSession::open("vis", make_fixture("visuals.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	s->begin_edit();
+	struct Case { const char* name; int type; };
+	const Case cases[] = {{"FIRE.PFX", 3}, {"HUMANS.MDS", 5}, {"FACE.MMB", 6}, {"MOON.TGA", 0}, {"ROCK.3DS", 1}, {"ROCK.MRM", 2}};
+	std::vector<std::string> ids;
+	for (auto const& c : cases) {
+		auto id = s->add_object("zCVob", std::string("V_") + c.name, {0, 0, 0}, std::nullopt, std::string(c.name), std::nullopt)["id"].get<std::string>();
+		ids.push_back(id);
+		CHECK(s->get_object(id)["visual_type"] == c.type);
+	}
+	// zmiana visual na obiekcie z innym typem wizualizacji zmienia klasę
+	s->set_property(ids[4], "visual", "TORCH.PFX");
+	CHECK(s->get_object(ids[4])["visual_type"] == 3);
+	s->undo();
+	CHECK(s->get_object(ids[4])["visual_type"] == 1);
+	s->redo();
+	s->commit_edit();
+	auto out = temp_dir() / "visuals_out.zen";
+	fs::remove(out);
+	json saved;
+	try { saved = s->save_experimental(out); } catch (OfflineError const& e) { MESSAGE(e.details().dump().substr(0, 1500)); throw; }
+	CHECK(saved["verification"]["differences"] == 0);
+	auto re = WorldSession::open("r", out);
+	auto torch = re->find_vobs(std::string("V_ROCK.3DS"), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
+	CHECK(re->get_object(torch)["visual"] == "TORCH.PFX");
+	CHECK(re->get_object(torch)["visual_type"] == 3);
+	auto fire = re->find_vobs(std::string("V_FIRE.PFX"), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
+	CHECK(re->get_object(fire)["visual_type"] == 3);
+	auto mds = re->find_vobs(std::string("V_HUMANS.MDS"), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
+	CHECK(re->get_object(mds)["visual_type"] == 5);
+}
