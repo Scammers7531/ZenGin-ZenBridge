@@ -21,3 +21,10 @@ See the Polish report for details and next steps.
 - The test world reopened from `_WORK/DATA/Worlds` (confirmed title `Spacer.NET (1.60) OLDWORLD_TEST_IN.ZEN`).
 - File > Save ZEN selected via keyboard (confirmed by screenshot). **Negative:** no save dialog appeared, the editor stopped responding (CPU ~330 s) and wrote no file. Input world unchanged (SHA-256 `618B1F7D…`). Process stopped.
 - Native save remains unconfirmed; the cause must be investigated before priorities 4–9.
+
+## Save diagnostics (static analysis) and minimal plugin (step 1)
+
+- Save ZEN in Spacer.NET's `MainForm.cs` shows a SaveFileDialog first, then pushes args and calls `Extern_SaveWorld` synchronously on the UI thread. A second path calls `Extern_SaveWorld(1)` without a dialog.
+- Engine side (`World.cpp`, `SpacerApp::SaveWorld`): shows the loading form (`Show()`, not modal), runs `HandleWorldBeforeSave`, requires a compiled world, calls `SaveFile`, then `HandleWorldAfterSave`.
+- Hypothesis (not confirmed): the keyboard flow hit a path without the dialog, or `SaveFile` ran for a long time and blocked the UI thread. Not yet measured.
+- Minimal plugin `src/native/plugin/zenbridge_plugin.cc` (32-bit) loaded by Union from `System/Autorun`: log shows `DLL_PROCESS_ATTACH` (confirmed). Test process stopped; original game has no plugin.

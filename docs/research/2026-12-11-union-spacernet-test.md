@@ -48,3 +48,18 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Zapis przez klawiaturę: menu File otwarte, pozycje przechodzone strzałkami (wyłączone Merge są pomijane przy nawigacji, zaznaczenie sprawdzone zrzutami), wybrano **Save ZEN…**.
 - **Wynik: negatywny.** Nie pojawiło się okno zapisu, edytor przestał odpowiadać ("brak odpowiedzi") z CPU ~330 s i nie zapisał żadnego pliku. Wejście (SHA-256 `618B1F7D…`) nie zmienione. Proces zakończony, brak procesów gry.
 - Wniosek: Save ZEN w tej wersji Spacer.NET wiesza się w kopii, więc zapis natywny nie jest jeszcze potwierdzony. Kolejne kroki: zbadać przyczynę (np. brak wymaganych plików w `_WORK`, dialog zapisu poza ekranem), a dopiero potem wrócić do priorytetów 4–9.
+
+## Diagnostyka zapisu (analiza kodu, test statyczny)
+
+- Ścieżka menu Save ZEN w `reference/SpacerNET_Interface/.../Windows/MainForm.cs` (ok. linia 845–866): najpierw `SaveFileDialog`, potem `Imports.Stack_PushString(path)`, `Stack_PushInt(...)` i `Extern_SaveWorld(FilterIndex-1)`. Wywołanie jest **synchroniczne na wątku UI**.
+- Druga ścieżka (ok. linia 1830–1839) wywołuje `Extern_SaveWorld(1)` bez okna wyboru pliku, na podstawie `filePath`.
+- Po stronie silnika `reference/SpacerNET_Union/.../World.cpp` (`SpacerApp::SaveWorld`): pokazuje formularz ładowania (`ShowLoadingForm(3)`), `HandleWorldBeforeSave()`, wymaga skompilowanego świata (w przeciwnym razie `Message::Box("no compiled!")`), potem `SaveFile(...)`, `HandleWorldAfterSave()`, `CloseLoadingForm()`.
+- `ShowLoadingForm` w `SpacerNET.cs` tworzy formularz i wywołuje `Show()` + `Application.DoEvents()` (nie `ShowDialog`).
+- Hipoteza (nie potwierdzona): w moich próbach klawiatura trafiała w ścieżkę bez okna wyboru (lub bez pełnego stosu argumentów), a `SaveFile` lub `HandleWorldBeforeSave` działał długo i blokował wątek UI. Ani jedno, ani drugie nie zostało jeszcze zmierzone.
+
+## Minimalny plugin Union ZenBridge (krok 1)
+
+- Kod: `src/native/plugin/zenbridge_plugin.cc`, build 32-bit (`src/native/CMakeLists.txt`, wynik w `build/native/`, ignorowany).
+- Test w izolowanej kopii: DLL w `System/Autorun/ZenBridgeNative.dll`. Union załadował go; plik `zenbridge-native.log` zawiera `DLL_PROCESS_ATTACH`. **Potwierdzone.**
+- Proces testowy zamknięty; oryginalna gra nie ma pliku pluginu.
+- Następny krok: inicjalizacja z użyciem mechanizmów Union/Spacer.NET (bez zgadywania adresów hooków).
