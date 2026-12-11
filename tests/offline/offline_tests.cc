@@ -2149,3 +2149,64 @@ TEST_CASE("child process memory limit stops runaway allocation") {
 	}
 }
 #endif
+
+TEST_CASE("every catalog command answers hostile parameters with structured results, never crashing") {
+	auto work = temp_dir() / "hostile_cwd";
+	fs::remove_all(work);
+	fs::create_directories(work);
+	auto old_cwd = fs::current_path();
+	fs::current_path(work); // ewentualne pliki "x" powstaną tylko tutaj
+
+	CommandApi api;
+	api.set_verifier_path(ZENBRIDGE_VERIFIER_EXE);
+	auto open = api.execute({{"command", "open_world"}, {"params", {{"path", make_fixture("hostile.zen").string()}}}});
+	REQUIRE(open["ok"] == true);
+	std::string ses = open["result"]["session"];
+	auto catalog = api.catalog()["commands"];
+	REQUIRE(catalog.size() > 80);
+
+	const std::vector<json> bad_values = {json(nullptr), json("x"), json(-1), json(1e30), json::array(), json::object(),
+	                                      json(std::string(5000, 'a')), json(true), json::array({1, 2}), json(0)};
+	size_t calls = 0;
+	std::vector<std::string> internal;
+	auto check = [&](const json& request) {
+		json r;
+		REQUIRE_NOTHROW(r = api.execute(request));
+		++calls;
+		INFO("request " << request.dump().substr(0, 300));
+		REQUIRE(r.contains("ok"));
+		REQUIRE(r["ok"].is_boolean());
+		if (!r["ok"].get<bool>()) {
+			REQUIRE(r.contains("error"));
+			CHECK(r["error"]["code"].is_string());
+			CHECK(r["error"]["message"].is_string());
+			if (r["error"]["code"] == "internal_error" && internal.size() < 20) internal.push_back(request.dump().substr(0, 200) + " -> " + r["error"]["message"].get<std::string>());
+		}
+	};
+	for (int pass = 0; pass < 2; ++pass) {
+		if (pass == 1) api.execute({{"command", "begin_edit"}, {"params", {{"session", ses}}}});
+		for (auto const& cmd : catalog) {
+			std::string name = cmd["name"];
+			// Polecenia niszczące sesję lub zasoby poza testem pomijamy; pozostałe dostają wrogie dane.
+			if (name == "close_world" || name == "begin_edit" || name == "replay" || name == "batch") continue;
+			check({{"command", name}, {"params", json::object()}});
+			check({{"command", name}, {"params", {{"session", ses}}}});
+			for (auto const& p : cmd["params"]) {
+				std::string pname = p["name"];
+				if (pname == "session") continue;
+				for (auto const& bad : bad_values) {
+					check({{"command", name}, {"params", {{"session", ses}, {pname, bad}}}});
+				}
+			}
+		}
+	}
+	// Nieznane polecenia, brak pola command, nie-obiekt.
+	check({{"command", "nie_ma_takiego"}});
+	check(json::object());
+	CHECK(api.execute_line("to nie jest json")["ok"] == false);
+	CHECK(api.execute_line("[1,2,3]")["ok"] == false);
+	fs::current_path(old_cwd);
+	CHECK(calls > 1500);
+	for (auto const& i : internal) MESSAGE("internal_error: " << i);
+	CHECK(internal.empty());
+}
