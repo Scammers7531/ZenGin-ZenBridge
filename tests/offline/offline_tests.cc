@@ -2210,3 +2210,52 @@ TEST_CASE("every catalog command answers hostile parameters with structured resu
 	for (auto const& i : internal) MESSAGE("internal_error: " << i);
 	CHECK(internal.empty());
 }
+
+TEST_CASE("structural edge cases: cycles, undo order, subtree duplication, atomic batch") {
+	auto s = WorldSession::open("e", make_fixture("edge.zen"));
+	auto id_of = [&](const char* name) {
+		return s->find_vobs(std::string(name), std::nullopt, std::nullopt, 5)["objects"][0]["id"].get<std::string>();
+	};
+	auto group = id_of("GROUP"), lamp = id_of("LAMP"), level = id_of("LEVEL"), chest = id_of("CHEST");
+	auto count = [&]() { return s->summary()["vob_count"].get<int>(); };
+	int base = count();
+	s->begin_edit();
+	// Cykl: obiekt nie może zostać dzieckiem własnego potomka ani samego siebie.
+	CHECK_THROWS_AS(s->reparent_object(group, lamp), OfflineError);
+	CHECK_THROWS_AS(s->reparent_object(group, group), OfflineError);
+	CHECK_THROWS_AS(s->reparent_object("vob:99999", group), OfflineError);
+	CHECK_THROWS_AS(s->reparent_object(group, "vob:99999"), OfflineError);
+	// Usunięcie nierekurencyjne obiektu z dziećmi jest odrzucone, rekurencyjne działa i cofa się w całości.
+	CHECK_THROWS_AS(s->remove_object(group, false), OfflineError);
+	s->remove_object(group, true);
+	CHECK(count() == base - 2);
+	s->undo();
+	CHECK(count() == base);
+	CHECK(s->get_object(lamp)["parent_id"] == group);
+	// Duplikacja poddrzewa i cofnięcie.
+	auto dup = s->duplicate_object(level, {100, 0, 0});
+	CHECK(count() > base);
+	s->undo();
+	CHECK(count() == base);
+	s->redo();
+	CHECK(count() > base);
+	s->undo();
+	// Atomowy batch: błąd w środku wycofuje wszystko.
+	s->commit_edit();
+	CommandApi api;
+	auto o = api.execute({{"command", "open_world"}, {"params", {{"path", make_fixture("edge2.zen").string()}}}});
+	std::string ses = o["result"]["session"];
+	api.execute({{"command", "begin_edit"}, {"params", {{"session", ses}}}});
+	auto before = api.execute({{"command", "get_object"}, {"params", {{"session", ses}, {"id", chest}}}})["result"]["position"];
+	auto r = api.execute({{"command", "batch"},
+	                      {"params", {{"session", ses}, {"atomic", true},
+	                                  {"commands", json::array({json {{"command", "move_object"}, {"params", {{"session", ses}, {"id", chest}, {"position", {1, 2, 3}}}}},
+	                                                            json {{"command", "move_object"}, {"params", {{"session", ses}, {"id", "vob:99999"}, {"position", {0, 0, 0}}}}}})}}}});
+	CHECK(r["result"]["failed_index"] == 1);
+	CHECK(r["result"]["rolled_back"] == true);
+	auto after = api.execute({{"command", "get_object"}, {"params", {{"session", ses}, {"id", chest}}}})["result"]["position"];
+	CHECK(after == before);
+	// dry_run nie zmienia stanu.
+	auto d = api.execute({{"command", "move_object"}, {"dry_run", true}, {"params", {{"session", ses}, {"id", chest}, {"position", {7, 7, 7}}}}});
+	CHECK(api.execute({{"command", "get_object"}, {"params", {{"session", ses}, {"id", chest}}}})["result"]["position"] == before);
+}
