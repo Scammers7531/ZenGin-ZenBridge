@@ -39,7 +39,7 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 | 16 | Kamera (kamery Spacera, ścieżki) | `CameraRun`, `InsertNewCamera`, `SetCameraPos`, `GetCurrentCameraPos` | C | kamery fabularne zCCSCamera: właściwości, klatki pozycji i celu (`position_frames`, `target_frames`, `camera_add_frame`, `camera_remove_frame`), zapis zweryfikowany syntetycznie; kamera podglądu (`camera_get/set`) — N |
 | 17 | Podgląd 3D, tryby renderowania, zrzuty | `SetRenderMode`, `RenderSelectedVob`, `RenderItem`, `RenderPFX` | N | wymaganie fundamentalne wizji; niezaczęte |
 | 18 | Triggery: źródła, wysyłanie, kolizje | `CollectTriggerSources`, `SendTrigger`, `SetCollTrigger` | C | analiza referencji tekstowych (`find_references`); wysyłanie w silniku — N |
-| 19 | Spawn/NPC: listy, promień | `Spawn_Collect`, `Spawn_AddInList`, `Spawn_SetRadius` | — | do zbadania w kodzie Spacer.NET |
+| 19 | Spawn/NPC: listy, promień | `Spawn_Collect`, `Spawn_AddInList`, `Spawn_SetRadius` | B | skrypty Daedalus (`Spawn_*` korzysta z list odpowiedzi w GOTHIC.DAT); wymaga maszyny wirtualnej i prawdziwego pliku DAT — zadanie dla agenta lokalnego |
 | 20 | UV i poligony siatki | `UV_FindErrors`, `UV_SetPolyRadius`, `GetPolysCount` | O | `geometry_analysis`, `uv_analysis`, `get_polygon`, `set_polygon_uv`, `transform_uv` (undo, UV w odcisku) |
 | 21 | Dźwięk, muzyka, czas, deszcz, trawa | `PlaySound`, `PlayMusic`, `SetTime`, `ChangeRain`, `ToggleNoGrass` | N | ustawienia środowiska w świecie (strefy) — C |
 | 22 | Ustawienia, makra, opcje | `GetSetting*`, `AddMacrosCmd`, `RunMacrosCmd`, `GetIniKey` | C | `batch`, `journal`, `replay` zastępują makra |

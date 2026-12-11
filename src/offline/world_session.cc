@@ -13,6 +13,9 @@
 #include <zenkit/vobs/Camera.hh>
 #include <zenkit/world/WayNet.hh>
 
+#include "zenkit/vobs/Camera.hh"
+#include "zenkit/vobs/Trigger.hh"
+#include "zenkit/vobs/Light.hh"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -1130,6 +1133,22 @@ json WorldSession::validate() const {
 			add("error", id, "macierz obrotu nie jest poprawnym obrotem");
 		}
 		if (o.vob_name.empty()) add("warning", id, "pusta nazwa obiektu");
+		{
+			const auto& b = o.bbox;
+			bool finite = std::isfinite(b.min.x) && std::isfinite(b.min.y) && std::isfinite(b.min.z) &&
+			              std::isfinite(b.max.x) && std::isfinite(b.max.y) && std::isfinite(b.max.z);
+			if (!finite) add("error", id, "bbox zawiera NaN/inf");
+			else if (b.min.x > b.max.x || b.min.y > b.max.y || b.min.z > b.max.z) add("warning", id, "bbox odwrócony (min > max)");
+		}
+		if (o.show_visual && (!o.visual || o.visual->name.empty())) add("warning", id, "show_visual bez nazwy wizualizacji");
+		if (auto const* l = dynamic_cast<const zenkit::VLight*>(&o)) {
+			if (!std::isfinite(l->range) || l->range < 0) add("error", id, "zasięg światła ujemny lub nieskończony");
+		}
+		if (auto const* m = dynamic_cast<const zenkit::VMover*>(&o)) {
+			for (size_t i = 1; i < m->keyframes.size(); ++i) {
+				if (!std::isfinite(m->keyframes[i].position.x)) { add("error", id, "klatka kluczowa movera z NaN"); break; }
+			}
+		}
 	});
 	{
 		// Mesh::save w ZenKit indeksuje polygon_feature_indices bez sprawdzania zakresu (potwierdzone ASan),
@@ -1144,6 +1163,16 @@ json WorldSession::validate() const {
 				break;
 			}
 		}
+		// Rozszerzone kontrole indeksów (zakresy względem tablic siatki).
+		size_t bad_vertex = 0, bad_feature = 0, bad_material = 0, bad_nan = 0;
+		for (auto idx : mesh.polygon_vertex_indices) if (idx >= mesh.vertices.size()) ++bad_vertex;
+		for (auto idx : mesh.polygon_feature_indices) if (idx >= mesh.features.size()) ++bad_feature;
+		for (auto const& p : mesh.geometry) if (p.material >= mesh.materials.size()) ++bad_material;
+		for (auto const& v : mesh.vertices) if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) ++bad_nan;
+		if (bad_vertex) add("error", "mesh", std::to_string(bad_vertex) + " indeksów wierzchołków poza zakresem");
+		if (bad_feature) add("error", "mesh", std::to_string(bad_feature) + " indeksów cech wierzchołków (UV/normalne) poza zakresem");
+		if (bad_material) add("error", "mesh", std::to_string(bad_material) + " wielokątów z indeksem materiału poza zakresem");
+		if (bad_nan) add("error", "mesh", std::to_string(bad_nan) + " wierzchołków z NaN/inf");
 	}
 	if (const auto* wn = world_->way_net.get()) {
 		std::set<std::string> names;

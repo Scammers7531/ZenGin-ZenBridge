@@ -70,6 +70,8 @@ Bezpieczeństwo: `open_world` sprawdza plik w procesie potomnym z limitem czasu;
 
 ## 6. Do sprawdzenia lokalnie z Gothikiem (procedura)
 
+Automatyczny przebieg po prawdziwych światach: `python3 scripts/acceptance-real-worlds.py --exe <zenbridge-offline> --world-dir <katalog> [--vdf <Worlds.vdf>] [--save --out-dir <katalog>]` (raport JSON; pliki wejściowe nie są zmieniane).
+
 Zawsze na kopii; oryginały tylko do odczytu.
 1. `open_world` na kopii prawdziwego świata (np. `NEWWORLD.ZEN`); zapisz `world_summary`, `validate_world`, `waynet_analysis`, `freepoint_report`, `geometry_analysis`.
 2. `begin_edit` → drobna zmiana → `commit_edit` → `save_experimental(enabled=true)` do nowego pliku. Sprawdź `verification.differences == 0`, następnie `compare_worlds` oryginał vs wynik oraz ponowny `save_experimental` z wyniku (powtarzalność).
