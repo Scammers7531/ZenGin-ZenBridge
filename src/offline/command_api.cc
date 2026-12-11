@@ -253,7 +253,7 @@ std::vector<CommandSpec> build_commands() {
 	add("commit_edit", "Zatwierdza sesję edycji i zwraca raport zmian.", {req("session", S, "Identyfikator sesji")},
 	    true, false, [](CommandApi& api, const Params& p) { return api.session(p).commit_edit(); });
 
-	add("rollback_edit", "Wycofuje sesję edycji (przywraca stan z pliku źródłowego).",
+	add("rollback_edit", "Wycofuje sesję edycji: cofa operacje tej sesji; wcześniej zatwierdzone zmiany zostają.",
 	    {req("session", S, "Identyfikator sesji")}, true, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).rollback_edit(); });
 
@@ -666,7 +666,7 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).duplicate_object(p.str("id"), p.vec3("offset", {0.0f, 0.0f, 0.0f}));
 	    });
 
-	add("save_experimental", "EKSPERYMENTALNY zapis do NOWEGO pliku (tylko światy z geometrią). Domyślnie wyłączony; wymaga enabled=true.",
+	add("save_experimental", "EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osobnym procesie). Domyślnie wyłączony; wymaga enabled=true.",
 	    {req("session", S, "Identyfikator sesji"), req("output", S, "Nowa ścieżka pliku .ZEN"),
 	     req("enabled", B, "Musi być true, aby zapis został wykonany")},
 	    false, true, [](CommandApi& api, const Params& p) {

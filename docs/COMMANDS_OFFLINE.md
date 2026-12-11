@@ -1,0 +1,656 @@
+# Polecenia backendu offline (generowane)
+
+Plik generowany przez `scripts/gen-offline-commands-doc.py` z `zenbridge-offline --catalog`. Wersja API: 0.1.0, protokół: 1. Nie edytuj ręcznie.
+
+Oznaczenia: **E** = wymaga sesji edycji (`begin_edit`), **X** = eksperymentalne. Parametr z `*` jest wymagany.
+
+## `capabilities`
+
+Wykaz poleceń z parametrami i flagami.
+
+
+## `batch`
+
+Wykonuje listę poleceń. atomic=true (z session) cofa wszystko po pierwszym błędzie; dry_run=true tylko raportuje zmiany.
+
+- `commands`* (any): Tablica żądań {command, params}
+- `stop_on_error` (boolean): Zatrzymaj po błędzie (domyślnie true)
+- `atomic` (boolean): Wszystko albo nic (wymaga session i aktywnej sesji edycji)
+- `session` (string): Sesja dla atomic/dry_run
+- `dry_run` (boolean): Wykonaj i cofnij, zwracając planowane zmiany
+
+## `journal`
+
+Dziennik wykonanych poleceń zmieniających stan (do odtworzenia przez replay).
+
+- `session` (string): Filtr sesji
+
+## `replay`
+
+Odtwarza zapisane żądania (np. z dziennika) w podanej sesji, w aktywnej sesji edycji.
+
+- `session`* (string): Sesja docelowa
+- `requests`* (any): Tablica żądań
+- `atomic` (boolean): Wszystko albo nic (domyślnie true)
+
+## `describe_command`
+
+Szczegóły polecenia z automatycznie zbudowanym przykładem żądania.
+
+- `name`* (string): Nazwa polecenia
+
+## `backend_info`
+
+Opis backendu i kontraktu: wersja kontraktu, funkcje dostępne i zarezerwowane dla backendu natywnego.
+
+
+## `open_world`
+
+Otwiera świat ZEN w trybie tylko do odczytu i zwraca identyfikator sesji.
+
+- `path`* (string): Ścieżka do pliku .ZEN
+- `isolated_check` (boolean): Najpierw odczytaj plik w procesie potomnym z limitem czasu (domyślnie true, gdy dostępny weryfikator)
+
+## `close_world`
+
+Zamyka sesję świata.
+
+- `session`* (string): Identyfikator sesji
+
+## `world_summary`
+
+Liczności i stan sesji.
+
+- `session`* (string): Identyfikator sesji
+
+## `find_vobs`
+
+Wyszukuje VOby po fragmencie nazwy, typie i wizualizacji.
+
+- `session`* (string): Identyfikator sesji
+- `name_contains` (string): Fragment nazwy (bez wielkości liter)
+- `type` (string): Dokładna nazwa typu VOb, np. zCVob
+- `visual_contains` (string): Fragment nazwy wizualizacji
+- `limit` (integer): Maksymalna liczba zwracanych obiektów (domyślnie 100, maks. 1000)
+- `offset` (integer): Liczba pominiętych wyników (stronicowanie)
+
+## `get_hierarchy`
+
+Hierarchia VObów (drzewo) od korzeni lub wskazanego obiektu.
+
+- `session`* (string): Identyfikator sesji
+- `root_id` (string): Identyfikator węzła początkowego
+- `max_depth` (integer): Maksymalna głębokość; -1 = bez ograniczenia (domyślnie 3)
+
+## `get_object`
+
+Szczegóły obiektu: pozycja, obrót, flagi i wizualizacja.
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator obiektu, np. vob:12
+
+## `waynet_summary`
+
+Liczności WayNet: punkty, freepointy, krawędzie.
+
+- `session`* (string): Identyfikator sesji
+
+## `list_waypoints`
+
+Lista punktów WayNet (opcjonalnie tylko freepointy).
+
+- `session`* (string): Identyfikator sesji
+- `main_list_only` (boolean): Tylko punkty z listy głównej pliku (flaga free_point w ZenKit)
+- `limit` (integer): Maksymalna liczba zwracanych punktów (domyślnie 200)
+- `offset` (integer): Liczba pominiętych wyników
+
+## `list_freepoints`
+
+Freepointy: VOby zCVobSpot (zwykle FP_*).
+
+- `session`* (string): Identyfikator sesji
+- `limit` (integer): Maksymalna liczba wyników (domyślnie 200)
+
+## `freepoint_report`
+
+Zlicza FP_* w zCVobSpot i w WayNecie, aby potwierdzić interpretację freepointów na danych.
+
+- `session`* (string): Identyfikator sesji
+
+## `list_properties`
+
+Właściwości klasy obiektu (nazwa, typ, wartość) edytowalne przez set_property.
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator obiektu
+
+## `list_materials`
+
+Materiały świata (z siatki geometrii).
+
+- `session`* (string): Identyfikator sesji
+
+## `geometry_summary`
+
+Liczności geometrii i ograniczający prostopadłościan.
+
+- `session`* (string): Identyfikator sesji
+
+## `validate_world`
+
+Sprawdza niezmienniki: identyfikatory, pozycje, macierze obrotu, nazwy.
+
+- `session`* (string): Identyfikator sesji
+
+## `begin_edit`
+
+Rozpoczyna sesję edycji (wymagana przez polecenia zmieniające).
+
+- `session`* (string): Identyfikator sesji
+
+## `commit_edit` [E]
+
+Zatwierdza sesję edycji i zwraca raport zmian.
+
+- `session`* (string): Identyfikator sesji
+
+## `rollback_edit` [E]
+
+Wycofuje sesję edycji: cofa operacje tej sesji; wcześniej zatwierdzone zmiany zostają.
+
+- `session`* (string): Identyfikator sesji
+
+## `undo` [E]
+
+Cofa ostatnie kroki (jedno wywołanie zbiorcze = jeden krok) w bieżącej sesji edycji.
+
+- `session`* (string): Identyfikator sesji
+- `steps` (integer): Liczba kroków (domyślnie 1)
+
+## `redo` [E]
+
+Ponawia cofnięte kroki w bieżącej sesji edycji.
+
+- `session`* (string): Identyfikator sesji
+- `steps` (integer): Liczba kroków (domyślnie 1)
+
+## `changes`
+
+Raport zmian bieżącej sesji edycji.
+
+- `session`* (string): Identyfikator sesji
+
+## `set_property` [E]
+
+Ustawia pole obiektu: wspólne (name, preset_name, visual, show_visual, cd_static, cd_dynamic, vob_static, position, rotation) lub właściwość klasy (list_properties).
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator obiektu
+- `field`* (string): Nazwa pola
+- `value`* (any): Nowa wartość
+
+## `move_object` [E]
+
+Przesuwa obiekt do pozycji lub o wektor.
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator obiektu
+- `position`* (vec3 [x,y,z]): Pozycja lub przesunięcie
+- `relative` (boolean): true = przesunięcie względne
+- `with_children` (boolean): true = przesuń też potomków (pozycje są w przestrzeni świata)
+
+## `asset_mount`
+
+Montuje archiwum VDF/MOD lub katalog z zasobami do katalogu zasobów (kolejne nadpisują wcześniejsze).
+
+- `path`* (string): Plik VDF/MOD lub katalog
+- `priority` (integer): Priorytet (wyższy wygrywa; domyślnie 0, remis: późniejsze montowanie)
+
+## `asset_stats`
+
+Statystyki katalogu zasobów (liczba wpisów, rozszerzenia).
+
+
+## `asset_list`
+
+Wyszukuje zasoby po fragmencie nazwy i/lub rozszerzeniu.
+
+- `contains` (string): Fragment nazwy
+- `extension` (string): Rozszerzenie, np. TEX
+- `limit` (integer): Limit (domyślnie 100)
+- `offset` (integer): Liczba pominiętych wyników
+
+## `asset_info`
+
+Informacje o zasobie; dla TEX/MRM/MDL także dane odczytane przez ZenKit.
+
+- `name`* (string): Nazwa zasobu
+
+## `asset_export` [X]
+
+Eksportuje zasób do NOWEGO pliku: TEX -> TGA, MRM -> OBJ, inne: surowe bajty.
+
+- `name`* (string): Nazwa zasobu
+- `output`* (string): Nowa ścieżka pliku
+- `mip_level` (integer): Poziom mipmapy tekstury (0 = największy)
+
+## `asset_mounts`
+
+Zamontowane archiwa z priorytetami.
+
+
+## `asset_duplicates`
+
+Nazwy dostarczane przez wiele archiwów: zwycięzca, nadpisane, różnice rozmiarów.
+
+- `limit` (integer): Limit (domyślnie 100)
+
+## `asset_compare`
+
+Porównuje dwa zamontowane archiwa (indeksy z asset_mounts).
+
+- `a`* (integer): Indeks archiwum A
+- `b`* (integer): Indeks archiwum B
+- `limit` (integer): Limit próbek (domyślnie 50)
+
+## `asset_extract` [X]
+
+Wypakowuje zasoby do katalogu (płaskie nazwy, bez nadpisywania, limit plików).
+
+- `directory`* (string): Katalog docelowy
+- `contains` (string): Fragment nazwy
+- `extension` (string): Rozszerzenie
+- `max_files` (integer): Limit plików (domyślnie 100)
+
+## `asset_dependencies`
+
+Tekstury używane przez MRM/MDM/MDL i ich dostępność w katalogu.
+
+- `name`* (string): Nazwa zasobu
+
+## `asset_thumbnail` [X]
+
+Miniatura tekstury (TGA) do NOWEGO pliku.
+
+- `name`* (string): Nazwa tekstury
+- `output`* (string): Nowy plik .tga
+- `max_size` (integer): Maks. bok (domyślnie 64)
+
+## `asset_create_archive` [X]
+
+EKSPERYMENTALNIE tworzy NOWE archiwum VDF z zawartości katalogu.
+
+- `source_dir`* (string): Katalog z plikami
+- `output`* (string): Nowy plik .vdf
+- `gothic1` (boolean): Sygnatura Gothic 1 (domyślnie Gothic 2)
+
+## `asset_resolve`
+
+Zamienia nazwę wizualizacji VOb (np. .3DS) na nazwę zasobu w katalogu (heurystyka).
+
+- `visual`* (string): Nazwa wizualizacji
+
+## `check_world_assets`
+
+Sprawdza, czy wizualizacje VOb świata istnieją w zamontowanym katalogu zasobów.
+
+- `session`* (string): Identyfikator sesji
+- `limit` (integer): Limit list (domyślnie 100)
+
+## `set_material` [E]
+
+Edytuje materiał siatki świata (indeks z list_materials): name, texture, color, smooth_angle, flagi.
+
+- `session`* (string): Identyfikator sesji
+- `index`* (integer): Indeks materiału
+- `field`* (string): Pole
+- `value`* (any): Wartość
+
+## `waynet_analysis`
+
+Analiza grafu WayNet: duplikaty nazw, błędne krawędzie, punkty izolowane, składowe spójne.
+
+- `session`* (string): Identyfikator sesji
+- `limit` (integer): Limit list (domyślnie 50)
+
+## `nearest_waypoints`
+
+k najbliższych waypointów do pozycji.
+
+- `session`* (string): Identyfikator sesji
+- `position`* (vec3 [x,y,z]): Pozycja
+- `k` (integer): Liczba (domyślnie 5)
+- `max_distance` (number): Maks. odległość
+
+## `waypoint_path`
+
+Najkrótsza ścieżka po krawędziach WayNet między dwoma waypointami (Dijkstra).
+
+- `session`* (string): Identyfikator sesji
+- `from`* (string): Nazwa początkowa
+- `to`* (string): Nazwa docelowa
+
+## `waypoint_reachable`
+
+Waypointy osiągalne z podanego punktu.
+
+- `session`* (string): Identyfikator sesji
+- `from`* (string): Nazwa początkowa
+- `limit` (integer): Limit nazw (domyślnie 100)
+
+## `waynet_export`
+
+Dane WayNet (węzły, krawędzie, długości) dla wizualizacji; opcjonalnie do NOWEGO pliku JSON.
+
+- `session`* (string): Identyfikator sesji
+- `output` (string): Nowy plik .json
+
+## `waynet_import` [E]
+
+Dodaje węzły i krawędzie z danych zenbridge-waynet-1 (obiekt data lub plik path).
+
+- `session`* (string): Identyfikator sesji
+- `data` (object): Dane waynet_export
+- `path` (string): Plik JSON z waynet_export
+- `skip_existing` (boolean): Pomijaj istniejące nazwy (domyślnie false = błąd)
+
+## `raycast`
+
+Promień względem siatki świata: najbliższe trafienie (odległość, punkt, normalna, materiał).
+
+- `session`* (string): Identyfikator sesji
+- `origin`* (vec3 [x,y,z]): Początek promienia
+- `direction`* (vec3 [x,y,z]): Kierunek
+- `max_distance` (number): Maks. odległość (domyślnie 100000)
+
+## `find_overlaps`
+
+Pary VObów o nakładających się bboxach (bez par przodek-potomek).
+
+- `session`* (string): Identyfikator sesji
+- `type` (string): Ogranicz do klasy
+- `margin` (number): Margines
+- `limit` (integer): Limit par (domyślnie 100)
+
+## `placement_check`
+
+Czy w prostopadłościanie jest miejsce: podłoże, kolidujące VOby i wielokąty.
+
+- `session`* (string): Identyfikator sesji
+- `center`* (vec3 [x,y,z]): Środek
+- `half_extents`* (vec3 [x,y,z]): Połowy rozmiarów
+
+## `place_on_ground` [E]
+
+Opuszcza obiekt na geometrię pod nim.
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator obiektu
+- `offset_y` (number): Wysokość nad podłożem
+- `with_children` (boolean): Przesuń też potomków
+
+## `export_prefab` [X]
+
+EKSPERYMENTALNY eksport poddrzewa VOb do nowego pliku ZEN (prefab); wymaga enabled=true.
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Korzeń poddrzewa
+- `output`* (string): Nowy plik .ZEN
+- `enabled`* (boolean): Musi być true
+- `recenter` (boolean): Przesuń korzeń do początku układu (domyślnie true)
+
+## `import_prefab` [E]
+
+Importuje prefab (plik ZEN) do świata; opcjonalnie pod wskazanym rodzicem i z przesunięciem.
+
+- `session`* (string): Identyfikator sesji
+- `path`* (string): Plik prefabu
+- `parent_id` (string): Rodzic (domyślnie korzeń)
+- `offset` (vec3 [x,y,z]): Przesunięcie prefabu
+
+## `rotate_object` [E]
+
+Obraca obiekt wokół osi świata o kąt w stopniach.
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator obiektu
+- `axis`* (vec3 [x,y,z]): Oś obrotu (zostanie znormalizowana)
+- `degrees`* (number): Kąt w stopniach
+
+## `add_object` [E]
+
+Dodaje obiekt VOb dowolnej obsługiwanej klasy (w tym eksperymentalny oCNpc), z opcjonalnymi właściwościami klasy.
+
+- `session`* (string): Identyfikator sesji
+- `type`* (string): Nazwa typu VOb
+- `name`* (string): Nazwa obiektu
+- `position`* (vec3 [x,y,z]): Pozycja
+- `rotation` (mat9 [9 liczb, macierz 3x3 wierszami]): Macierz obrotu 3x3 wierszami
+- `visual` (string): Nazwa pliku mesh (np. wizualizacja)
+- `parent_id` (string): Rodzic w hierarchii
+- `properties` (object): Właściwości klasy, np. {"range": 500} (patrz list_properties)
+
+## `find_near`
+
+VOby w promieniu od punktu, posortowane od najbliższego (z polem distance).
+
+- `session`* (string): Identyfikator sesji
+- `center`* (vec3 [x,y,z]): Środek
+- `radius`* (number): Promień
+- `type` (string): Typ VOb
+- `limit` (integer): Maks. wyników (domyślnie 100)
+
+## `find_in_box`
+
+VOby w prostopadłościanie osiowym [min, max].
+
+- `session`* (string): Identyfikator sesji
+- `min`* (vec3 [x,y,z]): Narożnik min
+- `max`* (vec3 [x,y,z]): Narożnik max
+- `type` (string): Typ VOb
+- `limit` (integer): Maks. wyników (domyślnie 100)
+
+## `surroundings`
+
+Otoczenie obiektu: liczności po typach, najbliższe obiekty, waypoint i freepoint.
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator obiektu
+- `radius` (number): Promień (domyślnie 500)
+
+## `geometry_analysis`
+
+Analiza siatki świata: pole powierzchni, materiały, portale, wielokąty zdegenerowane i błędne.
+
+- `session`* (string): Identyfikator sesji
+
+## `select`
+
+Zapisuje nazwane zaznaczenie. targets: {ids:[...]} | {selection:"nazwa"} | {query:{name_contains,type,visual_contains}}.
+
+- `session`* (string): Identyfikator sesji
+- `name`* (string): Nazwa zaznaczenia
+- `targets`* (object): Cele
+
+## `list_selections`
+
+Lista zaznaczeń sesji.
+
+- `session`* (string): Identyfikator sesji
+
+## `delete_selection`
+
+Usuwa zaznaczenie.
+
+- `session`* (string): Identyfikator sesji
+- `name`* (string): Nazwa
+
+## `bulk_set_property` [E]
+
+Ustawia to samo pole na wielu obiektach (atomowo: błąd cofa całość).
+
+- `session`* (string): Identyfikator sesji
+- `targets`* (object): Cele (ids | selection | query)
+- `field`* (string): Pole
+- `value`* (any): Wartość
+
+## `bulk_move` [E]
+
+Przesuwa wiele obiektów o wektor (atomowo).
+
+- `session`* (string): Identyfikator sesji
+- `targets`* (object): Cele
+- `offset`* (vec3 [x,y,z]): Przesunięcie
+
+## `reparent_object` [E]
+
+Zmienia rodzica obiektu (bez zmiany pozycji w przestrzeni świata); bez new_parent_id = korzeń świata.
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator obiektu
+- `new_parent_id` (string): Nowy rodzic
+
+## `find_references`
+
+Obiekty odwołujące się do nazwy obiektu przez tekstowe właściwości klas (np. target).
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator obiektu
+
+## `rename_object` [E]
+
+Zmienia nazwę obiektu; update_references=true aktualizuje odwołania (atomowo).
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator obiektu
+- `new_name`* (string): Nowa nazwa
+- `update_references` (boolean): Aktualizuj odwołania (domyślnie true)
+
+## `group_objects` [E]
+
+Grupuje obiekty pod nowym zCVob w ich środku ciężkości (atomowo).
+
+- `session`* (string): Identyfikator sesji
+- `targets`* (object): Cele
+- `name`* (string): Nazwa grupy
+
+## `rotate_group` [E]
+
+Obraca obiekty wraz z potomkami wokół punktu i osi świata (atomowo).
+
+- `session`* (string): Identyfikator sesji
+- `targets`* (object): Cele
+- `pivot`* (vec3 [x,y,z]): Punkt obrotu
+- `axis`* (vec3 [x,y,z]): Oś obrotu
+- `degrees`* (number): Kąt w stopniach
+
+## `replace_in_property` [E]
+
+Znajdź i zamień tekst w polu (name lub tekstowa właściwość klasy); dry_run tylko raportuje zmiany.
+
+- `session`* (string): Identyfikator sesji
+- `targets`* (object): Cele
+- `field`* (string): Pole
+- `find`* (string): Szukany tekst
+- `replacement`* (string): Zamiennik
+- `dry_run` (boolean): Tylko podgląd zmian (domyślnie false)
+
+## `copy_objects` [E]
+
+Kopiuje obiekty z poddrzewami z innej sesji (source_session) do sesji docelowej.
+
+- `session`* (string): Sesja docelowa
+- `source_session`* (string): Sesja źródłowa
+- `ids`* (any): Tablica id w źródle
+- `parent_id` (string): Rodzic w celu
+- `offset` (vec3 [x,y,z]): Przesunięcie kopii
+
+## `bulk_remove` [E]
+
+Usuwa wiele obiektów (atomowo).
+
+- `session`* (string): Identyfikator sesji
+- `targets`* (object): Cele
+- `recursive` (boolean): Usuń poddrzewa
+
+## `bulk_duplicate` [E]
+
+Duplikuje wiele obiektów z przesunięciem (atomowo).
+
+- `session`* (string): Identyfikator sesji
+- `targets`* (object): Cele
+- `offset` (vec3 [x,y,z]): Przesunięcie kopii
+
+## `add_waypoint` [E]
+
+Dodaje waypoint WayNet (nazwa musi być unikalna).
+
+- `session`* (string): Identyfikator sesji
+- `name`* (string): Unikalna nazwa, np. WP_TEST_01
+- `position`* (vec3 [x,y,z]): Pozycja
+- `direction` (vec3 [x,y,z]): Kierunek (domyślnie [1,0,0])
+- `in_main_list` (boolean): Zapisz w liście głównej pliku (domyślnie true)
+
+## `remove_waypoint` [E]
+
+Usuwa waypoint; z remove_edges=true także jego krawędzie.
+
+- `session`* (string): Identyfikator sesji
+- `name`* (string): Nazwa waypointu
+- `remove_edges` (boolean): Usuń także krawędzie punktu
+
+## `set_waypoint` [E]
+
+Zmienia pole waypointu (name, position, direction, water_depth, under_water, in_main_list).
+
+- `session`* (string): Identyfikator sesji
+- `name`* (string): Nazwa waypointu
+- `field`* (string): Pole
+- `value`* (any): Nowa wartość
+
+## `connect_waypoints` [E]
+
+Dodaje krawędź WayNet między dwoma waypointami.
+
+- `session`* (string): Identyfikator sesji
+- `a`* (string): Nazwa pierwszego punktu
+- `b`* (string): Nazwa drugiego punktu
+
+## `disconnect_waypoints` [E]
+
+Usuwa krawędź WayNet między dwoma waypointami.
+
+- `session`* (string): Identyfikator sesji
+- `a`* (string): Nazwa pierwszego punktu
+- `b`* (string): Nazwa drugiego punktu
+
+## `remove_object` [E]
+
+Usuwa obiekt (i jego poddrzewo, gdy recursive=true).
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator obiektu
+- `recursive` (boolean): Usuń także obiekty podrzędne
+
+## `duplicate_object` [E]
+
+Duplikuje obiekt wraz z poddrzewem w tym samym rodzicu, z przesunięciem.
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator obiektu
+- `offset` (vec3 [x,y,z]): Przesunięcie kopii (domyślnie [0,0,0])
+
+## `save_experimental` [X]
+
+EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osobnym procesie). Domyślnie wyłączony; wymaga enabled=true.
+
+- `session`* (string): Identyfikator sesji
+- `output`* (string): Nowa ścieżka pliku .ZEN
+- `enabled`* (boolean): Musi być true, aby zapis został wykonany
+
+## `compare_worlds`
+
+Porównuje dwa światy (tylko odczyt): typy, nazwy, pozycje, WayNet, geometria.
+
+- `path_a`* (string): Pierwszy plik .ZEN
+- `path_b`* (string): Drugi plik .ZEN
