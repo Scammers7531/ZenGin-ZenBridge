@@ -1,0 +1,44 @@
+# Próba testu natywnego w silniku (Gothic II NotR 2.6) — wynik: nieudana, z przyczyną
+
+Data: 2026-12-11 · Zakres: ograniczony czasowo, tylko kopia `sandbox/engine-test/game`. Oryginalna gra nie była zmieniana.
+
+**Wynik: nie udało się wczytać ani zapisać świata.** Test nie doszedł do wywołania `oCGame::LoadGame`. Poniżej co się udało i co nie.
+
+## Co zrobiono
+
+| Krok | Wynik | Dowód |
+|---|---|---|
+| Kopia zapasowa `game/` do `sandbox/engine-test/game` | udana | 3 992 244 824 B, takie same jak w `game/`; SHA-256 `Gothic2.exe` zgodny (0655B481…) |
+| Weryfikacja oryginału po teście | oryginał nietknięty | `game/System/Gothic2.exe` i `game/Data/Worlds_Addon.vdf` (09074C4C…) zgodne z hashami z poprzednich logów |
+| Weryfikacja wersji `Gothic2.exe` | zgodna z NotR 2.6 | pole w offsecie 0x168 = 0x3D4318, to samo, co sprawdza SpacerNET_Init (test statyczny) |
+| Build Union API (x86, out-of-tree) | udany | `UnionAPI.dll` (PE 0x14C), `reference/` bez zmian |
+| Plugin `native_test.dll` (x86, MT) | zbudowany | `research/engine-test/native_test.cc`; hook `oCGame::Render` (0x006C86A0) przez Detours |
+| Injector `inject.exe` | zadziałał | uruchomił `Gothic2.exe` w kopii, `LoadLibraryW` zwrócił uchwyt modułu |
+| Hook zainstalowany | tak | w logu: `DLL attached`, `hook installed` |
+| Pierwsze wywołanie `Render` | **nie zaobserwowane** | w logu brak `first Render call seen` przez ok. 3 min (dwa przebiegi) |
+| Wczytanie OLDWORLD (`LoadGame`) | **nie wykonane** | brak wpisu `LoadGame ... calling` |
+| Zapis (`SaveWorld`) | **nie wykonane** | brak wpisu `SaveWorld ... calling` |
+
+Stan procesu gry: w pierwszym przebiegu „responding = True”, w drugim „responding = False”. Oba zakończone zabiciem procesu, który uruchomiliśmy.
+
+## Dlaczego to się nie udało (hipotezy, nie potwierdzone)
+
+1. **Hook nie trafił w pętlę klatek.** Adres `oCGame::Render` z nagłówków gothic-api może nie być wywoływany w stanie intro/menu albo silnik renderuje inną ścieżką. To jest najbardziej prawdopodobna przyczyna.
+2. **Gra utknęła w filmie intro** (`binkw32.dll`), zanim doszło do renderowania świata. Brak parametru pomijającego intro w tym teście.
+3. Możliwy konflikt Detours z uruchomieniem gry (wstrzyknięcie przez zdalny wątek tuż po starcie).
+
+## Czego nie wiemy
+
+- Czy `LoadGame(-2, "OLDWORLD_TEST_IN.ZEN")` działa w tej wersji (wzorzec z Spacera, niepotwierdzony).
+- Czy zapis natywny jest bajtowo zgodny z wejściem (nie doszliśmy do zapisu).
+- Czy silnik akceptuje plik świata podany jako luźny plik w `Data/Worlds` (założenie, niesprawdzone).
+
+## Następny krok (do decyzji)
+
+Hook na funkcję wywoływaną w każdej klatce gry, która działa też w menu i intro (do ustalenia w `gothic-api`), oraz uruchomienie gry z pominięciem filmów. Każde podejście wymaga kolejnego uruchomienia gry w kopii testowej z zgodą właściciela.
+
+## Pliki
+
+- `research/engine-test/native_test.cc`, `research/engine-test/inject.cc` (prototypy badawcze, nie część produktu).
+- Log próby: `sandbox/engine-test/engine-test-log.txt` (lokalny, nie publikować).
+- Stan `reference/apis/union-api` nie zmieniony (0 zmian w drzewie).
