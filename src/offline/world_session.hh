@@ -97,7 +97,24 @@ public:
 	[[nodiscard]] std::vector<std::string> resolve_targets(const nlohmann::json& targets) const;
 	nlohmann::json bulk_set_property(const nlohmann::json& targets, const std::string& field, const nlohmann::json& value);
 	nlohmann::json bulk_move(const nlohmann::json& targets, const std::array<float, 3>& offset);
-	nlohmann::json bulk_remove(const nlohmann::json& targets, bool recursive);
+	/// Zmienia rodzica (pozycje są w przestrzeni świata, więc nie ulegają zmianie); new_parent_id puste = korzeń świata.
+	nlohmann::json reparent_object(const std::string& id, const std::optional<std::string>& new_parent_id);
+	/// Obiekty odwołujące się do nazwy obiektu przez tekstowe właściwości klas.
+	[[nodiscard]] nlohmann::json find_references(const std::string& id) const;
+	/// Zmienia nazwę; z update_references=true aktualizuje odwołania (odmawia, gdy nazwa nie jest unikalna).
+	nlohmann::json rename_object(const std::string& id, const std::string& new_name, bool update_references);
+	/// Tworzy zCVob-grupę w środku ciężkości obiektów i przenosi je pod nią.
+	nlohmann::json group_objects(const nlohmann::json& targets, const std::string& name);
+	/// Obraca grupy (obiekty i ich potomków) wokół punktu: pozycje i macierze obrotu.
+	nlohmann::json rotate_group(const nlohmann::json& targets, const std::array<float, 3>& pivot,
+	                            const std::array<float, 3>& axis, double degrees);
+	/// Wyszukuje i zamienia fragment tekstu w polu (name lub tekstowa właściwość klasy); dry_run tylko raportuje.
+	nlohmann::json replace_in_property(const nlohmann::json& targets, const std::string& field, const std::string& find,
+	                                   const std::string& replacement, bool dry_run);
+	/// Kopiuje obiekty (z poddrzewami) z innej sesji do tej; nowe identyfikatory, opcjonalny rodzic i przesunięcie.
+	nlohmann::json copy_objects_from(const WorldSession& source, const std::vector<std::string>& ids,
+	                                 const std::optional<std::string>& parent_id, const std::array<float, 3>& offset);
+		nlohmann::json bulk_remove(const nlohmann::json& targets, bool recursive);
 	nlohmann::json bulk_duplicate(const nlohmann::json& targets, const std::array<float, 3>& offset);
 	[[nodiscard]] nlohmann::json materials() const;
 	[[nodiscard]] nlohmann::json geometry_summary() const;

@@ -1433,3 +1433,103 @@ TEST_CASE("waynet analysis, nearest, path, reachability, export and import") {
 	auto empty = WorldSession::from_world("e", std::make_unique<zenkit::World>());
 	CHECK_THROWS_AS(empty->waynet_analysis(5), OfflineError);
 }
+
+namespace {
+std::unique_ptr<zenkit::World> make_relations_world() {
+	auto w = std::make_unique<zenkit::World>();
+	auto target = std::make_shared<zenkit::VirtualObject>();
+	target->vob_name = "DOOR_A";
+	target->position = {10, 0, 0};
+	auto trig = std::static_pointer_cast<zenkit::VTrigger>(create_vob(zenkit::VirtualObjectType::zCTrigger));
+	trig->vob_name = "TRIG_1";
+	trig->target = "DOOR_A";
+	trig->position = {0, 0, 0};
+	auto trig2 = std::static_pointer_cast<zenkit::VTrigger>(create_vob(zenkit::VirtualObjectType::zCTrigger));
+	trig2->vob_name = "TRIG_2";
+	trig2->target = "DOOR_A";
+	auto child = std::make_shared<zenkit::VirtualObject>();
+	child->vob_name = "CHILD";
+	child->position = {10, 0, 5};
+	target->children.push_back(child);
+	w->world_vobs = {target, trig, trig2};
+	return w;
+}
+std::string id_by_name(WorldSession& s, const char* name) {
+	auto r = s.find_vobs(std::string(name), std::nullopt, std::nullopt, 50);
+	for (auto const& o : r["objects"]) {
+		if (o["name"] == name) return o["id"].get<std::string>();
+	}
+	return {};
+}
+} // namespace
+
+TEST_CASE("references, safe rename, reparent, grouping, group rotation, replace and cross-world copy") {
+	auto s = WorldSession::from_world("r", make_relations_world());
+	auto door = id_by_name(*s, "DOOR_A");
+	auto refs = s->find_references(door);
+	CHECK(refs["count"] == 2);
+
+	s->begin_edit();
+	auto base = s->fingerprint();
+	// Przed zmianą nazwy ze sprawdzeniem odwołań.
+	auto rn = s->rename_object(door, "DOOR_B", true);
+	CHECK(rn["updated_references"].size() == 2);
+	CHECK(s->find_references(door)["count"] == 2);
+	CHECK(s->get_object(id_by_name(*s, "TRIG_1"))["properties"]["target"] == "DOOR_B");
+	CHECK(s->undo(1)["undone_steps"] == 1); // rename + odwołania = 1 krok
+	CHECK(s->fingerprint() == base);
+	CHECK_THROWS_AS(s->rename_object(door, "bad\x01name", true), OfflineError);
+
+	// Przeniesienie: cykle odrzucone, pozycje bez zmian.
+	auto child = id_by_name(*s, "CHILD");
+	CHECK_THROWS_AS(s->reparent_object(door, child), OfflineError);
+	CHECK_THROWS_AS(s->reparent_object(door, door), OfflineError);
+	auto trig1 = id_by_name(*s, "TRIG_1");
+	s->reparent_object(child, trig1);
+	CHECK(s->get_object(child)["parent_id"] == trig1);
+	CHECK(s->get_object(child)["position"][2] == 5.0);
+	s->reparent_object(child, std::nullopt);
+	CHECK(s->get_object(child)["parent_id"].is_null());
+	s->undo(2);
+	CHECK(s->fingerprint() == base);
+
+	// Grupowanie i obrót grupy wokół punktu.
+	auto g = s->group_objects(json {{"ids", json::array({trig1, id_by_name(*s, "TRIG_2")})}}, "GRP");
+	CHECK(g["members"].size() == 2);
+	CHECK(s->get_object(trig1)["parent_id"] == g["group_id"]);
+	s->undo(1);
+	CHECK(s->fingerprint() == base);
+
+	s->move_object(trig1, {10, 0, 0}, false);
+	auto rot = s->rotate_group(json {{"ids", json::array({door})}}, {0, 0, 0}, {0, 1, 0}, 90.0);
+	CHECK(rot["objects_transformed"] == 2); // DOOR_A + CHILD
+	// Obrót o 90° wokół Y: (10,0,0) -> (0,0,-10) lub (0,0,10) zależnie od konwencji; długość zachowana.
+	auto p = s->get_object(door)["position"];
+	CHECK(std::fabs(p[0].get<double>()) < 1e-3);
+	CHECK(std::fabs(std::fabs(p[2].get<double>()) - 10.0) < 1e-3);
+	CHECK(s->validate()["ok"] == true);
+	s->undo(1);
+	CHECK(s->get_object(door)["position"][0] == 10.0);
+
+	// Znajdź i zamień: podgląd nie zmienia stanu.
+	auto before = s->fingerprint();
+	auto preview = s->replace_in_property(json {{"query", json {{"name_contains", "TRIG"}}}}, "target", "DOOR", "GATE", true);
+	CHECK(preview["would_change"] == 2);
+	CHECK(s->fingerprint() == before);
+	auto applied = s->replace_in_property(json {{"query", json {{"name_contains", "TRIG"}}}}, "target", "DOOR", "GATE", false);
+	CHECK(applied["changed"] == 2);
+	CHECK(s->get_object(trig1)["properties"]["target"] == "GATE_A");
+	s->rollback_edit();
+
+	// Kopiowanie między światami.
+	auto dst = WorldSession::from_world("d", std::make_unique<zenkit::World>());
+	dst->begin_edit();
+	auto cp = dst->copy_objects_from(*s, {door}, std::nullopt, {100, 0, 0});
+	CHECK(cp["new_ids"].size() == 1);
+	CHECK(dst->summary()["vob_count"] == 2); // DOOR_A + CHILD
+	CHECK(dst->get_object(cp["new_ids"][0].get<std::string>())["position"][0] == 110.0);
+	CHECK(s->get_object(door)["position"][0] == 10.0); // źródło bez zmian
+	CHECK_THROWS_AS(dst->copy_objects_from(*dst, {"vob:1"}, std::nullopt, {0, 0, 0}), OfflineError);
+	dst->undo(1);
+	CHECK(dst->summary()["vob_count"] == 0);
+}

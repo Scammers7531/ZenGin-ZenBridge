@@ -2168,4 +2168,237 @@ json WorldSession::waynet_import(const json& data, bool skip_existing) {
 	});
 }
 
+// ---------------------------------------------------------------------------
+// Relacje, grupy i operacje między światami
+// ---------------------------------------------------------------------------
+
+namespace {
+bool is_descendant_of(const std::unordered_map<const VirtualObject*, const VirtualObject*>& parent_of,
+                      const VirtualObject* node, const VirtualObject* ancestor) {
+	for (auto it = parent_of.find(node); it != parent_of.end(); it = parent_of.find(it->second)) {
+		if (it->second == ancestor) return true;
+	}
+	return false;
+}
+} // namespace
+
+json WorldSession::reparent_object(const std::string& id, const std::optional<std::string>& new_parent_id) {
+	require_edit("reparent_object");
+	auto obj = shared_object(id);
+	std::shared_ptr<VirtualObject> parent;
+	if (new_parent_id) {
+		parent = shared_object(*new_parent_id);
+		if (parent.get() == obj.get() || is_descendant_of(parent_of_, parent.get(), obj.get())) {
+			throw OfflineError("invalid_params", "nie można przenieść obiektu pod samego siebie ani pod własnego potomka",
+			                   {{"id", id}, {"parent", *new_parent_id}});
+		}
+	}
+	const VirtualObject* old_parent = nullptr;
+	if (auto it = parent_of_.find(obj.get()); it != parent_of_.end()) old_parent = it->second;
+	std::string old_parent_id = old_parent ? id_of(old_parent) : std::string();
+	auto old_slot = detach(obj);
+	auto& list = parent ? parent->children : world_->world_vobs;
+	list.push_back(obj);
+	reindex();
+	auto new_slot = slot_of(obj);
+	push_op([this, obj, old_slot]() { detach(obj); attach(obj, old_slot); },
+	        [this, obj, new_slot]() { detach(obj); attach(obj, new_slot); });
+	record({"reparent_object", id, "parent", old_parent_id.empty() ? json(nullptr) : json(old_parent_id),
+	        parent ? json(*new_parent_id) : json(nullptr)});
+	return json {{"id", id}, {"old_parent", old_parent_id.empty() ? json(nullptr) : json(old_parent_id)},
+	             {"new_parent", parent ? json(*new_parent_id) : json(nullptr)}};
+}
+
+json WorldSession::find_references(const std::string& id) const {
+	const auto& target = object(id);
+	json refs = json::array();
+	if (target.vob_name.empty()) return json {{"id", id}, {"name", ""}, {"references", refs}, {"note", "obiekt bez nazwy nie ma odwołań"}};
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		if (&o == &target) return;
+		for (auto const* p : class_properties_for(o)) {
+			if (p->kind != PropKind::String) continue;
+			auto v = p->get(o);
+			if (v.is_string() && v.get<std::string>() == target.vob_name) {
+				refs.push_back({{"id", id_of(&o)}, {"name", o.vob_name}, {"property", p->name}});
+			}
+		}
+	});
+	return json {{"id", id}, {"name", target.vob_name}, {"references", refs}, {"count", refs.size()},
+	             {"note", "odwołania wykrywane po tekstowych właściwościach klas równych nazwie obiektu (hipoteza: tak działają powiązania w ZenGin)"}};
+}
+
+json WorldSession::rename_object(const std::string& id, const std::string& new_name, bool update_references) {
+	require_edit("rename_object");
+	auto obj = shared_object(id);
+	std::string old_name = obj->vob_name;
+	return atomically([&]() {
+		json updated = json::array();
+		if (update_references && !old_name.empty()) {
+			size_t same = 0;
+			visit([&](const VirtualObject& o, const VirtualObject*, int) { same += o.vob_name == old_name ? 1 : 0; });
+			if (same > 1) {
+				throw OfflineError("ambiguous_name", "nazwa nie jest unikalna, więc odwołań nie da się jednoznacznie zaktualizować",
+				                   {{"name", old_name}, {"objects_with_name", same}});
+			}
+			auto refs = find_references(id)["references"];
+			for (auto const& r : refs) {
+				set_property(r["id"].get<std::string>(), r["property"].get<std::string>(), json(new_name));
+				updated.push_back(r);
+			}
+		}
+		set_property(id, "name", json(new_name));
+		return json {{"id", id}, {"old_name", old_name}, {"new_name", new_name}, {"updated_references", updated}};
+	});
+}
+
+json WorldSession::group_objects(const json& targets, const std::string& name) {
+	require_edit("group_objects");
+	checked_name(json(name), "name");
+	if (name.empty()) throw OfflineError("invalid_params", "name nie może być pusty");
+	auto ids = resolve_targets(targets);
+	if (ids.empty()) throw OfflineError("invalid_params", "brak obiektów do zgrupowania");
+	return atomically([&]() {
+		double cx = 0, cy = 0, cz = 0;
+		for (auto const& id : ids) {
+			auto const& o = object(id);
+			cx += o.position.x;
+			cy += o.position.y;
+			cz += o.position.z;
+		}
+		auto n = static_cast<double>(ids.size());
+		auto added = add_object("zCVob", name, {static_cast<float>(cx / n), static_cast<float>(cy / n), static_cast<float>(cz / n)},
+		                        std::nullopt, std::nullopt, std::nullopt);
+		auto gid = added["id"].get<std::string>();
+		for (auto const& id : ids) reparent_object(id, gid);
+		return json {{"group_id", gid}, {"members", ids}};
+	});
+}
+
+json WorldSession::rotate_group(const json& targets, const std::array<float, 3>& pivot, const std::array<float, 3>& axis,
+                                double degrees) {
+	require_edit("rotate_group");
+	if (!std::isfinite(degrees) || std::fabs(degrees) > 360000.0) throw OfflineError("invalid_params", "degrees: wartość poza zakresem");
+	require_finite(to_vec3(pivot), "pivot");
+	double len = std::sqrt(double(axis[0]) * axis[0] + double(axis[1]) * axis[1] + double(axis[2]) * axis[2]);
+	if (!(len > 1e-9)) throw OfflineError("invalid_params", "oś obrotu nie może być zerowa");
+	double x = axis[0] / len, y = axis[1] / len, z = axis[2] / len;
+	double rad = degrees * 3.14159265358979323846 / 180.0;
+	double c = std::cos(rad), sn = std::sin(rad), t = 1.0 - c;
+	double ra[3][3] = {{t * x * x + c, t * x * y - sn * z, t * x * z + sn * y},
+	                   {t * x * y + sn * z, t * y * y + c, t * y * z - sn * x},
+	                   {t * x * z - sn * y, t * y * z + sn * x, t * z * z + c}};
+	auto ids = resolve_targets(targets);
+	return atomically([&]() {
+		std::set<const VirtualObject*> in_set;
+		for (auto const& id : ids) in_set.insert(&object(id));
+		size_t count = 0;
+		std::function<void(const std::shared_ptr<VirtualObject>&)> apply = [&](const std::shared_ptr<VirtualObject>& o) {
+			auto before = capture_fields(*o);
+			double p[3] = {o->position.x - double(pivot[0]), o->position.y - double(pivot[1]), o->position.z - double(pivot[2])};
+			double q[3] = {};
+			for (int i = 0; i < 3; ++i) q[i] = ra[i][0] * p[0] + ra[i][1] * p[1] + ra[i][2] * p[2];
+			zenkit::Vec3 np(static_cast<float>(q[0] + pivot[0]), static_cast<float>(q[1] + pivot[1]), static_cast<float>(q[2] + pivot[2]));
+			require_finite(np, "rotate_group position");
+			zenkit::Mat3 next {};
+			for (int i = 0; i < 3; ++i) {
+				for (int j = 0; j < 3; ++j) {
+					double acc = 0;
+					for (int k = 0; k < 3; ++k) acc += ra[i][k] * double(o->rotation.columns[j][static_cast<unsigned>(k)]);
+					next.columns[j][static_cast<unsigned>(i)] = static_cast<float>(acc);
+				}
+			}
+			validate_rotation(next);
+			json b = json {{"position", vec_json(o->position)}, {"rotation", rotation_json(o->rotation)}};
+			o->position = np;
+			o->rotation = next;
+			push_field_op(o, before);
+			record({"rotate_group", id_of(o.get()), "transform", b, json {{"position", vec_json(np)}, {"rotation", rotation_json(next)}}});
+			++count;
+			for (auto const& ch : o->children) {
+				if (ch) apply(ch);
+			}
+		};
+		for (auto const& id : ids) {
+			auto o = shared_object(id);
+			bool covered = false;
+			for (auto const* other : in_set) covered = covered || (other != o.get() && is_descendant_of(parent_of_, o.get(), other));
+			if (!covered) apply(o); // potomek zaznaczonego rodzica jest obracany razem z nim
+		}
+		return json {{"objects_transformed", count}, {"pivot", vec_json(to_vec3(pivot))}, {"degrees", degrees}};
+	});
+}
+
+json WorldSession::replace_in_property(const json& targets, const std::string& field, const std::string& find,
+                                       const std::string& replacement, bool dry_run) {
+	if (find.empty()) throw OfflineError("invalid_params", "find nie może być puste");
+	auto ids = resolve_targets(targets);
+	json planned = json::array();
+	for (auto const& id : ids) {
+		auto const& o = object(id);
+		json cur;
+		if (field == "name") {
+			cur = o.vob_name;
+		} else if (const auto* p = find_class_property(o, field); p && p->kind == PropKind::String) {
+			cur = p->get(o);
+		} else {
+			continue;
+		}
+		auto text = cur.get<std::string>();
+		auto pos = text.find(find);
+		if (pos == std::string::npos) continue;
+		std::string out;
+		size_t last = 0;
+		while (pos != std::string::npos) {
+			out += text.substr(last, pos - last) + replacement;
+			last = pos + find.size();
+			pos = text.find(find, last);
+		}
+		out += text.substr(last);
+		planned.push_back({{"id", id}, {"before", text}, {"after", out}});
+	}
+	if (dry_run) return json {{"dry_run", true}, {"would_change", planned.size()}, {"changes", planned}};
+	require_edit("replace_in_property");
+	return atomically([&]() {
+		for (auto const& ch : planned) set_property(ch["id"].get<std::string>(), field, json(ch["after"]));
+		return json {{"dry_run", false}, {"changed", planned.size()}, {"changes", planned}};
+	});
+}
+
+json WorldSession::copy_objects_from(const WorldSession& source, const std::vector<std::string>& ids,
+                                     const std::optional<std::string>& parent_id, const std::array<float, 3>& offset) {
+	require_edit("copy_objects_from");
+	if (&source == this) throw OfflineError("invalid_params", "źródło i cel to ta sama sesja; użyj duplicate_object");
+	zenkit::Vec3 off = to_vec3(offset);
+	require_finite(off, "offset");
+	std::shared_ptr<VirtualObject> parent;
+	if (parent_id) parent = shared_object(*parent_id);
+	std::vector<std::shared_ptr<VirtualObject>> copies;
+	for (auto const& id : ids) {
+		auto src = source.shared_object(id);
+		copies.push_back(const_cast<WorldSession*>(this)->deep_clone(*src));
+	}
+	return atomically([&]() {
+		json out = json::array();
+		for (auto const& root : copies) {
+			std::function<void(const std::shared_ptr<VirtualObject>&)> prep = [&](const std::shared_ptr<VirtualObject>& o) {
+				o->position = zenkit::Vec3(o->position.x + off.x, o->position.y + off.y, o->position.z + off.z);
+				require_finite(o->position, "copy position");
+				retained_.push_back(o);
+				id_of_[o.get()] = allocate_id();
+				for (auto const& ch : o->children) {
+					if (ch) prep(ch);
+				}
+			};
+			prep(root);
+			(parent ? parent->children : world_->world_vobs).push_back(root);
+			reindex();
+			auto slot = slot_of(root);
+			push_op([this, root]() { detach(root); }, [this, root, slot]() { attach(root, slot); });
+			out.push_back(id_of(root.get()));
+			record({"copy_objects_from", id_of(root.get()), "", nullptr, vob_json(*root, false)});
+		}
+		return json {{"new_ids", out}, {"source_session", source.id()}};
+	});
+}
+
 } // namespace zenbridge::offline

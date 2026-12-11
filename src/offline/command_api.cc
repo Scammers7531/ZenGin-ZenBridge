@@ -445,6 +445,58 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).bulk_move(p.raw("targets"), p.vec3("offset", {}));
 	    });
 
+	add("reparent_object", "Zmienia rodzica obiektu (bez zmiany pozycji w przestrzeni świata); bez new_parent_id = korzeń świata.",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"), opt("new_parent_id", S, "Nowy rodzic")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).reparent_object(p.str("id"), p.opt_str("new_parent_id"));
+	    });
+
+	add("find_references", "Obiekty odwołujące się do nazwy obiektu przez tekstowe właściwości klas (np. target).",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).find_references(p.str("id")); });
+
+	add("rename_object", "Zmienia nazwę obiektu; update_references=true aktualizuje odwołania (atomowo).",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"), req("new_name", S, "Nowa nazwa"),
+	     opt("update_references", B, "Aktualizuj odwołania (domyślnie true)")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).rename_object(p.str("id"), p.str("new_name"), p.boolean("update_references", true));
+	    });
+
+	add("group_objects", "Grupuje obiekty pod nowym zCVob w ich środku ciężkości (atomowo).",
+	    {req("session", S, "Identyfikator sesji"), req("targets", O, "Cele"), req("name", S, "Nazwa grupy")}, true, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).group_objects(p.raw("targets"), p.str("name")); });
+
+	add("rotate_group", "Obraca obiekty wraz z potomkami wokół punktu i osi świata (atomowo).",
+	    {req("session", S, "Identyfikator sesji"), req("targets", O, "Cele"), req("pivot", V, "Punkt obrotu"),
+	     req("axis", V, "Oś obrotu"), req("degrees", N, "Kąt w stopniach")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).rotate_group(p.raw("targets"), p.vec3("pivot", {}), p.vec3("axis", {}), p.number("degrees"));
+	    });
+
+	add("replace_in_property", "Znajdź i zamień tekst w polu (name lub tekstowa właściwość klasy); dry_run tylko raportuje zmiany.",
+	    {req("session", S, "Identyfikator sesji"), req("targets", O, "Cele"), req("field", S, "Pole"), req("find", S, "Szukany tekst"),
+	     req("replacement", S, "Zamiennik"), opt("dry_run", B, "Tylko podgląd zmian (domyślnie false)")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).replace_in_property(p.raw("targets"), p.str("field"), p.str("find"), p.str("replacement"),
+		                                              p.boolean("dry_run", false));
+	    });
+
+	add("copy_objects", "Kopiuje obiekty z poddrzewami z innej sesji (source_session) do sesji docelowej.",
+	    {req("session", S, "Sesja docelowa"), req("source_session", S, "Sesja źródłowa"), req("ids", A, "Tablica id w źródle"),
+	     opt("parent_id", S, "Rodzic w celu"), opt("offset", V, "Przesunięcie kopii")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    auto const& ids = p.raw("ids");
+		    if (!ids.is_array()) throw OfflineError("invalid_params", "ids musi być tablicą tekstów");
+		    std::vector<std::string> v;
+		    for (auto const& i : ids) {
+			    if (!i.is_string()) throw OfflineError("invalid_params", "ids musi zawierać teksty");
+			    v.push_back(i.get<std::string>());
+		    }
+		    auto it = api.session_map().find(p.str("source_session"));
+		    if (it == api.session_map().end()) throw OfflineError("unknown_session", "nieznana sesja źródłowa", {{"session", p.str("source_session")}});
+		    return api.session(p).copy_objects_from(*it->second, v, p.opt_str("parent_id"), p.vec3("offset", {0.0f, 0.0f, 0.0f}));
+	    });
+
 	add("bulk_remove", "Usuwa wiele obiektów (atomowo).",
 	    {req("session", S, "Identyfikator sesji"), req("targets", O, "Cele"), opt("recursive", B, "Usuń poddrzewa")},
 	    true, false, [](CommandApi& api, const Params& p) {
