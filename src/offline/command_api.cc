@@ -218,6 +218,14 @@ std::vector<CommandSpec> build_commands() {
 	    {req("name", S, "Nazwa zasobu")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.assets().info(p.str("name")); });
 
+	add("asset_export", "Eksportuje zasób do NOWEGO pliku: TEX -> TGA, MRM -> OBJ, inne: surowe bajty.",
+	    {req("name", S, "Nazwa zasobu"), req("output", S, "Nowa ścieżka pliku"), opt("mip_level", I, "Poziom mipmapy tekstury (0 = największy)")},
+	    false, true, [](CommandApi& api, const Params& p) {
+		    auto lvl = p.integer("mip_level", 0);
+		    if (lvl < 0 || lvl > 31) throw OfflineError("invalid_params", "mip_level poza zakresem 0..31");
+		    return api.assets().export_asset(p.str("name"), p.str("output"), static_cast<std::uint32_t>(lvl));
+	    });
+
 	add("asset_resolve", "Zamienia nazwę wizualizacji VOb (np. .3DS) na nazwę zasobu w katalogu (heurystyka).",
 	    {req("visual", S, "Nazwa wizualizacji")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.assets().resolve_visual(p.str("visual")); });

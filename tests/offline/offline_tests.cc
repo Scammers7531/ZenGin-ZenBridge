@@ -1,5 +1,6 @@
 // Testy jednostkowe i integracyjne backendu offline. Światy testowe są SYNTETYCZNE:
 // generowane w kodzie i zapisywane do katalogu tymczasowego. Nie używają plików gry.
+#include "offline/asset_catalog.hh"
 #include "offline/command_api.hh"
 #include "offline/fingerprint.hh"
 #include "offline/vob_types.hh"
@@ -22,6 +23,8 @@
 
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <set>
@@ -1144,4 +1147,132 @@ TEST_CASE("material editing validates input, supports undo and is covered by the
 	CHECK(s->materials()["items"][0]["texture"] == "NEW_TEX.TGA");
 	s->rollback_edit();
 	CHECK(s->fingerprint() == base);
+}
+
+namespace {
+void put_u32(std::vector<std::byte>& v, uint32_t x) {
+	for (int i = 0; i < 4; ++i) v.push_back(static_cast<std::byte>((x >> (8 * i)) & 0xff));
+}
+// Minimalna tekstura ZTEX: 1 mipmapa 2x2.
+std::vector<std::byte> make_tex(uint32_t format) {
+	std::vector<std::byte> v;
+	for (char c : std::string("ZTEX")) v.push_back(static_cast<std::byte>(c));
+	put_u32(v, 0);
+	put_u32(v, format);
+	put_u32(v, 2);
+	put_u32(v, 2);
+	put_u32(v, 1);
+	put_u32(v, 2);
+	put_u32(v, 2);
+	put_u32(v, 0);
+	if (format == 9) { // P8: paleta BGRA x256, potem indeksy
+		for (int i = 0; i < 256; ++i) {
+			v.push_back(static_cast<std::byte>(i));       // b
+			v.push_back(static_cast<std::byte>(0));       // g
+			v.push_back(static_cast<std::byte>(255 - i)); // r
+			v.push_back(static_cast<std::byte>(255));     // a
+		}
+		for (int i = 0; i < 4; ++i) v.push_back(static_cast<std::byte>(i));
+	} else { // B8G8R8A8
+		for (int i = 0; i < 4; ++i) {
+			v.push_back(static_cast<std::byte>(10 + i)); // b
+			v.push_back(static_cast<std::byte>(20 + i)); // g
+			v.push_back(static_cast<std::byte>(30 + i)); // r
+			v.push_back(static_cast<std::byte>(255));    // a
+		}
+	}
+	return v;
+}
+} // namespace
+
+TEST_CASE("texture and mesh export, and corrupted assets are reported, not fatal") {
+	static auto bgra = make_tex(0);
+	static auto p8 = make_tex(9);
+	static std::vector<std::byte> garbage(16, std::byte {0x41});
+	static std::vector<std::byte> trunc(bgra.begin(), bgra.begin() + 20);
+	zenkit::Vfs vfs;
+	auto add = [&](const char* name, std::vector<std::byte> const& d) {
+		vfs.mount(zenkit::VfsNode::file(name, zenkit::VfsFileDescriptor(d.data(), d.size(), false)), "/");
+	};
+	add("A-C.TEX", bgra);
+	add("B-C.TEX", p8);
+	add("BAD-C.TEX", garbage);
+	add("TRUNC-C.TEX", trunc);
+	auto vdf = temp_dir() / "export_test.vdf";
+	fs::remove(vdf);
+	{
+		auto w = zenkit::Write::to(vdf);
+		vfs.save(w.get(), zenkit::GameVersion::GOTHIC_2);
+	}
+	AssetCatalog cat;
+	cat.mount(vdf);
+
+	auto info = cat.info("a-c.tex");
+	CHECK(info["texture"]["width"] == 2);
+	CHECK(info["texture"]["format"] == "B8G8R8A8");
+	CHECK(cat.info("b-c.tex")["texture"]["format"] == "P8");
+
+	auto out = temp_dir() / "a.tga";
+	fs::remove(out);
+	auto ex = cat.export_asset("A-C.TEX", out, 0);
+	CHECK(ex["format"] == "tga");
+	CHECK(ex["bytes"] == 18 + 16);
+	std::ifstream f(out, std::ios::binary);
+	std::vector<unsigned char> tga((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+	REQUIRE(tga.size() == 34);
+	CHECK(tga[2] == 2);
+	CHECK(tga[12] == 2);
+	CHECK(tga[16] == 32);
+	CHECK(tga[18] == 10); // B pierwszego piksela
+	CHECK(tga[20] == 30); // R pierwszego piksela
+	CHECK_THROWS_AS(cat.export_asset("A-C.TEX", out, 0), OfflineError); // nie nadpisuje
+	auto out_mip = temp_dir() / "a_mip.tga";
+	fs::remove(out_mip);
+	CHECK_THROWS_AS(cat.export_asset("A-C.TEX", out_mip, 5), OfflineError);
+	CHECK_FALSE(fs::exists(out_mip));
+
+	auto outp = temp_dir() / "b.tga";
+	fs::remove(outp);
+	cat.export_asset("B-C.TEX", outp, 0);
+	std::ifstream fp(outp, std::ios::binary);
+	std::vector<unsigned char> tgap((std::istreambuf_iterator<char>(fp)), std::istreambuf_iterator<char>());
+	REQUIRE(tgap.size() == 34);
+	CHECK(tgap[18 + 4] == 1);       // piksel 1: indeks 1 -> b=1
+	CHECK(tgap[18 + 4 + 2] == 254); // r = 255-1
+
+	// Uszkodzone dane: błąd odczytu zgłaszany, bez awarii.
+	CHECK(cat.info("bad-c.tex").contains("parse_error"));
+	auto trunc_info = cat.info("trunc-c.tex");
+	bool trunc_handled = trunc_info.contains("parse_error") || trunc_info.contains("texture");
+	CHECK(trunc_handled);
+	auto bad_out = temp_dir() / "bad.tga";
+	fs::remove(bad_out);
+	CHECK_THROWS_AS(cat.export_asset("BAD-C.TEX", bad_out, 0), OfflineError);
+	CHECK_FALSE(fs::exists(bad_out));
+}
+
+TEST_CASE("mesh_to_obj writes vertices, wedges and faces and rejects bad indices") {
+	zenkit::MultiResolutionMesh m;
+	m.positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+	zenkit::SubMesh sm;
+	sm.mat.name = "WALL";
+	for (uint16_t i = 0; i < 3; ++i) {
+		zenkit::MeshWedge w {};
+		w.index = i;
+		w.texture = {float(i), 0.5f};
+		sm.wedges.push_back(w);
+	}
+	zenkit::MeshTriangle tri {};
+	tri.wedges[0] = 0;
+	tri.wedges[1] = 1;
+	tri.wedges[2] = 2;
+	sm.triangles.push_back(tri);
+	m.sub_meshes.push_back(sm);
+	auto obj = zenbridge::offline::mesh_to_obj(m);
+	CHECK(obj.find("v 1 0 0") != std::string::npos);
+	CHECK(obj.find("g WALL") != std::string::npos);
+	CHECK(obj.find("f 1/1/1 2/2/2 3/3/3") != std::string::npos);
+
+	m.sub_meshes[0].triangles[0].wedges[2] = 9;
+	CHECK_THROWS_AS(zenbridge::offline::mesh_to_obj(m), OfflineError);
 }
