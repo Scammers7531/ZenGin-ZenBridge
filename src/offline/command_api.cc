@@ -193,9 +193,28 @@ std::vector<CommandSpec> build_commands() {
 
 	add("move_object", "Przesuwa obiekt do pozycji lub o wektor.",
 	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"),
-	     req("position", V, "Pozycja lub przesunięcie"), opt("relative", B, "true = przesunięcie względne")},
+	     req("position", V, "Pozycja lub przesunięcie"), opt("relative", B, "true = przesunięcie względne"),
+	     opt("with_children", B, "true = przesuń też potomków (pozycje są w przestrzeni świata)")},
 	    true, false, [](CommandApi& api, const Params& p) {
-		    return api.session(p).move_object(p.str("id"), p.vec3("position", {}), p.boolean("relative", false));
+		    return api.session(p).move_object(p.str("id"), p.vec3("position", {}), p.boolean("relative", false),
+		                                         p.boolean("with_children", false));
+	    });
+
+	add("export_prefab", "EKSPERYMENTALNY eksport poddrzewa VOb do nowego pliku ZEN (prefab); wymaga enabled=true.",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Korzeń poddrzewa"), req("output", S, "Nowy plik .ZEN"),
+	     req("enabled", B, "Musi być true"), opt("recenter", B, "Przesuń korzeń do początku układu (domyślnie true)")},
+	    false, true, [](CommandApi& api, const Params& p) {
+		    if (!p.boolean("enabled", false)) {
+			    throw OfflineError("experimental_disabled", "eksport prefabu jest eksperymentalny i domyślnie wyłączony");
+		    }
+		    return api.session(p).export_prefab(p.str("id"), p.str("output"), p.boolean("recenter", true));
+	    });
+
+	add("import_prefab", "Importuje prefab (plik ZEN) do świata; opcjonalnie pod wskazanym rodzicem i z przesunięciem.",
+	    {req("session", S, "Identyfikator sesji"), req("path", S, "Plik prefabu"), opt("parent_id", S, "Rodzic (domyślnie korzeń)"),
+	     opt("offset", V, "Przesunięcie prefabu")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).import_prefab(p.str("path"), p.opt_str("parent_id"), p.vec3("offset", {0.0f, 0.0f, 0.0f}));
 	    });
 
 	add("rotate_object", "Obraca obiekt wokół osi świata o kąt w stopniach.",

@@ -94,7 +94,12 @@ public:
 
 	// --- Operacje edycji (wymagają aktywnej sesji edycji) ---
 	nlohmann::json set_property(const std::string& id, const std::string& field, const nlohmann::json& value);
-	nlohmann::json move_object(const std::string& id, const std::array<float, 3>& value, bool relative);
+	nlohmann::json move_object(const std::string& id, const std::array<float, 3>& value, bool relative,
+	                          bool with_children = false);
+	/// Eksport poddrzewa jako prefabu (nowy plik ZEN) i import prefabu do świata.
+	nlohmann::json export_prefab(const std::string& id, const std::filesystem::path& output, bool recenter);
+	nlohmann::json import_prefab(const std::filesystem::path& path, std::optional<std::string> parent_id,
+	                             const std::array<float, 3>& offset);
 	nlohmann::json rotate_object(const std::string& id, const std::array<float, 3>& axis, double degrees);
 	nlohmann::json add_object(const std::string& type,
 	                          const std::string& name,

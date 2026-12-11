@@ -379,7 +379,7 @@ json WorldSession::summary() const {
 	    {"waynet_edges", edges},
 	    {"materials", world_->world_mesh.materials.size()},
 	    {"in_edit", edit_active_},
-	    {"pending_changes", [&] { size_t n = 0; changes_report(&n); return n; }()},
+	    {"pending_changes", [&] { size_t n = 0; (void)changes_report(&n); return n; }()},
 	};
 }
 
@@ -691,7 +691,7 @@ json WorldSession::commit_edit() {
 json WorldSession::rollback_edit() {
 	require_edit("rollback_edit");
 	size_t discarded = 0;
-	changes_report(&discarded);
+	(void)changes_report(&discarded);
 	// Cofamy tylko operacje bieżącej sesji, więc wcześniej zatwierdzone zmiany zostają.
 	undo_all();
 	edit_active_ = false;
@@ -844,8 +844,31 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 	return json {{"id", id}, {"field", field}, {"before", before}, {"after", after}};
 }
 
-json WorldSession::move_object(const std::string& id, const std::array<float, 3>& value, bool relative) {
+json WorldSession::move_object(const std::string& id, const std::array<float, 3>& value, bool relative,
+                               bool with_children) {
 	require_edit("move_object");
+	if (with_children) {
+		auto root = shared_object(id);
+		zenkit::Vec3 cur = root->position;
+		zenkit::Vec3 tgt = relative ? zenkit::Vec3(cur.x + value[0], cur.y + value[1], cur.z + value[2]) : to_vec3(value);
+		require_finite(tgt, "move_object");
+		std::array<float, 3> delta {tgt.x - cur.x, tgt.y - cur.y, tgt.z - cur.z};
+		return atomically([&]() {
+			auto res = move_object(id, delta, true, false);
+			size_t moved = 0;
+			std::function<void(const std::shared_ptr<VirtualObject>&)> walk = [&](const std::shared_ptr<VirtualObject>& o) {
+				for (auto const& ch : o->children) {
+					if (!ch) continue;
+					move_object(id_of(ch.get()), delta, true, false);
+					++moved;
+					walk(ch);
+				}
+			};
+			walk(root);
+			res["moved_descendants"] = moved;
+			return res;
+		});
+	}
 	auto obj = shared_object(id);
 	auto fields_before = capture_fields(*obj);
 	zenkit::Vec3 before = obj->position;
@@ -1027,6 +1050,14 @@ json WorldSession::duplicate_object(const std::string& id, const std::array<floa
 	auto clone = deep_clone(*src);
 	clone->position = zenkit::Vec3(src->position.x + off.x, src->position.y + off.y, src->position.z + off.z);
 	require_finite(clone->position, "duplicate position");
+	// Pozycje w ZEN są (hipoteza) w przestrzeni świata, więc cała kopia poddrzewa jest przesuwana razem.
+	std::function<void(VirtualObject&)> shift = [&](VirtualObject& o) {
+		for (auto const& ch : o.children) {
+			ch->position = zenkit::Vec3(ch->position.x + off.x, ch->position.y + off.y, ch->position.z + off.z);
+			shift(*ch);
+		}
+	};
+	shift(*clone);
 
 	const VirtualObject* parent = nullptr;
 	if (auto it = parent_of_.find(src.get()); it != parent_of_.end()) parent = it->second;
@@ -1201,6 +1232,7 @@ json WorldSession::geometry_analysis() const {
 // ---------------------------------------------------------------------------
 
 template <class Fn> json WorldSession::atomically(Fn&& fn) {
+	if (active_group_ != 0) return fn(); // zagnieżdżone: odpowiada zewnętrzne wywołanie
 	size_t mark = cursor_;
 	active_group_ = ++group_counter_; // całe wywołanie masowe to jeden krok undo/redo
 	try {
@@ -1687,6 +1719,107 @@ json WorldSession::compare(const std::filesystem::path& a, const std::filesystem
 	    {"only_in_b", only_b},
 	    {"note", "porównanie po typie, nazwie i pozycji (3 miejsca po przecinku); kolejność i dane pomocnicze nie są porównywane"},
 	};
+}
+
+// ---------------------------------------------------------------------------
+// Prefaby: poddrzewo VOb zapisane jako osobny świat ZEN (bez geometrii)
+// ---------------------------------------------------------------------------
+
+json WorldSession::export_prefab(const std::string& id, const std::filesystem::path& output, bool recenter) {
+	auto src = shared_object(id);
+	std::error_code ec;
+	if (std::filesystem::exists(output, ec)) {
+		throw OfflineError("output_exists", "plik prefabu już istnieje; eksport nie nadpisuje plików",
+		                   {{"output", output.string()}});
+	}
+	if (std::filesystem::weakly_canonical(output, ec) == std::filesystem::weakly_canonical(source_, ec)) {
+		throw OfflineError("output_is_source", "eksport nie może nadpisać pliku źródłowego");
+	}
+	auto clone = deep_clone(*src);
+	if (recenter) {
+		zenkit::Vec3 o = src->position;
+		std::function<void(VirtualObject&)> sub = [&](VirtualObject& v) {
+			v.position = zenkit::Vec3(v.position.x - o.x, v.position.y - o.y, v.position.z - o.z);
+			for (auto const& ch : v.children) sub(*ch);
+		};
+		sub(*clone);
+	}
+	zenkit::World prefab;
+	prefab.world_vobs.push_back(clone);
+	json expected;
+	try {
+		expected = world_fingerprint(prefab);
+		auto out = zenkit::Write::to(output);
+		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINARY);
+		std::shared_ptr<zenkit::Object> root(&prefab, [](zenkit::Object*) {});
+		ar->write_object(root, version_);
+	} catch (std::exception const& e) {
+		std::filesystem::remove(output, ec);
+		throw OfflineError("write_failed", std::string("eksport prefabu nie powiódł się: ") + e.what());
+	}
+	// Weryfikacja odczytem w tym samym procesie (świat bez geometrii; poprawka BSP chroni przed awarią).
+	json actual;
+	try {
+		zenkit::GameVersion v = version_;
+		actual = world_fingerprint(*load_world(output, v));
+	} catch (std::exception const& e) {
+		std::filesystem::remove(output, ec);
+		throw OfflineError("verification_failed", std::string("nie udało się odczytać eksportu: ") + e.what());
+	}
+	if (actual["vobs"] != expected["vobs"]) {
+		std::filesystem::remove(output, ec);
+		throw OfflineError("verification_failed", "odczytany prefab różni się od eksportowanego; plik usunięto",
+		                   {{"differences", diff_fingerprints(expected, actual, 10)}});
+	}
+	size_t count = 0;
+	std::function<void(const VirtualObject&)> cnt = [&](const VirtualObject& v) {
+		++count;
+		for (auto const& ch : v.children) cnt(*ch);
+	};
+	cnt(*clone);
+	return json {{"output", output.string()}, {"object_count", count}, {"recentered", recenter},
+	             {"status", "eksperymentalne: zweryfikowano tylko odczytem własnym (bez gry)"}};
+}
+
+json WorldSession::import_prefab(const std::filesystem::path& path, std::optional<std::string> parent_id,
+                                 const std::array<float, 3>& offset) {
+	require_edit("import_prefab");
+	zenkit::Vec3 off = to_vec3(offset);
+	require_finite(off, "offset");
+	std::shared_ptr<VirtualObject> parent;
+	if (parent_id) parent = shared_object(*parent_id);
+	zenkit::GameVersion v = version_;
+	auto prefab = load_world(path, v);
+	if (prefab->world_vobs.empty()) throw OfflineError("empty_prefab", "plik nie zawiera obiektów VOb");
+	std::vector<std::shared_ptr<VirtualObject>> roots;
+	for (auto const& r : prefab->world_vobs) {
+		if (r) roots.push_back(r);
+	}
+	return atomically([&]() {
+		json ids = json::array();
+		size_t total = 0;
+		for (auto const& root : roots) {
+			std::function<void(const std::shared_ptr<VirtualObject>&)> prep = [&](const std::shared_ptr<VirtualObject>& o) {
+				o->position = zenkit::Vec3(o->position.x + off.x, o->position.y + off.y, o->position.z + off.z);
+				require_finite(o->position, "import_prefab position");
+				retained_.push_back(o);
+				id_of_[o.get()] = allocate_id();
+				++total;
+				for (auto const& ch : o->children) {
+					if (ch) prep(ch);
+				}
+			};
+			prep(root);
+			auto& list = parent ? parent->children : world_->world_vobs;
+			list.push_back(root);
+			reindex();
+			auto slot = slot_of(root);
+			push_op([this, root]() { detach(root); }, [this, root, slot]() { attach(root, slot); });
+			ids.push_back(id_of(root.get()));
+			record({"import_prefab", id_of(root.get()), "", nullptr, vob_json(*root, false)});
+		}
+		return json {{"root_ids", ids}, {"object_count", total}};
+	});
 }
 
 } // namespace zenbridge::offline

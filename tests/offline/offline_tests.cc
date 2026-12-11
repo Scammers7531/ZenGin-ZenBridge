@@ -865,3 +865,41 @@ TEST_CASE("a bulk operation is a single undo step") {
 	CHECK(s->fingerprint() == before);
 	CHECK(s->redo(1)["redone_steps"] == 1);
 }
+
+TEST_CASE("prefab export and import round-trip a subtree") {
+	auto s = WorldSession::open("t", make_fixture("prefab_src.zen", true));
+	auto out = temp_dir() / "prefab_out.zen";
+	fs::remove(out);
+
+	auto ex = s->export_prefab("vob:3", out, true);
+	CHECK(ex["object_count"] == 2); // GROUP + dziecko
+	CHECK(fs::exists(out));
+	CHECK_THROWS_AS(s->export_prefab("vob:3", out, true), OfflineError); // nie nadpisuje
+
+	s->begin_edit();
+	auto before = s->summary()["vob_count"].get<int>();
+	auto parent_pos = s->get_object("vob:3")["position"];
+	auto imp = s->import_prefab(out, std::nullopt, {100, 0, 0});
+	CHECK(imp["object_count"] == 2);
+	CHECK(s->summary()["vob_count"].get<int>() == before + 2);
+	auto root = imp["root_ids"][0].get<std::string>();
+	CHECK(s->get_object(root)["position"][0].get<double>() == doctest::Approx(100.0));
+	CHECK(s->get_object(root)["children_count"] == 1);
+	CHECK(s->validate()["ok"] == true);
+
+	CHECK(s->undo(1)["undone_steps"] == 1);
+	CHECK(s->summary()["vob_count"].get<int>() == before);
+	s->redo(1);
+	CHECK(s->summary()["vob_count"].get<int>() == before + 2);
+
+	// Przesunięcie z potomkami przesuwa całe poddrzewo jednym krokiem.
+	auto child = s->hierarchy(root, 1)["roots"][0]["children"][0]["id"].get<std::string>();
+	double cx = s->get_object(child)["position"][0].get<double>();
+	s->move_object(root, {5, 0, 0}, true, true);
+	CHECK(s->get_object(child)["position"][0].get<double>() == doctest::Approx(cx + 5.0));
+	s->undo(1);
+	CHECK(s->get_object(child)["position"][0].get<double>() == doctest::Approx(cx));
+	s->rollback_edit();
+
+	CHECK_THROWS_AS(s->import_prefab(temp_dir() / "nie_ma.zen", std::nullopt, {0, 0, 0}), OfflineError);
+}
