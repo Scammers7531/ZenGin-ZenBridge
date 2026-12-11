@@ -135,7 +135,30 @@ json world_fingerprint(const zenkit::World& world) {
 	};
 }
 
-json diff_fingerprints(const json& expected, const json& actual, size_t max_items) {
+namespace {
+bool json_close(const json& a, const json& b, double tol) {
+	if (tol <= 0) return a == b;
+	if (a.is_number() && b.is_number()) {
+		double x = a.get<double>(), y = b.get<double>();
+		return std::fabs(x - y) <= tol * (1.0 + std::max(std::fabs(x), std::fabs(y)));
+	}
+	if (a.is_array() && b.is_array()) {
+		if (a.size() != b.size()) return false;
+		for (size_t i = 0; i < a.size(); ++i) if (!json_close(a[i], b[i], tol)) return false;
+		return true;
+	}
+	if (a.is_object() && b.is_object()) {
+		if (a.size() != b.size()) return false;
+		for (auto it = a.begin(); it != a.end(); ++it) {
+			if (!b.contains(it.key()) || !json_close(it.value(), b[it.key()], tol)) return false;
+		}
+		return true;
+	}
+	return a == b;
+}
+} // namespace
+
+json diff_fingerprints(const json& expected, const json& actual, size_t max_items, double float_tolerance) {
 	json out = json::array();
 	auto add = [&](const std::string& where, const json& e, const json& a) {
 		if (out.size() < max_items) out.push_back({{"where", where}, {"expected", e}, {"actual", a}});
@@ -149,10 +172,10 @@ json diff_fingerprints(const json& expected, const json& actual, size_t max_item
 		if (e.size() != a.size()) add(std::string(name) + ".count", e.size(), a.size());
 		size_t n = std::min(e.size(), a.size());
 		for (size_t i = 0; i < n && out.size() < max_items; ++i) {
-			if (e[i] == a[i]) continue;
+			if (json_close(e[i], a[i], float_tolerance)) continue;
 			if (e[i].is_array() && a[i].is_array() && e[i].size() == a[i].size()) {
 				for (size_t k = 0; k < e[i].size(); ++k) {
-					if (e[i][k] != a[i][k]) {
+					if (!json_close(e[i][k], a[i][k], float_tolerance)) {
 						std::string field = (std::string(name) == "vobs" && k < std::size(kRowFields))
 						                        ? kRowFields[k]
 						                        : std::to_string(k);

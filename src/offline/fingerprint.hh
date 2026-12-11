@@ -17,6 +17,7 @@ namespace zenbridge::offline {
 /// Zwraca listę różnic (puste = identyczne), ograniczoną do max_items wpisów.
 [[nodiscard]] nlohmann::json diff_fingerprints(const nlohmann::json& expected,
                                                const nlohmann::json& actual,
-                                               size_t max_items = 50);
+                                               size_t max_items = 50, double float_tolerance = 0.0);
+/// float_tolerance > 0: liczby porównywane z tolerancją względną/bezwzględną (np. po zapisie tekstowym ASCII, który zaokrągla do 6 miejsc).
 
 } // namespace zenbridge::offline

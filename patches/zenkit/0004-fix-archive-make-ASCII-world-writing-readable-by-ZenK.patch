@@ -1,0 +1,72 @@
+From b395431461ff619a560e93db652bd4e29e9e4d2f Mon Sep 17 00:00:00 2001
+From: ZenBridge <zenbridge@localhost>
+Date: Fri, 11 Dec 2026 23:34:16 +0000
+Subject: [PATCH] fix(archive): make ASCII world writing readable by ZenKit
+
+- WriteArchiveAscii::write_raw reused a stale second hex digit for one-digit bytes (to_chars does not terminate the buffer), corrupting every raw entry.
+- write_mat3x3 now writes the hex-encoded raw bytes that ReadArchiveAscii::read_mat3x3 expects instead of rawFloat.
+- Unpacked VirtualObject::save wrote the visual name from the stale visual_name member and then repeated presetName/vobName/visual entries; names now come from the visual and are only repeated for the packed form.
+---
+ src/archive/ArchiveAscii.cc | 4 +++-
+ src/vobs/VirtualObject.cc   | 9 +++++----
+ 2 files changed, 8 insertions(+), 5 deletions(-)
+
+diff --git a/src/archive/ArchiveAscii.cc b/src/archive/ArchiveAscii.cc
+index f71d76c..a77548c 100644
+--- a/src/archive/ArchiveAscii.cc
++++ b/src/archive/ArchiveAscii.cc
+@@ -359,8 +359,9 @@ namespace zenkit {
+ 	}
+ 
+ 	void WriteArchiveAscii::write_mat3x3(std::string_view name, Mat3 const& v) {
++		// ReadArchiveAscii::read_mat3x3 expects hex-encoded "raw" bytes of the transposed matrix (as written by Gothic).
+ 		auto vT = v.transpose();
+-		this->write_raw_float(name, vT.pointer(), 9);
++		this->write_raw(name, reinterpret_cast<std::byte const*>(vT.pointer()), static_cast<std::uint16_t>(sizeof(float) * 9));
+ 	}
+ 
+ 	void WriteArchiveAscii::write_raw(std::string_view name, std::vector<std::byte> const& v) {
+@@ -375,6 +376,7 @@ namespace zenkit {
+ 		std::array<char, 3> buf {};
+ 		buf[2] = '\0';
+ 		for (auto i = 0u; i < length; ++i) {
++			buf[1] = '\0'; // to_chars does not terminate: clear the second digit left over from the previous byte
+ 			std::to_chars(buf.data(), buf.data() + buf.size(), static_cast<unsigned char>(v[i]), 16);
+ 
+ 			if (buf[1] == '\0') {
+diff --git a/src/vobs/VirtualObject.cc b/src/vobs/VirtualObject.cc
+index 9d09764..b5cae8b 100644
+--- a/src/vobs/VirtualObject.cc
++++ b/src/vobs/VirtualObject.cc
+@@ -258,7 +258,7 @@ namespace zenkit {
+ 			w.write_mat3x3("trafoOSToWSRot", this->rotation);
+ 			w.write_vec3("trafoOSToWSPos", this->position);
+ 			w.write_string("vobName", this->vob_name);
+-			w.write_string("visual", this->visual_name);
++			w.write_string("visual", (this->visual && !this->visual->name.empty()) ? this->visual->name : this->visual_name);
+ 			w.write_bool("showVisual", this->show_visual);
+ 			w.write_enum("visualCamAlign", static_cast<int>(this->sprite_camera_facing_mode));
+ 
+@@ -280,15 +280,16 @@ namespace zenkit {
+ 			}
+ 		}
+ 
+-		if (!this->preset_name.empty()) {
++		// In the packed form the names are separate entries; the unpacked form already wrote them above.
++		if (pack && !this->preset_name.empty()) {
+ 			w.write_string("presetName", this->preset_name);
+ 		}
+ 
+-		if (!this->vob_name.empty()) {
++		if (pack && !this->vob_name.empty()) {
+ 			w.write_string("vobName", this->vob_name);
+ 		}
+ 
+-		if (this->visual && !this->visual->name.empty()) {
++		if (pack && this->visual && !this->visual->name.empty()) {
+ 			w.write_string("visual", this->visual->name);
+ 		}
+ 
+-- 
+2.43.0
+

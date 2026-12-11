@@ -6,7 +6,7 @@ Oznaczenia wiarygodności: **potwierdzone** (test na danych syntetycznych lub do
 
 ## 1. Co jest w repozytorium
 
-- `scripts/fetch-zenkit.sh` — pobiera ZenKit (`b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89`), podmoduły i nakłada `patches/zenkit/*.patch` (3 łatki); sprawdza drzewo git `704de1a0794ee6b08a283613e730a88d785389eb`.
+- `scripts/fetch-zenkit.sh` — pobiera ZenKit (`b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89`), podmoduły i nakłada `patches/zenkit/*.patch` (4 łatki); sprawdza drzewo git `b4d030e7803611ef7b898907a39c5aac39ef9bda`.
 - `src/offline/` — biblioteka `zenbridge_offline` i program `zenbridge-offline`:
   - `world_session.*` — sesja świata: zapytania, edycja z undo/redo, zapis eksperymentalny, analiza przestrzenna, relacje obiektów;
   - `command_api.*` — interfejs JSON (90 poleceń, walidacja, batch, dry-run, dziennik);
@@ -14,7 +14,7 @@ Oznaczenia wiarygodności: **potwierdzone** (test na danych syntetycznych lub do
   - `fingerprint.*` — odcisk świata (VOby z właściwościami klas, WayNet, siatka z materiałami, BSP) i różnice;
   - `waynet_analysis.*` — graf WayNet; `asset_catalog.*` — archiwa VDF/MOD i konwersje zasobów;
   - `process.*` — procesy potomne z limitem czasu (izolowane odczyty); `cli_main.cc` — wejście JSON.
-- `tests/offline/offline_tests.cc` — 56 przypadków, 1323 asercje (dane syntetyczne, test wydajności na 20 tys. VObów).
+- `tests/offline/offline_tests.cc` — 60 przypadków, 24141 asercji (dane syntetyczne, test wydajności na 20 tys. VObów).
 - `.github/workflows/offline-ci.yml` — Linux/GCC, Linux ASan+UBSan, Windows/MSVC (standardowe darmowe runnery).
 - `scripts/gen-offline-commands-doc.py` — generuje `docs/COMMANDS_OFFLINE.md`.
 
@@ -36,7 +36,7 @@ Zależności pobierane przy konfiguracji: nlohmann/json v3.11.3 (FetchContent, p
 
 ## 3. Wyniki testów (2026-12-11)
 
-- Linux/GCC 13 Debug i Release: 45/56 przypadków, 1323 asercje — **potwierdzone**.
+- Linux/GCC 13 Debug i Release: 45/60 przypadków, 24141 asercji — **potwierdzone**.
 - ASan+UBSan (lokalnie i w CI): wszystkie przypadki zaliczone — **potwierdzone**. ASan wykrył w trakcie prac: dangling reference (`std::minmax`), odczyt poza zakresem w `BspTree::load` (łatka 0003), odczyt poza zakresem w `Mesh::save` przy niespójnych indeksach cech (obejście: walidacja przed zapisem).
 - Windows/MSVC (windows-2022) w CI: kompilacja i testy zielone dla poprzednich commitów; po każdym pushu sprawdzaj wynik CI (makra Windows `near`/`far` już raz zepsuły build).
 - Wydajność, Release, syntetyczny świat 20 tys. VObów + 10 tys. wielokątów + 5 tys. waypointów: wyszukiwania i raycast w milisekundach, odcisk świata ~150 ms, cofnięcie 2000 przesunięć < 1 ms (po optymalizacji indeksowania: wcześniej 14 s). Pomiary są wypisywane przez test „performance on a synthetic large world”.

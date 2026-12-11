@@ -1939,7 +1939,7 @@ bool fnv1a64_file(const std::filesystem::path& path, std::uint64_t& out, std::ui
 }
 } // namespace
 
-json WorldSession::save_experimental(const std::filesystem::path& output, const std::filesystem::path& backup_dir) {
+json WorldSession::save_experimental(const std::filesystem::path& output, const std::filesystem::path& backup_dir, bool ascii) {
 	if (edit_active_) {
 		throw OfflineError("edit_active", "zapis wymaga zatwierdzenia lub wycofania sesji edycji (commit_edit / rollback_edit)");
 	}
@@ -1995,8 +1995,14 @@ json WorldSession::save_experimental(const std::filesystem::path& output, const 
 	auto work = std::filesystem::path(output.string() + ".zbtmp"); // zapis i weryfikacja na pliku tymczasowym
 	std::filesystem::remove(work, ec);
 	try {
+		// Plik ASCII Spacera ma VObe niespakowane (pack=0). Przełącznik ZenKit jest globalny, więc przywracamy go po zapisie.
+		struct PackGuard {
+			bool restore;
+			explicit PackGuard(bool unpack) : restore(unpack) { if (restore) zenkit::VirtualObject::enable_packed_save(false); }
+			~PackGuard() { if (restore) zenkit::VirtualObject::enable_packed_save(true); }
+		} pack_guard(ascii);
 		auto out = zenkit::Write::to(work);
-		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINARY);
+		auto ar = zenkit::WriteArchive::to(out.get(), ascii ? zenkit::ArchiveFormat::ASCII : zenkit::ArchiveFormat::BINARY);
 		// Nie-właścicielski shared_ptr: świat pozostaje własnością sesji.
 		std::shared_ptr<zenkit::Object> root(world_.get(), [](zenkit::Object*) {});
 		ar->write_object(root, version_);
@@ -2044,7 +2050,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output, const 
 	cleanup();
 
 	json expected = world_fingerprint(*world_);
-	json diffs = diff_fingerprints(expected, actual, 50);
+	json diffs = diff_fingerprints(expected, actual, 50, ascii ? 1e-5 : 0.0);
 	json summary = {{"vob_count", actual["vobs"].size()},
 	                {"waypoints", actual["waypoints"].size()},
 	                {"edges", actual["edges"].size()},
@@ -2065,6 +2071,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output, const 
 	return json {
 	    {"output", output.string()},
 	    {"experimental", true},
+	    {"format", ascii ? "ascii" : "binary"},
 	    {"integrity",
 	     "po ponownym odczycie (osobny proces) zgodne: każdy VOb (typ, nazwa, transformacja, wizualizacja, flagi, "
 	     "właściwości klas), WayNet, siatka (w tym materiały) i BSP. NIE sprawdzono: dataRaw, zgodność bajtowa, odczyt w grze."},

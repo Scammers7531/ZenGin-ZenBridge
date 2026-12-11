@@ -182,7 +182,10 @@ public:
 	/// Zezwala na zapis mimo pominiętych nieznanych klas (utrata danych!). Domyślnie false.
 	void set_allow_class_loss(bool allow) { allow_class_loss_ = allow; }
 	[[nodiscard]] const std::vector<std::string>& unknown_classes() const noexcept { return unknown_classes_; }
-	nlohmann::json save_experimental(const std::filesystem::path& output, const std::filesystem::path& backup_dir = {});
+	/// `ascii`=true: zapis w wariancie ASCII (VObe niespakowane jak w plikach Spacera; liczby zaokrąglone do 6 miejsc,
+	/// weryfikacja z tolerancją 1e-5). Wymaga poprawki ZenKit 0004.
+	nlohmann::json save_experimental(const std::filesystem::path& output, const std::filesystem::path& backup_dir = {},
+	                                 bool ascii = false);
 
 	/// Program używany do weryfikacji zapisu w osobnym procesie (zenbridge-offline --fingerprint).
 	void set_verifier(std::filesystem::path exe, unsigned timeout_ms = 120000,

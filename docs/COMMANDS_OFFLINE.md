@@ -698,6 +698,8 @@ EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osob
 - `output`* (string): Nowa ścieżka pliku .ZEN
 - `enabled`* (boolean): Musi być true, aby zapis został wykonany
 - `backup_dir` (string): Katalog kopii zapasowej pliku źródłowego (kopia i suma kontrolna przed zapisem)
+- `format` (string): binary (domyślnie) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)
+- `allow_class_loss` (boolean): Zezwól na zapis mimo pominiętych nieznanych klas obiektów (utrata danych; domyślnie false)
 
 ## `compare_worlds`
 

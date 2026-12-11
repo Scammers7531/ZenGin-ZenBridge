@@ -2259,3 +2259,34 @@ TEST_CASE("structural edge cases: cycles, undo order, subtree duplication, atomi
 	auto d = api.execute({{"command", "move_object"}, {"dry_run", true}, {"params", {{"session", ses}, {"id", chest}, {"position", {7, 7, 7}}}}});
 	CHECK(api.execute({{"command", "get_object"}, {"params", {{"session", ses}, {"id", chest}}}})["result"]["position"] == before);
 }
+
+TEST_CASE("ASCII ZEN variant round-trips (with ZenKit patch 0004) and is verified") {
+	auto check = [&](std::unique_ptr<WorldSession> s, const char* tag) {
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		auto out = temp_dir() / (std::string("ascii_") + tag + ".zen");
+		fs::remove(out);
+		json r;
+		try {
+			r = s->save_experimental(out, {}, true);
+		} catch (OfflineError const& e) {
+			MESSAGE(tag << ": " << e.details().dump(1).substr(0, 1200));
+			throw;
+		}
+		CHECK(r["format"] == "ascii");
+		CHECK(r["verification"]["differences"] == 0);
+		std::ifstream in(out, std::ios::binary);
+		std::string head(80, '\0');
+		in.read(head.data(), 80);
+		CHECK(head.find("ASCII") != std::string::npos);
+		auto re = WorldSession::open("r", out);
+		re->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		CHECK(re->summary()["vob_count"] == s->summary()["vob_count"]);
+		// Po zapisie ASCII możliwy jest dalszy zapis binarny (przełącznik pakowania przywrócony).
+		auto out2 = temp_dir() / (std::string("ascii_") + tag + "_bin.zen");
+		fs::remove(out2);
+		auto r2 = re->save_experimental(out2, {}, false);
+		CHECK(r2["format"] == "binary");
+	};
+	check(WorldSession::open("a", make_fixture("ascii_src.zen")), "fixture");
+	check(WorldSession::from_world("b", make_floor_world()), "floor");
+}
