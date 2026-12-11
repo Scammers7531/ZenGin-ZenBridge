@@ -41,6 +41,13 @@ Stan procesu gry: w pierwszym przebiegu „responding = True”, w drugim „res
 - Nie próbowano trzeciego podejścia (np. parametru pomijającego filmy), zgodnie z limitem.
 - Proces gry został zatrzymany (tylko proces uruchomiony przez test). Pliki w game/ nieruszone (hash Gothic2.exe i Worlds_Addon.vdf zgodne).
 
+## Trzecia próba (pominięcie filmów intro, ten sam limit czasu)
+
+- Pominięcie filmów: w kopii sandbox/engine-test/game/System/Gothic.ini ustawiono playLogoVideos=0 (w pliku gry jest opis: „if set to 0 no intro logo videos will be played”; to potwierdza sam plik, a nie testem). Oryginalny game/System/Gothic.ini nietknięty (SHA-256 zgodny z poprzednim sprawdzeniem).
+- Hook: CGameManager::Run (0x00425830), ta sama DLL co w drugiej próbie.
+- Wynik: DLL załadowana, hook zainstalowany, **nadal brak ani jednego wywołania Run** przez ok. 3 minuty. Gra odpowiadała (esponding=True), zużycie CPU było niskie i prawie stałe (ok. 12–13 s), więc proces był bezczynny, a nie zajęty.
+- Wniosek: wyłączenie filmów nie wystarczyło. Blokada jest gdzie indziej (np. w inicjalizacji przed pętlą Run, w oknie startowym albo w oczekiwaniu na coś). Przyczyna nieustalona.
+- Limit czasu wykorzystany; proces testowy zatrzymany. Hashe Gothic2.exe, Worlds_Addon.vdf i Gothic.ini w game/ zgodne z oryginałem.
 ## Następny krok (do decyzji)
 
 Hook na funkcję wywoływaną w każdej klatce gry, która działa też w menu i intro (do ustalenia w `gothic-api`), oraz uruchomienie gry z pominięciem filmów. Każde podejście wymaga kolejnego uruchomienia gry w kopii testowej z zgodą właściciela.
