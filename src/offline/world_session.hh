@@ -98,6 +98,16 @@ private:
 	std::shared_ptr<zenkit::VirtualObject> deep_clone(const zenkit::VirtualObject& src);
 	void visit(const std::function<void(const zenkit::VirtualObject&, const zenkit::VirtualObject*, int)>& fn) const;
 
+	/// Miejsce obiektu w drzewie (rodzic lub null dla korzenia i indeks wśród rodzeństwa).
+	struct Slot {
+		std::shared_ptr<zenkit::VirtualObject> parent;
+		size_t index = 0;
+	};
+	Slot detach(const std::shared_ptr<zenkit::VirtualObject>& obj);
+	void attach(const std::shared_ptr<zenkit::VirtualObject>& obj, const Slot& slot);
+	/// Zapamiętuje edytowalne pola obiektu i zwraca cofnięcie (używane przez set_property/move/rotate).
+	void push_field_undo(const std::shared_ptr<zenkit::VirtualObject>& obj);
+
 	std::string id_;
 	std::filesystem::path source_;
 	zenkit::GameVersion version_ = zenkit::GameVersion::GOTHIC_2;
@@ -110,6 +120,8 @@ private:
 	std::unordered_map<const zenkit::VirtualObject*, const zenkit::VirtualObject*> parent_of_;
 	uint64_t next_id_ = 1;
 	bool edit_active_ = false;
+	// Operacje odwrotne bieżącej sesji edycji (wykonywane od końca przy rollback_edit).
+	std::vector<std::function<void()>> undo_;
 	std::vector<ChangeRecord> changes_;
 };
 

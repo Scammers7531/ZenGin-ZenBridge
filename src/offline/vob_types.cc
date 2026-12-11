@@ -1,61 +1,92 @@
 #include "offline/vob_types.hh"
 
+#include <zenkit/vobs/Camera.hh>
+#include <zenkit/vobs/Light.hh>
+#include <zenkit/vobs/Misc.hh>
+#include <zenkit/vobs/MovableObject.hh>
+#include <zenkit/vobs/Sound.hh>
+#include <zenkit/vobs/Trigger.hh>
+#include <zenkit/vobs/VirtualObject.hh>
+#include <zenkit/vobs/Zone.hh>
+
 #include <array>
+#include <type_traits>
 
 namespace zenbridge::offline {
 namespace {
 
-// Kolejność zgodna z zenkit::VirtualObjectType (wartości 0..43).
-constexpr std::array<std::string_view, 44> kNames = {
-    "zCVob",
-    "zCVobLevelCompo",
-    "oCItem",
-    "oCNpc",
-    "zCMoverController",
-    "zCVobScreenFX",
-    "zCVobStair",
-    "zCPFXController",
-    "zCVobAnimate",
-    "zCVobLensFlare",
-    "zCVobLight",
-    "zCVobSpot",
-    "zCVobStartpoint",
-    "zCMessageFilter",
-    "zCCodeMaster",
-    "zCTriggerWorldStart",
-    "zCCSCamera",
-    "zCCamTrj_KeyFrame",
-    "oCTouchDamage",
-    "zCTriggerUntouch",
-    "zCEarthquake",
-    "oCMOB",
-    "oCMobInter",
-    "oCMobBed",
-    "oCMobFire",
-    "oCMobLadder",
-    "oCMobSwitch",
-    "oCMobWheel",
-    "oCMobContainer",
-    "oCMobDoor",
-    "zCTrigger",
-    "zCTriggerList",
-    "oCTriggerScript",
-    "oCTriggerChangeLevel",
-    "oCCSTrigger",
-    "zCMover",
-    "zCVobSound",
-    "zCVobSoundDaytime",
-    "oCZoneMusic",
-    "oCZoneMusicDefault",
-    "zCZoneZFog",
-    "zCZoneZFogDefault",
-    "zCZoneVobFarPlane",
-    "zCZoneVobFarPlaneDefault",
-};
+using zenkit::VirtualObjectType;
+
+// Jedno źródło prawdy: typ wyliczenia i klasa ZenKit (zgodnie z fabryką w ZenKit src/Archive.cc).
+#define ZB_VOB_TYPES(X) \
+	X(zCVob, VirtualObject) \
+	X(zCVobLevelCompo, VLevel) \
+	X(oCItem, VItem) \
+	X(oCNpc, VNpc) \
+	X(zCMoverController, VMoverController) \
+	X(zCVobScreenFX, VScreenEffect) \
+	X(zCVobStair, VStair) \
+	X(zCPFXController, VParticleEffectController) \
+	X(zCVobAnimate, VAnimate) \
+	X(zCVobLensFlare, VLensFlare) \
+	X(zCVobLight, VLight) \
+	X(zCVobSpot, VSpot) \
+	X(zCVobStartpoint, VStartPoint) \
+	X(zCMessageFilter, VMessageFilter) \
+	X(zCCodeMaster, VCodeMaster) \
+	X(zCTriggerWorldStart, VTriggerWorldStart) \
+	X(zCCSCamera, VCutsceneCamera) \
+	X(zCCamTrj_KeyFrame, VCameraTrajectoryFrame) \
+	X(oCTouchDamage, VTouchDamage) \
+	X(zCTriggerUntouch, VTriggerUntouch) \
+	X(zCEarthquake, VEarthquake) \
+	X(oCMOB, VMovableObject) \
+	X(oCMobInter, VInteractiveObject) \
+	X(oCMobBed, VBed) \
+	X(oCMobFire, VFire) \
+	X(oCMobLadder, VLadder) \
+	X(oCMobSwitch, VSwitch) \
+	X(oCMobWheel, VWheel) \
+	X(oCMobContainer, VContainer) \
+	X(oCMobDoor, VDoor) \
+	X(zCTrigger, VTrigger) \
+	X(zCTriggerList, VTriggerList) \
+	X(oCTriggerScript, VTriggerScript) \
+	X(oCTriggerChangeLevel, VTriggerChangeLevel) \
+	X(oCCSTrigger, VCutsceneTrigger) \
+	X(zCMover, VMover) \
+	X(zCVobSound, VSound) \
+	X(zCVobSoundDaytime, VSoundDaytime) \
+	X(oCZoneMusic, VZoneMusic) \
+	X(oCZoneMusicDefault, VZoneMusicDefault) \
+	X(zCZoneZFog, VZoneFog) \
+	X(zCZoneZFogDefault, VZoneFogDefault) \
+	X(zCZoneVobFarPlane, VZoneFarPlane) \
+	X(zCZoneVobFarPlaneDefault, VZoneFarPlaneDefault) \
+
+#define ZB_NAME(e, cls) #e,
+constexpr std::array kNames = {ZB_VOB_TYPES(ZB_NAME)};
+#undef ZB_NAME
+
+// Typy zweryfikowane testem zapisu i odczytu (tests/offline); oCNpc wymaga rozległych danych.
+constexpr bool is_creatable(VirtualObjectType t) {
+	return t != VirtualObjectType::oCNpc && t != VirtualObjectType::UNKNOWN;
+}
+
+// VNpc zawiera pola move-only, więc jego kopiowanie jest niedostępne (type trait kłamie dla std::vector).
+template <class T>
+std::shared_ptr<zenkit::VirtualObject> clone_as(const zenkit::VirtualObject& src) {
+	if constexpr (std::is_same_v<T, zenkit::VNpc>) {
+		(void) src;
+		return nullptr;
+	} else {
+		return std::make_shared<T>(static_cast<const T&>(src));
+	}
+}
 
 } // namespace
 
-std::string_view vob_type_name(zenkit::VirtualObjectType type) {
+std::string_view vob_type_name(VirtualObjectType type) {
 	auto index = static_cast<int>(type);
 	if (index < 0 || index >= static_cast<int>(kNames.size())) {
 		return "unknown";
@@ -63,19 +94,51 @@ std::string_view vob_type_name(zenkit::VirtualObjectType type) {
 	return kNames[static_cast<size_t>(index)];
 }
 
-std::optional<zenkit::VirtualObjectType> vob_type_from_name(std::string_view name) {
+std::optional<VirtualObjectType> vob_type_from_name(std::string_view name) {
 	for (size_t i = 0; i < kNames.size(); ++i) {
 		if (kNames[i] == name) {
-			return static_cast<zenkit::VirtualObjectType>(i);
+			return static_cast<VirtualObjectType>(i);
 		}
 	}
 	return std::nullopt;
 }
 
-bool vob_type_is_creatable(zenkit::VirtualObjectType type) {
-	// Tylko zCVob: jedyny typ, którego przetrwanie zapisu i odczytu ZenKit zweryfikowano.
-	// zCVobLevelCompo/zCVobSpot/zCVobStartpoint po odczycie wracały jako zCVob (test syntetyczny).
-	return type == zenkit::VirtualObjectType::zCVob;
+VirtualObjectType vob_type_of(const zenkit::VirtualObject& obj) {
+	auto t = obj.get_object_type();
+	if (zenkit::is_vobject(t)) {
+		return static_cast<VirtualObjectType>(t);
+	}
+	return VirtualObjectType::UNKNOWN;
+}
+
+bool vob_type_is_creatable(VirtualObjectType type) {
+	return is_creatable(type) && create_vob(type) != nullptr;
+}
+
+std::shared_ptr<zenkit::VirtualObject> create_vob(VirtualObjectType type) {
+	std::shared_ptr<zenkit::VirtualObject> obj;
+	switch (type) {
+#define ZB_CREATE(e, cls) \
+	case VirtualObjectType::e: \
+		obj = std::make_shared<zenkit::cls>(); \
+		break;
+		ZB_VOB_TYPES(ZB_CREATE)
+#undef ZB_CREATE
+	default: return nullptr;
+	}
+	obj->type = type;
+	return obj;
+}
+
+std::shared_ptr<zenkit::VirtualObject> clone_vob_shallow(const zenkit::VirtualObject& src) {
+	switch (vob_type_of(src)) {
+#define ZB_CLONE(e, cls) \
+	case VirtualObjectType::e: \
+		return clone_as<zenkit::cls>(src);
+		ZB_VOB_TYPES(ZB_CLONE)
+#undef ZB_CLONE
+	default: return nullptr;
+	}
 }
 
 } // namespace zenbridge::offline

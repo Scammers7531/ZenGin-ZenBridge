@@ -50,7 +50,7 @@ json rotation_json(const zenkit::Mat3& m) {
 std::string format_key(const zenkit::VirtualObject& obj) {
 	std::ostringstream os;
 	os.precision(3);
-	os << std::fixed << vob_type_name(obj.type) << '|' << obj.vob_name << '|' << obj.position.x << ','
+	os << std::fixed << vob_type_name(vob_type_of(obj)) << '|' << obj.vob_name << '|' << obj.position.x << ','
 	   << obj.position.y << ',' << obj.position.z;
 	return os.str();
 }
@@ -67,6 +67,15 @@ size_t count_vobs(const std::vector<std::shared_ptr<VirtualObject>>& roots) {
 		if (r) rec(*r);
 	}
 	return n;
+}
+
+json creatable_types() {
+	json out = json::array();
+	for (int i = 0; i <= 43; ++i) {
+		auto t = static_cast<zenkit::VirtualObjectType>(i);
+		if (vob_type_is_creatable(t)) out.push_back(std::string(vob_type_name(t)));
+	}
+	return out;
 }
 
 std::string checked_name(const json& value, const char* field) {
@@ -256,7 +265,7 @@ json WorldSession::vob_json(const VirtualObject& obj, bool detailed) const {
 	json out = {
 	    {"id", id_of(&obj)},
 	    {"name", obj.vob_name},
-	    {"type", std::string(vob_type_name(obj.type))},
+	    {"type", std::string(vob_type_name(vob_type_of(obj)))},
 	    {"visual", (obj.visual && !obj.visual->name.empty()) ? json(obj.visual->name) : json(nullptr)},
 	    {"position", vec_json(obj.position)},
 	    {"show_visual", obj.show_visual},
@@ -314,7 +323,7 @@ json WorldSession::find_vobs(std::optional<std::string> name_contains,
 	size_t total = 0;
 	visit([&](const VirtualObject& o, const VirtualObject*, int) {
 		if (needle && lower(o.vob_name).find(*needle) == std::string::npos) return;
-		if (type && vob_type_name(o.type) != *type) return;
+		if (type && vob_type_name(vob_type_of(o)) != *type) return;
 		if (vneedle && (!o.visual || lower(o.visual->name).find(*vneedle) == std::string::npos)) return;
 		++total;
 		if (matches.size() < limit) matches.push_back(vob_json(o, false));
@@ -475,6 +484,7 @@ json WorldSession::begin_edit() {
 	}
 	edit_active_ = true;
 	changes_.clear();
+	undo_.clear();
 	return json {{"session", id_}, {"in_edit", true}};
 }
 
@@ -485,17 +495,21 @@ json WorldSession::commit_edit() {
 	size_t count = changes_.size();
 	edit_active_ = false;
 	changes_.clear();
+	undo_.clear();
 	return json {{"committed", true}, {"change_count", count}, {"changes", report}, {"validation", validate()}};
 }
 
 json WorldSession::rollback_edit() {
 	require_edit("rollback_edit");
 	size_t discarded = changes_.size();
-	zenkit::GameVersion version = version_;
-	world_ = load_world(source_, version);
+	// Cofamy tylko operacje bieżącej sesji (od ostatniej), więc wcześniej zatwierdzone zmiany zostają.
+	for (auto it = undo_.rbegin(); it != undo_.rend(); ++it) {
+		(*it)();
+		reindex();
+	}
+	undo_.clear();
 	edit_active_ = false;
 	changes_.clear();
-	assign_ids_from_scratch();
 	return json {{"rolled_back", true}, {"discarded_changes", discarded}};
 }
 
@@ -509,9 +523,54 @@ json WorldSession::changes() const {
 // Operacje edycji
 // ---------------------------------------------------------------------------
 
+WorldSession::Slot WorldSession::detach(const std::shared_ptr<VirtualObject>& obj) {
+	Slot slot;
+	const VirtualObject* parent = nullptr;
+	if (auto it = parent_of_.find(obj.get()); it != parent_of_.end()) parent = it->second;
+	auto& list = parent ? by_id_.at(id_of(parent))->children : world_->world_vobs;
+	if (parent) slot.parent = by_id_.at(id_of(parent));
+	auto pos = std::find_if(list.begin(), list.end(),
+	                        [&](const std::shared_ptr<VirtualObject>& c) { return c.get() == obj.get(); });
+	slot.index = static_cast<size_t>(pos - list.begin());
+	if (pos != list.end()) list.erase(pos);
+	return slot;
+}
+
+void WorldSession::attach(const std::shared_ptr<VirtualObject>& obj, const Slot& slot) {
+	auto& list = slot.parent ? slot.parent->children : world_->world_vobs;
+	auto index = std::min(slot.index, list.size());
+	list.insert(list.begin() + static_cast<std::ptrdiff_t>(index), obj);
+}
+
+void WorldSession::push_field_undo(const std::shared_ptr<VirtualObject>& obj) {
+	struct Fields {
+		std::string name, preset;
+		std::shared_ptr<zenkit::Visual> visual;
+		std::string visual_name;
+		bool show_visual, cd_static, cd_dynamic, vob_static;
+		zenkit::Vec3 position;
+		zenkit::Mat3 rotation;
+	};
+	Fields f {obj->vob_name, obj->preset_name, obj->visual, obj->visual ? obj->visual->name : std::string(),
+	          obj->show_visual, obj->cd_static, obj->cd_dynamic, obj->vob_static, obj->position, obj->rotation};
+	undo_.push_back([obj, f]() {
+		obj->vob_name = f.name;
+		obj->preset_name = f.preset;
+		obj->visual = f.visual;
+		if (obj->visual) obj->visual->name = f.visual_name;
+		obj->show_visual = f.show_visual;
+		obj->cd_static = f.cd_static;
+		obj->cd_dynamic = f.cd_dynamic;
+		obj->vob_static = f.vob_static;
+		obj->position = f.position;
+		obj->rotation = f.rotation;
+	});
+}
+
 json WorldSession::set_property(const std::string& id, const std::string& field, const json& value) {
 	require_edit("set_property");
 	auto obj = shared_object(id);
+	push_field_undo(obj);
 	json before;
 	if (field == "name") {
 		before = obj->vob_name;
@@ -587,6 +646,7 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 json WorldSession::move_object(const std::string& id, const std::array<float, 3>& value, bool relative) {
 	require_edit("move_object");
 	auto obj = shared_object(id);
+	push_field_undo(obj);
 	zenkit::Vec3 before = obj->position;
 	zenkit::Vec3 target = to_vec3(value);
 	if (relative) {
@@ -618,6 +678,7 @@ json WorldSession::rotate_object(const std::string& id, const std::array<float, 
 	};
 
 	auto obj = shared_object(id);
+	push_field_undo(obj);
 	json before = rotation_json(obj->rotation);
 	zenkit::Mat3 next {};
 	for (int i = 0; i < 3; ++i) {
@@ -649,7 +710,7 @@ json WorldSession::add_object(const std::string& type,
 	}
 	if (!vob_type_is_creatable(*vtype)) {
 		throw OfflineError("unsupported_type", "tego typu nie można jeszcze utworzyć w interfejsie",
-		                   {{"type", type}, {"creatable", json::array({"zCVob"})}});
+		                   {{"type", type}, {"creatable", creatable_types()}});
 	}
 	checked_name(json(name), "name");
 	if (name.empty()) throw OfflineError("invalid_params", "name nie może być pusty");
@@ -659,8 +720,7 @@ json WorldSession::add_object(const std::string& type,
 	std::shared_ptr<VirtualObject> parent;
 	if (parent_id) parent = shared_object(*parent_id);
 
-	auto obj = std::make_shared<VirtualObject>();
-	obj->type = *vtype;
+	auto obj = create_vob(*vtype);
 	obj->vob_name = name;
 	obj->position = pos;
 	if (rotation) {
@@ -686,6 +746,7 @@ json WorldSession::add_object(const std::string& type,
 	retained_.push_back(obj);
 	id_of_[obj.get()] = new_id;
 	reindex();
+	undo_.push_back([this, obj]() { detach(obj); });
 	json after = vob_json(*obj, true);
 	record({"add_object", new_id, "", nullptr, after});
 	return json {{"id", new_id}, {"object", after}};
@@ -706,20 +767,9 @@ json WorldSession::remove_object(const std::string& id, bool recursive) {
 	};
 	count(*obj);
 
-	// Odłączenie od rodzica lub od korzeni świata.
-	const VirtualObject* parent = nullptr;
-	if (auto it = parent_of_.find(obj.get()); it != parent_of_.end()) parent = it->second;
-	if (parent) {
-		auto& siblings = const_cast<VirtualObject*>(parent)->children;
-		siblings.erase(std::remove_if(siblings.begin(), siblings.end(),
-		                              [&](const std::shared_ptr<VirtualObject>& c) { return c.get() == obj.get(); }),
-		               siblings.end());
-	} else {
-		auto& roots = world_->world_vobs;
-		roots.erase(std::remove_if(roots.begin(), roots.end(),
-		                           [&](const std::shared_ptr<VirtualObject>& c) { return c.get() == obj.get(); }),
-		            roots.end());
-	}
+	// Odłączenie od rodzica lub od korzeni świata; obiekt pozostaje w pamięci (retained_) do cofnięcia.
+	auto slot = detach(obj);
+	undo_.push_back([this, obj, slot]() { attach(obj, slot); });
 	reindex();
 	record({"remove_object", id, "", before, nullptr});
 	return json {{"id", id}, {"removed_count", removed}};
@@ -731,7 +781,10 @@ std::shared_ptr<VirtualObject> WorldSession::deep_clone(const VirtualObject& src
 		                   "obiekt ma dane AI lub menedżera zdarzeń; duplikacja tych danych nie jest jeszcze obsługiwana",
 		                   {{"name", src.vob_name}});
 	}
-	auto copy = std::make_shared<VirtualObject>(src);
+	auto copy = clone_vob_shallow(src);
+	if (!copy) {
+		throw OfflineError("duplicate_unsupported", "nieznana klasa obiektu", {{"name", src.vob_name}});
+	}
 	copy->children.clear();
 	// Wizualizacje mesh kopiujemy; pozostałe (w tym puste) są współdzielone, bo set_property
 	// zastępuje wizualizacje niebędące meshem zamiast je edytować.
@@ -774,6 +827,7 @@ json WorldSession::duplicate_object(const std::string& id, const std::array<floa
 	};
 	assign(clone);
 	reindex();
+	undo_.push_back([this, clone]() { detach(clone); });
 	std::string new_id = id_of(clone.get());
 	json after = vob_json(*clone, true);
 	record({"duplicate_object", new_id, "", vob_json(*src, true), after});
@@ -787,11 +841,6 @@ json WorldSession::duplicate_object(const std::string& id, const std::array<floa
 json WorldSession::save_experimental(const std::filesystem::path& output) {
 	if (edit_active_) {
 		throw OfflineError("edit_active", "zapis wymaga zatwierdzenia lub wycofania sesji edycji (commit_edit / rollback_edit)");
-	}
-	if (world_->world_mesh.vertices.empty()) {
-		// Zapis świata bez geometrii daje plik, którego ponowny odczyt przez ZenKit ulega awarii
-		// (zaobserwowane w testach; patrz docs/OFFLINE_BACKEND.md). Nie zapisujemy takich światów.
-		throw OfflineError("geometry_required", "zapis eksperymentalny wymaga świata z geometrią (siatką i BSP)");
 	}
 	std::error_code ec;
 	if (std::filesystem::exists(output, ec)) {

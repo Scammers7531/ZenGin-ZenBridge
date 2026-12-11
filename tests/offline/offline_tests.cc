@@ -8,6 +8,11 @@
 #include <zenkit/Stream.hh>
 #include <zenkit/World.hh>
 #include <zenkit/world/WayNet.hh>
+#include <zenkit/vobs/Light.hh>
+#include <zenkit/vobs/Misc.hh>
+#include <zenkit/vobs/MovableObject.hh>
+#include <zenkit/vobs/Sound.hh>
+#include <zenkit/vobs/Trigger.hh>
 #include <zenkit/vobs/VirtualObject.hh>
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -96,8 +101,8 @@ TEST_CASE("type names round-trip and unknown names are rejected") {
 	CHECK(vob_type_from_name("zCZoneVobFarPlaneDefault") == zenkit::VirtualObjectType::zCZoneVobFarPlaneDefault);
 	CHECK_FALSE(vob_type_from_name("nieistnieje").has_value());
 	CHECK(vob_type_is_creatable(zenkit::VirtualObjectType::zCVob));
-	CHECK_FALSE(vob_type_is_creatable(zenkit::VirtualObjectType::zCVobLevelCompo));
-	CHECK_FALSE(vob_type_is_creatable(zenkit::VirtualObjectType::oCMobDoor));
+	CHECK(vob_type_is_creatable(zenkit::VirtualObjectType::oCMobDoor));
+	CHECK_FALSE(vob_type_is_creatable(zenkit::VirtualObjectType::oCNpc));
 }
 
 TEST_CASE("open synthetic world: counts, hierarchy and waynet") {
@@ -233,7 +238,7 @@ TEST_CASE("invalid inputs are rejected with structured codes") {
 		CHECK(e.code() == "unknown_field");
 	}
 	try {
-		s->add_object("oCMobDoor", "DOOR", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt);
+		s->add_object("oCNpc", "NPC", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt);
 		FAIL("expected unsupported_type");
 	} catch (OfflineError const& e) {
 		CHECK(e.code() == "unsupported_type");
@@ -295,15 +300,9 @@ TEST_CASE("experimental save is disabled by default and refuses unsafe targets")
 	CHECK(refused["error"]["code"] == "experimental_disabled");
 	CHECK_FALSE(fs::exists(out));
 
-	// Świat syntetyczny nie ma geometrii: zapis jest odrzucany zanim dotknie plik (ZenKit nie czyta go ponownie).
-	auto no_geometry = api.execute({{"command", "save_experimental"},
-	                                {"params", {{"session", ses}, {"output", out}, {"enabled", true}}}});
-	CHECK(no_geometry["error"]["code"] == "geometry_required");
-	CHECK_FALSE(fs::exists(out));
-
 	auto same = api.execute({{"command", "save_experimental"},
 	                         {"params", {{"session", ses}, {"output", src.string()}, {"enabled", true}}}});
-	CHECK(same["error"]["code"] == "geometry_required"); // warunek geometrii sprawdzany przed plikiem
+	CHECK(same["error"]["code"] == "output_exists");
 }
 
 TEST_CASE("compare_worlds reports differences between two worlds") {
@@ -317,4 +316,134 @@ TEST_CASE("compare_worlds reports differences between two worlds") {
 	CHECK(diff["vob_count"]["b"] == 6);
 	REQUIRE(diff["only_in_b"].size() == 1);
 	CHECK(diff["only_in_b"][0]["key"].get<std::string>().find("EXTRA") != std::string::npos);
+}
+
+TEST_CASE("every creatable VOb class survives save and reload") {
+	// Regresja dla utraty typów: obiekty tworzone przez fabrykę mają właściwą klasę ZenKit,
+	// więc po zapisie i ponownym odczycie zachowują typ, nazwę i pozycję.
+	auto src = make_fixture("types_src.zen");
+	auto out = temp_dir() / "types_out.zen";
+	fs::remove(out);
+	auto s = WorldSession::open("t", src);
+	s->begin_edit();
+	std::vector<std::string> types;
+	for (int i = 0; i <= 43; ++i) {
+		auto t = static_cast<zenkit::VirtualObjectType>(i);
+		if (!vob_type_is_creatable(t)) continue;
+		types.emplace_back(vob_type_name(t));
+		s->add_object(types.back(), "T_" + types.back(), {float(i), 2.0f, 3.0f}, std::nullopt, std::nullopt, std::nullopt);
+	}
+	CHECK(types.size() == 43);
+	s->commit_edit();
+	auto saved = s->save_experimental(out);
+	CHECK(saved["verification"]["vob_count"] == 5 + 43);
+
+	auto reopened = WorldSession::open("r", out);
+	for (auto const& t : types) {
+		auto found = reopened->find_vobs("T_" + t, std::nullopt, std::nullopt, 5);
+		INFO("type " << t);
+		REQUIRE(found["objects"].size() >= 1);
+		bool exact = false;
+		for (auto const& o : found["objects"]) {
+			if (o["name"] == "T_" + t) {
+				exact = true;
+				CHECK(o["type"] == t);
+			}
+		}
+		CHECK(exact);
+	}
+}
+
+TEST_CASE("type-specific properties of created classes survive save and reload") {
+	// Potwierdza, że obiekty z fabryki (create_vob) zachowują pola specyficzne dla klasy.
+	zenkit::World world;
+	world.way_net = std::make_shared<zenkit::WayNet>();
+
+	auto light = std::static_pointer_cast<zenkit::VLight>(create_vob(zenkit::VirtualObjectType::zCVobLight));
+	light->vob_name = "L";
+	light->range = 1234.5f;
+	light->is_static = true;
+
+	auto sound = std::static_pointer_cast<zenkit::VSound>(create_vob(zenkit::VirtualObjectType::zCVobSound));
+	sound->vob_name = "S";
+	sound->volume = 77.0f;
+
+	auto item = std::static_pointer_cast<zenkit::VItem>(create_vob(zenkit::VirtualObjectType::oCItem));
+	item->vob_name = "I";
+	item->instance = "ITMW_1H_SWORD_01";
+
+	auto door = std::static_pointer_cast<zenkit::VDoor>(create_vob(zenkit::VirtualObjectType::oCMobDoor));
+	door->vob_name = "D";
+	door->locked = true;
+	door->key = "KEY_01";
+
+	auto trigger = std::static_pointer_cast<zenkit::VTrigger>(create_vob(zenkit::VirtualObjectType::zCTrigger));
+	trigger->vob_name = "T";
+	trigger->target = "TARGET_A";
+
+	world.world_vobs = {light, sound, item, door, trigger};
+
+	auto path = temp_dir() / "typed_props.zen";
+	{
+		std::shared_ptr<zenkit::Object> root(&world, [](zenkit::Object*) {});
+		auto out = zenkit::Write::to(path);
+		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINARY);
+		ar->write_object(root, zenkit::GameVersion::GOTHIC_2);
+	}
+
+	zenkit::World loaded;
+	auto rd = zenkit::Read::from(path);
+	loaded.load(rd.get());
+	REQUIRE(loaded.world_vobs.size() == 5);
+
+	auto* l = dynamic_cast<zenkit::VLight*>(loaded.world_vobs[0].get());
+	REQUIRE(l != nullptr);
+	CHECK(l->range == 1234.5f);
+	CHECK(l->is_static);
+	auto* so = dynamic_cast<zenkit::VSound*>(loaded.world_vobs[1].get());
+	REQUIRE(so != nullptr);
+	CHECK(so->volume == 77.0f);
+	auto* it = dynamic_cast<zenkit::VItem*>(loaded.world_vobs[2].get());
+	REQUIRE(it != nullptr);
+	CHECK(it->instance == "ITMW_1H_SWORD_01");
+	auto* d = dynamic_cast<zenkit::VDoor*>(loaded.world_vobs[3].get());
+	REQUIRE(d != nullptr);
+	CHECK(d->locked);
+	CHECK(d->key == "KEY_01");
+	auto* tr = dynamic_cast<zenkit::VTrigger*>(loaded.world_vobs[4].get());
+	REQUIRE(tr != nullptr);
+	CHECK(tr->target == "TARGET_A");
+}
+
+TEST_CASE("rollback keeps previously committed changes") {
+	auto s = WorldSession::open("t", make_fixture("rb_committed.zen"));
+
+	s->begin_edit();
+	s->set_property("vob:2", "name", json("COMMITTED"));
+	auto added = s->add_object("zCVob", "KEPT", {1, 1, 1}, std::nullopt, std::nullopt, std::nullopt);
+	s->commit_edit();
+
+	s->begin_edit();
+	s->set_property("vob:2", "name", json("DISCARDED"));
+	s->move_object("vob:5", {50, 0, 0}, true);
+	s->rotate_object("vob:5", {0, 1, 0}, 45.0);
+	s->remove_object("vob:3", true);
+	s->duplicate_object("vob:1", {5, 0, 0});
+	s->add_object("zCVobSpot", "TEMP", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt);
+	auto rb = s->rollback_edit();
+	CHECK(rb["discarded_changes"] == 6);
+
+	CHECK(s->get_object("vob:2")["name"] == "COMMITTED");
+	CHECK(s->get_object(added["id"].get<std::string>())["name"] == "KEPT");
+	CHECK(s->get_object("vob:5")["position"][0] == -4.0);
+	CHECK(s->get_object("vob:5")["rotation"][0] == 1.0);
+	CHECK(s->get_object("vob:3")["children_count"] == 1); // GROUP wraca z poddrzewem
+	CHECK(s->get_object("vob:4")["parent_id"] == "vob:3");
+	CHECK(s->summary()["vob_count"] == 6); // 5 + KEPT; duplikat i TEMP cofnięte
+	CHECK(s->validate()["ok"] == true);
+
+	// Kolejność rodzeństwa po cofnięciu usunięcia: CHEST, GROUP.
+	auto h = s->hierarchy(std::string("vob:1"), 1);
+	CHECK(h["roots"][0]["children"][0]["name"] == "COMMITTED");
+	CHECK(h["roots"][0]["children"][1]["name"] == "GROUP");
 }
