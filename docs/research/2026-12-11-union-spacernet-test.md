@@ -79,3 +79,24 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Po naszym `DetourAttach` bajty zmieniły się na `E9 7B B8 1A 74`, czyli Detours zapisał nowy skok. Nasz `HookedRun` nie został jednak wywołany w ciągu ok. 3 minut (proces odpowiadał, potem zawieszał się na oknie edytora). Najbardziej prawdopodobna przyczyna: Union/Spacer.NET zakłada własny hak po naszym `DllMain` i nadpisuje wejście. To hipoteza do sprawdzenia.
 - Wniosek: aby uniknąć konfliktu, hak powinien być zakładany w kolejności Union (np. przez API haków Union) albo jako łańcuch na aktualnym celu skoku (`0x725…` / `0x74…` w procesie), a nie przez surowe nadpisanie w `DllMain`.
 - Procesy zamknięte; oryginalny `game/System/Gothic2.exe` ma nietknięte bajty na tym adresie.
+
+## Krok 4: analiza mechanizmu hooków (DevBridge, SpacerNET_Union, Union API) i kontrola bez Spacer.NET
+
+**Analiza (odczyt, bez zmian w DevBridge ani Spacer.NET):**
+- DevBridge (`src/Plugin_g2a.cpp`, `src/Plugin.ipp`) nie hakuje `CGameManager::Run`. Używa `Union::CreateHook(SIGNATURE_OF(&oCGame::RenderBlit), ..., Union::HookType::Hook_Detours)` oraz analogicznie `zCMenu::HandleFrame`, `zCMenu::Render`, `zCCamera::Activate`. Pompa kolejki poleceń działa na wątku silnika wewnątrz hooków klatki (`pumpBridgeRuntime`). Kod jest w `namespace GOTHIC_NAMESPACE`, po `HOOKSPACE(Gothic_II_Addon, GetGameVersion() == Engine_G2A)`.
+- Adresy nie są wpisywane ręcznie: `SIGNATURE_OF` bierze adres z rejestru `ZENGIN_REGISTER_METHOD` (gothic-api, `Signature/oGame.h`: `oCGame::RenderBlit` → `0x006CA910`, `zCMenu::HandleFrame` → `0x004DC1C0`).
+- Union API (`union-api/Union/HookDetours.h`): `HookProviderDetours` trzyma listę haków na tym samym celu (`Prev`/`Next`), więc hak Union nie nadpisuje cudzego, tylko łańcuchuje się. To jest standardowy mechanizm zamiast ręcznego łańcuchowania.
+- SpacerNET_Union (`Spacer_Loop.cpp`, `Spacer_Hooks.cpp`) też używa makra `HOOK ... AS(&klasa::fn, &hook)` przez Union, nie surowego Detours w `DllMain`.
+
+**Kontrola (Union bez Spacer.NET):**
+- Komponenty Spacer.NET przeniesione z kopii testowej do `sandbox/spacer-parked/` (nie usunięte).
+- Bez Spacer.NET wpis `CGameManager::Run` (`0x00425830`) jest **nietknięty** przed `DllMain` naszego pluginu (`6A FF 68 F6 91 7E 00 64`). Wcześniejszy skok `E9` pochodził więc od Spacer.NET. **Potwierdzone.**
+- Union bez naszego pluginu uruchamia grę do okna `Gothic II - 2.6 (fix)` po ok. 4 minutach (wcześniejsze „zawieszenie” na ekranie Union Splash to wolny start, nie błąd pluginu). **Potwierdzone.**
+
+**Implementacja (v4):**
+- `src/native/plugin/zenbridge_plugin.cc` przepisany na `Union::CreateHook` + `SIGNATURE_OF(&oCGame::RenderBlit)`, bez surowych adresów i łatania bajtów. `src/native/CMakeLists.txt` buduje z `reference/apis/union-api` (`union_api_lib`, x86) i `reference/apis/gothic-api` (G2A). Oba są w ignorowanym checkoutcie, nie kopiowane do `src/`.
+- **Skompilowane:** tak, 32-bit, `build/native4/ZenBridgeNative.dll` (59 392 B, machine 014C). Błędy kompilacji (brak `namespace GOTHIC_NAMESPACE`) naprawione.
+- **Potwierdzone w silniku:** Union załadował plugin v4 (`DLL_PROCESS_ATTACH`). Hak `RenderBlit` nie został jeszcze wywołany, bo gra zatrzymała się w menu, a `oCGame::RenderBlit` działa dopiero w świecie.
+
+**Blokada (udokumentowana):** test haka klatki wymaga uruchomienia świata w grze. Nawigacja w menu głównym (klawiatura) nie została zweryfikowana w tej sesji: okno gry nie było na pierwszym planie. Następny krok: wejść do świata w menu (wybór „Nowa gra” klawiaturą, z zrzutem przed potwierdzeniem) i sprawdzić log `RenderBlit frames=…`.
+- Procesy testowe zamknięte; oryginalna gra i DevBridge nietknięte.

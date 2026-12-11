@@ -44,3 +44,12 @@ See the Polish report for details and next steps.
 - After our attach the bytes changed again (new JMP), but our `HookedRun` was not called within about 3 minutes.
 - Likely cause (hypothesis): Union/Spacer.NET install their hook after our `DllMain` and overwrite the entry. Next: install through Union's hook API in the proper init order, or chain onto the existing JMP target, not a raw overwrite in `DllMain`.
 - Processes stopped; the original `game/System/Gothic2.exe` bytes at that address are unchanged.
+
+## Step 4: hook mechanism analysis (DevBridge, SpacerNET_Union, Union API) and control without Spacer.NET
+
+- DevBridge does not hook `CGameManager::Run`. It uses `Union::CreateHook(SIGNATURE_OF(&oCGame::RenderBlit), ..., Hook_Detours)` (also `zCMenu::HandleFrame`, `zCMenu::Render`, `zCCamera::Activate`). Its engine-thread command pump runs inside the frame hooks, inside `namespace GOTHIC_NAMESPACE` after `HOOKSPACE`.
+- Addresses come from gothic-api signatures via `SIGNATURE_OF`, not typed by hand.
+- Union's `HookProviderDetours` chains hooks on the same target (`Prev`/`Next`), so a Union hook does not overwrite another hook. SpacerNET_Union also uses Union's `HOOK ... AS(...)` macro.
+- **Control (Union without Spacer.NET, Spacer components moved to `sandbox/spacer-parked/`):** before our `DllMain` the `CGameManager::Run` entry is unmodified. The earlier JMP came from Spacer.NET (confirmed). Union alone reaches the game window after about 4 minutes (confirmed).
+- **Plugin v4** uses `Union::CreateHook` on `oCGame::RenderBlit`. Built as 32-bit (59 392 B). Union loads it (`DLL_PROCESS_ATTACH` confirmed). The RenderBlit hook has not fired yet: it only runs in a world, and menu navigation was not verified in this session.
+- Blocker (documented): test in a loaded world (menu navigation by keyboard, with a screenshot before confirming). Processes stopped; original game and DevBridge untouched.

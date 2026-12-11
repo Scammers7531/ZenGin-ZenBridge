@@ -1,31 +1,22 @@
-// ZenBridge native backend - Union plugin, step 2.
+// ZenBridge native backend - Union plugin, step 4.
 //
-// Loaded by Union from System/Autorun (see src/native/README in docs).
-// - Hooks CGameManager::Run (Gothic II 2.6 fix, address from gothic-api),
-//   which runs on the engine thread every loop iteration. Detours (MIT).
-// - On each engine-thread iteration, drains a tiny command file
-//   "zenbridge-cmd.txt" (cwd = game System folder). Commands are executed on
-//   the engine thread, never on the caller's thread. Supported:
-//     ping        -> log "pong"
-//     status      -> log frame counter and whether the engine global exists
-// - Logs to "zenbridge-native.log" (relative path, no machine paths).
+// Mechanism taken from ZenGin DevBridge (src/Plugin_g2a.cpp, Plugin.ipp):
+// Union::CreateHook with SIGNATURE_OF(&oCGame::RenderBlit) from gothic-api,
+// inside HOOKSPACE for Gothic II Night of the Raven. Union chains hooks on the
+// same function, so this does not overwrite other hooks (for example from
+// Spacer.NET). No raw address or byte patching here.
 //
-// No world loading, VOB or render code here yet.
+// Diagnostics only so far: counts engine-thread frames of oCGame::RenderBlit
+// and writes "zenbridge-native.log" (relative path) every 600 frames.
+
+#include <Union/Hook.h>
+#include <ZenGin/zGothicAPI.h>
 
 #include <windows.h>
-#include <detours.h>
 #include <cstdio>
-#include <cstring>
 
 namespace {
 
-// CGameManager::Run (gothic-api, Gothic II 2.6 fix). thiscall, no args.
-constexpr uintptr_t kCGameManagerRunAddr = 0x00425830;
-// ogame global (gothic-api, Gothic II 2.6 fix).
-constexpr uintptr_t kOgameGlobalAddr = 0x00AB0884;
-
-using RunFn = void(__thiscall*)(void* self);
-RunFn g_originalRun = nullptr;
 unsigned long g_frames = 0;
 
 void AppendLog(const char* message) {
@@ -36,81 +27,40 @@ void AppendLog(const char* message) {
   }
 }
 
-void LogFmt(const char* fmt, unsigned long value) {
-  char buf[256];
-  sprintf_s(buf, fmt, value);
-  AppendLog(buf);
-}
-
-// Runs one command line on the engine thread.
-void ExecuteCommand(const char* line) {
-  if (strcmp(line, "ping") == 0) {
-    AppendLog("zenbridge-native: pong");
-  } else if (strcmp(line, "status") == 0) {
-    void* ogame = *reinterpret_cast<void**>(kOgameGlobalAddr);
-    char buf[256];
-    sprintf_s(buf, "zenbridge-native: status frame=%lu ogame=%s", g_frames,
-              ogame ? "present" : "null");
-    AppendLog(buf);
-  } else {
-    char buf[256];
-    sprintf_s(buf, "zenbridge-native: unknown command '%s'", line);
-    AppendLog(buf);
-  }
-}
-
-// Reads and removes zenbridge-cmd.txt, if present. One command per line.
-void DrainCommandFile() {
-  FILE* f = nullptr;
-  if (fopen_s(&f, "zenbridge-cmd.txt", "r") != 0 || !f) return;
-  char line[128];
-  while (fgets(line, sizeof(line), f)) {
-    size_t n = strlen(line);
-    while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = '\0';
-    if (n > 0) ExecuteCommand(line);
-  }
-  fclose(f);
-  remove("zenbridge-cmd.txt");
-}
-
-// __fastcall: ECX carries `this` exactly as the thiscall original expects.
-void __fastcall HookedRun(void* self, void* /*edx*/) {
-  ++g_frames;
-  if (g_frames == 1) AppendLog("zenbridge-native: first engine-thread call of CGameManager::Run");
-  if (g_frames % 600 == 0) LogFmt("zenbridge-native: frame %lu", g_frames);
-  DrainCommandFile();
-  g_originalRun(self);
-}
-
-// Logs the first 8 bytes at an address as hex (diagnostics only).
-void LogBytes(const char* label, uintptr_t addr) {
-  const unsigned char* p = reinterpret_cast<const unsigned char*>(addr);
-  char buf[160];
-  sprintf_s(buf, "zenbridge-native: %s %02X %02X %02X %02X %02X %02X %02X %02X", label,
-            p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
-  AppendLog(buf);
-}
-
-bool InstallRunHook() {
-  LogBytes("bytes before attach at CGameManager::Run:", kCGameManagerRunAddr);
-  g_originalRun = reinterpret_cast<RunFn>(kCGameManagerRunAddr);
-  if (DetourTransactionBegin() != NO_ERROR) return false;
-  DetourUpdateThread(GetCurrentThread());
-  DetourAttach(reinterpret_cast<PVOID*>(&g_originalRun), reinterpret_cast<PVOID>(&HookedRun));
-  LONG rc = DetourTransactionCommit();
-  LogBytes("bytes after attach at CGameManager::Run:", kCGameManagerRunAddr);
-  return rc == NO_ERROR;
-}
-
 }  // namespace
+
+#define GOTHIC_NAMESPACE Gothic_II_Addon
+HOOKSPACE(Gothic_II_Addon, GetGameVersion() == Engine_G2A);
+#include "ZenGin/Gothic_II_Addon/API/oGame.h"
+
+namespace GOTHIC_NAMESPACE {
+
+// Per-frame engine-thread hook (same method as DevBridge's RenderBlit hook).
+void __fastcall ZenBridgeRenderBlit(oCGame* self, void* vtable);
+auto RenderBlitHook = Union::CreateHook(
+    SIGNATURE_OF(&oCGame::RenderBlit), &ZenBridgeRenderBlit, Union::HookType::Hook_Detours);
+
+void __fastcall ZenBridgeRenderBlit(oCGame* self, void* vtable) {
+  ++g_frames;
+  if (g_frames == 1) AppendLog("zenbridge-native: first engine-thread oCGame::RenderBlit");
+  if (g_frames % 600 == 0) {
+    char buf[128];
+    sprintf_s(buf, "zenbridge-native: RenderBlit frames=%lu", g_frames);
+    AppendLog(buf);
+  }
+  RenderBlitHook(self, vtable);
+}
+
+}  // namespace GOTHIC_NAMESPACE
+
+#undef GOTHIC_NAMESPACE
+HOOKSPACE(Global, true);
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved*/) {
   switch (reason) {
     case DLL_PROCESS_ATTACH:
       DisableThreadLibraryCalls(module);
       AppendLog("zenbridge-native: DLL_PROCESS_ATTACH");
-      AppendLog(InstallRunHook() ? "zenbridge-native: Run hook installed"
-                                 : "zenbridge-native: Run hook FAILED");
       break;
     case DLL_PROCESS_DETACH:
       AppendLog("zenbridge-native: DLL_PROCESS_DETACH");
