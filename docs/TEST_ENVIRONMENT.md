@@ -14,4 +14,4 @@ Instalacja G2MDK nie została ukończona. Nie potwierdzono zainstalowania G2MDK 
 
 ## Testy
 
-Nie uruchomiono Gothica ani Spacera. Nie otwierano świata w Spacerze. Nie wykonano testów kompilacji, CMake ani Ninja, ponieważ wymagane narzędzia nie są dostępne. Przyszłe eksperymenty wykonuj na dodatkowych kopiach światów; oryginalne światy, kopie robocze i wyniki muszą być rozdzielone.
+Nie uruchomiono Gothica ani Spacera. Nie otwierano świata w Spacerze. CMake 4.5.1 skonfigurował projekt bez języka i wygenerował build Ninja; cel niestandardowy wyświetlił „CMake-Ninja test passed”. To potwierdza działanie CMake i Ninja, ale nie kompilację C++. MSVC i Windows SDK są niedostępne. Przyszłe eksperymenty wykonuj na dodatkowych kopiach światów; oryginalne światy, kopie robocze i wyniki muszą być rozdzielone.
