@@ -23,6 +23,6 @@ Stan: 2026-12-11. Status: **W** wykonane, **C** częściowe, **N** niewykonane, 
 | 13 | Kopie zapasowe, limit rozmiaru pliku | W | limit pamięci procesu: C (tylko limit rozmiaru pliku i czasu) |
 | 14 | Wydajność 20 tys. VOb | W | |
 | 15 | CI Linux/Windows/ASan | W | |
-| 15 | Dokumenty `*.en.md` | C | OFFLINE_BACKEND, SPACER_PARITY_MATRIX, NATIVE_BACKEND_CONTRACT, CHANGELOG; brak EN dla HANDOVER i QUEUE |
+| 15 | Dokumenty `*.en.md` | C | OFFLINE_BACKEND, SPACER_PARITY_MATRIX, NATIVE_BACKEND_CONTRACT, CHANGELOG; brak EN dla QUEUE; HANDOVER_OFFLINE_EN to skrót |
 | 16 | Procedura lokalnych testów Gothica | W | w dokumencie przejęcia |
 | 18 | Dokument przejęcia | W | do aktualizacji po każdym etapie |
