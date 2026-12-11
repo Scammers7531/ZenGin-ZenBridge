@@ -284,7 +284,7 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).rotate_object(p.str("id"), p.vec3("axis", {}), p.number("degrees"));
 	    });
 
-	add("add_object", "Dodaje obiekt VOb dowolnej obsługiwanej klasy (wszystkie poza oCNpc), z opcjonalnymi właściwościami klasy.",
+	add("add_object", "Dodaje obiekt VOb dowolnej obsługiwanej klasy (w tym eksperymentalny oCNpc), z opcjonalnymi właściwościami klasy.",
 	    {req("session", S, "Identyfikator sesji"), req("type", S, "Nazwa typu VOb"), req("name", S, "Nazwa obiektu"),
 	     req("position", V, "Pozycja"), opt("rotation", M, "Macierz obrotu 3x3 wierszami"),
 	     opt("visual", S, "Nazwa pliku mesh (np. wizualizacja)"), opt("parent_id", S, "Rodzic w hierarchii"),

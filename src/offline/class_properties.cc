@@ -161,6 +161,8 @@ const std::vector<ClassProperty>& registry() {
 	    ZB_P(VZoneFog, fade_out_sky),
 	    ZB_P(VZoneFog, override_color),
 	    ZB_P(VZoneFarPlane, vob_far_plane_z),
+	    ZB_P(VNpc, npc_instance),
+	    ZB_P(VNpc, model_fatness),
 	    ZB_PN(VZoneFarPlane, inner_range_percentage, "inner_range_percentage"),
 	};
 	return all;

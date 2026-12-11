@@ -990,7 +990,11 @@ json WorldSession::add_object(const std::string& type,
 	}
 	json after = vob_json(*obj, true);
 	record({"add_object", new_id, "", nullptr, after});
-	return json {{"id", new_id}, {"object", after}};
+	json result {{"id", new_id}, {"object", after}};
+	if (*vtype == zenkit::VirtualObjectType::oCNpc) {
+		result["warnings"] = json::array({"oCNpc: minimalny NPC (pola zerowe poza instancją i nazwą); round-trip potwierdzony tylko syntetycznie, zachowanie w grze niezweryfikowane. duplicate_object nie obsługuje NPC."});
+	}
+	return result;
 }
 
 json WorldSession::remove_object(const std::string& id, bool recursive) {

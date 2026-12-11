@@ -68,9 +68,9 @@ using zenkit::VirtualObjectType;
 constexpr std::array kNames = {ZB_VOB_TYPES(ZB_NAME)};
 #undef ZB_NAME
 
-// Typy zweryfikowane testem zapisu i odczytu (tests/offline); oCNpc wymaga rozległych danych.
+// Typy zweryfikowane testem zapisu i odczytu (tests/offline). oCNpc: tylko minimalny, syntetyczny NPC (eksperyment).
 constexpr bool is_creatable(VirtualObjectType t) {
-	return t != VirtualObjectType::oCNpc && t != VirtualObjectType::UNKNOWN;
+	return t != VirtualObjectType::UNKNOWN;
 }
 
 // VNpc zawiera pola move-only, więc jego kopiowanie jest niedostępne (type trait kłamie dla std::vector).

@@ -106,7 +106,8 @@ TEST_CASE("type names round-trip and unknown names are rejected") {
 	CHECK_FALSE(vob_type_from_name("nieistnieje").has_value());
 	CHECK(vob_type_is_creatable(zenkit::VirtualObjectType::zCVob));
 	CHECK(vob_type_is_creatable(zenkit::VirtualObjectType::oCMobDoor));
-	CHECK_FALSE(vob_type_is_creatable(zenkit::VirtualObjectType::oCNpc));
+	CHECK(vob_type_is_creatable(zenkit::VirtualObjectType::oCNpc)); // eksperymentalnie (minimalny NPC)
+	CHECK_FALSE(vob_type_is_creatable(zenkit::VirtualObjectType::UNKNOWN));
 }
 
 TEST_CASE("open synthetic world: counts, hierarchy and waynet") {
@@ -243,10 +244,10 @@ TEST_CASE("invalid inputs are rejected with structured codes") {
 		CHECK(e.code() == "unknown_field");
 	}
 	try {
-		s->add_object("oCNpc", "NPC", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt);
-		FAIL("expected unsupported_type");
+		s->add_object("UNKNOWN_TYPE", "NPC", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt);
+		FAIL("expected unknown type");
 	} catch (OfflineError const& e) {
-		CHECK(e.code() == "unsupported_type");
+		CHECK(e.code() == "invalid_params");
 	}
 	try {
 		s->move_object("vob:2", {1e9f, 0, 0}, false);
@@ -340,7 +341,7 @@ TEST_CASE("every creatable VOb class survives save and reload") {
 		types.emplace_back(vob_type_name(t));
 		s->add_object(types.back(), "T_" + types.back(), {float(i), 2.0f, 3.0f}, std::nullopt, std::nullopt, std::nullopt);
 	}
-	CHECK(types.size() == 43);
+	CHECK(types.size() == 44);
 	s->commit_edit();
 	auto saved = s->save_experimental(out);
 	CHECK(saved["verification"]["vob_count"] == 5 + 43);
@@ -1066,4 +1067,52 @@ TEST_CASE("fingerprint covers class-specific properties") {
 		ar->write_object(root, zenkit::GameVersion::GOTHIC_2);
 	}
 	CHECK(WorldSession::fingerprint_file(path) == world_fingerprint(w));
+}
+
+TEST_CASE("oCNpc: minimal synthetic NPC survives save and reload (experiment)") {
+	zenkit::World w;
+	w.way_net = std::make_shared<zenkit::WayNet>();
+	auto npc = std::make_shared<zenkit::VNpc>(); // inicjalizacja wartością: pola bez domyślnych wartości = 0
+	npc->vob_name = "NPC_TEST";
+	npc->npc_instance = "PC_HERO";
+	npc->position = {1, 2, 3};
+	w.world_vobs = {npc};
+	auto path = temp_dir() / "npc_roundtrip.zen";
+	fs::remove(path);
+	{
+		std::shared_ptr<zenkit::Object> root(&w, [](zenkit::Object*) {});
+		auto out = zenkit::Write::to(path);
+		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINARY);
+		ar->write_object(root, zenkit::GameVersion::GOTHIC_2);
+	}
+	zenkit::World loaded;
+	auto rd = zenkit::Read::from(path);
+	loaded.load(rd.get());
+	REQUIRE(loaded.world_vobs.size() == 1);
+	auto* n = dynamic_cast<zenkit::VNpc*>(loaded.world_vobs[0].get());
+	REQUIRE(n != nullptr);
+	CHECK(n->npc_instance == "PC_HERO");
+	CHECK(n->vob_name == "NPC_TEST");
+	CHECK(n->position.y == 2.0f);
+}
+
+TEST_CASE("oCNpc can be created with its instance, warns, and is not duplicable") {
+	auto s = WorldSession::open("t", make_fixture("npc_add.zen"));
+	s->begin_edit();
+	auto r = s->add_object("oCNpc", "NPC_A", {1, 2, 3}, std::nullopt, std::nullopt, std::nullopt, json {{"npc_instance", "PC_HERO"}});
+	CHECK(r["warnings"].size() == 1);
+	auto id = r["id"].get<std::string>();
+	CHECK(s->get_object(id)["type"] == "oCNpc");
+	CHECK_THROWS_AS(s->duplicate_object(id, {1, 0, 0}), OfflineError);
+	CHECK(s->validate()["ok"] == true);
+	s->commit_edit();
+	auto out = temp_dir() / "npc_saved.zen";
+	fs::remove(out);
+	s->set_verifier(std::filesystem::path(ZENBRIDGE_VERIFIER_EXE), 60000);
+	s->save_experimental(out);
+	auto re = WorldSession::open("t2", out);
+	bool found = false;
+	auto f = re->find_vobs(std::string("NPC_A"), std::string("oCNpc"), std::nullopt, 5);
+	found = f["total_matches"] == 1;
+	CHECK(found);
 }
