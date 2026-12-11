@@ -11,8 +11,9 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - `set_property` pole `bbox` (z undo, walidacją); bbox wchodzi do odcisku świata.
 - Klatki kluczowe movera (`keyframes`, `speed_mode`, `lerp_mode`) jako właściwości klasy.
 - Indeks siatki XZ dla `raycast` na dużych siatkach (>=4000 wielokątów), zgodny z pełnym przeszukaniem.
+- Wielokąty: `find_polygons`, `set_polygon_material` (undo); przypisanie materiałów w odcisku świata.
 - Kopia zapasowa pliku źródłowego przed zapisem (`backup_dir`, suma FNV-1a 64) i limit rozmiaru otwieranego świata (`file_too_large`).
-- WayNet: `rename_waypoints_prefix`, `merge_waypoints`, `find_close_waypoints` (87 poleceń).
+- WayNet: `rename_waypoints_prefix`, `merge_waypoints`, `find_close_waypoints` (89 poleceń).
 - Testy uszkodzonych archiwów VDF (śmieci, pusty, brak pliku, obcięcia) — bez awarii.
 
 ### 2026-12-11 — backend offline, etap 5

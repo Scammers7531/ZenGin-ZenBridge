@@ -29,7 +29,7 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 | 8 | Wyszukiwanie VObów, nazwy, unikalność | `SearchVobs`, `SearchVobList`, `VobNameExist`, `CheckUniqueNameExist`, `SetRenameOptions` | O | `find_vobs`, `rename_object`, `find_references` |
 | 9 | BBox | `GetBBox`, `SetBBox`, `CanEditBboxCurrentVob` | O | `set_property` pole `bbox` (z undo); bbox w odcisku świata |
 | 10 | WayNet i freepointy | `CreateWaypoint`, `ConnectWP`, `DisconnectWP`, `CreateFreePoint`, `AnalyseWaynet` | O | analiza, ścieżki, scalanie, zmiana nazw |
-| 11 | Materiały i filtry materiałów, wybór poligonów | `SelectMat`, `FillMat_*`, `MatFilter_*`, `Filter_CreateNewMaterial`, `OnExitPolySelectMod` | C | edycja materiału po indeksie; filtry i wybór poligonów — — |
+| 11 | Materiały i filtry materiałów, wybór poligonów | `SelectMat`, `FillMat_*`, `MatFilter_*`, `Filter_CreateNewMaterial`, `OnExitPolySelectMod` | C | edycja materiału po indeksie, `find_polygons` (materiał, tekstura), `set_polygon_material`; wybór poligonów z widoku — N |
 | 12 | Wizualizacje: kontrola brakujących, VDF | `CheckBadVisuals`, `VisualIsInVDF`, `SaveVobVisualsUnique`, `CallFindSuchVisualsDebug` | O | `check_world_assets`, katalog VDF |
 | 13 | Światła i presety świateł | `Light_CreateVob`, `Light_AddPreset`, `Light_ApplyPresetOnLightVobs`, `Light_SavePresets` | C | właściwości świateł; presety Spacera — — (format pliku presetów do zbadania) |
 | 14 | Efekty cząsteczkowe (PFX) | `CreatePFX`, `GetAllPfx`, `UpdatePFXField`, `PfxEditorApplyOnMesh` | C | VOb z efektem; edytor PFX (pliki PFX ze skryptów) — B/N |
@@ -56,6 +56,6 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 ## Plan uzupełniania
 
 1. Przegląd dokumentacji Spacera II/G2MDK i kodu Spacer.NET, żeby uzupełnić luki między listą `Extern_*` a Spacerem II (hipoteza w nagłówku).
-2. Obszary możliwe offline: filtry materiałów i wybór poligonów (11), presety świateł (13), UV (20), spawn (19).
+2. Obszary możliwe offline: presety świateł (13), UV (20), spawn (19).
 3. Obszary natywne (2, 16, 17, 21, część 4 i 18): backend natywny — zadanie agenta lokalnego, kontrakt: [NATIVE_BACKEND_CONTRACT.md](NATIVE_BACKEND_CONTRACT.md).
 4. Po każdym etapie aktualizować tę macierz i `docs/QUEUE_PL.md`.

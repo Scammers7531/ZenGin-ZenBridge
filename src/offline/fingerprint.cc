@@ -108,6 +108,15 @@ json world_fingerprint(const zenkit::World& world) {
 		                                 m.color.b, m.color.a, m.smooth_angle, m.dont_collapse}));
 	}
 
+	// Przypisanie materiałów do wielokątów (FNV-1a po indeksach).
+	uint64_t poly_hash = 1469598103934665603ULL;
+	for (auto const& g : world.world_mesh.geometry) {
+		for (int i = 0; i < 4; ++i) {
+			poly_hash ^= (g.material >> (8 * i)) & 0xFFu;
+			poly_hash *= 1099511628211ULL;
+		}
+	}
+
 	return json {
 	    {"vobs", vobs},
 	    {"waypoints", waypoints},
@@ -115,6 +124,7 @@ json world_fingerprint(const zenkit::World& world) {
 	    {"mesh", {{"vertices", world.world_mesh.vertices.size()},
 	              {"vertex_hash", std::to_string(fnv_floats(world.world_mesh.vertices))},
 	              {"polygons", world.world_mesh.geometry.size()},
+	              {"polygon_material_hash", std::to_string(poly_hash)},
 	              {"features", world.world_mesh.features.size()},
 	              {"lightmaps", world.world_mesh.lightmaps.size()},
 	              {"materials", materials}}},

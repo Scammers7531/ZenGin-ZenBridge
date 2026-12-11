@@ -306,6 +306,24 @@ Edytuje materiał siatki świata (indeks z list_materials): name, texture, color
 - `field`* (string): Pole
 - `value`* (any): Wartość
 
+## `find_polygons`
+
+Wielokąty siatki wg indeksu materiału i/lub fragmentu nazwy tekstury (tylko odczyt, stronicowanie).
+
+- `session`* (string): Identyfikator sesji
+- `material` (integer): Indeks materiału
+- `texture_contains` (string): Fragment nazwy tekstury
+- `limit` (integer): Limit (domyślnie 100)
+- `offset` (integer): Przesunięcie
+
+## `set_polygon_material` [E]
+
+Przypisuje wskazanym wielokątom inny materiał (jeden krok undo).
+
+- `session`* (string): Identyfikator sesji
+- `polygons`* (any): Tablica indeksów wielokątów
+- `material`* (integer): Indeks materiału
+
 ## `waynet_analysis`
 
 Analiza grafu WayNet: duplikaty nazw, błędne krawędzie, punkty izolowane, składowe spójne.

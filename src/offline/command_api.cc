@@ -375,6 +375,34 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).set_material(static_cast<size_t>(index), p.str("field"), p.raw("value"));
 	    });
 
+	add("find_polygons", "Wielokąty siatki wg indeksu materiału i/lub fragmentu nazwy tekstury (tylko odczyt, stronicowanie).",
+	    {req("session", S, "Identyfikator sesji"), opt("material", I, "Indeks materiału"), opt("texture_contains", S, "Fragment nazwy tekstury"),
+	     opt("limit", I, "Limit (domyślnie 100)"), opt("offset", I, "Przesunięcie")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    std::optional<size_t> mat;
+		    if (p.has("material")) {
+			    auto m = p.integer("material", -1);
+			    if (m < 0) throw OfflineError("invalid_params", "material musi być >= 0");
+			    mat = static_cast<size_t>(m);
+		    }
+		    return api.session(p).find_polygons(mat, p.opt_str("texture_contains").value_or(""),
+		                                        static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 5000)),
+		                                        static_cast<size_t>(std::max<int64_t>(p.integer("offset", 0), 0)));
+	    });
+
+	add("set_polygon_material", "Przypisuje wskazanym wielokątom inny materiał (jeden krok undo).",
+	    {req("session", S, "Identyfikator sesji"), req("polygons", A, "Tablica indeksów wielokątów"), req("material", I, "Indeks materiału")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    std::vector<size_t> polys;
+		    for (auto const& x : p.raw("polygons")) {
+			    if (!x.is_number_integer() || x.get<int64_t>() < 0) throw OfflineError("invalid_params", "polygons: nieujemne liczby całkowite");
+			    polys.push_back(x.get<size_t>());
+		    }
+		    auto m = p.integer("material", -1);
+		    if (m < 0) throw OfflineError("invalid_params", "material musi być >= 0");
+		    return api.session(p).set_polygon_material(polys, static_cast<size_t>(m));
+	    });
+
 	add("waynet_analysis", "Analiza grafu WayNet: duplikaty nazw, błędne krawędzie, punkty izolowane, składowe spójne.",
 	    {req("session", S, "Identyfikator sesji"), opt("limit", I, "Limit list (domyślnie 50)")}, false, false,
 	    [](CommandApi& api, const Params& p) {

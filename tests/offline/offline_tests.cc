@@ -1998,3 +1998,45 @@ TEST_CASE("raycast grid index agrees with the exhaustive scan") {
 	}
 	CHECK(hits > 30);
 }
+
+TEST_CASE("polygon material search and reassignment with undo") {
+	auto w = make_large_world(1, 10, 2);
+	zenkit::Material rock;
+	rock.name = "ROCK";
+	rock.texture = "OWODSTONE.TGA";
+	w->world_mesh.materials.push_back(rock);
+	auto s = WorldSession::from_world("pm", std::move(w));
+	CHECK(s->find_polygons(0, "", 5, 0)["total"] == 100);
+	CHECK(s->find_polygons(std::nullopt, "stone", 5, 0)["total"] == 0);
+	auto before_fp = s->fingerprint()["mesh"]["polygon_material_hash"];
+	s->begin_edit();
+	CHECK_THROWS_AS(s->set_polygon_material({0}, 9), OfflineError);
+	CHECK_THROWS_AS(s->set_polygon_material({100000}, 1), OfflineError);
+	CHECK(s->set_polygon_material({0, 1, 2}, 1)["changed"] == 3);
+	CHECK(s->find_polygons(std::nullopt, "stone", 5, 0)["total"] == 3);
+	CHECK(s->find_polygons(0, "", 5, 0)["total"] == 97);
+	CHECK(s->fingerprint()["mesh"]["polygon_material_hash"] != before_fp);
+	s->undo();
+	CHECK(s->find_polygons(1, "", 5, 0)["total"] == 0);
+	CHECK(s->fingerprint()["mesh"]["polygon_material_hash"] == before_fp);
+	s->rollback_edit();
+}
+
+TEST_CASE("polygon material assignment survives a verified save") {
+	auto w = make_floor_world();
+	zenkit::Material rock;
+	rock.name = "ROCK";
+	rock.texture = "ROCK.TGA";
+	w->world_mesh.materials.push_back(rock);
+	auto s = WorldSession::from_world("pms", std::move(w));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto out = temp_dir() / "poly_mat_out.zen";
+	fs::remove(out);
+	s->begin_edit();
+	s->set_polygon_material({0}, 1);
+	s->commit_edit();
+	auto saved = s->save_experimental(out);
+	CHECK(saved["verification"]["differences"] == 0);
+	auto re = WorldSession::open("r", out);
+	CHECK(re->find_polygons(1, "", 5, 0)["total"] == 1);
+}

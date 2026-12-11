@@ -138,6 +138,10 @@ public:
 	// --- Operacje edycji (wymagają aktywnej sesji edycji) ---
 	nlohmann::json set_property(const std::string& id, const std::string& field, const nlohmann::json& value);
 	/// Edycja materiału siatki świata (po indeksie z list_materials); obsługuje undo/redo.
+	/// Wielokąty wg materiału (indeks) i/lub fragmentu nazwy tekstury; tylko odczyt.
+	[[nodiscard]] nlohmann::json find_polygons(std::optional<size_t> material, const std::string& texture_contains, size_t limit, size_t offset) const;
+	/// Przypisuje wielokątom inny materiał (jeden krok undo).
+	nlohmann::json set_polygon_material(const std::vector<size_t>& polygons, size_t material);
 	nlohmann::json set_material(size_t index, const std::string& field, const nlohmann::json& value);
 		nlohmann::json move_object(const std::string& id, const std::array<float, 3>& value, bool relative,
 	                          bool with_children = false);

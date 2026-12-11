@@ -606,6 +606,54 @@ json WorldSession::materials() const {
 	return json {{"count", items.size()}, {"items", items}};
 }
 
+json WorldSession::find_polygons(std::optional<size_t> material, const std::string& texture_contains, size_t limit, size_t offset) const {
+	const auto& mesh = world_->world_mesh;
+	auto lower = [](std::string t) {
+		for (auto& c : t) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		return t;
+	};
+	auto needle = lower(texture_contains);
+	json items = json::array();
+	size_t total = 0;
+	for (size_t i = 0; i < mesh.geometry.size(); ++i) {
+		auto const& poly = mesh.geometry[i];
+		if (material && poly.material != *material) continue;
+		if (!needle.empty()) {
+			if (poly.material >= mesh.materials.size()) continue;
+			if (lower(mesh.materials[poly.material].texture).find(needle) == std::string::npos) continue;
+		}
+		if (total >= offset && items.size() < limit) {
+			items.push_back({{"polygon", i}, {"material", poly.material}, {"vertex_count", poly.index_count}});
+		}
+		++total;
+	}
+	return json {{"total", total}, {"returned", items.size()}, {"has_more", total > offset + items.size()}, {"items", items}};
+}
+
+json WorldSession::set_polygon_material(const std::vector<size_t>& polygons, size_t material) {
+	require_edit("set_polygon_material");
+	auto& mesh = world_->world_mesh;
+	if (material >= mesh.materials.size()) {
+		throw OfflineError("unknown_material", "brak materiału o tym indeksie", {{"index", material}, {"count", mesh.materials.size()}});
+	}
+	if (polygons.empty() || polygons.size() > 200000) throw OfflineError("invalid_params", "polygons: od 1 do 200000 pozycji");
+	std::vector<std::pair<size_t, std::uint32_t>> before;
+	for (size_t i : polygons) {
+		if (i >= mesh.geometry.size()) throw OfflineError("unknown_polygon", "brak wielokąta", {{"polygon", i}});
+		before.emplace_back(i, mesh.geometry[i].material);
+	}
+	for (size_t i : polygons) mesh.geometry[i].material = static_cast<std::uint32_t>(material);
+	push_op(
+	    [this, before]() {
+		    for (auto const& [i, m] : before) world_->world_mesh.geometry[i].material = m;
+	    },
+	    [this, polygons, material]() {
+		    for (size_t i : polygons) world_->world_mesh.geometry[i].material = static_cast<std::uint32_t>(material);
+	    });
+	record({"set_polygon_material", "poly", "material", json(before.front().second), json(material)});
+	return json {{"changed", polygons.size()}, {"material", material}};
+}
+
 json WorldSession::set_material(size_t index, const std::string& field, const json& value) {
 	require_edit("set_material");
 	auto& mats = world_->world_mesh.materials;
