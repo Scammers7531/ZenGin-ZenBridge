@@ -1,0 +1,56 @@
+From c8bcc9de2f293fd1dbc3c3748188547afb7c7606 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 11 Dec 2026 21:20:36 +0000
+Subject: [PATCH] fix(bsp): tolerate empty BSP trees and validate leaf polygon
+ ranges
+
+BspTree::load parsed a node even when the tree chunk declared zero nodes,
+consuming bytes of the following chunk and creating a phantom leaf with a
+garbage polygon range. Re-reading a world written without geometry then
+crashed with an out-of-bounds read on polygon_indices (found with ASan).
+Skip node parsing for empty trees and throw ParserError for leaf polygon
+ranges outside the polygon index list.
+---
+ src/world/BspTree.cc | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/src/world/BspTree.cc b/src/world/BspTree.cc
+index d82cf23..7b402ba 100644
+--- a/src/world/BspTree.cc
++++ b/src/world/BspTree.cc
+@@ -1,6 +1,7 @@
+ // Copyright © 2021-2024 GothicKit Contributors.
+ // SPDX-License-Identifier: MIT
+ #include "zenkit/world/BspTree.hh"
++#include "zenkit/Error.hh"
+ #include "zenkit/Stream.hh"
+ 
+ #include "../Internal.hh"
+@@ -92,6 +93,15 @@ namespace zenkit {
+ 				uint32_t node_count = c->read_uint();
+ 				uint32_t leaf_count = c->read_uint();
+ 
++				// An empty tree (as written for worlds without geometry) contains no node records at all.
++				// Parsing a node here would consume bytes of the following chunk.
++				if (node_count == 0) {
++					if (leaf_count != 0) {
++						throw ParserError {"BspTree", "leaf count without any nodes"};
++					}
++					break;
++				}
++
+ 				this->nodes.reserve(node_count);
+ 				this->leaf_node_indices.reserve(leaf_count);
+ 
+@@ -100,6 +110,11 @@ namespace zenkit {
+ 				for (auto idx : this->leaf_node_indices) {
+ 					auto& node = this->nodes[idx];
+ 
++					if (static_cast<std::uint64_t>(node.polygon_index) + node.polygon_count >
++					    this->polygon_indices.size()) {
++						throw ParserError {"BspTree", "leaf polygon range exceeds the polygon index list"};
++					}
++
+ 					for (uint32_t i = 0; i < node.polygon_count; ++i) {
+ 						this->leaf_polygons.push_back(this->polygon_indices[node.polygon_index + i]);
+ 					}
