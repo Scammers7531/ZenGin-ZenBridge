@@ -563,20 +563,82 @@ json WorldSession::list_properties(const std::string& id) const {
 	return json {{"id", id}, {"type", std::string(vob_type_name(vob_type_of(o)))}, {"properties", items}};
 }
 
+namespace {
+json material_json(size_t index, const zenkit::Material& m) {
+	return json {{"index", index}, {"name", m.name}, {"texture", m.texture},
+	             {"color", json::array({m.color.r, m.color.g, m.color.b, m.color.a})},
+	             {"smooth_angle", m.smooth_angle}, {"texture_anim_fps", m.texture_anim_fps},
+	             {"disable_collision", m.disable_collision}, {"disable_lightmap", m.disable_lightmap},
+	             {"dont_collapse", m.dont_collapse}, {"force_occluder", m.force_occluder},
+	             {"ignore_sun", m.ignore_sun}, {"detail_object", m.detail_object},
+	             {"group", static_cast<int>(m.group)}};
+}
+} // namespace
+
 json WorldSession::materials() const {
 	json items = json::array();
 	for (size_t i = 0; i < world_->world_mesh.materials.size(); ++i) {
-		const auto& m = world_->world_mesh.materials[i];
-		items.push_back({
-		    {"index", i},
-		    {"name", m.name},
-		    {"texture", m.texture},
-		    {"disable_collision", m.disable_collision},
-		    {"disable_lightmap", m.disable_lightmap},
-		    {"group", static_cast<int>(m.group)},
-		});
+		items.push_back(material_json(i, world_->world_mesh.materials[i]));
 	}
 	return json {{"count", items.size()}, {"items", items}};
+}
+
+json WorldSession::set_material(size_t index, const std::string& field, const json& value) {
+	require_edit("set_material");
+	auto& mats = world_->world_mesh.materials;
+	if (index >= mats.size()) {
+		throw OfflineError("unknown_material", "brak materiału o tym indeksie", {{"index", index}, {"count", mats.size()}});
+	}
+	auto& m = mats[index];
+	zenkit::Material before_copy = m;
+	json before = material_json(index, m);
+	auto str = [&](std::string& dst, bool allow_empty) {
+		if (!value.is_string()) throw OfflineError("invalid_params", field + " musi być tekstem");
+		auto v = value.get<std::string>();
+		if (v.size() > 1024 || (!allow_empty && v.empty())) throw OfflineError("invalid_params", field + ": niepoprawna długość");
+		for (unsigned char ch : v) {
+			if (ch < 0x20 || ch == 0x7f) throw OfflineError("invalid_params", field + ": znaki sterujące");
+		}
+		dst = std::move(v);
+	};
+	auto boolean = [&](bool& dst) {
+		if (!value.is_boolean()) throw OfflineError("invalid_params", field + " musi być wartością logiczną");
+		dst = value.get<bool>();
+	};
+	auto number = [&](float& dst, float lo, float hi) {
+		if (!value.is_number()) throw OfflineError("invalid_params", field + " musi być liczbą");
+		double v = value.get<double>();
+		if (!std::isfinite(v) || v < lo || v > hi) throw OfflineError("invalid_params", field + ": wartość poza zakresem");
+		dst = static_cast<float>(v);
+	};
+	if (field == "name") str(m.name, false);
+	else if (field == "texture") str(m.texture, true);
+	else if (field == "detail_object") str(m.detail_object, true);
+	else if (field == "disable_collision") boolean(m.disable_collision);
+	else if (field == "disable_lightmap") boolean(m.disable_lightmap);
+	else if (field == "dont_collapse") boolean(m.dont_collapse);
+	else if (field == "force_occluder") boolean(m.force_occluder);
+	else if (field == "ignore_sun") boolean(m.ignore_sun);
+	else if (field == "smooth_angle") number(m.smooth_angle, 0.0f, 360.0f);
+	else if (field == "texture_anim_fps") number(m.texture_anim_fps, 0.0f, 1000.0f);
+	else if (field == "color") {
+		if (!value.is_array() || value.size() != 4) throw OfflineError("invalid_params", "color: wymagane [r,g,b,a]");
+		for (size_t i = 0; i < 4; ++i) {
+			if (!value[i].is_number_integer() || value[i].get<int>() < 0 || value[i].get<int>() > 255) {
+				throw OfflineError("invalid_params", "color: składowe to liczby całkowite 0..255");
+			}
+			m.color[static_cast<unsigned>(i)] = static_cast<unsigned char>(value[i].get<int>());
+		}
+	} else {
+		throw OfflineError("unknown_field", "nieobsługiwane pole materiału",
+		                   {{"field", field}, {"supported", json::array({"name", "texture", "detail_object", "color", "smooth_angle", "texture_anim_fps", "disable_collision", "disable_lightmap", "dont_collapse", "force_occluder", "ignore_sun"})}});
+	}
+	zenkit::Material after_copy = m;
+	push_op([this, index, before_copy]() { world_->world_mesh.materials[index] = before_copy; },
+	        [this, index, after_copy]() { world_->world_mesh.materials[index] = after_copy; });
+	json after = material_json(index, m);
+	record({"set_material", "mat:" + std::to_string(index), field, before, after});
+	return json {{"index", index}, {"before", before}, {"after", after}};
 }
 
 json WorldSession::geometry_summary() const {

@@ -1116,3 +1116,32 @@ TEST_CASE("oCNpc can be created with its instance, warns, and is not duplicable"
 	found = f["total_matches"] == 1;
 	CHECK(found);
 }
+
+TEST_CASE("material editing validates input, supports undo and is covered by the fingerprint") {
+	auto s = WorldSession::from_world("m", make_geometry_world());
+	s->begin_edit();
+	auto base = s->fingerprint();
+	s->set_material(0, "texture", json("NEW_TEX.TGA"));
+	s->set_material(0, "color", json::array({1, 2, 3, 4}));
+	s->set_material(1, "disable_collision", json(true));
+	auto items = s->materials()["items"];
+	CHECK(items[0]["texture"] == "NEW_TEX.TGA");
+	CHECK(items[0]["color"][2] == 3);
+	CHECK(items[1]["disable_collision"] == true);
+	CHECK(s->fingerprint() != base);
+	CHECK(diff_fingerprints(base, s->fingerprint(), 10).size() >= 1);
+
+	CHECK_THROWS_AS(s->set_material(5, "texture", json("X")), OfflineError);
+	CHECK_THROWS_AS(s->set_material(0, "color", json::array({1, 2, 3, 300})), OfflineError);
+	CHECK_THROWS_AS(s->set_material(0, "smooth_angle", json(std::nan(""))), OfflineError);
+	CHECK_THROWS_AS(s->set_material(0, "name", json("")), OfflineError);
+	CHECK_THROWS_AS(s->set_material(0, "bogus", json(1)), OfflineError);
+	CHECK_THROWS_AS(s->set_material(0, "disable_lightmap", json("yes")), OfflineError);
+
+	s->undo(3);
+	CHECK(s->fingerprint() == base);
+	s->redo(1);
+	CHECK(s->materials()["items"][0]["texture"] == "NEW_TEX.TGA");
+	s->rollback_edit();
+	CHECK(s->fingerprint() == base);
+}

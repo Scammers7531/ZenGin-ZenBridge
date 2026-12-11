@@ -106,7 +106,9 @@ public:
 
 	// --- Operacje edycji (wymagają aktywnej sesji edycji) ---
 	nlohmann::json set_property(const std::string& id, const std::string& field, const nlohmann::json& value);
-	nlohmann::json move_object(const std::string& id, const std::array<float, 3>& value, bool relative,
+	/// Edycja materiału siatki świata (po indeksie z list_materials); obsługuje undo/redo.
+	nlohmann::json set_material(size_t index, const std::string& field, const nlohmann::json& value);
+		nlohmann::json move_object(const std::string& id, const std::array<float, 3>& value, bool relative,
 	                          bool with_children = false);
 	/// Eksport poddrzewa jako prefabu (nowy plik ZEN) i import prefabu do świata.
 	nlohmann::json export_prefab(const std::string& id, const std::filesystem::path& output, bool recenter);

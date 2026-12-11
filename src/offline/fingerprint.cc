@@ -100,7 +100,8 @@ json world_fingerprint(const zenkit::World& world) {
 
 	json materials = json::array();
 	for (auto const& m : world.world_mesh.materials) {
-		materials.push_back(json::array({m.name, m.texture, m.disable_collision, m.disable_lightmap}));
+		materials.push_back(json::array({m.name, m.texture, m.disable_collision, m.disable_lightmap, m.color.r, m.color.g,
+		                                 m.color.b, m.color.a, m.smooth_angle, m.dont_collapse}));
 	}
 
 	return json {

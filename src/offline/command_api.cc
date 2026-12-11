@@ -230,6 +230,14 @@ std::vector<CommandSpec> build_commands() {
 		    return api.assets().check_visuals(api.session(p).visual_names(), limit);
 	    });
 
+	add("set_material", "Edytuje materiał siatki świata (indeks z list_materials): name, texture, color, smooth_angle, flagi.",
+	    {req("session", S, "Identyfikator sesji"), req("index", I, "Indeks materiału"), req("field", S, "Pole"), req("value", A, "Wartość")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    auto index = p.integer("index", -1);
+		    if (index < 0) throw OfflineError("invalid_params", "index musi być >= 0");
+		    return api.session(p).set_material(static_cast<size_t>(index), p.str("field"), p.raw("value"));
+	    });
+
 	add("raycast", "Promień względem siatki świata: najbliższe trafienie (odległość, punkt, normalna, materiał).",
 	    {req("session", S, "Identyfikator sesji"), req("origin", V, "Początek promienia"), req("direction", V, "Kierunek"),
 	     opt("max_distance", N, "Maks. odległość (domyślnie 100000)")},
