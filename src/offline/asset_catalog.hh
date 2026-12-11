@@ -8,6 +8,7 @@
 
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -24,10 +25,28 @@ class AssetCatalog {
 public:
 	/// Montuje archiwum VDF/MOD (plik) albo katalog z zasobami (jego zawartość). Późniejsze montowania
 	/// nadpisują nazwy z wcześniejszych (jak w grze: mody po bazowych VDF).
-	nlohmann::json mount(const std::filesystem::path& path);
+	nlohmann::json mount(const std::filesystem::path& path, int priority = 0);
+	/// Zamontowane archiwa wraz z priorytetami (wyższy priorytet wygrywa; przy remisie późniejsze montowanie).
+	[[nodiscard]] nlohmann::json mounts() const;
+	/// Nazwy dostarczane przez więcej niż jedno archiwum: kto wygrywa, kto jest nadpisany, czy rozmiary się różnią.
+	[[nodiscard]] nlohmann::json duplicates(size_t limit) const;
+	/// Porównanie dwóch zamontowanych archiwów (indeksy z `mounts`): tylko w A, tylko w B, wspólne, różne rozmiary.
+	[[nodiscard]] nlohmann::json compare_archives(size_t a, size_t b, size_t limit) const;
+	/// Wypakowuje wybrane zasoby (contains/extension) do katalogu: tylko płaskie, bezpieczne nazwy, bez nadpisywania.
+	[[nodiscard]] nlohmann::json extract(const std::string& contains, const std::string& extension,
+	                                     const std::filesystem::path& directory, size_t max_files) const;
+	/// Tekstury używane przez model/siatkę (MRM/MDM/MDL) i ich dostępność w katalogu.
+	[[nodiscard]] nlohmann::json dependencies(const std::string& name) const;
+	/// Miniatura tekstury (TGA, zmniejszenie uśrednianiem) do NOWEGO pliku.
+	[[nodiscard]] nlohmann::json thumbnail(const std::string& name, std::uint32_t max_size,
+	                                       const std::filesystem::path& output) const;
+	/// Tworzy NOWE archiwum VDF z zawartości katalogu (mechanizm ZenKit Vfs::save); nie nadpisuje plików.
+	[[nodiscard]] static nlohmann::json create_archive(const std::filesystem::path& source_dir,
+	                                                   const std::filesystem::path& output, bool gothic1);
 
 	[[nodiscard]] nlohmann::json stats() const;
-	[[nodiscard]] nlohmann::json list(const std::string& contains, const std::string& extension, size_t limit) const;
+	[[nodiscard]] nlohmann::json list(const std::string& contains, const std::string& extension, size_t limit,
+	                                 size_t offset = 0) const;
 	/// Rozmiar i, dla TEX/MRM/MDL, dane odczytane przez ZenKit (błąd odczytu zgłaszany w polu parse_error).
 	[[nodiscard]] nlohmann::json info(const std::string& name) const;
 	/// Zapisuje zasób do NOWEGO pliku: TEX -> TGA (mip_level), MRM -> OBJ, pozostałe: surowe bajty.
@@ -45,12 +64,20 @@ private:
 	struct Entry {
 		std::string name; // wielkie litery
 		const zenkit::VfsNode* node;
+		size_t mount = 0; // archiwum dostarczające zwycięską wersję
 	};
+	struct Mount {
+		std::string path;
+		int priority = 0;
+		std::unique_ptr<zenkit::Vfs> vfs;
+		std::vector<std::pair<std::string, const zenkit::VfsNode*>> files; // posortowane po nazwie (wielkie litery)
+	};
+	[[nodiscard]] const zenkit::VfsNode* node_in(size_t mount, const std::string& upper_name) const;
 	void rebuild_index();
 	[[nodiscard]] const Entry* find_entry(const std::string& upper_name) const;
 
-	zenkit::Vfs vfs_;
-	std::vector<std::string> mounted_;
+	std::vector<Mount> mounts_;
+	std::map<std::string, std::vector<size_t>> providers_; // nazwa -> archiwa rosnąco wg priorytetu
 	std::vector<Entry> index_; // posortowane po nazwie
 };
 

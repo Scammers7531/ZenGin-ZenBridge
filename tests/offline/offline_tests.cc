@@ -1609,3 +1609,72 @@ TEST_CASE("command interface: protocol, ids, dry run, atomic batch, journal and 
 	auto nested = api.execute({{"command", "batch"}, {"params", {{"commands", json::array({json {{"command", "batch"}, {"params", {{"commands", json::array()}}}}})}}}});
 	CHECK(nested["result"]["failed_index"] == 0);
 }
+
+TEST_CASE("asset catalog: priorities, duplicates, archive comparison, safe extraction, dependencies, thumbnails, archive creation") {
+	static std::vector<std::byte> a1(8, std::byte {1}), a2(16, std::byte {2}), a3(4, std::byte {3});
+	auto make_vdf = [&](const char* file, std::vector<std::pair<const char*, std::vector<std::byte> const*>> files) {
+		zenkit::Vfs v;
+		for (auto const& f : files) v.mount(zenkit::VfsNode::file(f.first, zenkit::VfsFileDescriptor(f.second->data(), f.second->size(), false)), "/");
+		auto p = temp_dir() / file;
+		fs::remove(p);
+		auto w = zenkit::Write::to(p);
+		v.save(w.get(), zenkit::GameVersion::GOTHIC_2);
+		return p;
+	};
+	auto base = make_vdf("pri_base.vdf", {{"SHARED.TXT", &a1}, {"ONLY_BASE.TXT", &a1}});
+	auto mod = make_vdf("pri_mod.mod", {{"SHARED.TXT", &a2}, {"ONLY_MOD.TXT", &a3}});
+
+	AssetCatalog cat;
+	cat.mount(base);
+	cat.mount(mod);
+	CHECK(cat.mounts()["count"] == 2);
+	auto dup = cat.duplicates(10);
+	CHECK(dup["duplicate_names"] == 1);
+	CHECK(dup["items"][0]["winner"] == 1); // późniejsze montowanie wygrywa przy remisie
+	CHECK(dup["items"][0]["sizes_differ"] == true);
+	auto cmp = cat.compare_archives(0, 1, 10);
+	CHECK(cmp["only_in_a"] == 1);
+	CHECK(cmp["only_in_b"] == 1);
+	CHECK(cmp["common"] == 1);
+	CHECK(cmp["size_differs"] == 1);
+	CHECK_THROWS_AS(cat.compare_archives(0, 9, 10), OfflineError);
+
+	AssetCatalog prio; // jawny priorytet baza > mod
+	prio.mount(base, 10);
+	prio.mount(mod, 0);
+	CHECK(prio.duplicates(10)["items"][0]["winner"] == 0);
+	CHECK(prio.list("shared", "", 10)["entries"][0]["source"] == base.string());
+
+	// Bezpieczna ekstrakcja: tylko do katalogu, bez nadpisywania.
+	auto dir = temp_dir() / "extract_out";
+	fs::remove_all(dir);
+	CHECK_THROWS_AS(cat.extract("", "", dir, 10), OfflineError);
+	auto ex = cat.extract("only", "txt", dir, 10);
+	CHECK(ex["written"].size() == 2);
+	CHECK(fs::exists(dir / "ONLY_BASE.TXT"));
+	auto again = cat.extract("only", "txt", dir, 10);
+	CHECK(again["written"].size() == 0);
+	CHECK(again["skipped"].size() == 2);
+
+	// Tworzenie archiwum z katalogu i ponowne zamontowanie.
+	auto out_vdf = temp_dir() / "created.vdf";
+	fs::remove(out_vdf);
+	auto cr = AssetCatalog::create_archive(dir, out_vdf, false);
+	CHECK(cr["files"] == 2);
+	CHECK_THROWS_AS(AssetCatalog::create_archive(dir, out_vdf, false), OfflineError);
+	AssetCatalog re;
+	CHECK(re.mount(out_vdf)["archive_files"] == 2);
+
+	// Miniatura i zależności na syntetycznej teksturze/siatce nie są zależne od gry.
+	static auto tex = make_tex(0);
+	auto texvdf = make_vdf("thumb.vdf", {{"T-C.TEX", &tex}});
+	AssetCatalog tc;
+	tc.mount(texvdf);
+	auto th = temp_dir() / "thumb.tga";
+	fs::remove(th);
+	auto tr = tc.thumbnail("T-C.TEX", 1, th);
+	CHECK(tr["width"] == 1);
+	CHECK(fs::file_size(th) == 18 + 4);
+	CHECK_THROWS_AS(tc.thumbnail("T-C.TEX", 0, temp_dir() / "thumb0.tga"), OfflineError);
+	CHECK_THROWS_AS(tc.dependencies("T-C.TEX"), OfflineError); // TEX nie ma zależności
+}

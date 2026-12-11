@@ -285,17 +285,21 @@ std::vector<CommandSpec> build_commands() {
 	    });
 
 	add("asset_mount", "Montuje archiwum VDF/MOD lub katalog z zasobami do katalogu zasobów (kolejne nadpisują wcześniejsze).",
-	    {req("path", S, "Plik VDF/MOD lub katalog")}, false, false,
-	    [](CommandApi& api, const Params& p) { return api.assets().mount(p.str("path")); });
+	    {req("path", S, "Plik VDF/MOD lub katalog"), opt("priority", I, "Priorytet (wyższy wygrywa; domyślnie 0, remis: późniejsze montowanie)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.assets().mount(p.str("path"), static_cast<int>(std::clamp<int64_t>(p.integer("priority", 0), -1000000, 1000000)));
+	    });
 
 	add("asset_stats", "Statystyki katalogu zasobów (liczba wpisów, rozszerzenia).", {}, false, false,
 	    [](CommandApi& api, const Params&) { return api.assets().stats(); });
 
 	add("asset_list", "Wyszukuje zasoby po fragmencie nazwy i/lub rozszerzeniu.",
-	    {opt("contains", S, "Fragment nazwy"), opt("extension", S, "Rozszerzenie, np. TEX"), opt("limit", I, "Limit (domyślnie 100)")},
+	    {opt("contains", S, "Fragment nazwy"), opt("extension", S, "Rozszerzenie, np. TEX"), opt("limit", I, "Limit (domyślnie 100)"),
+	     opt("offset", I, "Liczba pominiętych wyników")},
 	    false, false, [](CommandApi& api, const Params& p) {
 		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 5000));
-		    return api.assets().list(p.opt_str("contains").value_or(""), p.opt_str("extension").value_or(""), limit);
+		    auto offset = static_cast<size_t>(std::max<int64_t>(p.integer("offset", 0), 0));
+		    return api.assets().list(p.opt_str("contains").value_or(""), p.opt_str("extension").value_or(""), limit, offset);
 	    });
 
 	add("asset_info", "Informacje o zasobie; dla TEX/MRM/MDL także dane odczytane przez ZenKit.",
@@ -308,6 +312,47 @@ std::vector<CommandSpec> build_commands() {
 		    auto lvl = p.integer("mip_level", 0);
 		    if (lvl < 0 || lvl > 31) throw OfflineError("invalid_params", "mip_level poza zakresem 0..31");
 		    return api.assets().export_asset(p.str("name"), p.str("output"), static_cast<std::uint32_t>(lvl));
+	    });
+
+	add("asset_mounts", "Zamontowane archiwa z priorytetami.", {}, false, false,
+	    [](CommandApi& api, const Params&) { return api.assets().mounts(); });
+
+	add("asset_duplicates", "Nazwy dostarczane przez wiele archiwów: zwycięzca, nadpisane, różnice rozmiarów.",
+	    {opt("limit", I, "Limit (domyślnie 100)")}, false, false, [](CommandApi& api, const Params& p) {
+		    return api.assets().duplicates(static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 5000)));
+	    });
+
+	add("asset_compare", "Porównuje dwa zamontowane archiwa (indeksy z asset_mounts).",
+	    {req("a", I, "Indeks archiwum A"), req("b", I, "Indeks archiwum B"), opt("limit", I, "Limit próbek (domyślnie 50)")}, false, false,
+	    [](CommandApi& api, const Params& p) {
+		    auto a = p.integer("a", -1), b = p.integer("b", -1);
+		    if (a < 0 || b < 0) throw OfflineError("invalid_params", "indeksy muszą być >= 0");
+		    return api.assets().compare_archives(static_cast<size_t>(a), static_cast<size_t>(b),
+		                                         static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 50), 1, 5000)));
+	    });
+
+	add("asset_extract", "Wypakowuje zasoby do katalogu (płaskie nazwy, bez nadpisywania, limit plików).",
+	    {req("directory", S, "Katalog docelowy"), opt("contains", S, "Fragment nazwy"), opt("extension", S, "Rozszerzenie"),
+	     opt("max_files", I, "Limit plików (domyślnie 100)")},
+	    false, true, [](CommandApi& api, const Params& p) {
+		    return api.assets().extract(p.opt_str("contains").value_or(""), p.opt_str("extension").value_or(""), p.str("directory"),
+		                                static_cast<size_t>(std::clamp<int64_t>(p.integer("max_files", 100), 1, 10000)));
+	    });
+
+	add("asset_dependencies", "Tekstury używane przez MRM/MDM/MDL i ich dostępność w katalogu.",
+	    {req("name", S, "Nazwa zasobu")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.assets().dependencies(p.str("name")); });
+
+	add("asset_thumbnail", "Miniatura tekstury (TGA) do NOWEGO pliku.",
+	    {req("name", S, "Nazwa tekstury"), req("output", S, "Nowy plik .tga"), opt("max_size", I, "Maks. bok (domyślnie 64)")}, false, true,
+	    [](CommandApi& api, const Params& p) {
+		    return api.assets().thumbnail(p.str("name"), static_cast<std::uint32_t>(std::clamp<int64_t>(p.integer("max_size", 64), 0, 100000)), p.str("output"));
+	    });
+
+	add("asset_create_archive", "EKSPERYMENTALNIE tworzy NOWE archiwum VDF z zawartości katalogu.",
+	    {req("source_dir", S, "Katalog z plikami"), req("output", S, "Nowy plik .vdf"), opt("gothic1", B, "Sygnatura Gothic 1 (domyślnie Gothic 2)")},
+	    false, true, [](CommandApi&, const Params& p) {
+		    return AssetCatalog::create_archive(p.str("source_dir"), p.str("output"), p.boolean("gothic1", false));
 	    });
 
 	add("asset_resolve", "Zamienia nazwę wizualizacji VOb (np. .3DS) na nazwę zasobu w katalogu (heurystyka).",
