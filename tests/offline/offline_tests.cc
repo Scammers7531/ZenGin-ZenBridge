@@ -3037,3 +3037,21 @@ TEST_CASE("stage 9: the backend conformance suite passes for the offline backend
 	auto as_native = zenbridge::offline::run_conformance(backend, "", true);
 	CHECK(as_native["ok"] == false);
 }
+
+TEST_CASE("stage 9: export_mesh_obj writes a new OBJ file, never overwrites, leaves the world unchanged") {
+	auto s = WorldSession::from_world("obj", make_floor_world());
+	auto before = s->fingerprint();
+	auto out = std::filesystem::temp_directory_path() / "zb_export_test.obj";
+	std::filesystem::remove(out);
+	auto r = s->export_mesh_obj(out, true, true);
+	CHECK(r["faces"].get<size_t>() > 0);
+	CHECK(r["skipped_polygons"].get<size_t>() == 0);
+	std::ifstream in(out);
+	std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	CHECK(text.find("\nv ") != std::string::npos);
+	CHECK(text.find("\nf ") != std::string::npos);
+	CHECK(text.find("usemtl ") != std::string::npos);
+	CHECK_THROWS_AS(s->export_mesh_obj(out, true, true), OfflineError); // output_exists
+	CHECK(s->fingerprint() == before);
+	std::filesystem::remove(out);
+}

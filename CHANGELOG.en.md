@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-12 — offline backend, stage 9
+- Atomic batches reject non-reversible and edit-history commands; auxiliary session state (selections, light presets) is restored.
+- The CLI is a supervisor plus worker process: a parser crash or hang yields a JSON error (`worker_crashed`, `worker_timeout`) and a new worker starts on the next request.
+- New commands: `scatter_objects`, `array_objects`, `diagnose_world`, `repair_world`, `script_instance_to_daedalus`; region targets (`box`, `sphere`) in queries.
+- `IBackend` interface and conformance suite for the native backend ([docs/NATIVE_INTEGRATION.en.md](docs/NATIVE_INTEGRATION.en.md)).
+- Removed pycache files from the repository, extended `.gitignore`.
+
 ### 2026-12-12 — offline backend, stage 8 (stabilisation)
 - Fixes from an independent code review: safe `batch` (no dangling session pointer; atomic batches reject non-undoable and cross-session commands), strict isolated open (`verifier_unavailable`, file-change check), mandatory backup before save, LeakSanitizer in CI, memory-limit test that requires an applied limit, acceptance script with response timeout and unique output names.
 - World fingerprint covers the full BSP, geometry, features, lightmaps and a hash of each VOb's full ZenKit serialisation (ASan found the archive header date, now excluded).

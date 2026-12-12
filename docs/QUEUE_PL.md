@@ -62,3 +62,17 @@ Stan: 2026-12-11. Status: **W** wykonane, **C** częściowe, **N** niewykonane, 
 | — | Przenośna wersja Windows | W | workflow `offline-portable-windows` + `scripts/package-portable.py`; przebieg w CI zakończony sukcesem (artefakt ZIP, test dymny, statyczne CRT) |
 | — | Przykłady dla agentów AI | W | `examples/agent` (klient + 4 scenariusze), uruchamiane w testach |
 | — | Zachowanie nieznanych klas | B | projekt w badaniu `2026-12-12-daedalus-i-nieznane-klasy.md`; wymaga prawdziwych modów |
+
+## Etap 9
+
+| Pkt | Zadanie | Status | Uwagi |
+|---|---|---|---|
+| 1 | Atomowość wsadów | W | odrzucane z góry: historia edycji, zapisy, otwieranie/zamykanie, zasoby; migawka i przywrócenie stanu pomocniczego (zaznaczenia, presety) |
+| 2 | Izolacja procesu | W | CLI = nadzorca + proces roboczy; `worker_crashed`/`worker_timeout`, restart, utracone sesje w `details`; Linux i Windows (obiekt zadania) |
+| 3 | `scatter_objects` | W | rozmieszczanie na powierzchni (raycast), nachylenie, odstępy, kolizje bbox, ziarno; obrót to hipoteza |
+| 4 | `diagnose_world`, `repair_world` | W | kody błędów, bezpieczne naprawy (duplikaty, odwrócone bbox), niebezpieczne tylko na żądanie |
+| 5 | Cele regionalne i `array_objects` | W | `box`/`sphere`/`top_level_only`; szyk liniowy i promieniowy |
+| 6 | Interfejs backendu natywnego | W | `IBackend`, `OfflineBackend`, `run_conformance` ([NATIVE_INTEGRATION.md](NATIVE_INTEGRATION.md)) |
+| 7 | Daedalus: `script_instance_to_daedalus` | W | generuje `INSTANCE` z nadpisanymi polami |
+| 8 | pycache / .gitignore | W | usunięte z indeksu, wzorce dodane |
+| 9 | Import/edycja geometrii | B | badanie: [2026-12-12-geometria.md](research/2026-12-12-geometria.md) |

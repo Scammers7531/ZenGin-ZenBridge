@@ -696,6 +696,64 @@ json WorldSession::camera_remove_frame(const std::string& id, bool target, size_
 	return json {{"id", id}, {"frames", list.size()}, {"target", target}};
 }
 
+json WorldSession::export_mesh_obj(const std::filesystem::path& output, bool include_uv, bool include_normals) const {
+	const auto& mesh = world_->world_mesh;
+	std::error_code ec;
+	if (std::filesystem::exists(output, ec)) {
+		throw OfflineError("output_exists", "plik OBJ już istnieje; eksport nie nadpisuje plików", {{"output", output.string()}});
+	}
+	if (!source_.empty() && std::filesystem::weakly_canonical(output, ec) == std::filesystem::weakly_canonical(source_, ec)) {
+		throw OfflineError("output_is_source", "eksport nie może nadpisać pliku źródłowego");
+	}
+	std::ofstream f(output, std::ios::binary);
+	if (!f) throw OfflineError("write_failed", "nie można utworzyć pliku OBJ", {{"output", output.string()}});
+	f.imbue(std::locale::classic());
+	f << "# ZenBridge: eksport siatki swiata (tylko odczyt; swiat nie zostal zmieniony)\n";
+	for (const auto& v : mesh.vertices) f << "v " << v.x << ' ' << v.y << ' ' << v.z << '\n';
+	if (include_uv) for (const auto& ft : mesh.features) f << "vt " << ft.texture.x << ' ' << (1.0f - ft.texture.y) << '\n';
+	if (include_normals) for (const auto& ft : mesh.features) f << "vn " << ft.normal.x << ' ' << ft.normal.y << ' ' << ft.normal.z << '\n';
+	size_t faces = 0, skipped = 0;
+	uint32_t current = UINT32_MAX;
+	for (const auto& p : mesh.geometry) {
+		if (p.index_count < 3 || p.index_offset + p.index_count > mesh.polygon_vertex_indices.size() ||
+		    p.index_offset + p.index_count > mesh.polygon_feature_indices.size()) {
+			++skipped;
+			continue;
+		}
+		bool ok = true;
+		for (size_t i = 0; i < p.index_count; ++i) {
+			if (mesh.polygon_vertex_indices[p.index_offset + i] >= mesh.vertices.size() ||
+			    mesh.polygon_feature_indices[p.index_offset + i] >= mesh.features.size()) ok = false;
+		}
+		if (!ok) {
+			++skipped;
+			continue;
+		}
+		if (p.material != current) {
+			current = p.material;
+			f << "usemtl " << (current < mesh.materials.size() ? mesh.materials[current].name : std::string("mat")) << '_' << current << '\n';
+		}
+		f << 'f';
+		for (size_t i = 0; i < p.index_count; ++i) {
+			auto vi = mesh.polygon_vertex_indices[p.index_offset + i] + 1;
+			auto fi = mesh.polygon_feature_indices[p.index_offset + i] + 1;
+			f << ' ' << vi;
+			if (include_uv && include_normals) f << '/' << fi << '/' << fi;
+			else if (include_uv) f << '/' << fi;
+			else if (include_normals) f << "//" << fi;
+		}
+		f << '\n';
+		++faces;
+	}
+	f.close();
+	if (!f) {
+		std::filesystem::remove(output, ec);
+		throw OfflineError("write_failed", "zapis pliku OBJ nie powiódł się");
+	}
+	return json {{"output", output.string()}, {"vertices", mesh.vertices.size()}, {"faces", faces}, {"skipped_polygons", skipped},
+	             {"note", "OBJ: V odwrócone (1-v); format nie niesie lightmap ani flag wielokątów (hipoteza: import wymaga osobnej ścieżki)"}};
+}
+
 json WorldSession::get_polygon(size_t polygon) const {
 	const auto& mesh = world_->world_mesh;
 	if (polygon >= mesh.geometry.size()) throw OfflineError("unknown_polygon", "brak wielokąta", {{"polygon", polygon}, {"count", mesh.geometry.size()}});

@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-12 — backend offline, etap 9
+- Wsady atomowe odrzucają polecenia niecofalne i historii edycji; stan pomocniczy sesji (zaznaczenia, presety świateł) jest przywracany.
+- CLI działa jako nadzorca i proces roboczy: awaria lub zawieszenie parsera daje błąd JSON (`worker_crashed`, `worker_timeout`), a nowy proces startuje przy następnym żądaniu.
+- Nowe polecenia: `scatter_objects`, `array_objects`, `diagnose_world`, `repair_world`, `script_instance_to_daedalus`; cele regionalne (`box`, `sphere`) w zapytaniach.
+- Interfejs `IBackend` i zestaw zgodności dla backendu natywnego ([docs/NATIVE_INTEGRATION.md](docs/NATIVE_INTEGRATION.md)).
+- Usunięto z repozytorium pliki pycache, rozszerzono `.gitignore`.
+
 ### 2026-12-12 — backend offline, etap 8 (stabilizacja)
 - Poprawki z niezależnego przeglądu kodu: bezpieczeństwo `batch` (brak wskaźnika do zamykanej sesji; atomowy wsad odrzuca polecenia niecofalne i cudze sesje), ścisłe otwieranie z izolacją (`verifier_unavailable`, kontrola zmiany pliku), obowiązkowa kopia zapasowa przed zapisem, LeakSanitizer w CI, test limitu pamięci wymagający nałożenia limitu, skrypt akceptacyjny z limitem czasu i unikalnymi nazwami wyników.
 - Odcisk świata obejmuje pełny BSP, geometrię, cechy, lightmapy i skrót pełnej serializacji każdego VObu (ASan wykrył datę w nagłówku archiwum, wykluczona).

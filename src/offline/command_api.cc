@@ -244,6 +244,13 @@ std::vector<CommandSpec> build_commands() {
 	    {req("session", S, "Identyfikator sesji")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).geometry_summary(); });
 
+	add("export_mesh_obj", "Eksportuje siatkę świata do NOWEGO pliku Wavefront OBJ (nie zmienia świata; nie nadpisuje plików).",
+	    {req("session", S, "Identyfikator sesji"), req("output", S, "Ścieżka nowego pliku .obj"),
+	     opt("uv", B, "Dołącz UV (domyślnie true)"), opt("normals", B, "Dołącz normalne (domyślnie true)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).export_mesh_obj(p.str("output"), p.boolean("uv", true), p.boolean("normals", true));
+	    });
+
 	add("validate_world", "Sprawdza niezmienniki: identyfikatory, pozycje, macierze obrotu, nazwy.",
 	    {req("session", S, "Identyfikator sesji")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).validate(); });
@@ -1296,7 +1303,7 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 		// Wsad atomowy obejmuje wyłącznie zmiany w jednej sesji. Polecenia, które zamykają sesję, otwierają nowe,
 		// zapisują na dysk lub zmieniają stan poza sesją, nie dają się cofnąć, więc odrzucamy cały wsad przed wykonaniem.
 		static const std::set<std::string> kNotUndoable = {"close_world", "open_world", "asset_mount", "asset_extract", "asset_export",
-		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "save_experimental",
+		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "export_mesh_obj", "save_experimental",
 		                                                   // sterowanie historią i sesją edycji: wsad atomowy sam nią zarządza
 		                                                   "begin_edit", "commit_edit", "rollback_edit", "undo", "redo",
 		                                                   // globalny stan API

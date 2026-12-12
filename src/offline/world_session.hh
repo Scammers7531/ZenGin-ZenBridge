@@ -143,6 +143,8 @@ public:
 	nlohmann::json bulk_duplicate(const nlohmann::json& targets, const std::array<float, 3>& offset);
 	[[nodiscard]] nlohmann::json materials() const;
 	[[nodiscard]] nlohmann::json geometry_summary() const;
+	/// Eksport siatki świata do nowego pliku Wavefront OBJ (tylko odczyt świata; bez nadpisywania).
+	[[nodiscard]] nlohmann::json export_mesh_obj(const std::filesystem::path& output, bool include_uv, bool include_normals) const;
 	[[nodiscard]] nlohmann::json validate() const;
 
 	// --- Sesja edycji ---

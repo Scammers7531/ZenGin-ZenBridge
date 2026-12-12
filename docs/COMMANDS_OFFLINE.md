@@ -136,6 +136,15 @@ Liczności geometrii i ograniczający prostopadłościan.
 
 - `session`* (string): Identyfikator sesji
 
+## `export_mesh_obj`
+
+Eksportuje siatkę świata do NOWEGO pliku Wavefront OBJ (nie zmienia świata; nie nadpisuje plików).
+
+- `session`* (string): Identyfikator sesji
+- `output`* (string): Ścieżka nowego pliku .obj
+- `uv` (boolean): Dołącz UV (domyślnie true)
+- `normals` (boolean): Dołącz normalne (domyślnie true)
+
 ## `validate_world`
 
 Sprawdza niezmienniki: identyfikatory, pozycje, macierze obrotu, nazwy.

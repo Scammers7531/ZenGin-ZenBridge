@@ -47,3 +47,12 @@ Cały proces ma być możliwy **bez ręcznej obsługi interfejsu przez człowiek
 ## Docelowy przebieg pracy agenta
 
 Agent czyta dokumentację użytkownika i zasady bezpieczeństwa, konfiguruje własną instalację Gothica użytkownika, otwiera świat, analizuje go (dane i podgląd), proponuje zmiany, waliduje je, stosuje zatwierdzone operacje na kopii i raportuje dokładny wynik. Ten przebieg jest docelowy i nie został zaimplementowany.
+
+## Zachowanie CLI i reguły wsadów (etap 9)
+
+- **Nadzorca i proces roboczy.** `zenbridge-offline` w trybie stdin uruchamia proces roboczy z parserem. Gdy ten ulegnie awarii lub przekroczy czas (`ZENBRIDGE_WORKER_TIMEOUT_MS`, domyślnie 15 min), odpowiedź to błąd `worker_crashed` albo `worker_timeout` z `details.lost_sessions`; sesje trzeba otworzyć ponownie. Zapis nigdy nie jest wykonywany w pół drogi bez kopii zapasowej.
+- **Wsad atomowy** (`atomic`/`dry_run`) odrzuca z góry polecenia, których nie da się cofnąć: zapisy, eksporty, otwieranie/zamykanie, zasoby, historia edycji (`begin_edit`, `commit_edit`, `rollback_edit`, `undo`, `redo`) i polecenia eksperymentalne (`not_allowed_in_atomic_batch`). Zaznaczenia i presety świateł są przywracane po wycofaniu.
+- **Typowy przebieg naprawy:** `diagnose_world` → przegląd → `repair_world` (domyślnie tylko bezpieczne naprawy) → `validate_world` → zapis do nowego pliku.
+- **Rozmieszczanie:** `scatter_objects` (losowo, na powierzchni, deterministycznie po `seed`; najpierw `dry_run`), `array_objects` (szyk liniowy/promieniowy), cele `box`/`sphere` w `resolve_targets`.
+- **Daedalus:** `script_load`, `script_find`, `script_instance` (odczyt pól instancji), `script_instance_to_daedalus` (wygenerowanie kodu `INSTANCE`), `check_world_scripts`.
+- **Geometria:** `export_mesh_obj` do podglądu zewnętrznego; edycja wierzchołków i import nie są dostępne (patrz badanie geometrii).
