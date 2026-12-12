@@ -1049,10 +1049,11 @@ TEST_CASE("fingerprint covers class-specific properties") {
 	auto base = build(100.0f, "K1");
 	CHECK(build(100.0f, "K1") == base);
 	auto diff_range = diff_fingerprints(base, build(101.0f, "K1"), 10);
-	REQUIRE(diff_range.size() == 1);
+	REQUIRE(diff_range.size() >= 1);
+	CHECK(diff_range.size() >= 1); // props oraz skrót serializacji (raw)
 	CHECK(diff_range[0]["where"] == "vobs[0].props");
 	auto diff_key = diff_fingerprints(base, build(100.0f, "K2"), 10);
-	REQUIRE(diff_key.size() == 1);
+	REQUIRE(diff_key.size() >= 1);
 	CHECK(diff_key[0]["where"] == "vobs[1].props");
 
 	// Zapis i odczyt zachowują właściwości (odcisk przed i po jest identyczny).
@@ -2551,4 +2552,30 @@ TEST_CASE("stage 8: open_world refuses to read when the verifier cannot run") {
 		auto r2 = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}, {"isolated_check", false}}}});
 		CHECK(r2["error"]["code"] != "verifier_unavailable");
 	}
+}
+
+TEST_CASE("stage 8: fingerprint detects changes outside the property registry, in BSP indices and in geometry") {
+	auto make = [](int talent_value, int bsp_poly, int geom_vertex_index) {
+		zenkit::World w;
+		w.way_net = std::make_shared<zenkit::WayNet>();
+		auto npc = std::static_pointer_cast<zenkit::VNpc>(create_vob(zenkit::VirtualObjectType::oCNpc));
+		npc->vob_name = "N";
+		auto t = std::make_unique<zenkit::VNpc::Talent>();
+		t->talent = 1;
+		t->value = talent_value;
+		npc->talents.push_back(std::move(t));
+		w.world_vobs = {npc};
+		zenkit::BspNode n {};
+		n.polygon_index = static_cast<uint32_t>(bsp_poly);
+		w.world_bsp_tree.mode = zenkit::BspTreeType::OUTDOOR;
+		w.world_bsp_tree.nodes = {n};
+		w.world_bsp_tree.polygon_indices = {static_cast<uint32_t>(bsp_poly)};
+		w.world_mesh.polygon_vertex_indices = {static_cast<uint32_t>(geom_vertex_index)};
+		return world_fingerprint(w);
+	};
+	auto base = make(5, 1, 2);
+	CHECK(make(5, 1, 2) == base);
+	CHECK_FALSE(diff_fingerprints(base, make(6, 1, 2), 10).empty());   // pole spoza rejestru właściwości
+	CHECK_FALSE(diff_fingerprints(base, make(5, 2, 2), 10).empty());   // indeksy BSP
+	CHECK_FALSE(diff_fingerprints(base, make(5, 1, 3), 10).empty());   // indeksy geometrii
 }

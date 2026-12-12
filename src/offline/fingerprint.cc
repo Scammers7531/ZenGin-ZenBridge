@@ -7,9 +7,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <string>
+#include <vector>
+
+#include <zenkit/Stream.hh>
+#include <zenkit/Archive.hh>
 
 namespace zenbridge::offline {
 
@@ -32,6 +37,48 @@ uint64_t fnv_floats(const std::vector<zenkit::Vec3>& v) {
 		}
 	}
 	return h;
+}
+
+// Strumieniowy skrót FNV-1a 64 po surowych bajtach.
+struct Hasher {
+	uint64_t h = 1469598103934665603ULL;
+	void bytes(const void* data, size_t n) {
+		auto const* p = static_cast<const unsigned char*>(data);
+		for (size_t i = 0; i < n; ++i) {
+			h ^= p[i];
+			h *= 1099511628211ULL;
+		}
+	}
+	template <class T> void pod(const T& v) { bytes(&v, sizeof v); }
+	void str(const std::string& s) {
+		pod(static_cast<uint64_t>(s.size()));
+		bytes(s.data(), s.size());
+	}
+	template <class T> void vec(const std::vector<T>& v) {
+		pod(static_cast<uint64_t>(v.size()));
+		if (!v.empty()) bytes(v.data(), v.size() * sizeof(T));
+	}
+	std::string hex() const {
+		char buf[17];
+		std::snprintf(buf, sizeof buf, "%016llx", static_cast<unsigned long long>(h));
+		return buf;
+	}
+};
+
+// Skrót pełnej serializacji VObu (bez dzieci) przez ZenKit: obejmuje wszystkie pola zapisywane do pliku,
+// także te spoza rejestru właściwości (NPC: talenty, przedmioty, slot-y; pola wizualizacji itp.).
+std::string vob_raw_hash(const VirtualObject& o) {
+	try {
+		std::vector<std::byte> buf;
+		auto w = zenkit::Write::to(&buf);
+		auto archive = zenkit::WriteArchive::to(w.get(), zenkit::ArchiveFormat::BINARY);
+		archive->write_object("v", &o, zenkit::GameVersion::GOTHIC_2);
+		Hasher hs;
+		hs.bytes(buf.data(), buf.size());
+		return hs.hex();
+	} catch (std::exception const& e) {
+		return std::string("err:") + e.what();
+	}
 }
 
 json vob_row(const VirtualObject& o) {
@@ -59,12 +106,13 @@ json vob_row(const VirtualObject& o) {
 		props[cp->name] = cp->get(o);
 	}
 	row.push_back(std::move(props));
+	row.push_back(vob_raw_hash(o));
 	return row;
 }
 
 const char* kRowFields[] = {"type", "name", "preset", "visual", "show_visual", "cd_static", "cd_dynamic", "vob_static",
                             "pos.x", "pos.y", "pos.z", "rot0", "rot1", "rot2", "rot3", "rot4", "rot5", "rot6", "rot7",
-                            "rot8", "bb.min.x", "bb.min.y", "bb.min.z", "bb.max.x", "bb.max.y", "bb.max.z", "children", "props"};
+                            "rot8", "bb.min.x", "bb.min.y", "bb.min.z", "bb.max.x", "bb.max.y", "bb.max.z", "children", "props", "raw"};
 
 } // namespace
 
@@ -142,6 +190,67 @@ json world_fingerprint(const zenkit::World& world) {
 		}
 	}
 
+	// Pełne skróty siatki i drzewa BSP.
+	std::string mesh_full, geometry_full, lightmaps_full, features_full, indices_full, bsp_full;
+	{
+		auto const& m = world.world_mesh;
+		Hasher a;
+		a.str(m.name);
+		a.pod(m.alpha_test);
+		a.pod(m.bbox.min); a.pod(m.bbox.max);
+		for (auto const& mat : m.materials) {
+			a.str(mat.name); a.pod(mat.group); a.pod(mat.color); a.pod(mat.smooth_angle); a.str(mat.texture); a.pod(mat.texture_scale);
+			a.pod(mat.texture_anim_fps); a.pod(mat.texture_anim_map_mode); a.pod(mat.texture_anim_map_dir);
+			a.pod(mat.disable_collision); a.pod(mat.disable_lightmap); a.pod(mat.dont_collapse); a.str(mat.detail_object);
+			a.pod(mat.detail_object_scale); a.pod(mat.force_occluder); a.pod(mat.environment_mapping);
+			a.pod(mat.environment_mapping_strength); a.pod(mat.wave_mode); a.pod(mat.wave_speed); a.pod(mat.wave_max_amplitude);
+			a.pod(mat.wave_grid_size); a.pod(mat.ignore_sun); a.pod(mat.alpha_func); a.pod(mat.default_mapping);
+		}
+		mesh_full = a.hex();
+		Hasher g;
+		for (auto const& p : m.geometry) {
+			g.pod(p.material); g.pod(p.lightmap); g.pod(p.index_count); g.pod(p.index_offset); g.pod(p.plane_distance); g.pod(p.plane_normal);
+			auto const& f = p.flags;
+			uint32_t packed = f.is_portal | (f.is_occluder << 2) | (f.is_sector << 3) | (f.should_relight << 4) | (f.is_outdoor << 5) |
+			                  (f.is_ghost_occluder << 6) | (f.is_dynamically_lit << 7) | (static_cast<uint32_t>(static_cast<uint16_t>(f.sector_index)) << 8) |
+			                  (static_cast<uint32_t>(f.is_lod) << 24) | (static_cast<uint32_t>(f.normal_axis) << 25);
+			g.pod(packed);
+		}
+		geometry_full = g.hex();
+		Hasher f;
+		for (auto const& ft : m.features) { f.pod(ft.texture); f.pod(ft.light); f.pod(ft.normal); }
+		features_full = f.hex();
+		Hasher ix;
+		ix.vec(m.polygon_vertex_indices);
+		ix.vec(m.polygon_feature_indices);
+		indices_full = ix.hex();
+		Hasher lm;
+		for (auto const& l : m.lightmaps) {
+			lm.pod(l.normals[0]); lm.pod(l.normals[1]); lm.pod(l.origin);
+			if (l.image) {
+				lm.pod(l.image->width()); lm.pod(l.image->height());
+				try { auto px = l.image->as_rgba8(0); lm.vec(px); } catch (std::exception const&) { lm.pod(0xDEADu); }
+			} else {
+				lm.pod(0u);
+			}
+		}
+		lightmaps_full = lm.hex();
+		auto const& b = world.world_bsp_tree;
+		Hasher bs;
+		if (!b.nodes.empty()) bs.pod(static_cast<int>(b.mode)); // pusty BSP ma niezainicjowany tryb
+		for (auto const& n : b.nodes) {
+			bs.pod(n.plane); bs.pod(n.bbox.min); bs.pod(n.bbox.max); bs.pod(n.polygon_index); bs.pod(n.polygon_count);
+			bs.pod(n.front_index); bs.pod(n.back_index); bs.pod(n.parent_index); bs.pod(n.lod);
+		}
+		bs.vec(b.polygon_indices);
+		bs.vec(b.leaf_polygons);
+		bs.vec(b.light_points);
+		bs.vec(b.portal_polygon_indices);
+		bs.vec(b.leaf_node_indices);
+		for (auto const& sc : b.sectors) { bs.str(sc.name); bs.vec(sc.node_indices); bs.vec(sc.portal_polygon_indices); }
+		bsp_full = bs.hex();
+	}
+
 	return json {
 	    {"vobs", vobs},
 	    {"waypoints", waypoints},
@@ -153,11 +262,17 @@ json world_fingerprint(const zenkit::World& world) {
 	              {"uv_hash", std::to_string(uv_hash)},
 	              {"features", world.world_mesh.features.size()},
 	              {"lightmaps", world.world_mesh.lightmaps.size()},
+	              {"mesh_full_hash", mesh_full},
+	              {"geometry_full_hash", geometry_full},
+	              {"features_full_hash", features_full},
+	              {"indices_full_hash", indices_full},
+	              {"lightmaps_full_hash", lightmaps_full},
 	              {"materials", materials}}},
 	    {"bsp", {{"nodes", world.world_bsp_tree.nodes.size()},
 	             {"leaves", world.world_bsp_tree.leaf_node_indices.size()},
 	             {"polygon_indices", world.world_bsp_tree.polygon_indices.size()},
-	             {"sectors", world.world_bsp_tree.sectors.size()}}},
+	             {"sectors", world.world_bsp_tree.sectors.size()},
+	             {"full_hash", bsp_full}}},
 	};
 }
 
@@ -214,7 +329,15 @@ json diff_fingerprints(const json& expected, const json& actual, size_t max_item
 		}
 	};
 
-	for (const char* key : {"vobs", "waypoints", "edges"}) {
+	// Skrót serializacji VObu jest bitowo dokładny, więc przy porównaniu z tolerancją (zapis tekstowy ASCII) go pomijamy.
+	auto strip_raw = [&](json list) {
+		if (float_tolerance > 0 && list.is_array()) {
+			for (auto& row : list) if (row.is_array() && !row.empty() && row.back().is_string()) row.erase(row.size() - 1);
+		}
+		return list;
+	};
+	compare_lists("vobs", strip_raw(expected.value("vobs", json::array())), strip_raw(actual.value("vobs", json::array())));
+	for (const char* key : {"waypoints", "edges"}) {
 		compare_lists(key, expected.value(key, json::array()), actual.value(key, json::array()));
 	}
 	for (const char* section : {"mesh", "bsp"}) {
