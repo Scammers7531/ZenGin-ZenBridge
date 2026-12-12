@@ -212,3 +212,11 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - `suppress_menu on` (pomijanie `zCMenu::HandleFrame` i `zCMenu::Render` z hooków; świat renderowany z hooka przez `Render()` + `RenderBlit()`, jak w pętli SpacerNET_Union): `state` pokazuje `render_frames=518` (silnik wykonuje renderowanie świata co klatkę). **Zrzut nadal pokazuje menu** („Noc Kruka”).
 - Wniosek: menu nie jest rysowane tylko przez `zCMenu::Render`. Jest też częścią widoku ekranu (`screen`, `zCView*`, adres `0x00AB6468`). Spacer.NET usuwa widoki ze `screen` (`screen->RemoveItem(view)`, `Spacer_Loop.cpp` ok. linii 1333). To kolejny kandydat do sprawdzenia: usunąć z `screen` widoki menu.
 - Procesy zamknięte; oryginalna gra i DevBridge nietknięte.
+
+## Krok 17: usunięcie widoków menu ze `screen` (wynik: menu zniknęło z obrazu; świat nie potwierdzony)
+
+- Dodano polecenie `remove_menu_views`: dla każdego zarejestrowanego `zCMenu` (`zCMenu::menuList`, tu 5 menu) wywołanie `screen->RemoveItem` na `m_pWindow`, `m_pInnerWindow` i `m_pViewInfo` (usunięto 3 widoki), tak jak Spacer.NET robi `screen->RemoveItem(view)`.
+- Test (czysty przebieg): `open OLDWORLD_TEST_IN.ZEN` → świat wczytany; `remove_menu_views` → `menus=5, removed=3`; `suppress_menu on`; `state` → `render_frames=1807`, `camera` niezerowa.
+- **Potwierdzone:** na zrzucie DirectX (`after-views-removed.tga`, 1680×1050) **nie ma już nakładki menu**. Widać trójwymiarową scenę.
+- **Nie potwierdzone:** czy ta scena to wczytany świat `OLDWORLD_TEST_IN`, czy tło menu. Scena jest identyczna z tłem na ekranie menu (ta sama skała i te same trzy postacie). Do rozstrzygnięcia: porównać z geometrią świata (np. przesunąć kamerę, odczytać znany VOb z pliku) albo wczytać inny świat i porównać obraz.
+- Procesy zamknięte; oryginalna gra i DevBridge nietknięte.

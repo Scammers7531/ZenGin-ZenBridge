@@ -213,6 +213,27 @@ void ProcessCommandOnEngineThread() {
       wsprintfA(resp, "{\"ok\":true,\"command\":\"render\",\"rendered\":true,\"render_frames\":%u}",
                 static_cast<unsigned>(g_frames));
     }
+  } else if (cmd == "remove_menu_views") {
+    // Removes the views of every registered zCMenu (window, inner window, info view) from the
+    // screen view, with screen->RemoveItem as in SpacerNET_Union Spacer_Loop.cpp.
+    int menus = 0;
+    int removed = 0;
+    if (screen) {
+      for (int i = 0; i < zCMenu::menuList.GetNumInList(); ++i) {
+        zCMenu* menu = zCMenu::menuList.GetArray()[i];
+        if (!menu) continue;
+        ++menus;
+        zCView* views[] = {menu->m_pWindow, menu->m_pInnerWindow, menu->m_pViewInfo};
+        for (zCView* v : views) {
+          if (v) {
+            screen->RemoveItem(v);
+            ++removed;
+          }
+        }
+      }
+    }
+    wsprintfA(resp, "{\"ok\":%s,\"command\":\"remove_menu_views\",\"menus\":%d,\"removed\":%d}",
+              screen ? "true" : "false", menus, removed);
   } else if (cmd == "suppress_menu on") {
     g_suppressMenu = true;
     wsprintfA(resp, "{\"ok\":true,\"command\":\"suppress_menu\",\"on\":true}");

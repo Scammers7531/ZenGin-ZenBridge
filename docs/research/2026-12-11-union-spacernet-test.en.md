@@ -165,3 +165,11 @@ See the Polish report for details and next steps.
 - `suppress_menu on` (skips `zCMenu::HandleFrame` and `zCMenu::Render` in the hooks; the world is rendered from the hook with `Render()` + `RenderBlit()`, as in the SpacerNET_Union loop): `state` shows `render_frames=518` (the engine renders the world every frame). **The capture still shows the menu ("Noc Kruka").**
 - Conclusion: the menu is not drawn only by `zCMenu::Render`. It is also part of the screen view (`screen`, a `zCView*` at `0x00AB6468`). Spacer.NET removes views from `screen` (`screen->RemoveItem(view)`, `Spacer_Loop.cpp` around line 1333). Next candidate: remove the menu's views from `screen`.
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 17: removing the menu views from `screen` (result: the menu is gone from the image; the world not confirmed)
+
+- Added the `remove_menu_views` command: for every registered `zCMenu` (`zCMenu::menuList`, here 5 menus), `screen->RemoveItem` is called on `m_pWindow`, `m_pInnerWindow` and `m_pViewInfo` (3 views removed), as Spacer.NET does with `screen->RemoveItem(view)`.
+- Test (clean run): `open OLDWORLD_TEST_IN.ZEN` → world loaded; `remove_menu_views` → `menus=5, removed=3`; `suppress_menu on`; `state` → `render_frames=1807`, `camera` non-zero.
+- **Confirmed:** in the DirectX capture (`after-views-removed.tga`, 1680×1050) **the menu overlay is gone**; a 3D scene is shown.
+- **Not confirmed:** whether this scene is the loaded world `OLDWORLD_TEST_IN` or the menu backdrop. The scene matches the menu backdrop exactly (same rock pillar, same three figures). To settle it: compare against the world geometry (move the camera, or read a known VOb from the file), or load a different world and compare the images.
+- Processes stopped; original game and DevBridge untouched.
