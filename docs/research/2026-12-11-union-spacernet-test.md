@@ -229,3 +229,12 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - **Potwierdzone:** `camera_move` zwraca `ok:true`, ale **zrzut przed i po przesunięciu jest identyczny** (hash SHA-256 taki sam; zero pikseli różniących się o więcej niż 8). Kamera nie zmienia renderowanego obrazu.
 - Hipoteza (do sprawdzenia): silnik używa macierzy transformacji kamery (`zCCamera::SetTransform` / `Activate`), a nie pozycji `connectedVob` w tej ścieżce, albo obraz to nadal tło menu, które nie zależy od kamery. Następny krok: wywołać `Activate()` lub ustawić macierz widoku po przesunięciu; porównać z plikiem bez menu i z innym światem.
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 19: przesunięcie kamery z `Activate()` i przesunięcie VOba (wynik: silnik przyjmuje zmiany; obraz się nie zmienia)
+
+- `camera_move` wywołuje `zCCamera::Activate()` po `SetPositionWorld` na `connectedVob`. Test: kamera przesunięta do `(20365, 7824, -39650)` (VOb nr 3), `before=(-259.8, 397.7, 0)`, `after=(20365, 7824, -39650)`. **Potwierdzone:** pozycja VOba kamery zmienia się w silniku.
+- `vob_move 1 -259.8 2400 0`: **potwierdzone:** pozycja VOba nr 1 zmieniona w silniku (`after=(-259.8, 2400, 0)`).
+- Zrzuty DirectX: `cam-a`, `cam-b` (po kamerze), `vob-b` (po VObie) mają **identyczny hash SHA-256 (3ED34F95…)** i zero różniących się pikseli. Ten sam hash jak `before-move` z kroku 18.
+- Wniosek: przy wyłączonym menu obraz na zrzucie **nie zależy od pozycji kamery ani VObów**. Obraz nadal jest statyczny. Hipoteza: to tło menu (widok w `screen`, którego nie usuwa `remove_menu_views`), a świat nie jest rysowany do bufora, który czyta `Vid_GetFrontBufferCopy`. Nie potwierdzone.
+- Następny krok: policzyć i usunąć wszystkie widoki w `screen` (przez `zCView::GetItem`, `RemoveItem`), potem zrzut. Jeśli obraz zniknie, sprawdzić, co rysuje świat (kolejność `Render` / `RenderBlit`, bufor docelowy).
+- Procesy zamknięte; oryginał i DevBridge nietknięte.

@@ -224,11 +224,44 @@ void ProcessCommandOnEngineThread() {
       float bx = 0, by = 0, bz = 0, ax = 0, ay = 0, az = 0;
       vob->GetPositionWorld(bx, by, bz);
       vob->SetPositionWorld(zVEC3(x, y, z));
+      cam->Activate();  // the view matrix is taken from the camera once it is activated
       vob->GetPositionWorld(ax, ay, az);
       // wsprintfA has no %f support, so use snprintf for the float fields
       std::snprintf(resp, sizeof(resp),
                     "{\"ok\":true,\"command\":\"camera_move\",\"before\":[%.1f,%.1f,%.1f],\"after\":[%.1f,%.1f,%.1f]}",
                     bx, by, bz, ax, ay, az);
+    }
+  } else if (cmd.rfind("vob_move ", 0) == 0) {
+    // vob_move <index> x y z : index as written by list_vobs (traversal order). Sets world position.
+    int index = 0;
+    float x = 0, y = 0, z = 0;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world || sscanf(cmd.c_str() + 9, "%d %f %f %f", &index, &x, &y, &z) != 4) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_move\",\"error\":\"no_world_or_bad_args\"}");
+    } else {
+      std::vector<zCTree<zCVob>*> stack;
+      std::vector<zCTree<zCVob>*> nodes;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      while (!stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n; n = n->next) {
+          if (n->data) nodes.push_back(n);
+          if (n->firstChild) stack.push_back(n->firstChild);
+        }
+      }
+      if (index < 1 || index > static_cast<int>(nodes.size())) {
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_move\",\"error\":\"index_out_of_range\",\"total\":%d}",
+                  static_cast<int>(nodes.size()));
+      } else {
+        zCVob* vob = nodes[index - 1]->data;
+        vob->SetPositionWorld(zVEC3(x, y, z));
+        float ax = 0, ay = 0, az = 0;
+        vob->GetPositionWorld(ax, ay, az);
+        std::snprintf(resp, sizeof(resp),
+                      "{\"ok\":true,\"command\":\"vob_move\",\"index\":%d,\"after\":[%.1f,%.1f,%.1f]}",
+                      index, ax, ay, az);
+      }
     }
   } else if (cmd.rfind("list_vobs", 0) == 0) {
     // Walks the world's global vob tree (first-child / next links) on the engine thread and

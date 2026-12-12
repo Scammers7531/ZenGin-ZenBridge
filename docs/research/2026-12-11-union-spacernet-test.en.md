@@ -182,3 +182,12 @@ See the Polish report for details and next steps.
 - **Confirmed:** `camera_move` returns `ok:true`, but **the captures before and after the move are identical** (same SHA-256; zero pixels differing by more than 8). The camera move does not change the rendered image.
 - Hypothesis (to check): the engine renders from the camera's transform (`zCCamera::SetTransform` / `Activate`), not from the position of `connectedVob` on this path; or the image is still the menu backdrop, which does not depend on the camera. Next step: call `Activate()` or set the view matrix after the move; compare with a capture without the menu and with another world.
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 19: camera move with `Activate()` and a VOb move (result: the engine accepts the changes; the image does not change)
+
+- `camera_move` calls `zCCamera::Activate()` after `SetPositionWorld` on `connectedVob`. Test: camera moved to `(20365, 7824, -39650)` (VOb 3), `before=(-259.8, 397.7, 0)`, `after=(20365, 7824, -39650)`. **Confirmed:** the camera VOb position changes in the engine.
+- `vob_move 1 -259.8 2400 0`: **confirmed:** VOb 1 position changed in the engine (`after=(-259.8, 2400, 0)`).
+- DirectX captures: `cam-a`, `cam-b` (after the camera move) and `vob-b` (after the VOb move) have **identical SHA-256 hashes (3ED34F95…)** and zero differing pixels. The same hash as `before-move` in step 18.
+- Conclusion: with the menu suppressed, the captured image **does not depend on the camera or VOb positions**. The image is static. Hypothesis: it is the menu backdrop (a view in `screen` that `remove_menu_views` does not remove), and the world is not drawn into the buffer that `Vid_GetFrontBufferCopy` reads. Not confirmed.
+- Next step: count and remove all views in `screen` (`zCView::GetItem`, `RemoveItem`), then capture. If the image disappears, find what draws the world (the order of `Render` / `RenderBlit`, the target buffer).
+- Processes stopped; original game and DevBridge untouched.
