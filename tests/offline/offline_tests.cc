@@ -910,6 +910,21 @@ TEST_CASE("prefab export and import round-trip a subtree") {
 	s->rollback_edit();
 
 	CHECK_THROWS_AS(s->import_prefab(temp_dir() / "nie_ma.zen", std::nullopt, {0, 0, 0}), OfflineError);
+
+	// Konflikty nazw: error odmawia bez zmian, rename nadaje wolne nazwy, prefiks dodaje się do wszystkich nazw.
+	s->begin_edit();
+	auto base = s->fingerprint();
+	auto group_name = s->get_object("vob:3")["name"].get<std::string>();
+	REQUIRE(!group_name.empty());
+	CHECK_THROWS_AS(s->import_prefab(out, std::nullopt, {0, 0, 0}, "", "error"), OfflineError);
+	CHECK(s->fingerprint() == base);
+	auto ren = s->import_prefab(out, std::nullopt, {0, 0, 0}, "", "rename");
+	CHECK(ren["name_conflicts"].size() >= 1);
+	CHECK(s->get_object(ren["root_ids"][0].get<std::string>())["name"].get<std::string>() == group_name + "_2");
+	auto pre = s->import_prefab(out, std::nullopt, {0, 0, 0}, "CAMP_", "keep");
+	CHECK(s->get_object(pre["root_ids"][0].get<std::string>())["name"].get<std::string>() == "CAMP_" + group_name);
+	CHECK_THROWS_AS(s->import_prefab(out, std::nullopt, {0, 0, 0}, "", "bogus"), OfflineError);
+	s->rollback_edit();
 }
 
 TEST_CASE("asset catalog mounts a VDF, resolves visuals and checks a world") {
@@ -3199,4 +3214,25 @@ TEST_CASE("stage 10: populate_region builds layered, weighted, rule-based placem
 		double dx = it["position"][0].get<double>() - 5, dz = it["position"][2].get<double>() - 5;
 		CHECK(std::sqrt(dx * dx + dz * dz) >= 2.0 - 1e-4);
 	}
+}
+
+TEST_CASE("stage 10: export of a world fragment as one prefab, deduplicates nested ids, re-imports with conflict handling") {
+	auto s = WorldSession::open("t", make_fixture("region_src.zen", true));
+	auto out = temp_dir() / "region_out.zen";
+	fs::remove(out);
+	auto all = s->find_vobs(std::nullopt, std::nullopt, std::nullopt, 100, 0)["objects"];
+	REQUIRE(all.size() >= 2);
+	std::vector<std::string> ids;
+	for (auto const& o : all) ids.push_back(o["id"].get<std::string>());
+	auto ex = s->export_prefab(ids, out, true); // wszystkie, także zagnieżdżone: wchodzą raz
+	CHECK(ex["root_count"].get<size_t>() <= ids.size());
+	CHECK(fs::exists(out));
+	CHECK_THROWS_AS(s->export_prefab(ids, out, true), OfflineError);
+	CHECK_THROWS_AS(s->export_prefab(std::vector<std::string> {}, temp_dir() / "x.zen", true), OfflineError);
+	s->begin_edit();
+	auto before = s->summary()["vob_count"].get<int>();
+	auto imp = s->import_prefab(out, std::nullopt, {10, 0, 0}, "R_", "rename");
+	CHECK(s->summary()["vob_count"].get<int>() == before + static_cast<int>(imp["object_count"].get<size_t>()));
+	CHECK(imp["object_count"] == ex["object_count"]);
+	s->rollback_edit();
 }

@@ -179,7 +179,7 @@ std::vector<CommandSpec> build_commands() {
 		        // wywołanie zwraca błąd unsupported_by_backend.
 		        {"reserved_native_commands", json::array({"camera_get", "camera_set", "screenshot", "pick_object", "select_in_view",
 		                                                  "live_world_attach", "render_info"})},
-		        {"experimental_commands", json::array({"save_experimental", "export_prefab", "asset_export"})},
+		        {"experimental_commands", json::array({"save_experimental", "export_prefab", "export_region_prefab", "asset_export"})},
 		        {"notes", json::array({"offline: pliki .ZEN i archiwa VDF/MOD, bez gry",
 		                               "native: podgląd 3D, kamera, zaznaczanie i zrzuty wymagają ZenGin (nie zaimplementowano)"})}};
 	    });
@@ -691,11 +691,24 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).export_prefab(p.str("id"), p.str("output"), p.boolean("recenter", true));
 	    });
 
+	add("export_region_prefab", "EKSPERYMENTALNY eksport fragmentu świata (cele: ids | selection | query z box/sphere) do jednego nowego pliku ZEN (prefab); wymaga enabled=true.",
+	    {req("session", S, "Identyfikator sesji"), req("targets", O, "Cele (ids | selection | query)"), req("output", S, "Nowy plik .ZEN"),
+	     req("enabled", B, "Musi być true"), opt("recenter", B, "Przesuń do początku układu (środek XZ, najniższe Y; domyślnie true)")},
+	    false, true, [](CommandApi& api, const Params& p) {
+		    if (!p.boolean("enabled", false)) {
+			    throw OfflineError("experimental_disabled", "eksport prefabu jest eksperymentalny i domyślnie wyłączony");
+		    }
+		    auto& s = api.session(p);
+		    return s.export_prefab(s.resolve_targets(p.raw("targets")), p.str("output"), p.boolean("recenter", true));
+	    });
+
 	add("import_prefab", "Importuje prefab (plik ZEN) do świata; opcjonalnie pod wskazanym rodzicem i z przesunięciem.",
 	    {req("session", S, "Identyfikator sesji"), req("path", S, "Plik prefabu"), opt("parent_id", S, "Rodzic (domyślnie korzeń)"),
-	     opt("offset", V, "Przesunięcie prefabu")},
+	     opt("offset", V, "Przesunięcie prefabu"), opt("name_prefix", S, "Prefiks dodawany do nazw importowanych obiektów"),
+	     opt("name_conflict", S, "Kolizja nazw z istniejącymi obiektami: keep (domyślnie) | rename | error; odwołania wewnątrz prefabu są przepisywane")},
 	    true, false, [](CommandApi& api, const Params& p) {
-		    return api.session(p).import_prefab(p.str("path"), p.opt_str("parent_id"), p.vec3("offset", {0.0f, 0.0f, 0.0f}));
+		    return api.session(p).import_prefab(p.str("path"), p.opt_str("parent_id"), p.vec3("offset", {0.0f, 0.0f, 0.0f}),
+		                                        p.opt_str("name_prefix").value_or(""), p.opt_str("name_conflict").value_or("keep"));
 	    });
 
 	add("rotate_object", "Obraca obiekt wokół osi świata o kąt w stopniach.",
@@ -1389,7 +1402,7 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 		// Wsad atomowy obejmuje wyłącznie zmiany w jednej sesji. Polecenia, które zamykają sesję, otwierają nowe,
 		// zapisują na dysk lub zmieniają stan poza sesją, nie dają się cofnąć, więc odrzucamy cały wsad przed wykonaniem.
 		static const std::set<std::string> kNotUndoable = {"close_world", "open_world", "asset_mount", "asset_extract", "asset_export",
-		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "export_mesh_obj", "save_experimental",
+		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "export_region_prefab", "export_mesh_obj", "save_experimental",
 		                                                   // sterowanie historią i sesją edycji: wsad atomowy sam nią zarządza
 		                                                   "begin_edit", "commit_edit", "rollback_edit", "undo", "redo",
 		                                                   // globalny stan API

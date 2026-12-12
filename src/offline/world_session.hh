@@ -229,8 +229,10 @@ public:
 	                          bool with_children = false);
 	/// Eksport poddrzewa jako prefabu (nowy plik ZEN) i import prefabu do świata.
 	nlohmann::json export_prefab(const std::string& id, const std::filesystem::path& output, bool recenter);
+	/// Eksport wielu obiektów (fragment świata) jako jeden prefab; zagnieżdżone obiekty wchodzą z przodkiem.
+	nlohmann::json export_prefab(const std::vector<std::string>& ids, const std::filesystem::path& output, bool recenter);
 	nlohmann::json import_prefab(const std::filesystem::path& path, std::optional<std::string> parent_id,
-	                             const std::array<float, 3>& offset);
+	                             const std::array<float, 3>& offset, const std::string& name_prefix = "", const std::string& name_conflict = "keep");
 	nlohmann::json rotate_object(const std::string& id, const std::array<float, 3>& axis, double degrees);
 	nlohmann::json add_object(const std::string& type,
 	                          const std::string& name,

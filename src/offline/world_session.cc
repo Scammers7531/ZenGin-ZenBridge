@@ -2658,7 +2658,26 @@ json WorldSession::compare(const std::filesystem::path& a, const std::filesystem
 // ---------------------------------------------------------------------------
 
 json WorldSession::export_prefab(const std::string& id, const std::filesystem::path& output, bool recenter) {
-	auto src = shared_object(id);
+	return export_prefab(std::vector<std::string> {id}, output, recenter);
+}
+
+json WorldSession::export_prefab(const std::vector<std::string>& ids, const std::filesystem::path& output, bool recenter) {
+	if (ids.empty()) throw OfflineError("invalid_params", "brak obiektów do eksportu");
+	std::vector<std::shared_ptr<VirtualObject>> srcs;
+	std::set<const VirtualObject*> chosen;
+	for (auto const& id : ids) {
+		auto o = shared_object(id);
+		if (chosen.insert(o.get()).second) srcs.push_back(o);
+	}
+	// Obiekty, których przodek też jest wybrany, wchodzą wraz z przodkiem (bez duplikatów).
+	std::vector<std::shared_ptr<VirtualObject>> roots;
+	for (auto const& o : srcs) {
+		bool nested = false;
+		for (auto it = parent_of_.find(o.get()); it != parent_of_.end() && it->second; it = parent_of_.find(it->second)) {
+			if (chosen.count(it->second)) { nested = true; break; }
+		}
+		if (!nested) roots.push_back(o);
+	}
 	std::error_code ec;
 	if (std::filesystem::exists(output, ec)) {
 		throw OfflineError("output_exists", "plik prefabu już istnieje; eksport nie nadpisuje plików",
@@ -2667,17 +2686,25 @@ json WorldSession::export_prefab(const std::string& id, const std::filesystem::p
 	if (std::filesystem::weakly_canonical(output, ec) == std::filesystem::weakly_canonical(source_, ec)) {
 		throw OfflineError("output_is_source", "eksport nie może nadpisać pliku źródłowego");
 	}
-	auto clone = deep_clone(*src);
+	std::vector<std::shared_ptr<VirtualObject>> clones;
+	for (auto const& r : roots) clones.push_back(deep_clone(*r));
 	if (recenter) {
-		zenkit::Vec3 o = src->position;
+		// Jeden korzeń: jego pozycja; wiele: środek XZ korzeni i najniższe Y.
+		zenkit::Vec3 o = roots.front()->position;
+		if (roots.size() > 1) {
+			double sx = 0, sz = 0;
+			float miny = roots.front()->position.y;
+			for (auto const& r : roots) { sx += r->position.x; sz += r->position.z; miny = std::min(miny, r->position.y); }
+			o = zenkit::Vec3(static_cast<float>(sx / roots.size()), miny, static_cast<float>(sz / roots.size()));
+		}
 		std::function<void(VirtualObject&)> sub = [&](VirtualObject& v) {
 			v.position = zenkit::Vec3(v.position.x - o.x, v.position.y - o.y, v.position.z - o.z);
 			for (auto const& ch : v.children) sub(*ch);
 		};
-		sub(*clone);
+		for (auto const& c : clones) sub(*c);
 	}
 	zenkit::World prefab;
-	prefab.world_vobs.push_back(clone);
+	for (auto const& c : clones) prefab.world_vobs.push_back(c);
 	json expected;
 	try {
 		expected = world_fingerprint(prefab);
@@ -2708,13 +2735,17 @@ json WorldSession::export_prefab(const std::string& id, const std::filesystem::p
 		++count;
 		for (auto const& ch : v.children) cnt(*ch);
 	};
-	cnt(*clone);
-	return json {{"output", output.string()}, {"object_count", count}, {"recentered", recenter},
+	for (auto const& c : clones) cnt(*c);
+	return json {{"output", output.string()}, {"object_count", count}, {"root_count", clones.size()}, {"recentered", recenter},
 	             {"status", "eksperymentalne: zweryfikowano tylko odczytem własnym (bez gry)"}};
 }
 
 json WorldSession::import_prefab(const std::filesystem::path& path, std::optional<std::string> parent_id,
-                                 const std::array<float, 3>& offset) {
+                                 const std::array<float, 3>& offset, const std::string& name_prefix, const std::string& name_conflict) {
+	if (name_conflict != "keep" && name_conflict != "rename" && name_conflict != "error") {
+		throw OfflineError("invalid_params", "name_conflict: keep | rename | error", {{"name_conflict", name_conflict}});
+	}
+	if (name_prefix.size() > 60) throw OfflineError("invalid_params", "name_prefix: najwyżej 60 znaków");
 	require_edit("import_prefab");
 	zenkit::Vec3 off = to_vec3(offset);
 	require_finite(off, "offset");
@@ -2726,6 +2757,42 @@ json WorldSession::import_prefab(const std::filesystem::path& path, std::optiona
 	std::vector<std::shared_ptr<VirtualObject>> roots;
 	for (auto const& r : prefab->world_vobs) {
 		if (r) roots.push_back(r);
+	}
+	// Nazwy: prefiks, konflikty z istniejącymi obiektami (keep = bez zmian, rename = kolejne wolne nazwy, error = odmowa)
+	// oraz przepisanie odwołań wewnątrz prefabu (target itp.), aby wyzwalacze nadal wskazywały swoje obiekty.
+	std::map<std::string, std::string> renames;
+	json conflicts = json::array();
+	{
+		std::set<std::string> taken;
+		visit([&](const VirtualObject& o, const VirtualObject*, int) { if (!o.vob_name.empty()) taken.insert(o.vob_name); });
+		std::vector<VirtualObject*> all;
+		std::function<void(VirtualObject&)> collect = [&](VirtualObject& o) { all.push_back(&o); for (auto const& ch : o.children) if (ch) collect(*ch); };
+		for (auto const& r : roots) collect(*r);
+		for (auto* o : all) {
+			if (o->vob_name.empty() || renames.count(o->vob_name)) continue;
+			std::string candidate = name_prefix + o->vob_name;
+			bool clash = taken.count(candidate) > 0;
+			if (clash) {
+				conflicts.push_back({{"name", candidate}, {"original", o->vob_name}});
+				if (name_conflict == "error") throw OfflineError("name_conflict", "nazwa z prefabu koliduje z istniejącym obiektem", {{"name", candidate}});
+				if (name_conflict == "rename") {
+					for (int k = 2;; ++k) {
+						auto alt = candidate + "_" + std::to_string(k);
+						if (!taken.count(alt)) { candidate = alt; break; }
+					}
+				}
+			}
+			if (!clash || name_conflict != "keep") taken.insert(candidate);
+			renames[o->vob_name] = candidate;
+		}
+		for (auto* o : all) {
+			for (auto const* cp : class_properties_for(*o)) {
+				if (cp->kind != PropKind::String) continue;
+				auto v = cp->get(*o);
+				if (v.is_string()) if (auto it = renames.find(v.get<std::string>()); it != renames.end() && it->second != it->first) cp->set(*o, json(it->second));
+			}
+		}
+		for (auto* o : all) if (auto it = renames.find(o->vob_name); it != renames.end()) o->vob_name = it->second;
 	}
 	return atomically([&]() {
 		json ids = json::array();
@@ -2750,7 +2817,7 @@ json WorldSession::import_prefab(const std::filesystem::path& path, std::optiona
 			ids.push_back(id_of(root.get()));
 			record({"import_prefab", id_of(root.get()), "", nullptr, vob_json(*root, false)});
 		}
-		return json {{"root_ids", ids}, {"object_count", total}};
+		return json {{"root_ids", ids}, {"object_count", total}, {"name_conflicts", conflicts}, {"renamed", name_conflict == "rename" || !name_prefix.empty()}};
 	});
 }
 
