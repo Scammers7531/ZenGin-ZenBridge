@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cctype>
 #include <set>
 #include <fstream>
 
@@ -724,6 +725,17 @@ std::vector<CommandSpec> build_commands() {
 		    return res;
 	    });
 
+	add("array_objects", "Powiela obiekty count razy: liniowo (offset) albo promieniście (pivot, axis, degrees); cele także z filtrem przestrzennym query.box/sphere. Atomowe.",
+	    {req("session", S, "Identyfikator sesji"), req("targets", O, "Cele (ids | selection | query z box/sphere/top_level_only)"),
+	     req("count", I, "Liczba kopii (1..1000)"), opt("offset", V, "Przesunięcie na kopię (tryb liniowy)"),
+	     opt("pivot", V, "Punkt obrotu (tryb promienisty)"), opt("axis", V, "Oś obrotu (domyślnie [0,1,0])"), opt("degrees", N, "Kąt na kopię (tryb promienisty)")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    std::optional<std::array<float, 3>> pivot;
+		    if (p.has("pivot")) pivot = p.vec3("pivot", {0, 0, 0});
+		    return api.session(p).array_objects(p.raw("targets"), static_cast<size_t>(std::max<int64_t>(p.integer("count", 1), 0)),
+		                                        p.vec3("offset", {0, 0, 0}), pivot, p.vec3("axis", {0, 1, 0}), static_cast<float>(p.number("degrees", 0.0)));
+	    });
+
 	add("scatter_objects", "Rozmieszcza obiekty na powierzchni siatki w obszarze: nachylenie, odstęp, kolizje, wyrównanie do normalnej; deterministyczne (seed). dry_run tylko planuje.",
 	    {req("session", S, "Identyfikator sesji"), req("type", S, "Nazwa typu VOb"), req("name_prefix", S, "Prefiks nazw (dodawany _N)"),
 	     req("count", I, "Liczba obiektów (1..20000)"), req("area", O, "{center:[x,z], radius} albo {min:[x,z], max:[x,z]}"),
@@ -983,6 +995,52 @@ std::vector<CommandSpec> build_commands() {
 	    {req("name", S, "Nazwa instancji, np. ITMW_1H_SWORD_01 albo FIREPFX")}, false, false, [](CommandApi& api, const Params& p) {
 		    if (!api.scripts()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
 		    return api.run_script_instance(p.str("name"));
+	    });
+
+	add("script_instance_to_daedalus", "Generuje tekst instancji Daedalus (.d) z pól instancji odczytanych z VM, z opcjonalnymi nadpisaniami (overrides) — do edycji PFX/przedmiotów/NPC poza grą.",
+	    {req("name", S, "Nazwa instancji źródłowej"), opt("new_name", S, "Nazwa generowanej instancji (domyślnie ta sama)"),
+	     opt("overrides", O, "Pola do zmiany: {NAZWAPOLA: wartość}; typ musi zgadzać się z odczytanym")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    if (!api.scripts()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
+		    auto inst = api.run_script_instance(p.str("name"));
+		    auto fields = inst["fields"];
+		    auto ov = p.object_or_empty("overrides");
+		    for (auto const& [key, value] : ov.items()) {
+			    auto name = key;
+			    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
+			    if (!fields.contains(name)) throw OfflineError("unknown_field", "instancja nie ma takiego pola", {{"field", key}});
+			    auto const& cur = fields[name];
+			    bool same = (cur.is_string() && value.is_string()) || (cur.is_number_integer() && value.is_number_integer()) ||
+			                (cur.is_number_float() && value.is_number()) || (cur.is_array() && value.is_array() && cur.size() == value.size());
+			    if (!same) throw OfflineError("invalid_params", "typ lub rozmiar wartości nie zgadza się z polem", {{"field", key}, {"current", cur}});
+			    fields[name] = value;
+		    }
+		    auto quote = [](const std::string& s) {
+			    std::string o = "\"";
+			    for (char ch : s) { if (ch == '"') o += "\\\""; else o += ch; }
+			    return o + "\"";
+		    };
+		    auto lit = [&](const json& v) {
+			    if (v.is_string()) return quote(v.get<std::string>());
+			    if (v.is_number_integer()) return std::to_string(v.get<long long>());
+			    char buf[64];
+			    std::snprintf(buf, sizeof buf, "%g", v.get<double>());
+			    std::string s = buf;
+			    if (s.find('.') == std::string::npos && s.find('e') == std::string::npos) s += ".0";
+			    return s;
+		    };
+		    auto new_name = p.opt_str("new_name").value_or(inst["name"].get<std::string>());
+		    std::string text = "INSTANCE " + new_name + " (" + inst["class"].get<std::string>() + ")\n{\n";
+		    for (auto const& [field, value] : fields.items()) {
+			    if (value.is_array()) {
+				    for (size_t i = 0; i < value.size(); ++i) text += "\t" + field + "[" + std::to_string(i) + "] = " + lit(value[i]) + ";\n";
+			    } else {
+				    text += "\t" + field + " = " + lit(value) + ";\n";
+			    }
+		    }
+		    text += "};\n";
+		    return json {{"name", new_name}, {"class", inst["class"]}, {"fields", fields}, {"daedalus", text},
+		                 {"note", "pola funkcyjne (indeksy symboli) są pominięte w znaczeniu: wpisane jako liczby; sprawdź przed kompilacją"}};
 	    });
 
 	add("check_world_scripts", "Sprawdza referencje świata do skryptów: instancje przedmiotów/NPC, funkcje wyzwalaczy i obiektów, efekty PFX (wymaga script_load).",

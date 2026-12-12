@@ -18,6 +18,8 @@ add_library(zenbridge_offline
   world_session.cc
   command_api.hh
   command_api.cc
+  backend.hh
+  backend.cc
 )
 target_include_directories(zenbridge_offline PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(zenbridge_offline PUBLIC zenkit nlohmann_json::nlohmann_json)

@@ -1,6 +1,7 @@
 // Testy jednostkowe i integracyjne backendu offline. Światy testowe są SYNTETYCZNE:
 // generowane w kodzie i zapisywane do katalogu tymczasowego. Nie używają plików gry.
 #include "offline/asset_catalog.hh"
+#include "offline/backend.hh"
 #include "offline/command_api.hh"
 #include "offline/fingerprint.hh"
 #include "offline/process.hh"
@@ -2788,6 +2789,12 @@ TEST_CASE("stage 8: script_instance runs an instance constructor in the ZenKit D
 	CHECK(r["result"]["fields"]["VALUE"] == 77);
 	CHECK(r["result"]["fields"]["NAME"] == "");
 	CHECK(api.execute({{"command", "script_instance"}, {"params", {{"name", "NOPE"}}}})["error"]["code"] == "script_instance_not_found");
+	auto gen = api.execute({{"command", "script_instance_to_daedalus"}, {"params", {{"name", "ITEM_X"}, {"new_name", "ITEM_Y"}, {"overrides", {{"value", 99}}}}}});
+	REQUIRE(gen["ok"] == true);
+	CHECK(gen["result"]["daedalus"].get<std::string>().find("INSTANCE ITEM_Y (C_ITEM)") == 0);
+	CHECK(gen["result"]["daedalus"].get<std::string>().find("VALUE = 99;") != std::string::npos);
+	CHECK(api.execute({{"command", "script_instance_to_daedalus"}, {"params", {{"name", "ITEM_X"}, {"overrides", {{"value", "text"}}}}}})["error"]["code"] == "invalid_params");
+	CHECK(api.execute({{"command", "script_instance_to_daedalus"}, {"params", {{"name", "ITEM_X"}, {"overrides", {{"nope", 1}}}}}})["error"]["code"] == "unknown_field");
 	// Pętla nieskończona w skrypcie kończy się błędem limitu czasu, a nie zawieszeniem procesu głównego.
 	api.set_open_timeout_ms(1500);
 	auto hang = api.execute({{"command", "script_instance"}, {"params", {{"name", "ITEM_LOOP"}}}});
@@ -2986,4 +2993,47 @@ TEST_CASE("stage 9: diagnose_world proposes fixes and repair_world applies them 
 	for (auto const& f : final_diag["findings"]) {
 		CHECK(f["code"] != "light_zero_range");
 	}
+}
+
+TEST_CASE("stage 9: region targets (box, sphere, top_level_only) and array_objects") {
+	auto s = WorldSession::open("rg", make_fixture("region9.zen"));
+	s->begin_edit();
+	// Fixture: LEVEL(0,0,0) > CHEST(10,0,5), GROUP(20,0,0) > LAMP(21,3,0); FLAG(-4,1,2)
+	auto box = s->resolve_targets({{"query", {{"box", {{"min", {-10, -1, -10}}, {"max", {15, 5, 10}}}}}}});
+	CHECK(box.size() == 3); // LEVEL, CHEST, FLAG
+	auto top = s->resolve_targets({{"query", {{"box", {{"min", {-10, -1, -10}}, {"max", {15, 5, 10}}}}, {"top_level_only", true}}}});
+	CHECK(top.size() == 2); // CHEST pominięty: jego przodek LEVEL jest wybrany
+	auto sph = s->resolve_targets({{"query", {{"sphere", {{"center", {20, 0, 0}}, {"radius", 4}}}}}});
+	CHECK(sph.size() == 2); // GROUP, LAMP
+	CHECK_THROWS_AS(s->resolve_targets({{"query", {{"box", {{"min", {0, 0}}, {"max", {1, 1, 1}}}}}}}), OfflineError);
+	CHECK_THROWS_AS(s->resolve_targets({{"query", {{"sphere", {{"center", {0, 0, 0}}, {"radius", -1}}}}}}), OfflineError);
+
+	auto before = s->fingerprint();
+	auto lin = s->array_objects({{"query", {{"name_contains", "FLAG"}}}}, 3, {10, 0, 0}, std::nullopt, {0, 1, 0}, 0);
+	CHECK(lin["count"] == 3);
+	auto last = lin["new_ids"][2].get<std::string>();
+	CHECK(s->get_object(last)["position"][0].get<double>() == doctest::Approx(-4 + 30));
+	auto flag_id = s->find_vobs(std::string("FLAG"), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
+	auto rad = s->array_objects({{"ids", json::array({flag_id})}}, 4, {0, 0, 0}, std::array<float, 3> {0, 0, 0}, {0, 1, 0}, 90.0f);
+	CHECK(rad["count"] == 4);
+	auto r2 = rad["new_ids"][1].get<std::string>(); // 180 stopni wokół początku: (-4,1,2) -> (4,1,-2)
+	CHECK(s->get_object(r2)["position"][0].get<double>() == doctest::Approx(4.0).epsilon(0.001));
+	CHECK(s->get_object(r2)["position"][2].get<double>() == doctest::Approx(-2.0).epsilon(0.001));
+	CHECK_THROWS_AS(s->array_objects({{"ids", json::array({"vob:1"})}}, 0, {1, 0, 0}, std::nullopt, {0, 1, 0}, 0), OfflineError);
+	s->undo(2);
+	CHECK(s->fingerprint() == before);
+	s->rollback_edit();
+}
+
+TEST_CASE("stage 9: the backend conformance suite passes for the offline backend") {
+	zenbridge::offline::OfflineBackend backend(ZENBRIDGE_VERIFIER_EXE);
+	auto report = zenbridge::offline::run_conformance(backend, make_fixture("conformance9.zen"), false);
+	for (auto const& c : report["checks"]) {
+		if (!c["ok"].get<bool>()) MESSAGE("failed check: " << c.dump());
+	}
+	CHECK(report["ok"] == true);
+	CHECK(report["passed"].get<int>() > 30);
+	// Backend natywny musiałby zaimplementować polecenia zarezerwowane: offline tego nie spełnia i suite to wykrywa.
+	auto as_native = zenbridge::offline::run_conformance(backend, "", true);
+	CHECK(as_native["ok"] == false);
 }

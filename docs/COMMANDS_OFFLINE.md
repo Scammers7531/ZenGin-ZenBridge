@@ -599,6 +599,18 @@ Stosuje naprawy z diagnose_world atomowo (w sesji edycji). Domyślnie tylko napr
 - `dry_run` (boolean): Tylko plan zmian
 - `waypoint_tolerance` (number): Tolerancja bliskich waypointów (domyślnie 1.0)
 
+## `array_objects` [E]
+
+Powiela obiekty count razy: liniowo (offset) albo promieniście (pivot, axis, degrees); cele także z filtrem przestrzennym query.box/sphere. Atomowe.
+
+- `session`* (string): Identyfikator sesji
+- `targets`* (object): Cele (ids | selection | query z box/sphere/top_level_only)
+- `count`* (integer): Liczba kopii (1..1000)
+- `offset` (vec3 [x,y,z]): Przesunięcie na kopię (tryb liniowy)
+- `pivot` (vec3 [x,y,z]): Punkt obrotu (tryb promienisty)
+- `axis` (vec3 [x,y,z]): Oś obrotu (domyślnie [0,1,0])
+- `degrees` (number): Kąt na kopię (tryb promienisty)
+
 ## `scatter_objects` [E]
 
 Rozmieszcza obiekty na powierzchni siatki w obszarze: nachylenie, odstęp, kolizje, wyrównanie do normalnej; deterministyczne (seed). dry_run tylko planuje.
@@ -870,6 +882,14 @@ Wyszukuje symbole skryptów: instancje klasy (np. C_NPC, C_ITEM, C_PARTICLEFX), 
 Wartości pól instancji skryptu (przedmiot, NPC, efekt PFX itd.) z konstruktora w maszynie wirtualnej ZenKit; w procesie potomnym (wymaga script_load).
 
 - `name`* (string): Nazwa instancji, np. ITMW_1H_SWORD_01 albo FIREPFX
+
+## `script_instance_to_daedalus`
+
+Generuje tekst instancji Daedalus (.d) z pól instancji odczytanych z VM, z opcjonalnymi nadpisaniami (overrides) — do edycji PFX/przedmiotów/NPC poza grą.
+
+- `name`* (string): Nazwa instancji źródłowej
+- `new_name` (string): Nazwa generowanej instancji (domyślnie ta sama)
+- `overrides` (object): Pola do zmiany: {NAZWAPOLA: wartość}; typ musi zgadzać się z odczytanym
 
 ## `check_world_scripts`
 

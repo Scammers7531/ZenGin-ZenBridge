@@ -1925,7 +1925,55 @@ std::vector<std::string> WorldSession::resolve_targets(const json& targets) cons
 			return std::nullopt;
 		};
 		auto found = find_vobs(opt("name_contains"), opt("type"), opt("visual_contains"), 100000);
-		for (auto const& o : found["objects"]) add(o["id"].get<std::string>());
+		// Filtry przestrzenne (pozycja obiektu): box {min,max} albo sphere {center,radius}; top_level_only pomija obiekty,
+		// których przodek też został wybrany (operacje na fragmencie świata nie przesuwają potomków dwa razy).
+		auto vec = [&](const json& v, const char* what) {
+			if (!v.is_array() || v.size() != 3) throw OfflineError("invalid_params", std::string(what) + " musi być [x,y,z]");
+			for (auto const& x : v) if (!x.is_number() || !std::isfinite(x.get<double>())) throw OfflineError("invalid_params", std::string(what) + ": skończone liczby");
+			return std::array<float, 3> {v[0].get<float>(), v[1].get<float>(), v[2].get<float>()};
+		};
+		std::optional<std::array<float, 3>> bmin, bmax, scenter;
+		float sradius = 0;
+		if (q.contains("box")) {
+			if (!q["box"].is_object() || !q["box"].contains("min") || !q["box"].contains("max")) throw OfflineError("invalid_params", "box wymaga min i max");
+			bmin = vec(q["box"]["min"], "box.min");
+			bmax = vec(q["box"]["max"], "box.max");
+		}
+		if (q.contains("sphere")) {
+			if (!q["sphere"].is_object() || !q["sphere"].contains("center") || !q["sphere"].contains("radius") || !q["sphere"]["radius"].is_number())
+				throw OfflineError("invalid_params", "sphere wymaga center i radius");
+			scenter = vec(q["sphere"]["center"], "sphere.center");
+			sradius = q["sphere"]["radius"].get<float>();
+			if (!(sradius >= 0)) throw OfflineError("invalid_params", "sphere.radius musi być >= 0");
+		}
+		const bool top_only = q.contains("top_level_only") && q["top_level_only"].is_boolean() && q["top_level_only"].get<bool>();
+		std::vector<std::string> matched;
+		for (auto const& o : found["objects"]) {
+			auto id = o["id"].get<std::string>();
+			const auto& obj = object(id);
+			if (bmin) {
+				if (obj.position.x < (*bmin)[0] || obj.position.y < (*bmin)[1] || obj.position.z < (*bmin)[2] ||
+				    obj.position.x > (*bmax)[0] || obj.position.y > (*bmax)[1] || obj.position.z > (*bmax)[2]) continue;
+			}
+			if (scenter) {
+				float dx = obj.position.x - (*scenter)[0], dy = obj.position.y - (*scenter)[1], dz = obj.position.z - (*scenter)[2];
+				if (dx * dx + dy * dy + dz * dz > sradius * sradius) continue;
+			}
+			matched.push_back(id);
+		}
+		if (top_only) {
+			std::set<const VirtualObject*> chosen;
+			for (auto const& id : matched) chosen.insert(&object(id));
+			for (auto const& id : matched) {
+				bool covered = false;
+				for (auto it = parent_of_.find(&object(id)); it != parent_of_.end(); it = parent_of_.find(it->second)) {
+					if (chosen.count(it->second)) { covered = true; break; }
+				}
+				if (!covered) add(id);
+			}
+		} else {
+			for (auto const& id : matched) add(id);
+		}
 	} else {
 		throw OfflineError("invalid_params", "targets: dozwolone klucze to ids, selection, query");
 	}
@@ -1986,6 +2034,29 @@ json WorldSession::bulk_remove(const json& targets, bool recursive) {
 			removed += remove_object(id, recursive)["removed_count"].get<size_t>();
 		}
 		return json {{"removed_objects", removed}, {"already_removed_with_parent", skipped}};
+	});
+}
+
+json WorldSession::array_objects(const json& targets, size_t count, const std::array<float, 3>& offset,
+                                 const std::optional<std::array<float, 3>>& pivot, const std::array<float, 3>& axis, float degrees) {
+	require_edit("array_objects");
+	if (count == 0 || count > 1000) throw OfflineError("invalid_params", "count: 1..1000");
+	for (float f : {offset[0], offset[1], offset[2], degrees}) if (!std::isfinite(f)) throw OfflineError("invalid_params", "offset i degrees muszą być skończone");
+	auto ids = resolve_targets(targets);
+	if (ids.size() * count > 100000) throw OfflineError("invalid_params", "wynik przekroczyłby 100000 obiektów");
+	return atomically([&]() {
+		json all = json::array();
+		for (size_t k = 1; k <= count; ++k) {
+			std::array<float, 3> off = pivot ? std::array<float, 3> {0, 0, 0} : std::array<float, 3> {offset[0] * k, offset[1] * k, offset[2] * k};
+			json copies = json::array();
+			for (auto const& id : ids) {
+				auto id_new = duplicate_object(id, off)["id"];
+				copies.push_back(id_new);
+				all.push_back(id_new);
+			}
+			if (pivot) rotate_group(json {{"ids", copies}}, *pivot, axis, degrees * static_cast<float>(k));
+		}
+		return json {{"count", all.size()}, {"new_ids", all}, {"sources", ids.size()}};
 	});
 }
 

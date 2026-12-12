@@ -128,6 +128,9 @@ public:
 	/// Tworzy zCVob-grupę w środku ciężkości obiektów i przenosi je pod nią.
 	nlohmann::json group_objects(const nlohmann::json& targets, const std::string& name);
 	/// Obraca grupy (obiekty i ich potomków) wokół punktu: pozycje i macierze obrotu.
+	/// Powiela cele count razy: liniowo (offset * k) albo promieniście (obrót o k * degrees wokół pivot/axis). Atomowe.
+	nlohmann::json array_objects(const nlohmann::json& targets, size_t count, const std::array<float, 3>& offset,
+	                             const std::optional<std::array<float, 3>>& pivot, const std::array<float, 3>& axis, float degrees);
 	nlohmann::json rotate_group(const nlohmann::json& targets, const std::array<float, 3>& pivot,
 	                            const std::array<float, 3>& axis, double degrees);
 	/// Wyszukuje i zamienia fragment tekstu w polu (name lub tekstowa właściwość klasy); dry_run tylko raportuje.
