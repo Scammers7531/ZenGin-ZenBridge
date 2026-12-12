@@ -13,6 +13,7 @@ target_compile_definitions(zenbridge_offline_tests PRIVATE
   ZENBRIDGE_ACCEPTANCE_SCRIPT="${CMAKE_SOURCE_DIR}/scripts/acceptance-real-worlds.py"
   ZENBRIDGE_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples/agent"
   ZENBRIDGE_EXAMPLES_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_agent_examples.py"
+  ZENBRIDGE_CLIENT_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_common_client.py"
   ZENBRIDGE_ACCEPTANCE_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_acceptance_script.py")
 add_dependencies(zenbridge_offline_tests zenbridge-offline)
 add_test(NAME zenbridge_offline COMMAND zenbridge_offline_tests)

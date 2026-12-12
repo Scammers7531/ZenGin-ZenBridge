@@ -3262,3 +3262,18 @@ TEST_CASE("stage 10: compare_backends reports identical behaviour for two offlin
 	CHECK(diff["ok"] == false);
 	CHECK(diff["differences"].size() >= 1);
 }
+
+TEST_CASE("stage 10: the common client works over the offline process and a file transport (fake native server)") {
+	std::string py = ZENBRIDGE_PYTHON;
+	if (py.empty()) { MESSAGE("python3 niedostępny: pominięto"); return; }
+	auto fixture = make_fixture("client10.zen");
+	auto res = zenbridge::offline::run_process(py, {ZENBRIDGE_CLIENT_TEST, ZENBRIDGE_EXAMPLES_DIR, ZENBRIDGE_VERIFIER_EXE, fixture.string()},
+	                                           temp_dir() / "client_py.out", 120000, 0);
+	REQUIRE(res.started);
+	CHECK(res.exit_code == 0);
+	if (res.exit_code != 0) {
+		std::ifstream in(temp_dir() / "client_py.out");
+		std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		MESSAGE("python output: " << text.substr(0, 3000));
+	}
+}
