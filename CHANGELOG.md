@@ -6,6 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-12 — integracja gałęzi (etap 2)
+- Gałąź claude/project-thread-yuynq2 powstała z claude/project-thread-eq9gdp przez scalenie claude/project-thread-qyf0co i claude/project-thread-05y4en (bez konfliktów); main nie został zmieniony.
+- Odzyskano niezacommitowaną zmianę scripts/acceptance-ps7-extended.ps1 (dodatkowe VDF i wiele plików DAT); nie jest jeszcze zweryfikowana na kopiach światów.
+- Build backendu offline x64 (Release) przechodzi; ctest 96/96 testów doctest, w tym testy przykładów agentów i klienta Pythona.
+- Build backendu natywnego x86 (src/native) daje ZenBridgeNative.dll (i386) bez błędów kompilacji.
+- scripts/verify-toolchain.ps1 zapisany z BOM UTF-8, aby działał w Windows PowerShell 5.1.
 ### 2026-12-12 — zamknięcie etapu chmurowego
 - Dokument przekazania `docs/HANDOVER_PL.md` / `HANDOVER_EN.md`, instrukcja integracji gałęzi, odświeżone README, status, ograniczenia, instalacja i macierz zgodności.
 - Zapis: niezgodna weryfikacja zwraca histogram różnic po polach i tożsamość obiektów; `keep_failed` zachowuje plik do diagnozy.

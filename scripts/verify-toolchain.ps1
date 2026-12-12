@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Sprawdza współdzielony toolchain Windows x86 dla ZenBridge (MSVC, Windows SDK, CMake, Ninja).
 

@@ -6,6 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-12 — branch integration (stage 2)
+- Branch claude/project-thread-yuynq2 was created from claude/project-thread-eq9gdp by merging claude/project-thread-qyf0co and claude/project-thread-05y4en (no conflicts); main was not changed.
+- Recovered the uncommitted change in scripts/acceptance-ps7-extended.ps1 (extra VDF files and multiple DAT files); not yet verified on world copies.
+- The offline x64 build (Release) passes; ctest 96/96 doctest cases, including the agent example and Python client tests.
+- The native x86 build (src/native) produces ZenBridgeNative.dll (i386) without compile errors.
+- scripts/verify-toolchain.ps1 is saved with a UTF-8 BOM so that Windows PowerShell 5.1 parses it.
 ### 2026-12-12 — closing the cloud stage
 - Handover document `docs/HANDOVER_PL.md` / `HANDOVER_EN.md`, branch integration instructions, refreshed README, status, limitations, installation and parity matrix.
 - Saving: a mismatched verification returns a per-field difference histogram and object identities; `keep_failed` keeps the file for diagnosis.
