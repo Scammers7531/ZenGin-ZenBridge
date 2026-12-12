@@ -1,0 +1,154 @@
+# ZenBridge handover document (offline backend)
+
+[Polish version](HANDOVER_PL.md) — the Polish version is authoritative; this is a faithful but compact translation.
+
+State: end of the cloud stage, 2026-12-12. Branch: `claude/project-thread-eq9gdp`. The exact final commit and the Windows package are named in the final report and in `REVISION.txt` inside the package. This document lets the next AI agent (or human) continue **without access to earlier conversations**; the repository is the only source of continuity. Read [AGENTS.en.md](../AGENTS.en.md), [PROJECT_VISION.md](PROJECT_VISION.md) (Polish) and [SAFETY.en.md](SAFETY.en.md) first.
+
+Reliability labels: **confirmed** (result on real Gothic data, or CI/ASan on synthetic data — always say which), **static test**, **hypothesis**. No label means not confirmed.
+
+## 1. State in one paragraph
+
+ZenBridge is meant to be an independent Gothic II NK world editor driven programmatically by AI agents (1.0 criterion: full functional equivalence with Spacer II, GUI not required; Spacer II is the minimum, not the maximum). The cloud stage produced the **offline backend**: `zenbridge-offline` (C++20, ZenKit) with a JSON interface (126 commands), sessions, editing with undo/redo, analysis, experimental saving and change sets. **The native backend (3D view through ZenGin, camera, screenshots) is not part of this branch**; the local agent develops it on separate branches. **1.0 has not been announced** and is not near: world saving is not confirmed on real worlds (§9) and the Spacer II parity matrix has many gaps (§10).
+
+## 2. Architecture
+
+```
+AI agent ──JSON (stdin/stdout or one request as argument)──► zenbridge-offline (supervisor)
+                                                              │ JSON Lines
+                                                              ▼
+                                                  worker process (world, sessions, edits)
+                                                              │ child processes with time/memory limits
+                                                              ▼
+                      isolated ZEN read · save verification · Daedalus VM (ZenKit)
+```
+
+- `src/offline/` (~10.6k lines): `cli_main.cc`, `command_api.*` (registry of 126 commands, schemas, `batch`, `journal`/`replay`), `world_session.*` (queries, edits, undo/redo, save, analysis), `world_changeset.cc`, `world_navigation.cc`, `class_properties.*` (typed properties of ~30 VOb classes), `vob_types.*` (factory for 44 classes), `fingerprint.*`, `waynet_analysis.*`, `asset_catalog.*`, `script_catalog.*`, `model_import.*` (OBJ→MSH, procedural models), `backend.*` (`IBackend`, conformance, `compare_backends`), `process.*`.
+- **Isolation:** the parser can hang or crash on hostile files (confirmed on truncated ZEN files). The CLI is therefore supervisor + worker: a crash or timeout yields a JSON error (`worker_crashed`, `worker_timeout`) and a fresh worker starts on the next request; session ids carry a process epoch (`ses_<epoch>_N`) and stale ids give `unknown_session` with `stale_session`. World opening and save verification run in child processes with time and memory limits.
+- **Sessions and edits:** editing only after `begin_edit`; each bulk command is one undo step; `batch` with `atomic=true` rolls back on error, `dry_run=true` reports and rolls back. Non-undoable commands (saves, exports, mounting) are rejected in atomic batches (`kNotUndoable` in `command_api.cc`).
+- **Saving:** `save_experimental` writes only to a NEW file via a temp file, mandatory backup of the source, validation before saving, re-read in a child process and fingerprint comparison, rename only on match. Off by default (`enabled=true`).
+- **Backend contract:** [NATIVE_BACKEND_CONTRACT.en.md](NATIVE_BACKEND_CONTRACT.en.md), [NATIVE_INTEGRATION.en.md](NATIVE_INTEGRATION.en.md), `IBackend` in `src/offline/backend.hh`.
+
+## 3. Implemented functionality (126 commands; full list: [COMMANDS_OFFLINE.md](COMMANDS_OFFLINE.md), generated)
+
+Everything below is **tested synthetically only** (Debug: 96 test cases / ~42.4k assertions; ASan+UBSan+LSan; Linux/Windows CI) unless §9 says otherwise.
+
+| Area | Commands (examples) |
+|---|---|
+| Sessions, protocol, introspection | `open_world`, `close_world`, `capabilities`, `describe_command`, `backend_info`, `batch`, `journal`, `replay`, `begin_edit`/`commit_edit`/`rollback_edit`, `undo`, `redo`, `changes` |
+| Queries | `world_summary`, `find_vobs`, `get_hierarchy`, `get_object`, `find_near`, `find_in_box`, `surroundings`, `list_properties`, `find_references`, `dependency_graph`, `select` |
+| VOb editing | `set_property`, `move_object`, `rotate_object`, `rotate_group`, `add_object` (44 classes), `remove_object`, `duplicate_object`, `rename_object`, `reparent_object`, `group_objects`, `copy_objects`, bulk operations, camera key frames |
+| Placement, procedural | `place_on_ground`, `placement_check`, `raycast`, `find_overlaps`, `array_objects`, `scatter_objects`, `populate_region` (forests, bushes, camps) |
+| WayNet | analysis, paths, `suggest_waypoints`, `navigation_analysis`, add/connect/merge/rename, export/import, freepoints |
+| Geometry and materials | `geometry_summary`, `geometry_analysis`, `uv_analysis`, polygon/UV/material editing, `export_mesh_obj` (no vertex editing) |
+| Lights | ZenBridge-side preset library (`light_preset_*`), JSON export/import |
+| Assets | `asset_mount`, `asset_mount_game`, `asset_*`, `check_world_assets` (VDF/MOD; TEX/MRM/MDL/MDH/MDM/MAN via ZenKit) |
+| Daedalus scripts | `script_load` (several DATs), `script_load_dir`, `script_list`, `script_unload`, `script_find`, `script_instance` (ZenKit VM in a child process), `check_world_scripts` |
+| Validation, repair | `validate_world` (codes, `counts`, `informational`), `diagnose_world`, `repair_world` (safe repairs only by default) |
+| Diff and change transfer | `compare_worlds`, fingerprint, `changeset_create`/`changeset_apply` ([CHANGESET.md](CHANGESET.md), Polish) |
+| Prefabs and models | `export_prefab`, `export_region_prefab`, `import_prefab` (name prefix, conflicts), `import_obj_model` (OBJ→MSH), `generate_model` (boxes, walls with openings, stairs, ramps, cylinders) — models experimental |
+| Saving | `save_experimental` (experimental, off by default; `keep_failed` for diagnosis) |
+| Client and conformance | `examples/agent/zenbridge_client.py`, `run_conformance`, `compare_backends` |
+
+## 4. Build, run, test
+
+**From the package (no network, nothing from the cloud):** `zenbridge-offline-windows-x64.zip` contains the program, docs, examples, scripts, `source/` (sources at the revision in `REVISION.txt` + patched ZenKit + nlohmann/json) and `SHA256SUMS`. Rebuild with `build-from-source.ps1` (Windows, VS 2022) or `build-from-source.sh`. **Confirmed (synthetic CI-style run):** build and test from the unpacked `source/` with `FETCHCONTENT_FULLY_DISCONNECTED=ON` passed on Linux/GCC (Debug, 1/1 ctest); the Windows variant is the same CMake, exercised by the package CI.
+
+**From the repository:**
+```sh
+git clone https://github.com/Scammers7531/ZenGin-ZenBridge && cd ZenGin-ZenBridge
+git checkout claude/project-thread-eq9gdp
+git config core.autocrlf false          # Windows: otherwise the ZenKit patches fail
+scripts/fetch-zenkit.sh                  # ZenKit b2fb9e19 + patches/zenkit (Git Bash on Windows)
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release   # Windows: -G "Visual Studio 17 2022" -A x64
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure       # about a minute (Debug)
+python3 scripts/gen-offline-commands-doc.py      # after changing the command catalogue
+```
+ASan: a separate build dir with `-fsanitize=address,undefined`; run with `ASAN_OPTIONS=detect_leaks=1`. Python tests (`tests/offline/*.py`) run under CTest.
+
+**Running:** `zenbridge-offline "{\"command\":\"capabilities\"}"` or JSON Lines on stdin. For agents: [AI_USAGE.md](AI_USAGE.md) (Polish) and `examples/agent/`.
+
+**CI:** `.github/workflows/offline-ci.yml` (Linux GCC, Linux ASan/UBSan/LSan, Windows MSVC) and `offline-portable-windows.yml` (package; `workflow_dispatch`, `v*` tags, pushes changing packaging files). Project rule: free runners only; group changes to limit CI runs.
+
+## 5. How an AI agent talks to the backend
+
+- Request `{"command","params","id"?}`; response `{"ok":true,"result":…}` or `{"ok":false,"error":{"code","message","details"}}`; protocol 1.
+- Capability discovery: `backend_info` and `capabilities`. Never guess commands.
+- Typical flow: `open_world` → queries → `begin_edit` → edits (`dry_run`/atomic `batch` first) → `validate_world` → `commit_edit` → `save_experimental` to a NEW file → re-open and `compare_worlds`.
+- Errors have stable codes (`unknown_session`, `invalid_params`, `rotation_corrupt`, `verification_failed`, `unsupported_by_backend`, `worker_crashed`, …).
+
+## 6. Key technical decisions
+
+| Decision | Rationale |
+|---|---|
+| ZenKit as the format layer with 5 patches (`patches/zenkit/`) | MIT; reads all test worlds; a custom parser would be redundant. Patches: MSVC strftime, 15 write defects, empty BSP/leaf pointers, ASCII, camera `originalPose` transposition. |
+| Save only to a new file, verify in a separate process, mandatory backup | ZenKit saving is lossy on real worlds; originals are never overwritten. |
+| Saving off by default | Not confirmed on real worlds (§9). |
+| Supervisor + worker | Resilience to parser hangs/crashes. |
+| Pre-existing data ≠ new edits (validation) | Original Night of the Raven worlds carry rotation-matrix deviations; blocking saves for pre-existing data was a bug. See the Polish [research note](research/2026-12-12-walidacja-danych-zastanych.md). **Never normalise** original matrices. Thresholds are hypotheses. |
+| WayNet self-edge = warning | Present in the original OLDWORLD; originals are not deleted automatically. |
+| Change-set identity = type+name | Independent of indices and ZEN saving. |
+| No ZenGin code in this branch | `src/native/` and local-agent components are out of scope. |
+| ZenBridge licence not chosen | Owner decision; do not add a licence file. |
+
+## 7. Dependencies, revisions, licences, own patches
+
+| Dependency | Revision | Licence | Notes |
+|---|---|---|---|
+| ZenKit | `b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89` (1.3.0) + 5 patches; patched tree `0cb8b4092f1dde4823edccbcae9adfdd2c146f59` | MIT | `scripts/fetch-zenkit.sh`; in the package: `source/reference/ZenKit` without tests |
+| nlohmann/json | `9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03` (v3.11.3) | MIT | FetchContent; in the package `source/third_party/json` (used automatically) |
+| doctest | from the ZenKit submodule | MIT | tests only |
+| Tools: CMake ≥ 3.20, GCC 13 / MSVC 2022, Python 3 | — | — | not distributed |
+
+Do not use code from unlicensed projects (AST World Editor, UnionProject). See [DEPENDENCIES.en.md](DEPENDENCIES.en.md), [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+
+## 8. Known bugs, limitations, unfinished work
+
+1. **Save verification ends with `verification_failed` for ADDONWORLD and NEWWORLD** (local agent report, build `fc8ecbd`). Cause unknown. Diagnostics added in the final commit: the error carries `differences_by_field`, `total_differences`, the first 50 differences with object type/name, and `keep_failed=true` keeps the file as `<output>.verification_failed`. **Next agent's first step:** repeat the save of these two worlds with `keep_failed=true` on the current package and read the histogram.
+2. `check_world_scripts` reported 100% missing after loading 7 DAT files. **Hypothesis:** in `fc8ecbd` each `script_load` replaced the previous catalogue; later commits accumulate catalogues (synthetic test). Not confirmed on real DATs.
+3. Saving is not confirmed in Spacer/game; ZenKit drops unknown VOb classes with their subtree (guard `unknown_classes_would_be_lost`); no BSP/light compilation; no world-mesh vertex editing.
+4. `generate_model`/`import_obj_model`: the MSH passes ZenKit reading (a "1 bytes overflowed in section b020" log appears — **hypothesis:** harmless extra byte from `Mesh::save`, to investigate); loading in the game is unchecked. MRM, animations, TEX↔TGA, PFX from `.DAT` are not implemented.
+5. `asset_mount_game` mount order reflects a hypothesis about the engine.
+6. Rotation thresholds (`rotation_corrupt`, 1e-3, +1e-4) are hypotheses; wanted data: `informational.rotation_drift.max_deviation`.
+7. Performance: `changeset_create` of two 50k-VOb worlds ≈ 10 s in Debug (JSON serialisation); other operations < 2 s. No long-session/memory tests beyond edit/undo cycles.
+8. ASCII save: patch 0004, synthetic data only.
+9. English documents are condensed translations; Polish prevails.
+
+## 9. Confirmed on real worlds vs synthetic only
+
+**Confirmed on real Gothic II NK worlds** (sources: local agent reports on `claude/project-thread-qyf0co`, research of 2026-12-11): ZenKit reads 6/6 full worlds; `zenbridge-offline` opens OLDWORLD/ADDONWORLD/NEWWORLD copies; validation on `fc8ecbd` gave 58/235/211 matrix errors (original data), after the fix 1/0/0 (the OLDWORLD WayNet self-edge, now a warning); editing 3 objects works on all three; asset resolution 252/255, 309/321, 369/383 (12 archives mounted, extension heuristics); unpatched ZenKit saving is lossy.
+
+**Synthetic only (CI/ASan):** everything else, including saving (apart from the negative evidence above), undo/redo, change sets, WayNet, navigation, prefabs, models, Daedalus, performance, the Windows package (built and smoke-tested in CI; running it by the local agent is pending).
+
+**Never checked:** opening saved output in Spacer/Gothic, MSH compatibility with the engine, mods beyond NK.
+
+## 10. Spacer II parity matrix
+
+Full: [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md) (25 areas; the function list comes from SpacerNET_Union `Extern_*` exports — a **hypothesis** that it covers Spacer II). After stage 11: **O** (offline, synthetic) 10 · **C** (partial) 11 · **N** (needs the engine) 3 · **B** (blocked) 1. "O" does not mean Gothic compatibility. True gaps versus Spacer II are unknown until Spacer II documentation is reviewed and tested locally.
+
+## 11. Prioritised work towards 1.0
+
+1. **Saving on real worlds:** diagnose `verification_failed` (§8.1), then save → re-read → `compare_worlds` → open in Spacer/Gothic (test copies only). Only confirmed saving may stop being "experimental".
+2. Re-run acceptance on the package (`script_load_dir`, `asset_mount_game`); collect `rotation_drift`; tune thresholds.
+3. Native integration ([INTEGRATION_BRANCHES.en.md](INTEGRATION_BRANCHES.en.md)): common response contract, ids, `backend_info`; 3D view, camera, screenshots, picking.
+4. Review Spacer II (G2MDK docs, local install); complete the matrix; implement offline gaps.
+5. World compilation (BSP/lights) through the engine; geometry editing; compiled-world saving.
+6. Assets: TEX↔TGA, materials, MDS/MDL/MAN, PFX definitions from `.DAT`, MRM; verify MSH in game.
+7. Unknown VOb classes on save; mods.
+8. Spawn/NPC (Daedalus + engine externals).
+9. Long-session and memory tests; faster JSON serialisation for very large worlds.
+10. Licence choice, installer/release (owner decisions), full English docs.
+
+## 12. Taking over without access to earlier conversations
+
+1. Read in order: [AGENTS.en.md](../AGENTS.en.md) → [PROJECT.en.md](../PROJECT.en.md) → vision ([PROJECT_VISION.md](PROJECT_VISION.md)) → this document → [DECISIONS.md](DECISIONS.md) → [SAFETY.en.md](SAFETY.en.md) → [INTEGRATION_BRANCHES.en.md](INTEGRATION_BRANCHES.en.md) → [AI_USAGE.md](AI_USAGE.md) → [QUEUE_PL.md](QUEUE_PL.md) → [CHANGELOG.en.md](../CHANGELOG.en.md).
+2. Check `git status`, `git log`, remote branches. Do not rewrite history; no force push; do not modify `main` without the owner's approval (Jan, `Scammers7531`).
+3. Build and run the tests (§4). Expected: Debug 96/96 cases. Fix failures first.
+4. Start with §8.1 and §11.1. Local real-world test results have top priority.
+5. Standing rules: never modify original worlds (save to new files only; work on copies in `sandbox/`); do not publish game data, secrets or binaries other than our own package; do not use unlicensed code; do not announce 1.0; label every claim; never treat a function as Gothic-compatible on synthetic tests alone; never auto-normalise original matrices; never auto-delete original data.
+6. Pitfalls: C++20 range-for over a temporary JSON (`f()["x"]`) dangles — bind to a local first (ASan caught it three times); avoid `near`/`far` identifiers on Windows; do not commit build dirs; regenerate `COMMANDS_OFFLINE.md` after catalogue changes; commit messages in English, author only the approved GitHub noreply address, no model-identifying trailers.
+7. When done, update this document, [QUEUE_PL.md](QUEUE_PL.md), both changelogs and the parity matrix.
+
+## 13. Cloud-stage statistics (offline)
+
+96 commits on the branch since `682f997` (2026-12-11 → 2026-12-12), 75 files changed, ~17.5k lines added (`src`: ~10.7k; tests: 3.7k lines in `offline_tests.cc`), 126 commands, 96 test cases (~42.4k assertions); stages 4–11 are recorded in [QUEUE_PL.md](QUEUE_PL.md).
