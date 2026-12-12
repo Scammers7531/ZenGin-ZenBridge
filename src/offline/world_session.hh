@@ -106,6 +106,9 @@ public:
 		bool align_to_normal = false, random_yaw = true, dry_run = false;
 	};
 	nlohmann::json scatter_objects(const ScatterParams& params);
+	/// Diagnostyka świata z propozycjami napraw: lista {severity, code, id, message, fix:{command, params, safe}|null}.
+	/// Naprawy są poleceniami API (bez parametru session) do wykonania w sesji edycji (patrz repair_world).
+	[[nodiscard]] nlohmann::json diagnose(bool check_ground, float waypoint_tolerance, size_t limit) const;
 	/// Wszystkie niepuste nazwy wizualizacji VOb wraz z liczbą użyć.
 	[[nodiscard]] std::map<std::string, size_t> visual_names() const;
 

@@ -2919,3 +2919,71 @@ TEST_CASE("stage 9: scatter_objects places on the surface deterministically, res
 	CHECK(s->scatter_objects(bad)["stats"]["placed"] == 0);
 	s->rollback_edit();
 }
+
+TEST_CASE("stage 9: diagnose_world proposes fixes and repair_world applies them atomically") {
+	zenkit::World w;
+	w.way_net = std::make_shared<zenkit::WayNet>();
+	auto mk = [&](const char* name, float x) {
+		auto v = create_vob(zenkit::VirtualObjectType::zCVob);
+		v->vob_name = name;
+		v->position = zenkit::Vec3(x, 0, 0);
+		return v;
+	};
+	auto a = mk("DUP", 1), b = mk("DUP", 1), c = mk("OTHER", 5);
+	c->bbox.min = zenkit::Vec3(10, 10, 10);
+	c->bbox.max = zenkit::Vec3(0, 0, 0); // odwrócony
+	auto light = std::static_pointer_cast<zenkit::VLight>(create_vob(zenkit::VirtualObjectType::zCVobLight));
+	light->vob_name = "L0";
+	light->range = 0.0f;
+	w.world_vobs = {a, b, c, light};
+	auto wp = [&](const char* n, float x) {
+		auto p = std::make_shared<zenkit::WayPoint>();
+		p->name = n;
+		p->position = zenkit::Vec3(x, 0, 0);
+		p->direction = zenkit::Vec3(1, 0, 0);
+		w.way_net->points.push_back(p);
+		return p;
+	};
+	auto w1 = wp("WP_A", 0), w2 = wp("WP_B", 0.5f), w3 = wp("WP_C", 1.0f), w4 = wp("WP_FAR", 500);
+	w.way_net->edges = {{w1, w2}, {w2, w3}, {w3, w4}};
+	auto path = temp_dir() / "diag9.zen";
+	{
+		std::shared_ptr<zenkit::Object> root(&w, [](zenkit::Object*) {});
+		auto out = zenkit::Write::to(path);
+		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINARY);
+		ar->write_object(root, zenkit::GameVersion::GOTHIC_2);
+	}
+	CommandApi api;
+	api.set_verifier_path(ZENBRIDGE_VERIFIER_EXE);
+	auto ses = api.execute({{"command", "open_world"}, {"params", {{"path", path.string()}}}})["result"]["session"].get<std::string>();
+	auto diag = api.execute({{"command", "diagnose_world"}, {"params", {{"session", ses}}}})["result"];
+	std::set<std::string> codes;
+	for (auto const& f : diag["findings"]) codes.insert(f["code"].get<std::string>());
+	CHECK(codes.count("duplicate_vob"));
+	CHECK(codes.count("inverted_bbox"));
+	CHECK(codes.count("light_zero_range"));
+	CHECK(codes.count("close_waypoints"));
+	// Naprawa wymaga sesji edycji.
+	CHECK(api.execute({{"command", "repair_world"}, {"params", {{"session", ses}}}})["error"]["code"] == "no_edit_session");
+	api.execute({{"command", "begin_edit"}, {"params", {{"session", ses}}}});
+	auto plan = api.execute({{"command", "repair_world"}, {"params", {{"session", ses}, {"dry_run", true}}}});
+	REQUIRE(plan["ok"] == true);
+	CHECK(plan["result"]["rolled_back"] == true);
+	auto fixed = api.execute({{"command", "repair_world"}, {"params", {{"session", ses}}}});
+	REQUIRE(fixed["ok"] == true);
+	CHECK(fixed["result"]["failed_index"].is_null());
+	auto after = api.execute({{"command", "diagnose_world"}, {"params", {{"session", ses}}}})["result"];
+	std::set<std::string> after_codes;
+	for (auto const& f : after["findings"]) after_codes.insert(f["code"].get<std::string>());
+	CHECK_FALSE(after_codes.count("duplicate_vob"));  // naprawa bezpieczna: usunięty duplikat bez dzieci
+	CHECK_FALSE(after_codes.count("inverted_bbox"));
+	CHECK(after_codes.count("light_zero_range"));      // niebezpieczna: nie zastosowana domyślnie
+	CHECK(after_codes.count("close_waypoints"));      // niebezpieczna: scalanie wymaga include_unsafe
+	auto unsafe = api.execute({{"command", "repair_world"}, {"params", {{"session", ses}, {"include_unsafe", true}}}});
+	REQUIRE(unsafe["ok"] == true);
+	CHECK(unsafe["result"]["failed_index"].is_null());
+	auto final_diag = api.execute({{"command", "diagnose_world"}, {"params", {{"session", ses}}}})["result"];
+	for (auto const& f : final_diag["findings"]) {
+		CHECK(f["code"] != "light_zero_range");
+	}
+}

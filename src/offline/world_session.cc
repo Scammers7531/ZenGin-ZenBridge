@@ -3006,6 +3006,69 @@ json WorldSession::scatter_objects(const ScatterParams& sp) {
 	return json {{"stats", stats}, {"ids", ids}};
 }
 
+json WorldSession::diagnose(bool check_ground, float waypoint_tolerance, size_t limit) const {
+	json findings = json::array();
+	size_t total = 0;
+	auto add = [&](const char* severity, const char* code, const std::string& id, const std::string& message, json fix = nullptr) {
+		++total;
+		if (findings.size() < limit) findings.push_back({{"severity", severity}, {"code", code}, {"id", id}, {"message", message}, {"fix", fix}});
+	};
+	// 1) Niezmienniki (walidacja) — bez automatycznej naprawy.
+	const json validation = validate();
+	for (auto const& i : validation["issues"]) add(i["severity"].get<std::string>() == "error" ? "error" : "warning", "invariant", i["id"].get<std::string>(), i["message"].get<std::string>());
+	// 2) Zduplikowane VOby (ten sam typ, nazwa, wizualizacja i pozycja), odwrócony bbox, światła o zerowym zasięgu.
+	std::map<std::string, std::string> seen;
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		auto id = id_of(&o);
+		char pos[96];
+		std::snprintf(pos, sizeof pos, "%.3f,%.3f,%.3f", o.position.x, o.position.y, o.position.z);
+		std::string key = std::string(vob_type_name(vob_type_of(o))) + "|" + o.vob_name + "|" + (o.visual ? o.visual->name : "") + "|" + pos;
+		if (!o.vob_name.empty()) {
+			auto it = seen.find(key);
+			if (it == seen.end()) seen[key] = id;
+			else add("warning", "duplicate_vob", id, "obiekt identyczny z " + it->second + " (typ, nazwa, wizualizacja, pozycja)",
+			         json {{"command", "remove_object"}, {"params", {{"id", id}, {"recursive", false}}}, {"safe", o.children.empty()}});
+		}
+		const auto& b = o.bbox;
+		bool finite = std::isfinite(b.min.x) && std::isfinite(b.max.x) && std::isfinite(b.min.y) && std::isfinite(b.max.y) && std::isfinite(b.min.z) && std::isfinite(b.max.z);
+		if (finite && (b.min.x > b.max.x || b.min.y > b.max.y || b.min.z > b.max.z)) {
+			auto lo = zenkit::Vec3(std::min(b.min.x, b.max.x), std::min(b.min.y, b.max.y), std::min(b.min.z, b.max.z));
+			auto hi = zenkit::Vec3(std::max(b.min.x, b.max.x), std::max(b.min.y, b.max.y), std::max(b.min.z, b.max.z));
+			add("warning", "inverted_bbox", id, "bbox odwrócony (min > max)",
+			    json {{"command", "set_property"}, {"params", {{"id", id}, {"field", "bbox"}, {"value", {{"min", {lo.x, lo.y, lo.z}}, {"max", {hi.x, hi.y, hi.z}}}}}}, {"safe", true}});
+		}
+		if (auto const* l = dynamic_cast<const zenkit::VLight*>(&o); l && l->range == 0.0f) {
+			add("warning", "light_zero_range", id, "światło o zasięgu 0 nic nie oświetla",
+			    json {{"command", "set_property"}, {"params", {{"id", id}, {"field", "range"}, {"value", 1000}}}, {"safe", false}});
+		}
+	});
+	// 3) Brak podłoża pod obiektem (opcjonalnie: wymaga raycast dla każdego obiektu).
+	if (check_ground && !world_->world_mesh.vertices.empty()) {
+		visit([&](const VirtualObject& o, const VirtualObject*, int) {
+			if (!o.show_visual && o.children.empty() && o.vob_name.empty()) return;
+			auto hit = raycast({o.position.x, o.position.y + 50.0f, o.position.z}, {0, -1, 0}, 1.0e6f);
+			if (!hit["hit"].get<bool>()) add("info", "no_ground", id_of(&o), "pod obiektem nie ma geometrii (obiekt poza światem lub w powietrzu)");
+		});
+	}
+	// 4) WayNet: bliskie punkty (scalenie), punkty izolowane.
+	if (world_->way_net) {
+		const json close = find_close_waypoints(waypoint_tolerance, limit);
+		for (auto const& p : close["pairs"]) {
+			add("warning", "close_waypoints", "wp:" + p["a"].get<std::string>(), "waypointy " + p["a"].get<std::string>() + " i " + p["b"].get<std::string>() + " leżą bliżej niż tolerancja",
+			    json {{"command", "merge_waypoints"}, {"params", {{"keep", p["a"]}, {"drop", p["b"]}}}, {"safe", false}});
+		}
+		std::map<const zenkit::WayPoint*, int> degree;
+		for (auto const& e : world_->way_net->edges) {
+			if (e.first) degree[e.first.get()]++;
+			if (e.second) degree[e.second.get()]++;
+		}
+		for (auto const& p : world_->way_net->points) {
+			if (p && degree[p.get()] == 0) add("info", "isolated_waypoint", "wp:" + p->name, "waypoint bez krawędzi");
+		}
+	}
+	return json {{"total", total}, {"findings", findings}, {"truncated", total > findings.size()}};
+}
+
 json WorldSession::place_on_ground(const std::string& id, float offset_y, bool with_children) {
 	require_edit("place_on_ground");
 	auto obj = shared_object(id);

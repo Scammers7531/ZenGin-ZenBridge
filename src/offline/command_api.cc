@@ -681,6 +681,49 @@ std::vector<CommandSpec> build_commands() {
 		                                     p.opt_str("visual"), p.opt_str("parent_id"), p.object_or_empty("properties"));
 	    });
 
+	add("diagnose_world", "Diagnostyka świata z propozycjami napraw (pole fix = polecenie do wykonania; safe=true oznacza naprawę bez utraty informacji).",
+	    {req("session", S, "Identyfikator sesji"), opt("check_ground", B, "Sprawdź podłoże pod każdym obiektem (wolniejsze)"),
+	     opt("waypoint_tolerance", N, "Odległość uznawana za bliskie waypointy (domyślnie 1.0)"), opt("limit", I, "Limit zgłoszeń (domyślnie 200)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).diagnose(p.boolean("check_ground", false), static_cast<float>(p.number("waypoint_tolerance", 1.0)),
+		                                   static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 200), 1, 100000)));
+	    });
+
+	add("repair_world", "Stosuje naprawy z diagnose_world atomowo (w sesji edycji). Domyślnie tylko naprawy bezpieczne; codes zawęża do wybranych kodów.",
+	    {req("session", S, "Identyfikator sesji"), opt("codes", A, "Lista kodów zgłoszeń do naprawy (domyślnie wszystkie z naprawą)"),
+	     opt("include_unsafe", B, "Zastosuj także naprawy niebezpieczne (safe=false)"), opt("dry_run", B, "Tylko plan zmian"),
+	     opt("waypoint_tolerance", N, "Tolerancja bliskich waypointów (domyślnie 1.0)")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    auto& s = api.session(p);
+		    auto diag = s.diagnose(false, static_cast<float>(p.number("waypoint_tolerance", 1.0)), 100000);
+		    std::set<std::string> codes;
+		    if (p.has("codes")) {
+			    if (!p.raw("codes").is_array()) throw OfflineError("invalid_params", "codes musi być tablicą");
+			    for (auto const& c : p.raw("codes")) if (c.is_string()) codes.insert(c.get<std::string>());
+		    }
+		    bool unsafe = p.boolean("include_unsafe", false);
+		    json cmds = json::array();
+		    std::set<std::string> touched; // punkty WayNet już użyte w naprawie (łańcuch A-B-C nie może scalić B dwa razy)
+		    for (auto const& f : diag["findings"]) {
+			    if (f["fix"].is_null()) continue;
+			    if (f["fix"]["command"] == "merge_waypoints") {
+				    auto keep = f["fix"]["params"]["keep"].get<std::string>(), drop = f["fix"]["params"]["drop"].get<std::string>();
+				    if (touched.count(keep) || touched.count(drop)) continue;
+				    touched.insert(keep);
+				    touched.insert(drop);
+			    }
+			    if (!codes.empty() && !codes.count(f["code"].get<std::string>())) continue;
+			    if (!unsafe && !f["fix"]["safe"].get<bool>()) continue;
+			    json params = f["fix"]["params"];
+			    params["session"] = p.str("session");
+			    cmds.push_back({{"command", f["fix"]["command"]}, {"params", params}});
+		    }
+		    // Naprawy mogą się wykluczać (np. scalanie tego samego punktu); wsad atomowy cofa całość przy pierwszym błędzie.
+		    auto res = api.run_batch(cmds, true, true, p.str("session"), p.boolean("dry_run", false));
+		    res["planned_fixes"] = cmds.size();
+		    return res;
+	    });
+
 	add("scatter_objects", "Rozmieszcza obiekty na powierzchni siatki w obszarze: nachylenie, odstęp, kolizje, wyrównanie do normalnej; deterministyczne (seed). dry_run tylko planuje.",
 	    {req("session", S, "Identyfikator sesji"), req("type", S, "Nazwa typu VOb"), req("name_prefix", S, "Prefiks nazw (dodawany _N)"),
 	     req("count", I, "Liczba obiektów (1..20000)"), req("area", O, "{center:[x,z], radius} albo {min:[x,z], max:[x,z]}"),
