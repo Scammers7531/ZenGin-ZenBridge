@@ -11,6 +11,7 @@
 #include <cstring>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <zenkit/Stream.hh>
@@ -73,8 +74,14 @@ std::string vob_raw_hash(const VirtualObject& o) {
 		auto w = zenkit::Write::to(&buf);
 		auto archive = zenkit::WriteArchive::to(w.get(), zenkit::ArchiveFormat::BINARY);
 		archive->write_object("v", &o, zenkit::GameVersion::GOTHIC_2);
+		// Nagłówek archiwum zawiera datę zapisu, więc do skrótu wchodzi tylko treść po nagłówku.
+		std::string_view all(reinterpret_cast<const char*>(buf.data()), buf.size());
+		size_t body = 0;
+		if (auto pos = all.find("objects"); pos != std::string_view::npos) {
+			if (auto end = all.find("END\n\n", pos); end != std::string_view::npos) body = end + 5;
+		}
 		Hasher hs;
-		hs.bytes(buf.data(), buf.size());
+		hs.bytes(buf.data() + body, buf.size() - body);
 		return hs.hex();
 	} catch (std::exception const& e) {
 		return std::string("err:") + e.what();
