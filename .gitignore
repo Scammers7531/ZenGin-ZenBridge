@@ -53,3 +53,15 @@ Thumbs.db
 Desktop.ini
 tools/local/
 tools/cache/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Wyniki lokalnych przebiegów
+zb_acceptance_out/
+acceptance_report.json
+dist/
+zenbridge_backups/
