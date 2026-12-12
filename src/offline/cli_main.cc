@@ -55,6 +55,13 @@ int main(int argc, char** argv) {
 			return 2;
 		}
 	}
+	// Hak testowy: odcisk z celowo zmienioną pozycją pierwszego VObu (test raportu różnic przy niezgodnej weryfikacji).
+	if (argc >= 3 && std::string(argv[1]) == "--fingerprint-corrupt-for-test") {
+		auto fp = zenbridge::offline::WorldSession::fingerprint_file(argv[2]);
+		if (fp.contains("vobs") && !fp["vobs"].empty() && fp["vobs"][0].size() > 9) fp["vobs"][0][8] = fp["vobs"][0][8].get<double>() + 1.0;
+		std::cout << fp.dump() << '\n';
+		return 0;
+	}
 	// Hak testowy: symuluje awarię weryfikatora (używany tylko przez testy regresji).
 	if (argc >= 2 && std::string(argv[1]) == "--abort-for-test") {
 		// Naruszenie ochrony pamięci: sygnał SIGSEGV (POSIX) lub wyjątek 0xC0000005 (Windows).

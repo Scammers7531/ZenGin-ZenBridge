@@ -274,7 +274,7 @@ public:
 	/// `ascii`=true: zapis w wariancie ASCII (VObe niespakowane jak w plikach Spacera; liczby zaokrąglone do 6 miejsc,
 	/// weryfikacja z tolerancją 1e-5). Wymaga poprawki ZenKit 0004.
 	nlohmann::json save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir = {},
-	                                 bool ascii = false);
+	                                 bool ascii = false, bool keep_failed = false);
 
 	/// Program używany do weryfikacji zapisu w osobnym procesie (zenbridge-offline --fingerprint).
 	void set_verifier(std::filesystem::path exe, unsigned timeout_ms = 120000,

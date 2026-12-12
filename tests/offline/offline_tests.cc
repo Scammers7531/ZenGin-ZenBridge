@@ -524,6 +524,30 @@ TEST_CASE("save verification runs in a separate process and survives its crash")
 		CHECK(fs::exists(out));
 		CHECK_FALSE(fs::exists(out.string() + ".fingerprint.tmp"));
 	}
+
+	// Niezgodna weryfikacja: raport różnic ma histogram po polach i identyfikację obiektu; keep_failed zachowuje plik do diagnozy.
+	for (bool keep : {false, true}) {
+		auto s = WorldSession::open("t", src);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE, 20000, {"--fingerprint-corrupt-for-test"});
+		auto out = temp_dir() / (keep ? "iso_mismatch_keep.zen" : "iso_mismatch.zen");
+		auto kept = fs::path(out.string() + ".verification_failed");
+		fs::remove(out);
+		fs::remove(kept);
+		try {
+			s->save_experimental(out, {}, false, keep);
+			FAIL("oczekiwano verification_failed");
+		} catch (OfflineError const& e) {
+			CHECK(std::string(e.code()) == "verification_failed");
+			auto const& d = e.details();
+			CHECK(d["total_differences"].get<size_t>() >= 1);
+			CHECK(d["differences_by_field"].contains("vobs.pos.x"));
+			CHECK(d["differences"][0].contains("object"));
+			CHECK(d.contains("kept_file") == keep);
+		}
+		CHECK_FALSE(fs::exists(out));
+		CHECK(fs::exists(kept) == keep);
+		fs::remove(kept);
+	}
 }
 
 TEST_CASE("fingerprint comparison detects field-level differences") {

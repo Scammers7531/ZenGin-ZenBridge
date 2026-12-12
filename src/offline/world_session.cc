@@ -1,3 +1,5 @@
+#include <ctime>
+#include <map>
 #include <limits>
 #include "offline/world_session.hh"
 
@@ -2529,7 +2531,7 @@ bool fnv1a64_file(const std::filesystem::path& path, std::uint64_t& out, std::ui
 }
 } // namespace
 
-json WorldSession::save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir, bool ascii) {
+json WorldSession::save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir, bool ascii, bool keep_failed) {
 	if (edit_active_) {
 		throw OfflineError("edit_active", "zapis wymaga zatwierdzenia lub wycofania sesji edycji (commit_edit / rollback_edit)");
 	}
@@ -2644,17 +2646,37 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	cleanup();
 
 	json expected = world_fingerprint(*world_);
-	json diffs = diff_fingerprints(expected, actual, 50, ascii ? 1e-5 : 0.0);
+	json all_diffs = diff_fingerprints(expected, actual, 100000, ascii ? 1e-5 : 0.0);
+	json diffs = json::array();
+	for (size_t i = 0; i < all_diffs.size() && i < 50; ++i) diffs.push_back(all_diffs[i]);
 	json summary = {{"vob_count", actual["vobs"].size()},
 	                {"waypoints", actual["waypoints"].size()},
 	                {"edges", actual["edges"].size()},
 	                {"vertices", actual["mesh"]["vertices"]},
 	                {"bsp_nodes", actual["bsp"]["nodes"]},
 	                {"differences", diffs.size()}};
-	if (!diffs.empty()) {
-		std::filesystem::remove(work, ec);
-		throw OfflineError("verification_failed", "zapisany świat różni się od stanu w pamięci; plik usunięto",
-		                   {{"summary", summary}, {"differences", diffs}});
+	if (!all_diffs.empty()) {
+		// Histogram różnic po polu (np. "vobs.rot0", "vobs.raw", "waypoints.count") ułatwia ustalenie przyczyny na prawdziwych światach.
+		std::map<std::string, size_t> by_field;
+		for (auto const& d : all_diffs) {
+			std::string w = d["where"].get<std::string>();
+			auto br = w.find('[');
+			auto dot = w.find("].");
+			by_field[br == std::string::npos ? w : (dot == std::string::npos ? w.substr(0, br) : w.substr(0, br) + "." + w.substr(dot + 2))]++;
+		}
+		json details = {{"summary", summary}, {"total_differences", all_diffs.size()}, {"differences_by_field", by_field}, {"differences", diffs}};
+		std::string note = "plik usunięto";
+		if (keep_failed) {
+			auto kept = std::filesystem::path(output.string() + ".verification_failed");
+			std::error_code ec2;
+			if (std::filesystem::exists(kept, ec2)) kept = std::filesystem::path(output.string() + ".verification_failed." + std::to_string(std::time(nullptr)));
+			std::filesystem::rename(work, kept, ec2);
+			if (!ec2) { details["kept_file"] = kept.string(); note = "plik zachowano do diagnozy (nie jest zatwierdzonym wynikiem)"; }
+			else std::filesystem::remove(work, ec);
+		} else {
+			std::filesystem::remove(work, ec);
+		}
+		throw OfflineError("verification_failed", "zapisany świat różni się od stanu w pamięci; " + note, std::move(details));
 	}
 	// Zatwierdzenie: dopiero zweryfikowany plik tymczasowy zajmuje docelową nazwę (rename w obrębie katalogu).
 	std::filesystem::rename(work, output, ec);

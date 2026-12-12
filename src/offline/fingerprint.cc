@@ -308,8 +308,11 @@ bool json_close(const json& a, const json& b, double tol) {
 
 json diff_fingerprints(const json& expected, const json& actual, size_t max_items, double float_tolerance) {
 	json out = json::array();
-	auto add = [&](const std::string& where, const json& e, const json& a) {
-		if (out.size() < max_items) out.push_back({{"where", where}, {"expected", e}, {"actual", a}});
+	auto add = [&](const std::string& where, const json& e, const json& a, const json& who = nullptr) {
+		if (out.size() >= max_items) return;
+		json item = {{"where", where}, {"expected", e}, {"actual", a}};
+		if (!who.is_null()) item["object"] = who;
+		out.push_back(std::move(item));
 	};
 
 	auto compare_lists = [&](const char* name, const json& e, const json& a) {
@@ -327,7 +330,9 @@ json diff_fingerprints(const json& expected, const json& actual, size_t max_item
 						std::string field = (std::string(name) == "vobs" && k < std::size(kRowFields))
 						                        ? kRowFields[k]
 						                        : std::to_string(k);
-						add(std::string(name) + "[" + std::to_string(i) + "]." + field, e[i][k], a[i][k]);
+						json who = nullptr;
+						if (std::string(name) == "vobs" && e[i].size() > 3) who = {{"type", e[i][0]}, {"name", e[i][1]}, {"visual", e[i][3]}};
+						add(std::string(name) + "[" + std::to_string(i) + "]." + field, e[i][k], a[i][k], who);
 					}
 				}
 			} else {
