@@ -93,3 +93,34 @@ Brakujące pozycje w ADDONWORLD wymagają sprawdzenia, czy należą do archiwów
 ```
 pwsh -File scripts/acceptance-ps7-extended.ps1 -Exe build/src/offline/Release/zenbridge-offline.exe -World <kopie OLD/ADDON/NEW> -DataDir <katalog gry>\Data -ScriptsDat <GOTHIC.DAT> -OutDir sandbox/acceptance-out/extended
 ```
+
+## Przebieg po poprawce walidacji (`fc8ecbd`, build z `build3/`, PowerShell 7)
+
+Build: `zenbridge-offline` z `fc8ecbd` w `sandbox/eq9gdp-fc8/build3` (nlohmann_json z lokalnej kopii przy przypięciu `9cca280`; zwykła konfiguracja wisiała na klonowaniu z GitHuba). Smoke test `backend_info` zwrócił `protocol: 1`.
+
+Zamontowano 12 archiwów (wszystkie VDF z `Data` poza `Speech1/2` i `Sounds_bird`), wczytano 7 plików DAT (GOTHIC, PARTICLEFX, FIGHT, MENU, SFX, MUSIC, CAMERA). SHA-256 wejść bez zmian.
+
+**Walidacja (wszystkie przypadki):**
+- OLDWORLD: 1 błąd (`krawędź łączy punkt z samym sobą`, WayNet), 4 ostrzeżenia (zduplikowane krawędzie WayNet do CASTLE_13, CASTLE_14, OW_PATH_148, OW_PATH_195). Błędy obrotu z poprzedniej wersji zniknęły.
+- ADDONWORLD: 0 błędów, 0 ostrzeżeń.
+- NEWWORLD: 0 błędów, 0 ostrzeżeń.
+
+**Zasoby (`check_world_assets`, heurystyka mapowania rozszerzeń):** OLDWORLD 252 znalezione / 3 brakujące; ADDONWORLD 309 / 12; NEWWORLD 369 / 14.
+
+**Zapis (`save_experimental`):**
+- OLDWORLD: zapis bez zmian i zapis po edycji odrzucone przez `invalid_world` (walidacja przed zapisem, zgłaszany jest błąd z walidacji nadal widoczny w pamięci).
+- ADDONWORLD i NEWWORLD: walidacja przechodzi, ale **weryfikacja po zapisie nie przechodzi** (`verification_failed`: zapisany świat różni się od stanu w pamięci; plik wyjściowy usunięto zgodnie z procedurą). To nowy, konkretny błąd do naprawy w backendzie.
+- Edycja 3 obiektów (`begin_edit`, `move_object`, `commit_edit`) przechodzi na wszystkich trzech światach.
+- Ponowny odczyt wyniku, porównanie i otwarcie w Spacerze lub Gothicu: **nie wykonano**, bo żaden zapis nie przeszedł weryfikacji.
+
+**Skrypty (`check_world_scripts`):** wynik jest błędny: wszystkie odwołania są raportowane jako brakujące (1325/1325, 2356/2356, 3113/3113), także te oczywiste, jak instancje przedmiotów `ITFO_BOOZE` czy `ITMI_COAL` z GOTHIC.DAT. Mimo wczytania DAT katalog symboli wydaje się pusty dla tego sprawdzenia. **Błąd do zbadania** w `script_load` lub w `check_world_scripts`.
+
+**Stan celów:**
+- Pełny cykl (odczyt, zapis bez zmian, edycja, ponowny zapis, porównanie, otwarcie w grze): zablokowany na weryfikacji zapisu (ADDON, NEW) i walidacji (OLD).
+- Zapis z kopii: brak wyniku do otwarcia w Spacerze lub Gothicu.
+
+**Otwarte problemy dla koordynatora:**
+1. Weryfikacja po zapisie zwraca różnicę między zapisanym światem a stanem w pamięci (ADDONWORLD, NEWWORLD). Potrzebny raport różnic (np. `compare_worlds` wejścia z wynikiem) i ustalenie, który obiekt się różni.
+2. `check_world_scripts` oznacza wszystkie odwołania jako brakujące po wczytaniu DAT.
+3. Krawędź WayNet łącząca punkt z samym sobą w OLDWORLD. Identyfikatora punktu nie zapisano w raporcie, do uzupełnienia.
+4. Zduplikowane krawędzie WayNet (4 ostrzeżenia w OLDWORLD).
