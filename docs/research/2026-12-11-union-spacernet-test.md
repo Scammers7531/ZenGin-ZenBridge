@@ -204,3 +204,11 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - **Nie potwierdzone:** czy ta scena to wczytany świat `OLDWORLD_TEST_IN`, czy tło menu. Tło jest takie samo jak na ekranie menu (ta sama skała i te same trzy postacie), więc najprawdopodobniej to tło menu, a świat nie jest renderowany. Rozstrzygnięcie wymaga sprawdzenia, czy kamera należy do świata (np. przesunięcie kamery albo odczyt VOba znanego z pliku).
 - Następne kroki: (1) ustalić, co zamyka menu w silniku bez zmiany aktywnego menu (DevBridge też nie ma tu gotowego mechanizmu, `Lifecycle.ipp:100` tylko czyta `GetActive`), (2) potwierdzić, czy kamera pokazuje świat, (3) dopiero potem lista VObów i kamera.
 - Procesy zamknięte; oryginalna gra i DevBridge nietknięte.
+
+## Krok 16: obraz świata przy wyłączonym menu (wynik: świat wczytany i renderowany, ale menu nadal na obrazie)
+
+- Wczytanie świata potwierdzone (`world_name=OLDWORLD_TEST_IN`, kamera niezerowa). Zrzut DirectX działa (krok 15).
+- `drop_menu` (wyczyszczenie `zCMenu::activeList`, 1 wpis): po chwili menu znów jest na obrazie, bo gra ponownie je dodaje.
+- `suppress_menu on` (pomijanie `zCMenu::HandleFrame` i `zCMenu::Render` z hooków; świat renderowany z hooka przez `Render()` + `RenderBlit()`, jak w pętli SpacerNET_Union): `state` pokazuje `render_frames=518` (silnik wykonuje renderowanie świata co klatkę). **Zrzut nadal pokazuje menu** („Noc Kruka”).
+- Wniosek: menu nie jest rysowane tylko przez `zCMenu::Render`. Jest też częścią widoku ekranu (`screen`, `zCView*`, adres `0x00AB6468`). Spacer.NET usuwa widoki ze `screen` (`screen->RemoveItem(view)`, `Spacer_Loop.cpp` ok. linii 1333). To kolejny kandydat do sprawdzenia: usunąć z `screen` widoki menu.
+- Procesy zamknięte; oryginalna gra i DevBridge nietknięte.

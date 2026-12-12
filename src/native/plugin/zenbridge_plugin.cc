@@ -101,6 +101,9 @@ unsigned long g_menuRenders = 0;
 DWORD g_lastCommandPoll = 0;
 bool g_commandsEnabled = true;
 bool g_inCommand = false;  // loading a world calls RenderBlit again; never re-enter
+// When on: the main menu is neither handled nor drawn, and the world is rendered from
+// the menu-frame hook (as SpacerNET_Union's own loop does: Render() then RenderBlit()).
+bool g_suppressMenu = false;
 
 // Copies the renderer's front buffer to an uncompressed TGA (same method as DevBridge
 // capturePendingScreenshot: zrenderer->Vid_GetFrontBufferCopy, then BGRA_8888 pixels).
@@ -210,6 +213,24 @@ void ProcessCommandOnEngineThread() {
       wsprintfA(resp, "{\"ok\":true,\"command\":\"render\",\"rendered\":true,\"render_frames\":%u}",
                 static_cast<unsigned>(g_frames));
     }
+  } else if (cmd == "suppress_menu on") {
+    g_suppressMenu = true;
+    wsprintfA(resp, "{\"ok\":true,\"command\":\"suppress_menu\",\"on\":true}");
+  } else if (cmd == "suppress_menu off") {
+    g_suppressMenu = false;
+    wsprintfA(resp, "{\"ok\":true,\"command\":\"suppress_menu\",\"on\":false}");
+  } else if (cmd == "drop_menu") {
+    // Empties zCMenu::activeList (engine thread), so the game loop no longer draws the main
+    // menu over the world. Spacer.NET never enters the menu at all (it runs its own loop),
+    // so this is the nearest equivalent inside the original game flow.
+    int dropped = 0;
+    while (zCMenu::activeList.GetNumInList() > 0 && dropped < 32) {
+      zCMenu::activeList.RemoveIndex(zCMenu::activeList.GetNumInList() - 1);
+      ++dropped;
+    }
+    zCMenu* after = zCMenu::GetActive();
+    wsprintfA(resp, "{\"ok\":true,\"command\":\"drop_menu\",\"dropped\":%d,\"active_after\":\"%08X\"}", dropped,
+              static_cast<unsigned>(reinterpret_cast<uintptr_t>(after)));
   } else if (cmd == "close_menu") {
     // Leaves the active zCMenu (the main menu) so the game session is drawn without it.
     // Engine thread only. Up to 8 steps; reports how many menus were left and what remains.
@@ -269,6 +290,16 @@ void __fastcall ZenBridgeMenuHandleFrame(zCMenu* self, void* edx, int frameTime)
   ++g_menuHandleFrames;
   if (g_menuHandleFrames == 1) AppendLog("zenbridge-native: first zCMenu::HandleFrame (menu stage)");
   ProcessCommandOnEngineThread();
+  if (g_suppressMenu) {
+    oCGame* game = ogame;
+    if (game && game->GetGameWorld() && game->GetCamera() && !g_inCommand) {
+      g_inCommand = true;
+      game->Render();
+      game->RenderBlit();
+      g_inCommand = false;
+    }
+    return;  // skip the main-menu frame
+  }
   MenuHandleFrameHook(self, edx, frameTime);
 }
 
@@ -279,6 +310,7 @@ auto MenuRenderHook = Union::CreateHook(
 void __fastcall ZenBridgeMenuRender(zCMenu* self, void* edx) {
   ++g_menuRenders;
   if (g_menuRenders == 1) AppendLog("zenbridge-native: first zCMenu::Render (menu stage)");
+  if (g_suppressMenu) return;
   MenuRenderHook(self, edx);
 }
 

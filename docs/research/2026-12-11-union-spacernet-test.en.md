@@ -157,3 +157,11 @@ See the Polish report for details and next steps.
 - **Not confirmed:** whether this scene is the loaded world `OLDWORLD_TEST_IN` or the menu backdrop. The backdrop matches the menu screenshot (same rock pillar, same three figures), so it is most likely the menu background, and the world is not drawn. Settling it needs a check of which camera and world the frame uses (for example, moving the camera or reading a known VOb from the file).
 - Next: (1) find what hides the menu without changing the active menu (DevBridge has no ready mechanism here: `Lifecycle.ipp:100` only reads `GetActive`); (2) confirm the camera shows the world; (3) only then the VOb list and camera control.
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 16: world image with the menu suppressed (result: world loaded and rendered, but the menu is still in the image)
+
+- World load confirmed (`world_name=OLDWORLD_TEST_IN`, camera non-zero). The DirectX capture works (step 15).
+- `drop_menu` (clears `zCMenu::activeList`, 1 entry): the menu is drawn again a moment later, because the game re-adds it.
+- `suppress_menu on` (skips `zCMenu::HandleFrame` and `zCMenu::Render` in the hooks; the world is rendered from the hook with `Render()` + `RenderBlit()`, as in the SpacerNET_Union loop): `state` shows `render_frames=518` (the engine renders the world every frame). **The capture still shows the menu ("Noc Kruka").**
+- Conclusion: the menu is not drawn only by `zCMenu::Render`. It is also part of the screen view (`screen`, a `zCView*` at `0x00AB6468`). Spacer.NET removes views from `screen` (`screen->RemoveItem(view)`, `Spacer_Loop.cpp` around line 1333). Next candidate: remove the menu's views from `screen`.
+- Processes stopped; original game and DevBridge untouched.
