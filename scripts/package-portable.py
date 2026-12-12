@@ -10,7 +10,7 @@ import argparse, hashlib, json, os, shutil, subprocess, sys, zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = ["docs/OFFLINE_BACKEND.md", "docs/OFFLINE_BACKEND.en.md", "docs/COMMANDS_OFFLINE.md", "docs/SAFETY.md", "docs/SAFETY.en.md",
         "docs/SPACER_PARITY_MATRIX.md", "docs/SPACER_PARITY_MATRIX.en.md", "docs/HANDOVER_OFFLINE_PL.md", "docs/HANDOVER_OFFLINE_EN.md",
-        "THIRD_PARTY_NOTICES.md", "CHANGELOG.md", "CHANGELOG.en.md"]
+        "docs/AI_USAGE.md", "docs/NATIVE_INTEGRATION.md", "docs/NATIVE_INTEGRATION.en.md", "THIRD_PARTY_NOTICES.md", "CHANGELOG.md", "CHANGELOG.en.md"]
 
 README = """ZenBridge offline (wersja przenosna) / ZenBridge offline (portable)
 
@@ -41,7 +41,7 @@ def main():
     if not os.path.isfile(args.exe):
         print("brak pliku wykonywalnego:", args.exe, file=sys.stderr)
         return 2
-    smoke = subprocess.run([args.exe, "--catalog"], capture_output=True, text=True, timeout=60)
+    smoke = subprocess.run([args.exe, "--catalog"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     if smoke.returncode != 0 or not json.loads(smoke.stdout)["commands"]:
         print("test dymny nie powiodl sie", smoke.stderr, file=sys.stderr)
         return 3
@@ -58,8 +58,16 @@ def main():
     ex = os.path.join(ROOT, "examples", "agent")
     if os.path.isdir(ex):
         shutil.copytree(ex, os.path.join(stage, "examples", "agent"), ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    rev = os.environ.get("GITHUB_SHA") or ""
+    if not rev:
+        try:
+            rev = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=ROOT, timeout=20).stdout.strip()
+        except Exception:
+            rev = "unknown"
+    with open(os.path.join(stage, "REVISION.txt"), "w", encoding="utf-8") as f:
+        f.write(rev + "\n")
     with open(os.path.join(stage, "README_PORTABLE.txt"), "w", encoding="utf-8") as f:
-        f.write(README)
+        f.write(README + "Revision / Rewizja: " + rev + "\n")
     sums = []
     for base, _, files in os.walk(stage):
         for fn in sorted(files):
