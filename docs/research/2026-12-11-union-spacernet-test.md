@@ -351,3 +351,11 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Przebieg: `camera_pos` przed zrzutem: `active_is_game_cam=false` (aktywna kamera to inna). Zrzut `mx-a`: **biały**. Następnie `active_copy_matrix` zwrócił `same_camera=true`, czyli aktywna kamera stała się kamerą gry między poleceniami (prawdopodobnie przez renderowanie w trakcie zrzutu). `camera_pos` po tym: `active_is_game_cam=true`. Zrzut `mx-b`: **biały**.
 - **Wniosek:** biały obraz występuje **także wtedy, gdy aktywna kamera nie była kamerą gry** (`mx-a`). Hipoteza z kroku 30 (że biel zależy wyłącznie od tego, która kamera jest aktywna) **nie została potwierdzona**. Przyczyna pozostaje otwarta. Kolejny krok: sprawdzić, czy w stanie z `screen_clear` przed zrzutem świat był widoczny (krok 20 miał obraz miasta, tu nie); porównać kolejność `screen_clear` i pierwszego zrzutu.
 - Procesy gry zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 32: pozycje światowe z offline (częściowo; wynik: w pliku nie ma VOba na pozycjach startowych)
+
+- `get_object` offline zwraca `bbox` we współrzędnych światowych (potwierdzone dla `vob:64`, potomka `vob:63`). Pozycja `position` jest lokalna względem rodzica. Korzeń `vob:1` ma rotację jednostkową i pozycję (0,0,0).
+- Przeliczono bboxy **3915 z 7971** VObów (proces zatrzymany; pełne przeliczenie zajęłoby ponad godzinę przy ok. 1 obiekcie/s). Dla pozycji (-200, 150, 0), (0, 150, 0), (-200, 255.2, 0), (0, 255.2, 0) trafienia to tylko korzenie poziomu (`vob:1`, `vob:1278`) o ogromnych bboxach. **Potwierdzone (częściowo):** w zebranej części nie ma VOba z bboxem obejmującym pozycje startowe.
+- Wniosek: dwa VOby startowe (zCVob kamery i oCNpc gracza) nie są zapisane w pliku wejściowym. Zgadza się to z różnicą 7971 (plik) vs 8107 (silnik). **Hipoteza:** gra dodaje je przy wczytaniu. Pełne potwierdzenie wymaga przeliczenia pozostałych 4056 VObów.
+- Nie zrobione w tej rundzie: odtworzenie kolejności zrzutu z kroku 20, ASCII_PROPS, właściwości VObów.
+- Procesy: worker offline zatrzymany; gra nie była uruchomiona. Oryginał i DevBridge nietknięte.

@@ -304,3 +304,11 @@ See the Polish report for details and next steps.
 - Run: `camera_pos` before the first capture: `active_is_game_cam=false`. Capture `mx-a`: **white**. Then `active_copy_matrix` returned `same_camera=true`, so the active camera became the game camera between the commands (probably by rendering during the capture). `camera_pos` afterwards: `active_is_game_cam=true`. Capture `mx-b`: **white**.
 - **Conclusion:** the image is white **also when the active camera was not the game camera** (`mx-a`). The step 30 hypothesis (that the white depends only on which camera is active) is **not confirmed**. The cause is still open. Next: check whether the world is visible after `screen_clear` before the first capture (the town image of step 20 did not appear here); compare the order of `screen_clear` and the first capture.
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 32: world positions from the offline backend (partial; result: no stored VOb sits at the start-point positions)
+
+- Offline `get_object` returns the **world** `bbox` (confirmed for `vob:64`, a child of `vob:63`). The `position` is local to the parent. The root `vob:1` has an identity rotation and position (0,0,0).
+- Computed the bboxes of **3915 of 7971** VObs (worker stopped; the full run would take over an hour at about one object per second). For (-200, 150, 0), (0, 150, 0), (-200, 255.2, 0), (0, 255.2, 0), the only matches are the level roots (`vob:1`, `vob:1278`) with very large bboxes. **Confirmed (partially):** no VOb in the collected part has a bbox covering the start-point positions.
+- Conclusion: the two start-point VObs (the game camera's zCVob and the player's oCNpc) are not stored in the input file. This matches the difference 7971 (file) vs 8107 (engine). **Hypothesis:** the game adds them at load. Full confirmation needs the remaining 4056 VObs.
+- Not done in this round: reproducing the step 20 capture order, ASCII_PROPS, VOb properties.
+- Processes: offline worker stopped; the game was not running. Original game and DevBridge untouched.
