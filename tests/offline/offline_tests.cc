@@ -3278,3 +3278,33 @@ TEST_CASE("stage 10: the common client works over the offline process and a file
 		MESSAGE("python output: " << text.substr(0, 3000));
 	}
 }
+
+TEST_CASE("stage 10: performance guard - dense navigation grid, large populate and dependency graph stay within generous limits") {
+	using clock = std::chrono::steady_clock;
+	auto secs = [](clock::time_point t) { return std::chrono::duration<double>(clock::now() - t).count(); };
+	auto s = WorldSession::from_world("perf", make_nav_world());
+	auto t0 = clock::now();
+	auto an = s->navigation_analysis({0, 0}, {4000, 1000}, 10.0f, 45.0f, 50.0f, 180.0f, 1, 50); // ~40000 kolumn
+	double t_nav = secs(t0);
+	CHECK(an["component_count"].get<size_t>() == 2);
+	t0 = clock::now();
+	auto plan = s->suggest_waypoints({0, 0}, {2500, 1000}, 50.0f, 45.0f, 50.0f, 180.0f, 1, 100.0f, 160.0f, 4, 6, "P", 5000, false);
+	double t_sug = secs(t0);
+	CHECK(plan["count"].get<size_t>() > 100);
+	s->begin_edit();
+	json spec = json::parse(R"({"area":{"min":[0,0],"max":[1000,1000]},"seed":1,"layers":[
+	  {"name":"GRASS","count":3000,"min_spacing":5.0,"assets":[{"visual":"GRASS.3DS"}]}]})");
+	t0 = clock::now();
+	auto pop = s->populate_region(spec);
+	double t_pop = secs(t0);
+	CHECK(pop["total_placed"].get<size_t>() > 1000);
+	t0 = clock::now();
+	auto g = s->dependency_graph(std::nullopt, "both", 10, 2000);
+	double t_dep = secs(t0);
+	CHECK(g["nodes"].is_array());
+	MESSAGE("czasy [s]: nav=" << t_nav << " suggest=" << t_sug << " populate=" << t_pop << " deps=" << t_dep);
+	CHECK(t_nav < 60.0);
+	CHECK(t_sug < 60.0);
+	CHECK(t_pop < 60.0);
+	CHECK(t_dep < 20.0);
+}
