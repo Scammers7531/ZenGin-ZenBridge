@@ -1,3 +1,4 @@
+#include <limits>
 #include "offline/world_session.hh"
 
 #include "offline/class_properties.hh"
@@ -150,6 +151,55 @@ void validate_rotation(const zenkit::Mat3& m) {
 	if (std::fabs(det - 1.0f) > kOrthoTolerance) {
 		throw OfflineError("invalid_rotation", "macierz obrotu musi mieć wyznacznik +1");
 	}
+}
+
+// Odchylenie macierzy od obrotu właściwego: max(|R^T R - I|, |det - 1|); nieskończoność dla NaN/inf.
+float rotation_deviation(const zenkit::Mat3& m) {
+	float dev = 0;
+	for (int a = 0; a < 3; ++a) {
+		for (int b = 0; b < 3; ++b) {
+			float dot = 0;
+			for (unsigned k = 0; k < 3; ++k) dot += m.columns[a][k] * m.columns[b][k];
+			if (!std::isfinite(dot)) return std::numeric_limits<float>::infinity();
+			dev = std::max(dev, std::fabs(dot - (a == b ? 1.0f : 0.0f)));
+		}
+	}
+	const auto& c0 = m.columns[0];
+	const auto& c1 = m.columns[1];
+	const auto& c2 = m.columns[2];
+	float det = c0.x * (c1.y * c2.z - c1.z * c2.y) - c1.x * (c0.y * c2.z - c0.z * c2.y) + c2.x * (c0.y * c1.z - c0.z * c1.y);
+	if (!std::isfinite(det)) return std::numeric_limits<float>::infinity();
+	return std::max(dev, std::fabs(det - 1.0f));
+}
+
+// Zastane dane (odczytane z pliku): macierze VOb w oryginalnych światach Gothica odchylają się od ortonormalności (potwierdzone
+// na OLDWORLD/ADDONWORLD/NEWWORLD, ok. 2,5e-3; przyczyna nieustalona — hipoteza: skala/zaokrąglenia edytora; macierz ZenGin może
+// też nieść skalę). To NIE jest błąd. Uszkodzona jest dopiero macierz z NaN/inf, zdegenerowana (kolumna o długości ~0 albo
+// wyznacznik ~0) albo absurdalna (kolumna dłuższa niż 100). Progi to hipotezy do skorygowania po zebraniu rozkładu z prawdziwych światów.
+bool rotation_corrupt(const zenkit::Mat3& m) {
+	float dev = rotation_deviation(m);
+	if (!std::isfinite(dev)) return true;
+	for (int a = 0; a < 3; ++a) {
+		float len2 = 0;
+		for (unsigned k = 0; k < 3; ++k) len2 += m.columns[a][k] * m.columns[a][k];
+		if (!(len2 > 1e-4f) || len2 > 1e4f) return true;
+	}
+	const auto& c0 = m.columns[0];
+	const auto& c1 = m.columns[1];
+	const auto& c2 = m.columns[2];
+	float det = c0.x * (c1.y * c2.z - c1.z * c2.y) - c1.x * (c0.y * c2.z - c0.z * c2.y) + c2.x * (c0.y * c1.z - c0.z * c1.y);
+	return std::fabs(det) < 1e-6f;
+}
+
+// Edycja obiektu o zastanym odchyleniu: wynik nie może być gorszy niż dane wejściowe (obrót nie pogarsza ortonormalności),
+// a macierz bez odchylenia musi spełniać ścisłą tolerancję. Macierzy oryginalnych obiektów nie normalizujemy.
+void validate_rotation_edit(const zenkit::Mat3& next, const zenkit::Mat3& prev) {
+	float dn = rotation_deviation(next);
+	float dp = rotation_deviation(prev);
+	if (!std::isfinite(dn)) throw OfflineError("invalid_rotation", "macierz obrotu zawiera NaN/inf");
+	if (dn <= kOrthoTolerance) return;
+	if (std::isfinite(dp) && dp > kOrthoTolerance && !rotation_corrupt(prev) && !rotation_corrupt(next) && dn <= dp * 1.05f + 1e-6f) return;
+	throw OfflineError("invalid_rotation", "macierz obrotu nie jest ortonormalna", {{"deviation", dn}, {"previous_deviation", dp}});
 }
 
 std::array<float, 3> array3(const json& j) {
@@ -1212,9 +1262,15 @@ json WorldSession::geometry_summary() const {
 
 json WorldSession::validate() const {
 	json issues = json::array();
-	auto add = [&](const char* severity, const std::string& id, const std::string& msg) {
-		issues.push_back({{"severity", severity}, {"id", id}, {"message", msg}});
+	std::map<std::string, size_t> counts;
+	auto add = [&](const char* severity, const std::string& id, const std::string& msg, const char* code = "other") {
+		issues.push_back({{"severity", severity}, {"id", id}, {"message", msg}, {"code", code}});
+		++counts[code];
 	};
+	// Zjawiska powszechne w prawidłowych światach Gothica liczymy zbiorczo, bez pozycji na liście (nie są ostrzeżeniami).
+	size_t empty_names = 0, show_visual_without_visual = 0, rotation_drift = 0;
+	float max_drift = 0;
+	std::vector<std::string> drift_examples;
 	std::set<std::string> seen;
 	visit([&](const VirtualObject& o, const VirtualObject*, int) {
 		std::string id = id_of(&o);
@@ -1226,12 +1282,17 @@ json WorldSession::validate() const {
 				break;
 			}
 		}
-		try {
-			validate_rotation(o.rotation);
-		} catch (OfflineError const&) {
-			add("error", id, "macierz obrotu nie jest poprawnym obrotem");
+		{
+			float dev = rotation_deviation(o.rotation);
+			if (rotation_corrupt(o.rotation)) {
+				add("error", id, "macierz obrotu jest uszkodzona (NaN/inf, zdegenerowana albo absurdalna skala)", "rotation_corrupt");
+			} else if (dev > kOrthoTolerance) {
+				++rotation_drift; // zastane odchylenie: dane oryginalne, bez normalizacji
+				max_drift = std::max(max_drift, dev);
+				if (drift_examples.size() < 5) drift_examples.push_back(id);
+			}
 		}
-		if (o.vob_name.empty()) add("warning", id, "pusta nazwa obiektu");
+		if (o.vob_name.empty()) ++empty_names;
 		{
 			const auto& b = o.bbox;
 			bool finite = std::isfinite(b.min.x) && std::isfinite(b.min.y) && std::isfinite(b.min.z) &&
@@ -1239,7 +1300,7 @@ json WorldSession::validate() const {
 			if (!finite) add("error", id, "bbox zawiera NaN/inf");
 			else if (b.min.x > b.max.x || b.min.y > b.max.y || b.min.z > b.max.z) add("warning", id, "bbox odwrócony (min > max)");
 		}
-		if (o.show_visual && (!o.visual || o.visual->name.empty())) add("warning", id, "show_visual bez nazwy wizualizacji");
+		if (o.show_visual && (!o.visual || o.visual->name.empty())) ++show_visual_without_visual;
 		if (auto const* l = dynamic_cast<const zenkit::VLight*>(&o)) {
 			if (!std::isfinite(l->range) || l->range < 0) add("error", id, "zasięg światła ujemny lub nieskończony");
 		}
@@ -1310,7 +1371,10 @@ json WorldSession::validate() const {
 	for (auto const& i : issues) {
 		if (i["severity"] == "error") ok = false;
 	}
-	return json {{"ok", ok}, {"checked_objects", seen.size()}, {"issues", issues}};
+	json notes {{"empty_name_objects", empty_names}, {"show_visual_without_visual", show_visual_without_visual},
+	            {"rotation_drift", {{"objects", rotation_drift}, {"max_deviation", max_drift}, {"examples", drift_examples},
+	                                {"note", "zastane odchylenie ortonormalności macierzy obrotu występuje w oryginalnych światach Gothica; nie jest błędem i nie jest naprawiane ani normalizowane"}}}};
+	return json {{"ok", ok}, {"checked_objects", seen.size()}, {"issues", issues}, {"counts", counts}, {"informational", notes}};
 }
 
 // ---------------------------------------------------------------------------
@@ -1473,7 +1537,7 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 		std::array<float, 9> a {};
 		for (size_t i = 0; i < 9; ++i) a[i] = value[i].get<float>();
 		auto m = to_mat3(a);
-		validate_rotation(m);
+		validate_rotation_edit(m, obj->rotation);
 		before = rotation_json(obj->rotation);
 		obj->rotation = m;
 	} else if (field == "bbox") {
@@ -1603,7 +1667,7 @@ json WorldSession::rotate_object(const std::string& id, const std::array<float, 
 			next.columns[j][static_cast<unsigned>(i)] = static_cast<float>(acc);
 		}
 	}
-	validate_rotation(next);
+	validate_rotation_edit(next, obj->rotation);
 	obj->rotation = next;
 	json after = rotation_json(next);
 	push_field_op(obj, fields_before);
@@ -1951,6 +2015,8 @@ template <class Fn> json WorldSession::atomically(Fn&& fn) {
 		throw;
 	}
 }
+
+json WorldSession::run_atomic(const std::function<json()>& fn) { return atomically(fn); }
 
 std::vector<std::string> WorldSession::resolve_targets(const json& targets) const {
 	if (!targets.is_object() || targets.size() != 1) {
@@ -3752,7 +3818,7 @@ json WorldSession::rotate_group(const json& targets, const std::array<float, 3>&
 					next.columns[j][static_cast<unsigned>(i)] = static_cast<float>(acc);
 				}
 			}
-			validate_rotation(next);
+			validate_rotation_edit(next, o->rotation);
 			json b = json {{"position", vec_json(o->position)}, {"rotation", rotation_json(o->rotation)}};
 			o->position = np;
 			o->rotation = next;

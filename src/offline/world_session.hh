@@ -130,6 +130,13 @@ public:
 	nlohmann::json suggest_waypoints(const std::array<float, 2>& amin, const std::array<float, 2>& amax, float cell, float max_slope_deg,
 	                                 float max_step, float clearance, size_t levels, float spacing, float link_distance, size_t max_links,
 	                                 size_t min_component_cells, const std::string& name_prefix, size_t max_points, bool apply);
+	/// Zestaw zmian A→B (format zenbridge-changeset-1): dodania, usunięcia, zmiany pól i właściwości, zmiany rodzica, WayNet.
+	[[nodiscard]] static nlohmann::json changeset_create(const WorldSession& a, const WorldSession& b, bool include_waynet, double tolerance);
+	/// Stosuje zestaw zmian w tej sesji (sesja edycji; atomowo, jedno cofnięcie). Konflikty: skip (raport) lub abort (nic nie zmienia).
+	/// only: {indices?, kinds?, key_prefix?} wybiera podzbiór. dry_run planuje i cofa.
+	nlohmann::json changeset_apply(const nlohmann::json& changeset, bool dry_run, const std::string& on_conflict, const nlohmann::json& only);
+	/// Wykonuje fn jako jedną atomową operację (błąd/wyjątek cofa wszystko).
+	nlohmann::json run_atomic(const std::function<nlohmann::json()>& fn);
 	/// Wszystkie niepuste nazwy wizualizacji VOb wraz z liczbą użyć.
 	[[nodiscard]] std::map<std::string, size_t> visual_names() const;
 

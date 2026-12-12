@@ -100,7 +100,11 @@ def run_world(cli, path, args):
     v = cli.call("validate_world", session=sid)
     issues = (v.get("result") or {}).get("issues", [])
     errors = [i for i in issues if i.get("severity") == "error"]
-    r["checks"]["validate"] = {"ok": bool(v.get("ok")) and not errors, "errors": errors[:20], "warnings": sum(1 for i in issues if i.get("severity") != "error")}
+    res = v.get("result") or {}
+    # counts: liczba problemow wg kodu (pelna, bez limitu); informational: zjawiska zastane (puste nazwy, odchylenie macierzy obrotu).
+    r["checks"]["validate"] = {"ok": bool(v.get("ok")) and not errors, "errors": errors[:20], "error_count": len(errors),
+                               "warnings": sum(1 for i in issues if i.get("severity") != "error"), "counts": res.get("counts", {}),
+                               "informational": res.get("informational", {})}
     if args.vdf:
         a = cli.call("check_world_assets", session=sid, limit=50)
         r["checks"]["assets"] = {"ok": a.get("ok"), "result": a.get("result") if a.get("ok") else a.get("error")}

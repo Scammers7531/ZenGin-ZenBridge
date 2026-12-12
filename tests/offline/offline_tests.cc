@@ -3342,3 +3342,78 @@ TEST_CASE("stage 10: import_obj_model writes a verified MSH from OBJ, never over
 	CHECK(call({{"path", nan.string()}, {"output", (dir / "nan10.msh").string()}, {"enabled", true}})["error"]["code"] == "invalid_obj");
 	CHECK(call({{"path", (dir / "nie_ma.obj").string()}, {"output", (dir / "x10.msh").string()}, {"enabled", true}})["error"]["code"] == "file_not_found");
 }
+
+namespace {
+// Świat z obiektem o macierzy obrotu przeskalowanej o `scale` (odtwarza dane oryginalnych światów Gothica: norma^2 ~ 1,0025).
+fs::path make_drift_fixture(const std::string& file, float scale) {
+	zenkit::World world;
+	auto level = make_vob("LEVEL", 0, 0, 0);
+	auto drift = make_vob("DRIFT", 5, 0, 5);
+	float c = std::cos(0.5f), sn = std::sin(0.5f);
+	// kolumny macierzy: obrót wokół Y o 0,5 rad, razy scale
+	drift->rotation.columns[0] = zenkit::Vec3(c * scale, 0, -sn * scale);
+	drift->rotation.columns[1] = zenkit::Vec3(0, scale, 0);
+	drift->rotation.columns[2] = zenkit::Vec3(sn * scale, 0, c * scale);
+	level->children = {drift, make_vob("", 1, 2, 3), make_vob("", 4, 5, 6), make_vob("OK", 7, 0, 7)};
+	world.world_vobs = {level};
+	world.way_net = std::make_shared<zenkit::WayNet>();
+	auto path = temp_dir() / file;
+	std::shared_ptr<zenkit::Object> root(&world, [](zenkit::Object*) {});
+	auto out = zenkit::Write::to(path);
+	auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINARY);
+	ar->write_object(root, zenkit::GameVersion::GOTHIC_2);
+	return path;
+}
+} // namespace
+
+TEST_CASE("stage 11: original-world rotation drift is accepted as legacy data, not normalised, edits stay strict, corrupt matrices are rejected") {
+	auto src = make_drift_fixture("drift11.zen", 1.00125f); // odchylenie ~2,5e-3 jak w OLDWORLD/ADDONWORLD/NEWWORLD
+	auto s = WorldSession::open("d", src);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto drift_id = s->find_vobs(std::string("DRIFT"), std::nullopt, std::nullopt, 5, 0)["objects"][0]["id"].get<std::string>();
+	auto rot_before = s->get_object(drift_id)["rotation"];
+	auto v = s->validate();
+	CHECK(v["ok"] == true);
+	CHECK(v["informational"]["rotation_drift"]["objects"] == 1);
+	CHECK(v["informational"]["rotation_drift"]["max_deviation"].get<double>() > 1e-3);
+	CHECK(v["informational"]["rotation_drift"]["max_deviation"].get<double>() < 1e-2);
+	CHECK(v["informational"]["empty_name_objects"] == 2);
+	for (auto const& i : v["issues"]) CHECK(i["severity"] != "warning"); // pusta nazwa i show_visual bez wizualizacji nie są ostrzeżeniami
+	// Edycja pozycji i obrót nie normalizują ani nie odrzucają obiektu.
+	s->begin_edit();
+	s->move_object(drift_id, {1, 0, 0}, true, false);
+	CHECK(s->get_object(drift_id)["rotation"] == rot_before);
+	s->rotate_object(drift_id, {0, 1, 0}, 10.0);
+	CHECK(s->validate()["ok"] == true);
+	s->undo(2);
+	CHECK(s->get_object(drift_id)["rotation"] == rot_before);
+	// Nowe, ręcznie ustawiane macierze są dalej sprawdzane ściśle; bardzo zła macierz jest odrzucona także dla obiektu z odchyleniem.
+	auto ok_id = s->find_vobs(std::string("OK"), std::nullopt, std::nullopt, 5, 0)["objects"][0]["id"].get<std::string>();
+	json skewed = json::array({1.01, 0, 0, 0, 1, 0, 0, 0, 1});
+	CHECK_THROWS_AS(s->set_property(ok_id, "rotation", skewed), OfflineError);
+	CHECK_THROWS_AS(s->set_property(drift_id, "rotation", json::array({1.2, 0, 0, 0, 1, 0, 0, 0, 1})), OfflineError);
+	CHECK_THROWS_AS(s->add_object("zCVob", "NEWBAD", {0, 0, 0}, std::array<float, 9> {1.01f, 0, 0, 0, 1, 0, 0, 0, 1}, std::nullopt, std::nullopt), OfflineError);
+	s->commit_edit();
+	// Zapis bez zmian macierzy: zweryfikowany round-trip, macierz bez normalizacji.
+	auto out = temp_dir() / "drift11_out.zen";
+	fs::remove(out);
+	auto saved = s->save_experimental(out);
+	CHECK(saved["verification"]["vob_count"] == 5);
+	auto re = WorldSession::open("r", out);
+	auto rid = re->find_vobs(std::string("DRIFT"), std::nullopt, std::nullopt, 5, 0)["objects"][0]["id"].get<std::string>();
+	CHECK(re->get_object(rid)["rotation"] == rot_before);
+
+	// Silniejsza skala (macierz może nieść skalę) nie jest błędem.
+	auto scaled = WorldSession::open("sc", make_drift_fixture("drift11_scaled.zen", 1.3f));
+	CHECK(scaled->validate()["ok"] == true);
+	CHECK(scaled->validate()["informational"]["rotation_drift"]["objects"] == 1);
+	// Naprawdę uszkodzona (zdegenerowana) macierz jest błędem i blokuje zapis.
+	auto bad = WorldSession::open("b", make_drift_fixture("drift11_bad.zen", 0.0f));
+	bad->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto bv = bad->validate();
+	CHECK(bv["ok"] == false);
+	CHECK(bv["counts"]["rotation_corrupt"] == 1);
+	auto bout = temp_dir() / "drift11_bad_out.zen";
+	fs::remove(bout);
+	CHECK_THROWS_AS(bad->save_experimental(bout), OfflineError);
+}
