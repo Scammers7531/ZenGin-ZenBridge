@@ -81,7 +81,7 @@ Wersja ASan: osobny katalog (np. `/tmp/zb_asan_build`) z `-fsanitize=address,und
 
 | Decyzja | Uzasadnienie |
 |---|---|
-| ZenKit jako warstwa formatów, z 5 łatkami (`patches/zenkit/`) | MIT, czyta wszystkie światy testowe; własny parser byłby wtórny. Łatki: strftime MSVC, 15 wad zapisu, BSP pusty/wskaźniki liści, ASCII, transpozycja `originalPose` kamer. |
+| ZenKit jako warstwa formatów, z 6 łatkami (`patches/zenkit/`) | MIT, czyta wszystkie światy testowe; własny parser byłby wtórny. Łatki: strftime MSVC, 15 wad zapisu, BSP pusty/wskaźniki liści, ASCII, transpozycja `originalPose` kamer, `alphaFunc` materiałów zapisywany jako enum (0006). |
 | Zapis tylko do nowego pliku, weryfikacja w osobnym procesie, kopia obowiązkowa | Zapis ZenKit jest stratny na prawdziwych światach ([badanie](research/2026-12-11-zenkit-worlds.md)); oryginały nigdy nie są nadpisywane. |
 | Zapis domyślnie wyłączony | Brak potwierdzenia na prawdziwych światach (§9). |
 | Nadzorca + proces roboczy | Odporność na zawieszenia/awarie parsera. |
@@ -95,7 +95,7 @@ Wersja ASan: osobny katalog (np. `/tmp/zb_asan_build`) z `-fsanitize=address,und
 
 | Zależność | Rewizja | Licencja | Uwagi |
 |---|---|---|---|
-| ZenKit | `b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89` (1.3.0) + 5 łatek; drzewo po łatkach `0cb8b4092f1dde4823edccbcae9adfdd2c146f59` | MIT | `scripts/fetch-zenkit.sh` (klon, podmoduły, `git am`); w pakiecie: `source/reference/ZenKit` bez testów |
+| ZenKit | `b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89` (1.3.0) + 6 łatek; drzewo po łatkach `56d5cd5269ef157d50a51270275f48873ea16008` | MIT | `scripts/fetch-zenkit.sh` (klon, podmoduły, `git am`); w pakiecie: `source/reference/ZenKit` bez testów |
 | nlohmann/json | `9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03` (v3.11.3) | MIT | FetchContent; w pakiecie `source/third_party/json` (CMake używa go automatycznie) |
 | doctest | z podmodułu ZenKit (`vendor/doctest`) | MIT | tylko testy |
 | Narzędzia: CMake ≥ 3.20, GCC 13 / MSVC 2022, Python 3 | — | — | niedystrybuowane |

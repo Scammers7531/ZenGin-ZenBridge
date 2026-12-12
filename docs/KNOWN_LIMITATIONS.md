@@ -3,7 +3,9 @@
 Stan na 2026-12-12 (koniec etapu chmurowego). Najważniejsze i aktualne: [HANDOVER_PL.md](HANDOVER_PL.md) §8–§9. Pozycje poniżej pochodzą w części z 2026-12-11 i bywają historyczne.
 
 ## Aktualne (2026-12-12)
-- Zapis światów (`save_experimental`) jest eksperymentalny, domyślnie wyłączony i **niepotwierdzony na prawdziwych światach**: na buildzie `fc8ecbd` weryfikacja po zapisie nie przeszła dla ADDONWORLD i NEWWORLD (przyczyna nieustalona; od końcowego commitu błąd niesie `differences_by_field`, a `keep_failed=true` zachowuje plik do diagnozy).
+- Zapis światów (`save_experimental`) jest eksperymentalny i domyślnie wyłączony. Na buildzie `fc8ecbd` weryfikacja po zapisie nie przechodziła dla NEWWORLD; przyczyną była łatka ZenKit 0006 (`alphaFunc` zapisywany jako bool, wartości ≥2 traciły się). Po łatce (drzewo `56d5cd52…`) zapis NEWWORLD i ADDONWORLD przechodzi weryfikację bez różnic (odczyt w osobnym procesie, skróty VObów, WayNet, siatki z materiałami, BSP).
+- Nadal **niepotwierdzone**: zgodność bajtowa (wyjście jest mniejsze niż oryginał: NEWWORLD 73,3 MB wobec 75,4 MB, ADDONWORLD 44,4 MB wobec 45,2 MB), pole `dataRaw` i odczyt w grze. Do czasu ich sprawdzenia zapis pozostaje eksperymentalny.
+- Build `fc8ecbd` dla ADDONWORLD nie został ponownie uruchomiony, więc wniosek o przyczynie dotyczy wyłącznie NEWWORLD.
 - Backend natywny (podgląd 3D, kamera, zrzuty, zaznaczanie z widoku, kompilacja świata/świateł) nie istnieje w tej gałęzi; macierz zgodności ze Spacerem II ma luki (10 obszarów O, 11 C, 3 N, 1 B; lista funkcji z eksportów SpacerNET_Union — hipoteza).
 - Progi walidacji macierzy obrotu to hipotezy; dane zastane są tylko informacją (`rotation_drift`), edycje nie mogą ich pogarszać.
 - Modele proceduralne i import OBJ→MSH przechodzą odczyt ZenKit, ale ładowanie w grze nie było sprawdzane; brak TEX↔TGA, animacji, definicji PFX z `.DAT`.

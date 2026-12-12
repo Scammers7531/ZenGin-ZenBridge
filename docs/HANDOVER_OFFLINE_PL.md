@@ -8,7 +8,7 @@ Oznaczenia wiarygodności: **potwierdzone** (test na danych syntetycznych lub do
 
 ## 1. Co jest w repozytorium
 
-- `scripts/fetch-zenkit.sh` — pobiera ZenKit (`b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89`), podmoduły i nakłada `patches/zenkit/*.patch` (5 łatek); sprawdza drzewo git `0cb8b4092f1dde4823edccbcae9adfdd2c146f59`.
+- `scripts/fetch-zenkit.sh` — pobiera ZenKit (`b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89`), podmoduły i nakłada `patches/zenkit/*.patch` (6 łatek); sprawdza drzewo git `56d5cd5269ef157d50a51270275f48873ea16008`.
 - `src/offline/` — biblioteka `zenbridge_offline` i program `zenbridge-offline`:
   - `world_session.*` — sesja świata: zapytania, edycja z undo/redo, zapis eksperymentalny, analiza przestrzenna, relacje obiektów;
   - `command_api.*` — interfejs JSON (103 poleceń, walidacja, batch, dry-run, dziennik);

@@ -1,0 +1,30 @@
+From c23d03a9c60aa2508a1f333efabd7ef777687d06 Mon Sep 17 00:00:00 2001
+From: Scammers7531 <41554147+Scammers7531@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 22:37:31 +0100
+Subject: [PATCH] fix(write): write alphaFunc as the enum value, not as bool
+
+Material::save wrote alphaFunc with write_bool(static_cast<bool>(alpha_func)),
+so every value above 1 (for example BLEND) was saved as 1. The reader expects
+an enum (read_enum), so this is a lossy round trip. Found by ZenBridge
+save verification on NEWWORLD (mesh_full_hash differed only in the alpha
+function of 276 materials).
+---
+ src/Material.cc | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/Material.cc b/src/Material.cc
+index 35fd893..7b86d5e 100644
+--- a/src/Material.cc
++++ b/src/Material.cc
+@@ -116,7 +116,7 @@ namespace zenkit {
+ 			w.write_float("waveMaxAmplitude", this->wave_max_amplitude);
+ 			w.write_float("waveGridSize", this->wave_grid_size);
+ 			w.write_bool("ignoreSunLight", this->ignore_sun);
+-			w.write_bool("alphaFunc", static_cast<bool>(this->alpha_func));
++			w.write_enum("alphaFunc", static_cast<uint32_t>(this->alpha_func));
+ 		}
+ 
+ 		w.write_vec2("defaultMapping", this->default_mapping);
+-- 
+2.56.1.windows.2
+

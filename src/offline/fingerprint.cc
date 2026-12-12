@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <string>
@@ -256,6 +257,37 @@ json world_fingerprint(const zenkit::World& world) {
 		bs.vec(b.leaf_node_indices);
 		for (auto const& sc : b.sectors) { bs.str(sc.name); bs.vec(sc.node_indices); bs.vec(sc.portal_polygon_indices); }
 		bsp_full = bs.hex();
+	}
+
+	// Diagnostyka (tylko z ZENBRIDGE_FP_DEBUG=1): skroty czesci mesh_full_hash na stderr, bez zmiany wyniku.
+	if (std::getenv("ZENBRIDGE_FP_DEBUG")) {
+		auto const& m = world.world_mesh;
+		Hasher hd;
+		hd.str(m.name);
+		hd.pod(m.alpha_test);
+		hd.pod(m.bbox.min); hd.pod(m.bbox.max);
+		std::fprintf(stderr, "FPDBG header name=%s alpha_test=%d bbox_hash=%s\n", m.name.c_str(), (int)m.alpha_test, hd.hex().c_str());
+		std::fprintf(stderr, "FPDBG bbox min=%.9g %.9g %.9g max=%.9g %.9g %.9g\n", m.bbox.min.x, m.bbox.min.y, m.bbox.min.z,
+		             m.bbox.max.x, m.bbox.max.y, m.bbox.max.z);
+		for (size_t i = 0; i < m.materials.size(); ++i) {
+			auto const& mat = m.materials[i];
+			auto part = [&](const char* label, auto&& fn) {
+				Hasher h; fn(h);
+				std::fprintf(stderr, "FPDBG mat=%zu %s=%s\n", i, label, h.hex().c_str());
+			};
+			part("name", [&](Hasher& h) { h.str(mat.name); });
+			part("group", [&](Hasher& h) { h.pod(mat.group); });
+			part("color", [&](Hasher& h) { h.pod(mat.color); });
+			part("smooth", [&](Hasher& h) { h.pod(mat.smooth_angle); });
+			part("texture", [&](Hasher& h) { h.str(mat.texture); });
+			part("texture_scale", [&](Hasher& h) { h.pod(mat.texture_scale); });
+			part("anim", [&](Hasher& h) { h.pod(mat.texture_anim_fps); h.pod(mat.texture_anim_map_mode); h.pod(mat.texture_anim_map_dir); });
+			part("flags", [&](Hasher& h) { h.pod(mat.disable_collision); h.pod(mat.disable_lightmap); h.pod(mat.dont_collapse); h.str(mat.detail_object); });
+			part("detail_scale", [&](Hasher& h) { h.pod(mat.detail_object_scale); });
+			part("occluder_env", [&](Hasher& h) { h.pod(mat.force_occluder); h.pod(mat.environment_mapping); h.pod(mat.environment_mapping_strength); });
+			part("wave", [&](Hasher& h) { h.pod(mat.wave_mode); h.pod(mat.wave_speed); h.pod(mat.wave_max_amplitude); h.pod(mat.wave_grid_size); });
+			part("misc", [&](Hasher& h) { h.pod(mat.ignore_sun); h.pod(mat.alpha_func); h.pod(mat.default_mapping); });
+		}
 	}
 
 	return json {

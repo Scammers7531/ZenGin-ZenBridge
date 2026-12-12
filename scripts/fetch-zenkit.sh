@@ -6,7 +6,7 @@ set -euo pipefail
 
 ZENKIT_URL="https://github.com/GothicKit/ZenKit.git"
 ZENKIT_COMMIT="b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89"
-ZENKIT_TREE_WITH_PATCHES="0cb8b4092f1dde4823edccbcae9adfdd2c146f59"
+ZENKIT_TREE_WITH_PATCHES="56d5cd5269ef157d50a51270275f48873ea16008"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="${1:-$ROOT/reference/ZenKit}"
