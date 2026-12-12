@@ -324,3 +324,11 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Stan zapisu: **nie zakończony** (dwa VOby przy starcie zmieniają położenie).
 - Nie zrobione w tej rundzie: VOb z wizualem i biały obraz.
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 29: test usunięcia gracza przy zapisie, VOb z wizualem, biały obraz (wynik: gracz nie jest przyczyną; VOb z wizualem ustawiony w silniku; obraz nadal biały)
+
+- `save_world_nohero NH3_CHK.ZEN` (usunięte: kamera i `oCNpc::player`) → ponowne otwarcie → `list_vobs` 8107. Różnice: **identyczne** jak w kroku 27 (dwa VOby przy starcie: (-200, 255.2, 0) i (0, 255.2, 0) → (-200, 150, 0) i (0, 150, 0)). **Wniosek:** usunięcie gracza nie zmienia wyniku; obiekt gracza nie jest przyczyną zmiany wysokości.
+- `vob_add_visual 1500 260 -800 6617` (wizual VOba nr 6617, drzwi `oCMobDoor`): **potwierdzone w silniku:** `visual_set=true`, `visual_shared=true` (wskaźnik wizualu identyczny), liczba VObów 8108 → 8109. Próba z VOb nr 1 (`zCVob` kamery) dała `visual_set=false`, bo nie ma wizualu.
+- Zrzut: **biały** (`vis-door.tga`). Obecność dodanego VOba na obrazie **nie jest potwierdzona**: obraz jest biały także przed dodaniem.
+- Biały obraz: po aktywacji kamery gry (`camera_move` z `Activate()`) obraz jest biały (potwierdzone wielokrotnie, kroki 21–24). Przed aktywacją (kamera gry nieaktywna) świat był widoczny (krok 20). Parametry zbadane bez zmiany wyniku: macierz widoku (poprawna), viewport 1680×1050 (poprawny), daleka płaszczyzna 0 → 20000 (bez zmiany). Pozostaje: ścieżka renderowania, która nie rysuje świata przy aktywnej kamerze gry.
+- Procesy zamknięte; oryginał i DevBridge nietknięte.

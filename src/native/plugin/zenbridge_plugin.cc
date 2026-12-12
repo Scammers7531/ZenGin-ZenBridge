@@ -215,6 +215,44 @@ void ProcessCommandOnEngineThread() {
       wsprintfA(resp, "{\"ok\":true,\"command\":\"render\",\"rendered\":true,\"render_frames\":%u}",
                 static_cast<unsigned>(g_frames));
     }
+  } else if (cmd.rfind("vob_add_visual ", 0) == 0) {
+    // vob_add_visual <x> <y> <z> <index> : new empty VOb at x y z that uses the visual of the VOb
+    // with list index <index> (same traversal as list_vobs). Reports whether the visual was shared.
+    float x = 0, y = 0, z = 0;
+    int index = 0;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world || sscanf(cmd.c_str() + 15, "%f %f %f %d", &x, &y, &z, &index) != 4) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_add_visual\",\"error\":\"no_world_or_bad_args\"}");
+    } else {
+      std::vector<zCTree<zCVob>*> stack;
+      std::vector<zCVob*> vobs;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      while (!stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n; n = n->next) {
+          if (n->data) vobs.push_back(n->data);
+          if (n->firstChild) stack.push_back(n->firstChild);
+        }
+      }
+      if (index < 1 || index > static_cast<int>(vobs.size())) {
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_add_visual\",\"error\":\"index_out_of_range\"}");
+      } else {
+        zCVisual* visual = vobs[index - 1]->GetVisual();
+        zCVob* vob = dynamic_cast<zCVob*>(zCVob::_CreateNewInstance());
+        if (!vob) {
+          wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_add_visual\",\"error\":\"create_failed\"}");
+        } else {
+          world->AddVob(vob);
+          vob->SetPositionWorld(zVEC3(x, y, z));
+          if (visual) vob->SetVisual(visual);
+          g_addedVob = vob;
+          std::snprintf(resp, sizeof(resp),
+                        "{\"ok\":true,\"command\":\"vob_add_visual\",\"visual_source_index\":%d,\"visual_set\":%s,\"visual_shared\":%s}",
+                        index, visual ? "true" : "false", (visual && vob->GetVisual() == visual) ? "true" : "false");
+        }
+      }
+    }
   } else if (cmd.rfind("vob_add ", 0) == 0 || cmd == "vob_remove_added") {
     // vob_add x y z : creates an empty zCVob with the engine's own factory, adds it to the world
     // (zCWorld::AddVob) and places it. vob_remove_added : removes the last vob added by this plugin
@@ -267,6 +305,30 @@ void ProcessCommandOnEngineThread() {
                         before, after, x, y, z);
         }
       }
+    }
+  } else if (cmd.rfind("save_world_nohero ", 0) == 0) {
+    // Same as save_world, but also takes the player NPC (oCNpc::player) out of the world before
+    // saving and puts it back afterwards. Tests whether the player object is what changes at the start.
+    const std::string name = cmd.substr(18);
+    if (!ogame || name.empty() || name.find_first_of("\\/:") != std::string::npos || name.find("..") != std::string::npos) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"save_world_nohero\",\"error\":\"bad_name\"}");
+    } else {
+      zCVob* camVob = ogame->GetCamera() ? ogame->GetCamera()->connectedVob : nullptr;
+      zCWorld* camHome = camVob ? camVob->GetHomeWorld() : nullptr;
+      zCVob* hero = oCNpc::player;
+      zCWorld* heroHome = hero ? hero->GetHomeWorld() : nullptr;
+      const bool removedCam = (camVob && camHome);
+      const bool removedHero = (hero && heroHome);
+      if (removedCam) camHome->RemoveVob(camVob);
+      if (removedHero) heroHome->RemoveVob(hero);
+      zoptions->ChangeDir(DIR_WORLD);
+      zSTRING target(name.c_str());
+      ogame->SaveWorld(target, zCWorld::zWLD_SAVE_EDITOR_UNCOMPILED, 0, 0);
+      if (removedHero) ogame->GetWorld()->AddVob(hero);
+      if (removedCam) ogame->GetWorld()->AddVob(camVob);
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"save_world_nohero\",\"file\":\"%s\",\"camera_removed\":%s,\"hero_removed\":%s}",
+                    name.c_str(), removedCam ? "true" : "false", removedHero ? "true" : "false");
     }
   } else if (cmd.rfind("save_world ", 0) == 0) {
     // save_world <name.ZEN> : saves the loaded world as an uncompiled ZEN into the world directory

@@ -277,3 +277,11 @@ See the Polish report for details and next steps.
 - Save state: **not finished** (two start-point VObs change position).
 - Not done in this step: a VOb with a visual, and the white image.
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 29: the player-removal save test, a VOb with a visual, the white image (result: the player is not the cause; a VOb with a visual is set in the engine; the image is still white)
+
+- `save_world_nohero NH3_CHK.ZEN` (removed: camera and `oCNpc::player`) → reopen → `list_vobs` 8107. The differences are **identical** to step 27 (two start-point VObs: (-200, 255.2, 0) and (0, 255.2, 0) → (-200, 150, 0) and (0, 150, 0)). **Conclusion:** removing the player does not change the result; the player object is not the cause of the height change.
+- `vob_add_visual 1500 260 -800 6617` (the visual of VOb no. 6617, a door, `oCMobDoor`): **confirmed in the engine:** `visual_set=true`, `visual_shared=true` (the visual pointer is the same), VOb count 8108 → 8109. An attempt with VOb no. 1 (the camera `zCVob`) gave `visual_set=false`, since it has no visual.
+- Capture: **white** (`vis-door.tga`). Whether the added VOb is visible is **not confirmed**: the frame is white before the addition too.
+- White image: after the game camera is activated (`camera_move` with `Activate()`), the frame is white (confirmed repeatedly, steps 21–24). Before activation the world was visible (step 20). Checked without changing the result: the view matrix (correct), the viewport 1680×1050 (correct), and the far plane 0 → 20000 (no change). What remains is the rendering path that does not draw the world with the active game camera. Not confirmed.
+- Processes stopped; original game and DevBridge untouched.
