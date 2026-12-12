@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-12 — offline backend, stage 11
+- Validation separates pre-existing data from new edits: rotation-matrix deviation in an original world is informational only (`rotation_drift`); only corrupt matrices (NaN, degenerate, absurd scale) block. Edits may not worsen a matrix beyond its baseline (+1e-4). Original matrices are never normalised.
+- A WayNet self-edge is a warning and does not block saving; nothing is removed automatically.
+- Several DAT files at once (`script_load` with a list, `script_load_dir`, `script_list`, `script_unload`); `asset_mount_game` mounts game and addon VDF/MOD archives; `check_visuals` tells PFX apart.
+- New commands: `changeset_create`, `changeset_apply` (change set independent of ZEN saving), `generate_model` (experimental).
+- 50k-VOb performance test, per-type class-property cache, `REVISION.txt` in the Windows package.
+
 ### 2026-12-12 — offline backend, stage 10
 - Session ids carry a random per-process epoch; an id from a lost worker yields `unknown_session` with `stale_session`.
 - New commands: `dependency_graph`, `navigation_analysis`, `suggest_waypoints`, `populate_region`, `export_region_prefab`, `import_obj_model` (experimental); `import_prefab` gains a name prefix and conflict handling (with reference rewriting).

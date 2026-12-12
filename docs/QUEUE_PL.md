@@ -91,3 +91,18 @@ Stan: 2026-12-11. Status: **W** wykonane, **C** częściowe, **N** niewykonane, 
 | 8 | Wspólny klient | W | `examples/agent/zenbridge_client.py`: offline + transport plikowy (propozycja, nieweryfikowana na natywnym) |
 | 9 | Modele 3D | W | `import_obj_model` (OBJ → MSH); MRM i załadowanie w grze: B ([badanie](research/2026-12-12-modele-3d.md)) |
 | 10 | Testy | W | wydajność, ASan z LSan, test hostilnych parametrów obejmuje nowe polecenia |
+
+## Etap 11
+
+| Pkt | Zadanie | Status | Uwagi |
+|---|---|---|---|
+| 1 | Zapis światów z odchyleniem macierzy obrotu (raport Noc Kruka) | W | dane zastane: odchylenie tylko informacyjne (`rotation_drift`), błąd tylko dla macierzy uszkodzonych; nowe edycje ścisłe. Progi są hipotezą; potwierdzenie na prawdziwych światach — B ([badanie](research/2026-12-12-walidacja-danych-zastanych.md)) |
+| 2 | Krawędź WayNetu do samej siebie | W | ostrzeżenie `waynet_self_edge`, nie blokuje zapisu; `diagnose_world` oferuje niebezpieczną naprawę; dane nie są usuwane automatycznie |
+| 3 | Wiele plików DAT jednocześnie | W | `script_load` (wiele ścieżek), `script_load_dir`, `script_list`, `script_unload`; wyszukiwanie i sprawdzanie świata po wszystkich plikach |
+| 4 | Archiwa VDF/MOD (w tym dodatek) | W | `asset_mount_game`; `check_visuals` osobno liczy PFX, rozpoznaje MSH i podpowiada o niezamontowanych archiwach; kolejność VDF/MOD to hipoteza |
+| 5 | Zestaw zmian niezależny od zapisu ZEN | W | `changeset_create` / `changeset_apply` (dry-run, konflikty, filtry); format [CHANGESET.md](CHANGESET.md) |
+| 6 | Proste modele proceduralne | C | `generate_model` (skrzynie, ściany z otworem, schody, rampy, walce → OBJ/MSH); załadowanie w grze nieweryfikowane (B) |
+| 7 | Wydajność dużych światów | W | test 50 tys. VOb, cache właściwości klas per typ; zestaw zmian 2×50 tys. ≈ 10 s w Debug (koszt serializacji JSON) |
+| 8 | Pakiet Windows | W | `REVISION.txt` w paczce; workflow `offline-portable-windows` |
+| 9 | Tekstury, materiały, animacje, definicje PFX | N | do kolejnych etapów (PFX z `.DAT`, MDS/MDL — B) |
+| 10 | Testy długiej sesji i pamięci | N | do kolejnych etapów |

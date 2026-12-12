@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-12 — backend offline, etap 11
+- Walidacja rozdziela dane zastane od nowych edycji: odchylenie macierzy obrotu w oryginalnym świecie jest tylko informacją (`rotation_drift`), blokują wyłącznie macierze uszkodzone (NaN, zdegenerowane, absurdalna skala); edycje nie mogą pogorszyć macierzy ponad wartość wyjściową (+1e-4). Oryginalne macierze nie są normalizowane.
+- Krawędź WayNetu do samej siebie jest ostrzeżeniem, nie blokuje zapisu; nic nie jest usuwane automatycznie.
+- Wiele plików DAT naraz (`script_load` z listą, `script_load_dir`, `script_list`, `script_unload`); `asset_mount_game` montuje VDF/MOD gry i dodatku; `check_visuals` rozróżnia PFX.
+- Nowe polecenia: `changeset_create`, `changeset_apply` (zestaw zmian niezależny od zapisu ZEN), `generate_model` (eksperymentalne).
+- Test wydajności na 50 tys. VOb, cache właściwości klas, `REVISION.txt` w pakiecie Windows.
+
 ### 2026-12-12 — backend offline, etap 10
 - Identyfikatory sesji niosą losową epokę procesu; id z utraconego procesu roboczego daje `unknown_session` z `stale_session`.
 - Nowe polecenia: `dependency_graph`, `navigation_analysis`, `suggest_waypoints`, `populate_region`, `export_region_prefab`, `import_obj_model` (eksperymentalne); `import_prefab` z prefiksem nazw i obsługą konfliktów (z przepisywaniem odwołań).
