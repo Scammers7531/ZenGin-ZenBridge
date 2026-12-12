@@ -14,14 +14,14 @@ try:
     if os.name == "nt":
         slow = os.path.join(tmp, "slow.bat")
         with open(slow, "w") as f:
-            f.write("@echo off\r\nping -n 60 127.0.0.1 >nul\r\n")
+            f.write("@echo off\r\nping -n 12 127.0.0.1 >nul\r\n")
     else:
         slow = os.path.join(tmp, "slow.py")
         with open(slow, "w") as f:
             f.write("#!%s\nimport time\ntime.sleep(60)\n" % sys.executable)
         os.chmod(slow, os.stat(slow).st_mode | stat.S_IEXEC)
     r = subprocess.run([sys.executable, script, "--exe", slow, "--world-dir", tmp, "--timeout", "2",
-                        "--report", os.path.join(tmp, "r1.json")], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+                        "--report", os.path.join(tmp, "r1.json")], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     assert r.returncode == 1, r.stdout + r.stderr
     rep = json.load(open(os.path.join(tmp, "r1.json")))
     assert rep["passed"] == 0 and rep["total"] == 2

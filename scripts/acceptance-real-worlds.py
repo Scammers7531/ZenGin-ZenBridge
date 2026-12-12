@@ -16,6 +16,9 @@ Status wyników: zapis niezweryfikowany na prawdziwych światach pozostaje ekspe
 """
 import argparse, hashlib, json, os, queue, subprocess, sys, threading, time
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 
 class Cli:
     """Proces CLI z limitem czasu odpowiedzi; po przekroczeniu proces jest zabijany i uruchamiany od nowa."""

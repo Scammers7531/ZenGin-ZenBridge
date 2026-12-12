@@ -9,7 +9,12 @@
 import json
 import queue
 import subprocess
+import sys
 import threading
+
+# Windows: konsola cp1252 nie koduje polskich znakow; odpowiedzi serwera sa w UTF-8.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
 class ZenBridgeError(Exception):
