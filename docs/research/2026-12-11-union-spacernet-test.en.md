@@ -318,3 +318,10 @@ See the Polish report for details and next steps.
 - Text search for the string `oCNpc` (grep, binary files): **0 matches** in `OLDWORLD_TEST_IN.ZEN` (input, BIN_SAFE), `NH3_CHK.ZEN` and `TEST_SAVE_CHK.ZEN` (ASCII outputs). `zCVob` appears in all of them. **Confirmed by text search:** the NPC class is not stored in any of the files, so the player is not part of the save. This agrees with steps 31–32: the player is added at load. (The `zCVob` counts in the binary file are approximate and are not used for comparison.)
 - `ASCII_PROPS` in SpacerNET_Union (`reference/SpacerNET_Union/SpacerNET_Union`: `Export.cpp`, `MatManager.cpp`, `Search.cpp`, `SpacerApp.cpp`): used for export, material saving and search, **not** for world save. Spacer's world save (`World.cpp`) uses the `zWLD_SAVE_EDITOR_UNCOMPILED` mode with the regular ASCII archiver. **Confirmed (static test):** the modes differ. Porting `ASCII_PROPS` is not needed for the world save; it would be needed for VOb properties and search, which were not done.
 - Not done: reproducing the step 20 capture order (needs a game run).
+
+## Step 34: reproducing the step 20 capture order (result: failed; the capture is white)
+
+- Run: start the game, `open OLDWORLD_TEST_IN.ZEN` (ok), `screen_clear` (removed=5, left=0), `shot r20.tga`. No camera commands. **Confirmed:** the capture is **white**.
+- Conclusion: the order `open` → `screen_clear` → capture does not show the world. The town image of step 20 came from a different command order that could not be rebuilt from the records in this round. The command is not identified (probably `suppress_menu on` or `drop_menu` before `screen_clear`). **Not confirmed.**
+- Porting `ASCII_PROPS` to read and write VOb properties: **not done** in this round. It needs its own implementation and a test on a copy of the world, with a backup and checksum.
+- Game processes stopped; original game and DevBridge untouched.

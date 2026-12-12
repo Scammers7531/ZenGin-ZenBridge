@@ -365,3 +365,10 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Wyszukiwanie ciągu `oCNpc` (grep, pliki binarne): **0 trafień** w `OLDWORLD_TEST_IN.ZEN` (wejście, BIN_SAFE), `NH3_CHK.ZEN` i `TEST_SAVE_CHK.ZEN` (wyjścia ASCII). Dla porównania `zCVob` występuje we wszystkich. **Potwierdzone tekstowo:** klasa NPC nie jest zapisana w żadnym z plików, więc gracz nie jest częścią zapisu. Wniosek zgodny z krokami 31–32: gracz jest dodawany przy wczytaniu. (Liczby wystąpień `zCVob` w pliku binarnym są przybliżone, nie służą do porównań.)
 - `ASCII_PROPS` w SpacerNET_Union (`reference/SpacerNET_Union/SpacerNET_Union`, `Export.cpp`, `MatManager.cpp`, `Search.cpp`, `SpacerApp.cpp`): używany przy eksporcie, zapisie materiałów i wyszukiwaniu, **nie** przy zapisie świata. Zapis świata w Spacerze (`World.cpp`) korzysta z trybu `zWLD_SAVE_EDITOR_UNCOMPILED` i zapisuje ASCII zwykłym archiwizatorem. **Potwierdzone (test statyczny):** różnica trybów. Przeniesienie `ASCII_PROPS` do ZenBridge nie jest potrzebne do zapisu świata; byłoby potrzebne do właściwości VObów i wyszukiwania, czego nie zrobiono.
 - Nie zrobione: odtworzenie kolejności zrzutu z kroku 20 (wymaga uruchomienia gry).
+
+## Krok 34: odtworzenie kolejności zrzutu z kroku 20 (wynik: nieudane; zrzut biały)
+
+- Przebieg: start gry, `open OLDWORLD_TEST_IN.ZEN` (ok), `screen_clear` (removed=5, left=0), `shot r20.tga`. Bez poleceń kamery. **Potwierdzone:** zrzut **biały**.
+- Wniosek: sama kolejność `open` → `screen_clear` → zrzut nie daje obrazu świata. Obraz miasta z kroku 20 powstał przy innej kolejności poleceń, której nie udało się odtworzyć z zapisów w tej rundzie. Nie ustalono, które polecenie tam było (prawdopodobnie `suppress_menu on` lub `drop_menu` przed `screen_clear`). **Nie potwierdzone.**
+- Port `ASCII_PROPS` do odczytu/zapisu właściwości VObów: **nie zrobiony** w tej rundzie. Wymaga osobnej implementacji i testu z kopią świata, z kopią zapasową i sumą kontrolną.
+- Procesy gry zamknięte; oryginał i DevBridge nietknięte.
