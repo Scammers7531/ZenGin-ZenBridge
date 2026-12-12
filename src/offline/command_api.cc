@@ -890,6 +890,51 @@ std::vector<CommandSpec> build_commands() {
 		    return import_obj_to_msh(p.str("path"), p.str("output"), ip);
 	    });
 
+	add("changeset_create", "Zestaw zmian A->B (format zenbridge-changeset-1): dodania, usunięcia, zmiany pól/właściwości, rodzica i WayNetu między dwiema sesjami; opcjonalnie zapis do NOWEGO pliku JSON (output). Tylko odczyt światów.",
+	    {req("base_session", S, "Sesja bazowa (A)"), req("target_session", S, "Sesja docelowa (B)"), opt("include_waynet", B, "Uwzględnij WayNet (domyślnie true)"),
+	     opt("tolerance", N, "Tolerancja liczb przy porównaniu (domyślnie 0.001)"), opt("output", S, "Nowy plik .json (bez nadpisywania)"),
+	     opt("preview_limit", I, "Ile operacji zwrócić w odpowiedzi, gdy output podano (domyślnie 50)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    auto fa = api.session_map().find(p.str("base_session")), fb = api.session_map().find(p.str("target_session"));
+		    if (fa == api.session_map().end()) throw OfflineError("unknown_session", "nieznana sesja bazowa", {{"session", p.str("base_session")}});
+		    if (fb == api.session_map().end()) throw OfflineError("unknown_session", "nieznana sesja docelowa", {{"session", p.str("target_session")}});
+		    auto cs = WorldSession::changeset_create(*fa->second, *fb->second, p.boolean("include_waynet", true), p.number("tolerance", 0.001));
+		    if (auto out = p.opt_str("output")) {
+			    std::filesystem::path path(*out);
+			    std::error_code ec;
+			    if (std::filesystem::exists(path, ec)) throw OfflineError("output_exists", "plik zestawu zmian już istnieje; nie nadpisujemy", {{"output", *out}});
+			    std::ofstream f(path, std::ios::binary);
+			    if (!f) throw OfflineError("write_failed", "nie można utworzyć pliku zestawu zmian", {{"output", *out}});
+			    f << cs.dump(1);
+			    f.close();
+			    if (!f) { std::filesystem::remove(path, ec); throw OfflineError("write_failed", "zapis zestawu zmian nie powiódł się"); }
+			    auto limit = static_cast<size_t>(std::max<int64_t>(p.integer("preview_limit", 50), 0));
+			    json preview = json::array();
+			    for (size_t i = 0; i < cs["ops"].size() && i < limit; ++i) preview.push_back(cs["ops"][i]);
+			    cs["ops"] = preview;
+			    cs["output"] = *out;
+			    cs["ops_truncated_in_response"] = cs["op_count"].get<size_t>() > limit;
+		    }
+		    return cs;
+	    });
+
+	add("changeset_apply", "Stosuje zestaw zmian (changeset: obiekt albo plik path) w sesji edycji: atomowo, jedno cofnięcie, wykrywanie konfliktów (skip | abort), wybór podzbioru (only), dry_run.",
+	    {req("session", S, "Sesja docelowa (z aktywną sesją edycji)"), opt("changeset", O, "Zestaw zmian"), opt("path", S, "Plik JSON z zestawem zmian"),
+	     opt("dry_run", B, "Tylko raport (zmiany są cofane)"), opt("on_conflict", S, "skip (domyślnie) | abort"),
+	     opt("only", O, "{indices?:[...], kinds?:[add|remove|set|reparent|wp_add|wp_remove|wp_set|edge_add|edge_remove], key_prefix?}")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    json cs;
+		    if (p.has("changeset")) cs = p.raw("changeset");
+		    else if (auto path = p.opt_str("path")) {
+			    std::error_code ec;
+			    if (!std::filesystem::is_regular_file(*path, ec) || std::filesystem::file_size(*path, ec) > 256ull * 1024 * 1024) throw OfflineError("invalid_params", "brak pliku zestawu zmian albo jest zbyt duży");
+			    std::ifstream f(*path, std::ios::binary);
+			    cs = json::parse(f, nullptr, false);
+			    if (cs.is_discarded()) throw OfflineError("invalid_changeset", "plik nie jest poprawnym JSON");
+		    } else throw OfflineError("invalid_params", "podaj changeset albo path");
+		    return api.session(p).changeset_apply(cs, p.boolean("dry_run", false), p.opt_str("on_conflict").value_or("skip"), p.has("only") ? p.raw("only") : json(nullptr));
+	    });
+
 	add("find_near", "VOby w promieniu od punktu, posortowane od najbliższego (z polem distance).",
 	    {req("session", S, "Identyfikator sesji"), req("center", V, "Środek"), req("radius", N, "Promień"),
 	     opt("type", S, "Typ VOb"), opt("limit", I, "Maks. wyników (domyślnie 100)")},
@@ -1423,7 +1468,7 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 		// Wsad atomowy obejmuje wyłącznie zmiany w jednej sesji. Polecenia, które zamykają sesję, otwierają nowe,
 		// zapisują na dysk lub zmieniają stan poza sesją, nie dają się cofnąć, więc odrzucamy cały wsad przed wykonaniem.
 		static const std::set<std::string> kNotUndoable = {"close_world", "open_world", "asset_mount", "asset_extract", "asset_export",
-		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "export_region_prefab", "export_mesh_obj", "import_obj_model", "save_experimental",
+		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "export_region_prefab", "export_mesh_obj", "import_obj_model", "changeset_create", "save_experimental",
 		                                                   // sterowanie historią i sesją edycji: wsad atomowy sam nią zarządza
 		                                                   "begin_edit", "commit_edit", "rollback_edit", "undo", "redo",
 		                                                   // globalny stan API

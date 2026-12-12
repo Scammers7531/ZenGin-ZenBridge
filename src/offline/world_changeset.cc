@@ -109,7 +109,7 @@ json WorldSession::changeset_create(const WorldSession& a, const WorldSession& b
 		std::set<std::pair<std::string, std::string>> xa, xb;
 		auto edge_set = [](const json& w, std::set<std::pair<std::string, std::string>>& out) {
 			for (auto const& e : w["edges"]) {
-				auto x = e[0].get<std::string>(), y = e[1].get<std::string>();
+				auto x = e["a"].get<std::string>(), y = e["b"].get<std::string>();
 				out.insert(x < y ? std::make_pair(x, y) : std::make_pair(y, x));
 			}
 		};

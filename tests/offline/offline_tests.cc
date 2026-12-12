@@ -3417,3 +3417,60 @@ TEST_CASE("stage 11: original-world rotation drift is accepted as legacy data, n
 	fs::remove(bout);
 	CHECK_THROWS_AS(bad->save_experimental(bout), OfflineError);
 }
+
+TEST_CASE("stage 11: changeset A->B round-trips onto a copy of A, detects conflicts, supports selective apply and dry run") {
+	auto a = WorldSession::open("a", make_fixture("cs_a.zen"));
+	auto b = WorldSession::open("b", make_fixture("cs_b.zen"));
+	b->begin_edit();
+	b->add_object("zCVob", "NEW_ONE", {1, 2, 3}, std::nullopt, std::string("NEW.3DS"), std::nullopt);
+	auto chest = b->find_vobs(std::string("CHEST"), std::nullopt, std::nullopt, 5, 0)["objects"][0]["id"].get<std::string>();
+	b->move_object(chest, {50, 0, 0}, false, false);
+	auto flag = b->find_vobs(std::string("FLAG"), std::nullopt, std::nullopt, 5, 0)["objects"][0]["id"].get<std::string>();
+	b->remove_object(flag, false);
+	b->add_waypoint("WP_NEW", {3, 0, 3}, {0, 0, 1}, true);
+	b->connect_waypoints("WP_NEW", "WP_A");
+	b->commit_edit();
+
+	auto cs = WorldSession::changeset_create(*a, *b, true, 1e-3);
+	std::map<std::string, int> kinds;
+	for (auto const& o : cs["ops"]) kinds[o["op"].get<std::string>()]++;
+	CHECK(kinds["add"] == 1);
+	CHECK(kinds["remove"] == 1);
+	CHECK(kinds["set"] >= 1);
+	CHECK(kinds["wp_add"] == 1);
+	CHECK(kinds["edge_add"] == 1);
+	CHECK(cs["format"] == "zenbridge-changeset-1");
+
+	auto target = WorldSession::open("t", make_fixture("cs_t.zen"));
+	CHECK_THROWS_AS(target->changeset_apply(cs, false, "skip", nullptr), OfflineError); // brak sesji edycji
+	target->begin_edit();
+	auto before = target->fingerprint();
+	auto dry = target->changeset_apply(cs, true, "skip", nullptr);
+	CHECK(dry["conflict_count"] == 0);
+	CHECK(dry["applied_count"].get<size_t>() == cs["op_count"].get<size_t>());
+	CHECK(target->fingerprint() == before); // dry_run cofnięty
+	// Zastosowanie wybranych zmian: tylko usunięcie.
+	auto only_remove = target->changeset_apply(cs, false, "skip", json {{"kinds", {"remove"}}});
+	CHECK(only_remove["applied_count"] == 1);
+	target->undo(1);
+	CHECK(target->fingerprint() == before);
+	auto full = target->changeset_apply(cs, false, "skip", nullptr);
+	CHECK(full["conflict_count"] == 0);
+	// Stan końcowy odpowiada B (odcisk bez numerów sesji).
+	auto diff = WorldSession::changeset_create(*target, *b, true, 1e-3);
+	CHECK(diff["op_count"] == 0);
+	// Ponowne zastosowanie: konflikty (dodany już istnieje, usunięty nie istnieje), nic nie ulega zmianie.
+	auto fp = target->fingerprint();
+	auto again = target->changeset_apply(cs, false, "skip", nullptr);
+	CHECK(again["conflict_count"].get<size_t>() >= 2);
+	CHECK(target->fingerprint() == fp);
+	CHECK_THROWS_AS(target->changeset_apply(cs, false, "abort", nullptr), OfflineError);
+	CHECK(target->fingerprint() == fp);
+	// Konflikt wartości: obiekt zmieniony niezależnie od bazy.
+	target->undo(1);
+	auto tchest = target->find_vobs(std::string("CHEST"), std::nullopt, std::nullopt, 5, 0)["objects"][0]["id"].get<std::string>();
+	target->move_object(tchest, {-7, 0, 0}, false, false);
+	auto conflicted = target->changeset_apply(cs, false, "skip", nullptr);
+	CHECK(conflicted["conflict_count"] == 1);
+	CHECK_THROWS_AS(target->changeset_apply(json {{"format", "x"}, {"ops", json::array()}}, false, "skip", nullptr), OfflineError);
+}
