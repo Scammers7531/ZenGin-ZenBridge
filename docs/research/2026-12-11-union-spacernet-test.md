@@ -195,3 +195,12 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - **Potwierdzone w czystym przebiegu:** `open OLDWORLD_TEST_IN.ZEN` → `world_name=OLDWORLD_TEST_IN`; `state` → `camera=1382B020` (niezerowa); `render` → `{"ok":true,"rendered":true,"render_frames":1}`. Hook `oCGame::RenderBlit` zliczył wywołanie, więc render przez kolejkę działa.
 - **Nie potwierdzone:** rzeczywisty obraz. Zrzut `PrintWindow` po renderze jest czarny, tak jak wcześniej. Czarny zrzut nie dowodzi, że świat się nie narysował, bo DirectX nie trafia do tego zrzutu. Do potwierdzenia potrzebny jest zrzut z bufora DirectX (np. hook na prezentację klatki albo odczyt z tylnego bufora przez mechanizm silnika).
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 15: prawdziwy zrzut z bufora DirectX (wynik: zrzut działa; ekran świata nie potwierdzony)
+
+- Polecenie `shot <plik>` (engine thread): `zrenderer->Vid_GetFrontBufferCopy()` → `ConvertToNewFormat(BGRA_8888)` → zapis TGA. Ta sama metoda co `capturePendingScreenshot` w DevBridge (`src/Diagnostics.ipp:2065`).
+- **Potwierdzone (plik z gry):** `zenbridge-shots\after-open-frame.tga` ma 7 056 018 B = 18 B nagłówek + 1680×1050×4 B. Po konwersji do PNG widać **ekran główny gry** („Noc Kruka”, „Union 1.0m”). Zrzut DirectX działa, zwykły `PrintWindow` był czarny z powodu DirectX.
+- Menu zamyka się w `close_menu`: `Leave()` wywołane 8 razy, wskaźnik aktywnego menu bez zmian (`27C7E9B8`), ale zrzut po tym pokazuje scenę bez nakładki menu.
+- **Nie potwierdzone:** czy ta scena to wczytany świat `OLDWORLD_TEST_IN`, czy tło menu. Tło jest takie samo jak na ekranie menu (ta sama skała i te same trzy postacie), więc najprawdopodobniej to tło menu, a świat nie jest renderowany. Rozstrzygnięcie wymaga sprawdzenia, czy kamera należy do świata (np. przesunięcie kamery albo odczyt VOba znanego z pliku).
+- Następne kroki: (1) ustalić, co zamyka menu w silniku bez zmiany aktywnego menu (DevBridge też nie ma tu gotowego mechanizmu, `Lifecycle.ipp:100` tylko czyta `GetActive`), (2) potwierdzić, czy kamera pokazuje świat, (3) dopiero potem lista VObów i kamera.
+- Procesy zamknięte; oryginalna gra i DevBridge nietknięte.

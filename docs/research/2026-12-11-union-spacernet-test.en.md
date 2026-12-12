@@ -148,3 +148,12 @@ See the Polish report for details and next steps.
 - **Confirmed in a clean run:** `open OLDWORLD_TEST_IN.ZEN` → `world_name=OLDWORLD_TEST_IN`; `state` → `camera=1382B020` (non-zero); `render` → `{"ok":true,"rendered":true,"render_frames":1}`. The `oCGame::RenderBlit` hook counted the call, so rendering through the queue works.
 - **Not confirmed:** the actual image. The `PrintWindow` capture after the render is black, as before. A black capture does not prove the world did not draw, because DirectX output does not reach that capture. A real image needs a DirectX-buffer capture (for example a hook on frame presentation, or a readback from the back buffer).
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 15: a real DirectX-buffer capture (result: capture works; world view not confirmed)
+
+- The `shot <file>` command (engine thread): `zrenderer->Vid_GetFrontBufferCopy()` → `ConvertToNewFormat(BGRA_8888)` → TGA. The same method as `capturePendingScreenshot` in DevBridge (`src/Diagnostics.ipp:2065`).
+- **Confirmed (file from the game):** `zenbridge-shots\after-open-frame.tga` is 7,056,018 B = 18 B header + 1680×1050×4 B. Converted to PNG it shows the **game's main menu** ("Noc Kruka", "Union 1.0m"). The DirectX capture works; the plain `PrintWindow` capture was black because of DirectX.
+- `close_menu` calls `Leave()` 8 times; the active menu pointer does not change (`27C7E9B8`), but the next frame shows the 3D scene without the menu overlay.
+- **Not confirmed:** whether this scene is the loaded world `OLDWORLD_TEST_IN` or the menu backdrop. The backdrop matches the menu screenshot (same rock pillar, same three figures), so it is most likely the menu background, and the world is not drawn. Settling it needs a check of which camera and world the frame uses (for example, moving the camera or reading a known VOb from the file).
+- Next: (1) find what hides the menu without changing the active menu (DevBridge has no ready mechanism here: `Lifecycle.ipp:100` only reads `GetActive`); (2) confirm the camera shows the world; (3) only then the VOb list and camera control.
+- Processes stopped; original game and DevBridge untouched.

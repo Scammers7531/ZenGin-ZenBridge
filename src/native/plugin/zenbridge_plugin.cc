@@ -19,7 +19,9 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstdint>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -78,6 +80,8 @@ HOOKSPACE(Gothic_II_Addon, GetGameVersion() == Engine_G2A);
 #include "ZenGin/Gothic_II_Addon/API/zMenu.h"
 #include "ZenGin/Gothic_II_Addon/API/oGameManager.h"
 #include "ZenGin/Gothic_II_Addon/API/oWorld.h"
+#include "ZenGin/Gothic_II_Addon/API/zRenderer.h"
+#include "ZenGin/Gothic_II_Addon/API/zTexConvert.h"
 
 namespace GOTHIC_NAMESPACE {
 
@@ -97,6 +101,45 @@ unsigned long g_menuRenders = 0;
 DWORD g_lastCommandPoll = 0;
 bool g_commandsEnabled = true;
 bool g_inCommand = false;  // loading a world calls RenderBlit again; never re-enter
+
+// Copies the renderer's front buffer to an uncompressed TGA (same method as DevBridge
+// capturePendingScreenshot: zrenderer->Vid_GetFrontBufferCopy, then BGRA_8888 pixels).
+// Returns "" on success, otherwise an error code. Runs on the engine thread only.
+std::string CaptureFrontBufferTga(const std::string& file) {
+  if (file.empty() || file.find_first_of("\\/:") != std::string::npos || file.find("..") != std::string::npos)
+    return "bad_file_name";
+  if (!zrenderer) return "renderer_unavailable";
+  std::unique_ptr<zCTextureConvert> image(zrenderer->CreateTextureConvert());
+  if (!image) return "create_texture_convert_failed";
+  if (!zrenderer->Vid_GetFrontBufferCopy(*image)) return "front_buffer_copy_failed";
+  image->ConvertToNewFormat(zRND_TEX_FORMAT_BGRA_8888);
+  const zCTextureInfo info = image->GetTextureInfo();
+  if (info.sizeX <= 0 || info.sizeY <= 0 || info.sizeX > 65535 || info.sizeY > 65535 ||
+      info.texFormat != zRND_TEX_FORMAT_BGRA_8888)
+    return "unsupported_buffer";
+  std::vector<unsigned char> pixels(static_cast<std::size_t>(info.sizeX) * info.sizeY * 4);
+  if (!image->CopyTextureDataTo(0, pixels.data(), info.sizeX * 4)) return "copy_pixels_failed";
+
+  unsigned char header[18] = {};
+  header[2] = 2;  // uncompressed true-color
+  header[12] = static_cast<unsigned char>(info.sizeX & 0xff);
+  header[13] = static_cast<unsigned char>((info.sizeX >> 8) & 0xff);
+  header[14] = static_cast<unsigned char>(info.sizeY & 0xff);
+  header[15] = static_cast<unsigned char>((info.sizeY >> 8) & 0xff);
+  header[16] = 32;
+  header[17] = 0x28;  // 8 alpha bits, top-left origin
+
+  const std::string dir = PluginFolderFile("zenbridge-shots");
+  CreateDirectoryA(dir.c_str(), nullptr);
+  const std::string path = dir + "\\" + file;
+  HANDLE f = CreateFileA(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (f == INVALID_HANDLE_VALUE) return "save_open_failed";
+  DWORD written = 0;
+  WriteFile(f, header, sizeof(header), &written, nullptr);
+  WriteFile(f, pixels.data(), static_cast<DWORD>(pixels.size()), &written, nullptr);
+  CloseHandle(f);
+  return "";
+}
 
 std::string CurrentWorldName() {
   oCGame* game = ogame;
@@ -166,6 +209,39 @@ void ProcessCommandOnEngineThread() {
       g_inCommand = false;
       wsprintfA(resp, "{\"ok\":true,\"command\":\"render\",\"rendered\":true,\"render_frames\":%u}",
                 static_cast<unsigned>(g_frames));
+    }
+  } else if (cmd == "close_menu") {
+    // Leaves the active zCMenu (the main menu) so the game session is drawn without it.
+    // Engine thread only. Up to 8 steps; reports how many menus were left and what remains.
+    zCMenu* before = zCMenu::GetActive();
+    int left = 0;
+    for (int i = 0; i < 8; ++i) {
+      zCMenu* menu = zCMenu::GetActive();
+      if (!menu) break;
+      menu->Leave();
+      ++left;
+    }
+    zCMenu* after = zCMenu::GetActive();
+    wsprintfA(resp,
+              "{\"ok\":true,\"command\":\"close_menu\",\"left\":%d,\"active_before\":\"%08X\",\"active_after\":\"%08X\"}",
+              left, static_cast<unsigned>(reinterpret_cast<uintptr_t>(before)),
+              static_cast<unsigned>(reinterpret_cast<uintptr_t>(after)));
+  } else if (cmd.rfind("shot ", 0) == 0) {
+    // Render one frame, then copy the front buffer to a TGA file (engine thread).
+    const std::string file = cmd.substr(5);
+    oCGame* game = ogame;
+    if (!game || !game->GetGameWorld() || !game->GetCamera()) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"shot\",\"error\":\"no_world_or_camera\"}");
+    } else {
+      g_inCommand = true;
+      game->Render();
+      game->RenderBlit();
+      const std::string err = CaptureFrontBufferTga(file);
+      g_inCommand = false;
+      if (err.empty())
+        wsprintfA(resp, "{\"ok\":true,\"command\":\"shot\",\"file\":\"zenbridge-shots\\\\%s\"}", file.c_str());
+      else
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"shot\",\"error\":\"%s\"}", err.c_str());
     }
   } else {
     wsprintfA(resp, "{\"ok\":false,\"error\":\"unknown_command\",\"command\":\"%s\"}", cmd.c_str());
