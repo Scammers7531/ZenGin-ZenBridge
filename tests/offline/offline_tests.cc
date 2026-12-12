@@ -3474,3 +3474,117 @@ TEST_CASE("stage 11: changeset A->B round-trips onto a copy of A, detects confli
 	CHECK(conflicted["conflict_count"] == 1);
 	CHECK_THROWS_AS(target->changeset_apply(json {{"format", "x"}, {"ops", json::array()}}, false, "skip", nullptr), OfflineError);
 }
+
+TEST_CASE("stage 11: several .DAT files are loaded together; lookups span all files and a failed batch load changes nothing") {
+	CommandApi api;
+	api.set_verifier_path(ZENBRIDGE_VERIFIER_EXE);
+	auto a = make_dat("multi_a.dat");
+	auto bd = temp_dir() / "multi_dir";
+	fs::create_directories(bd);
+	fs::copy_file(make_dat("multi_b_src.dat"), bd / "particlefx.dat", fs::copy_options::overwrite_existing); // mała litera: katalog dopasowuje bez względu na wielkość
+	fs::copy_file(a, bd / "GOTHIC.DAT", fs::copy_options::overwrite_existing);
+	auto r = api.execute({{"command", "script_load_dir"}, {"params", {{"dir", bd.string()}}}});
+	REQUIRE(r["ok"] == true);
+	CHECK(r["result"]["loaded_files"] == 2);
+	CHECK(r["result"]["not_found"].size() == 8);
+	CHECK(api.execute({{"command", "script_list"}, {"params", json::object()}})["result"]["loaded_files"] == 2);
+	// Wyniki ze wszystkich plików z polem source.
+	auto f = api.execute({{"command", "script_find"}, {"params", {{"class_name", "C_ITEM"}}}});
+	CHECK(f["result"]["matched"] == 2);
+	CHECK(f["result"]["files"] == 2);
+	CHECK(f["result"]["items"][0].contains("source"));
+	// Ponowne wczytanie tej samej ścieżki zastępuje, nie dubluje.
+	api.execute({{"command", "script_load"}, {"params", {{"path", (bd / "GOTHIC.DAT").string()}}}});
+	CHECK(api.execute({{"command", "script_list"}, {"params", json::object()}})["result"]["loaded_files"] == 2);
+	// Wsadowe wczytanie z uszkodzonym plikiem: nic nie jest dodane.
+	auto bad = api.execute({{"command", "script_load"}, {"params", {{"paths", json::array({a.string(), make_dat("multi_bad.dat", true).string()})}}}});
+	CHECK(bad["error"]["code"] == "script_invalid");
+	CHECK(api.execute({{"command", "script_list"}, {"params", json::object()}})["result"]["loaded_files"] == 2);
+	// Instancja z drugiego pliku jest odnajdywana i uruchamiana w jego VM.
+	auto inst = api.execute({{"command", "script_instance"}, {"params", {{"name", "FIREFX"}, {"dat", "particlefx.dat"}}}});
+	CHECK(inst["error"]["code"] != "script_instance_not_found"); // znaleziony w particlefx.dat (VM na pustym kodzie może zgłosić własny błąd)
+	CHECK(api.execute({{"command", "script_instance"}, {"params", {{"name", "FIREFX"}, {"dat", "brak.dat"}}}})["error"]["code"] == "script_instance_not_found");
+	CHECK(api.execute({{"command", "script_instance"}, {"params", {{"name", "NIE_MA"}}}})["error"]["code"] == "script_instance_not_found");
+	auto un = api.execute({{"command", "script_unload"}, {"params", {{"path", (bd / "particlefx.dat").string()}}}});
+	CHECK(un["result"]["loaded_files"] == 1);
+	CHECK(api.execute({{"command", "script_unload"}, {"params", {{"path", "x.dat"}}}})["error"]["code"] == "not_loaded");
+}
+
+TEST_CASE("stage 11: a pre-existing WayNet self-edge is a warning, does not block saving, is preserved and offered as an unsafe fix") {
+	zenkit::World world;
+	world.world_vobs = {make_vob("LEVEL", 0, 0, 0)};
+	world.way_net = std::make_shared<zenkit::WayNet>();
+	auto mk = [](const char* n, float x) {
+		auto p = std::make_shared<zenkit::WayPoint>();
+		p->name = n;
+		p->position = zenkit::Vec3(x, 0, 0);
+		p->direction = zenkit::Vec3(1, 0, 0);
+		return p;
+	};
+	auto a = mk("WP_A", 0), b = mk("WP_B", 5);
+	world.way_net->points = {a, b};
+	world.way_net->edges = {{a, b}, {a, a}}; // pętla jak w oryginalnym OLDWORLD
+	auto path = temp_dir() / "selfedge11.zen";
+	{
+		std::shared_ptr<zenkit::Object> root(&world, [](zenkit::Object*) {});
+		auto out = zenkit::Write::to(path);
+		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINARY);
+		ar->write_object(root, zenkit::GameVersion::GOTHIC_2);
+	}
+	auto s = WorldSession::open("se", path);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto v = s->validate();
+	CHECK(v["ok"] == true);
+	CHECK(v["counts"]["waynet_self_edge"] == 1);
+	auto d = s->diagnose(false, 0.5f, 50);
+	bool offered = false;
+	for (auto const& f : d["findings"]) if (f["code"] == "waynet_self_edge") { offered = f["fix"]["safe"] == false && f["fix"]["command"] == "disconnect_waypoints"; }
+	CHECK(offered);
+	// Zapis niezmodyfikowanego świata przechodzi, a pętla zostaje (nie jest usuwana automatycznie).
+	auto out = temp_dir() / "selfedge11_out.zen";
+	fs::remove(out);
+	auto saved = s->save_experimental(out);
+	CHECK(saved["verification"].is_object());
+	auto re = WorldSession::open("re", out);
+	CHECK(re->summary()["waynet_edges"] == 2);
+	// Nowych pętli nadal nie tworzymy.
+	re->begin_edit();
+	CHECK_THROWS_AS(re->connect_waypoints("WP_B", "WP_B"), OfflineError);
+	// Świadome usunięcie (naprawa niebezpieczna) działa i jest cofalne.
+	re->disconnect_waypoints("WP_A", "WP_A");
+	CHECK(re->summary()["waynet_edges"] == 1);
+	re->undo(1);
+	CHECK(re->summary()["waynet_edges"] == 2);
+}
+
+TEST_CASE("stage 11: many rotations never worsen a matrix beyond its baseline; a tiny repeated skew is rejected, not accumulated") {
+	auto s = WorldSession::open("g", make_drift_fixture("drift11_many.zen", 1.00125f));
+	auto deviation = [&](const json& r) { // max |R^T R - I| z wiersza-po-wierszu (rotation_json: m[i*3+j])
+		double dev = 0;
+		for (int a = 0; a < 3; ++a)
+			for (int b = 0; b < 3; ++b) {
+				double dot = 0;
+				for (int k = 0; k < 3; ++k) dot += r[k * 3 + a].get<double>() * r[k * 3 + b].get<double>();
+				dev = std::max(dev, std::fabs(dot - (a == b ? 1.0 : 0.0)));
+			}
+		return dev;
+	};
+	auto drift = s->find_vobs(std::string("DRIFT"), std::nullopt, std::nullopt, 5, 0)["objects"][0]["id"].get<std::string>();
+	auto ok = s->find_vobs(std::string("OK"), std::nullopt, std::nullopt, 5, 0)["objects"][0]["id"].get<std::string>();
+	double d0 = deviation(s->get_object(drift)["rotation"]);
+	s->begin_edit();
+	for (int i = 0; i < 600; ++i) {
+		s->rotate_object(drift, {0.3, 1, 0.2}, 7.0);
+		s->rotate_object(ok, {0.3, 1, 0.2}, 7.0);
+	}
+	CHECK(deviation(s->get_object(drift)["rotation"]) <= d0 + 1.5e-4);
+	CHECK(deviation(s->get_object(ok)["rotation"]) <= 1.0e-3);
+	CHECK(s->validate()["ok"] == true);
+	// Ręczne ustawienie nieco gorszej macierzy niż baza jest odrzucane (nie można "dokręcać" odchylenia małymi krokami).
+	auto cur = s->get_object(drift)["rotation"];
+	json worse = cur;
+	for (auto& x : worse) x = x.get<double>() * 1.01;
+	CHECK_THROWS_AS(s->set_property(drift, "rotation", worse), OfflineError);
+	s->rollback_edit();
+	CHECK(deviation(s->get_object(drift)["rotation"]) == doctest::Approx(d0));
+}

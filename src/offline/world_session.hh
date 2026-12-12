@@ -367,6 +367,8 @@ private:
 	std::unordered_map<const zenkit::VirtualObject*, std::string> id_of_;
 	std::map<std::string, std::shared_ptr<zenkit::VirtualObject>> by_id_;
 	std::unordered_map<const zenkit::VirtualObject*, const zenkit::VirtualObject*> parent_of_;
+	/// Odchylenie macierzy obrotu obiektu przy pierwszej edycji w sesji (granica dla narastania błędu przy wielu edycjach).
+	std::unordered_map<const zenkit::VirtualObject*, float> rotation_baseline_;
 	uint64_t next_id_ = 1;
 	std::filesystem::path verifier_;
 	unsigned verify_timeout_ms_ = 120000;

@@ -33,6 +33,7 @@ public:
 	                                  size_t limit, size_t offset) const;
 	[[nodiscard]] bool has_instance_of(const std::string& name, const std::string& class_name) const;
 	[[nodiscard]] bool has_function(const std::string& name) const;
+	[[nodiscard]] bool has_instance(const std::string& name) const;
 
 private:
 	std::filesystem::path path_;

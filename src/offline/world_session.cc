@@ -193,13 +193,21 @@ bool rotation_corrupt(const zenkit::Mat3& m) {
 
 // Edycja obiektu o zastanym odchyleniu: wynik nie może być gorszy niż dane wejściowe (obrót nie pogarsza ortonormalności),
 // a macierz bez odchylenia musi spełniać ścisłą tolerancję. Macierzy oryginalnych obiektów nie normalizujemy.
-void validate_rotation_edit(const zenkit::Mat3& next, const zenkit::Mat3& prev) {
+// Dopuszczalny wzrost odchylenia ponad wartość zastaną (błąd zaokrągleń kolejnych mnożeń float); stały próg bezwzględny,
+// więc wiele edycji nie może pogarszać macierzy stopniowo ponad `baseline + kRotationDriftSlack`.
+constexpr float kRotationDriftSlack = 1.0e-4f;
+
+// Edycja obiektu o zastanym odchyleniu: wynik nie może przekroczyć odchylenia bazowego (z pierwszej edycji obiektu) o więcej niż
+// kRotationDriftSlack; macierz bez odchylenia musi spełniać ścisłą tolerancję. Macierzy oryginalnych obiektów nie normalizujemy.
+// `baseline` jest zapamiętywane w sesji dla obiektu (0 = jeszcze brak).
+void validate_rotation_edit(const zenkit::Mat3& next, const zenkit::Mat3& prev, float& baseline) {
 	float dn = rotation_deviation(next);
 	float dp = rotation_deviation(prev);
 	if (!std::isfinite(dn)) throw OfflineError("invalid_rotation", "macierz obrotu zawiera NaN/inf");
+	if (baseline <= 0 && std::isfinite(dp)) baseline = std::max(dp, kOrthoTolerance);
 	if (dn <= kOrthoTolerance) return;
-	if (std::isfinite(dp) && dp > kOrthoTolerance && !rotation_corrupt(prev) && !rotation_corrupt(next) && dn <= dp * 1.05f + 1e-6f) return;
-	throw OfflineError("invalid_rotation", "macierz obrotu nie jest ortonormalna", {{"deviation", dn}, {"previous_deviation", dp}});
+	if (std::isfinite(dp) && dp > kOrthoTolerance && !rotation_corrupt(prev) && !rotation_corrupt(next) && dn <= baseline + kRotationDriftSlack) return;
+	throw OfflineError("invalid_rotation", "macierz obrotu nie jest ortonormalna", {{"deviation", dn}, {"previous_deviation", dp}, {"baseline_deviation", baseline}});
 }
 
 std::array<float, 3> array3(const json& j) {
@@ -1358,12 +1366,14 @@ json WorldSession::validate() const {
 				add("error", "waynet", "krawędź wskazuje punkt spoza listy punktów");
 				continue;
 			}
-			if (e.first == e.second) add("error", "wp:" + e.first->name, "krawędź łączy punkt z samym sobą");
+			// Zastana pętla występuje w oryginalnym OLDWORLD.ZEN i zapisuje się poprawnie (zweryfikowany round-trip), więc to ostrzeżenie,
+			// a nie błąd blokujący zapis. Nie usuwamy jej automatycznie; nowe pętle są odrzucane przez connect_waypoints.
+			if (e.first == e.second) add("warning", "wp:" + e.first->name, "krawędź łączy punkt z samym sobą (dane zastane; nie jest usuwana automatycznie)", "waynet_self_edge");
 			const zenkit::WayPoint* lo = e.first.get();
 			const zenkit::WayPoint* hi = e.second.get();
 			if (std::less<const zenkit::WayPoint*> {}(hi, lo)) std::swap(lo, hi);
 			if (!seen.insert({lo, hi}).second) {
-				add("warning", "wp:" + e.first->name, "zduplikowana krawędź do " + e.second->name);
+				add("warning", "wp:" + e.first->name, "zduplikowana krawędź do " + e.second->name, "waynet_duplicate_edge");
 			}
 		}
 	}
@@ -1537,7 +1547,7 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 		std::array<float, 9> a {};
 		for (size_t i = 0; i < 9; ++i) a[i] = value[i].get<float>();
 		auto m = to_mat3(a);
-		validate_rotation_edit(m, obj->rotation);
+		validate_rotation_edit(m, obj->rotation, rotation_baseline_[obj.get()]);
 		before = rotation_json(obj->rotation);
 		obj->rotation = m;
 	} else if (field == "bbox") {
@@ -1667,7 +1677,7 @@ json WorldSession::rotate_object(const std::string& id, const std::array<float, 
 			next.columns[j][static_cast<unsigned>(i)] = static_cast<float>(acc);
 		}
 	}
-	validate_rotation_edit(next, obj->rotation);
+	validate_rotation_edit(next, obj->rotation, rotation_baseline_[obj.get()]);
 	obj->rotation = next;
 	json after = rotation_json(next);
 	push_field_op(obj, fields_before);
@@ -3435,7 +3445,14 @@ json WorldSession::diagnose(bool check_ground, float waypoint_tolerance, size_t 
 	};
 	// 1) Niezmienniki (walidacja) — bez automatycznej naprawy.
 	const json validation = validate();
-	for (auto const& i : validation["issues"]) add(i["severity"].get<std::string>() == "error" ? "error" : "warning", "invariant", i["id"].get<std::string>(), i["message"].get<std::string>());
+	for (auto const& i : validation["issues"]) {
+		json fix = nullptr;
+		if (i.value("code", "") == "waynet_self_edge") {
+			auto name = i["id"].get<std::string>().substr(3); // "wp:<nazwa>"
+			fix = json {{"command", "disconnect_waypoints"}, {"params", {{"a", name}, {"b", name}}}, {"safe", false}};
+		}
+		add(i["severity"].get<std::string>() == "error" ? "error" : "warning", i.value("code", "invariant").c_str(), i["id"].get<std::string>(), i["message"].get<std::string>(), fix);
+	}
 	// 2) Zduplikowane VOby (ten sam typ, nazwa, wizualizacja i pozycja), odwrócony bbox, światła o zerowym zasięgu.
 	std::map<std::string, std::string> seen;
 	visit([&](const VirtualObject& o, const VirtualObject*, int) {
@@ -3818,7 +3835,7 @@ json WorldSession::rotate_group(const json& targets, const std::array<float, 3>&
 					next.columns[j][static_cast<unsigned>(i)] = static_cast<float>(acc);
 				}
 			}
-			validate_rotation_edit(next, o->rotation);
+			validate_rotation_edit(next, o->rotation, rotation_baseline_[o.get()]);
 			json b = json {{"position", vec_json(o->position)}, {"rotation", rotation_json(o->rotation)}};
 			o->position = np;
 			o->rotation = next;

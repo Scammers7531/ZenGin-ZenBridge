@@ -1128,35 +1128,107 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).save_experimental(p.str("output"), bd, fmt == "ascii");
 	    });
 
-	add("script_load", "Wczytuje symbole skryptów Daedalus z pliku .DAT (np. GOTHIC.DAT; tylko odczyt, bez maszyny wirtualnej).",
-	    {req("path", S, "Ścieżka do pliku .DAT")}, false, false, [](CommandApi& api, const Params& p) {
-		    api.set_scripts(ScriptCatalog::load(p.str("path")));
-		    return api.scripts()->summary();
+	add("script_load", "Wczytuje symbole skryptów Daedalus z jednego lub wielu plików .DAT (path albo paths; GOTHIC.DAT, PARTICLEFX.DAT, ...); pliki są dodawane do już wczytanych (ta sama ścieżka zastępuje). Tylko odczyt.",
+	    {opt("path", S, "Ścieżka do pliku .DAT"), opt("paths", A, "Tablica ścieżek .DAT (wszystkie albo żaden)")}, false, false, [](CommandApi& api, const Params& p) {
+		    std::vector<std::string> paths;
+		    if (p.has("paths")) {
+			    if (!p.raw("paths").is_array()) throw OfflineError("invalid_params", "paths musi być tablicą tekstów");
+			    for (auto const& x : p.raw("paths")) {
+				    if (!x.is_string()) throw OfflineError("invalid_params", "paths musi zawierać teksty");
+				    paths.push_back(x.get<std::string>());
+			    }
+		    }
+		    if (p.has("path")) paths.push_back(p.str("path"));
+		    if (paths.empty() || paths.size() > 32) throw OfflineError("invalid_params", "podaj path albo paths (1..32 plików)");
+		    std::vector<ScriptCatalog> loaded; // najpierw wszystkie, potem dodanie: błąd nie zostawia częściowego stanu
+		    for (auto const& path : paths) loaded.push_back(ScriptCatalog::load(path));
+		    json items = json::array();
+		    for (auto& c : loaded) { items.push_back(c.summary()); api.add_script(std::move(c)); }
+		    json out = items.back(); // zgodność wsteczna: podsumowanie ostatniego pliku na najwyższym poziomie
+		    out["loaded"] = items;
+		    out["loaded_files"] = api.scripts().size();
+		    return out;
 	    });
 
-	add("script_find", "Wyszukuje symbole skryptów: instancje klasy (np. C_NPC, C_ITEM, C_PARTICLEFX), funkcje itd. (wymaga script_load).",
+	add("script_load_dir", "Wczytuje wszystkie znane pliki skryptów .DAT z katalogu (GOTHIC, PARTICLEFX, VISUALFX, FIGHT, MENU, SFX, MUSIC, CAMERA, SVM, TEXT — te, które istnieją).",
+	    {req("dir", S, "Katalog z plikami .DAT (np. _work/data/scripts/_compiled)")}, false, false, [](CommandApi& api, const Params& p) {
+		    static const char* kNames[] = {"GOTHIC.DAT", "PARTICLEFX.DAT", "VISUALFX.DAT", "FIGHT.DAT", "MENU.DAT", "SFX.DAT", "MUSIC.DAT", "CAMERA.DAT", "SVM.DAT", "TEXT.DAT"};
+		    std::filesystem::path dir = p.str("dir");
+		    std::error_code ec;
+		    if (!std::filesystem::is_directory(dir, ec)) throw OfflineError("file_not_found", "katalog nie istnieje", {{"dir", dir.string()}});
+		    std::vector<ScriptCatalog> loaded;
+		    json missing = json::array();
+		    for (auto const* n : kNames) {
+			    // Nazwy plików na dysku mogą mieć inną wielkość liter.
+			    std::filesystem::path found;
+			    for (auto const& e : std::filesystem::directory_iterator(dir, ec)) {
+				    auto fn = e.path().filename().string();
+				    std::transform(fn.begin(), fn.end(), fn.begin(), [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
+				    if (fn == n) { found = e.path(); break; }
+			    }
+			    if (found.empty()) { missing.push_back(n); continue; }
+			    loaded.push_back(ScriptCatalog::load(found));
+		    }
+		    if (loaded.empty()) throw OfflineError("file_not_found", "w katalogu nie ma znanych plików .DAT", {{"dir", dir.string()}});
+		    json items = json::array();
+		    for (auto& c : loaded) { items.push_back(c.summary()); api.add_script(std::move(c)); }
+		    return json {{"loaded", items}, {"not_found", missing}, {"loaded_files", api.scripts().size()}};
+	    });
+
+	add("script_list", "Lista wczytanych plików skryptów (.DAT).", {}, false, false, [](CommandApi& api, const Params&) {
+		    json items = json::array();
+		    for (auto const& c : api.scripts()) items.push_back(c.summary());
+		    return json {{"loaded_files", items.size()}, {"files", items}};
+	    });
+
+	add("script_unload", "Zwalnia wczytane skrypty: wskazany plik (path) albo wszystkie.",
+	    {opt("path", S, "Plik .DAT do zwolnienia (domyślnie wszystkie)")}, false, false, [](CommandApi& api, const Params& p) {
+		    if (!p.has("path")) { api.clear_scripts(); return json {{"loaded_files", 0}}; }
+		    // Zwolnienie jednej ścieżki: przeładowanie pozostałych (katalogi nie mają usuwania pojedynczego).
+		    auto target = std::filesystem::path(p.str("path")).lexically_normal().string();
+		    std::vector<std::filesystem::path> keep;
+		    bool found = false;
+		    for (auto const& c : api.scripts()) {
+			    if (c.path().lexically_normal().string() == target) found = true; else keep.push_back(c.path());
+		    }
+		    if (!found) throw OfflineError("not_loaded", "ten plik nie jest wczytany", {{"path", p.str("path")}});
+		    api.clear_scripts();
+		    for (auto const& k : keep) api.add_script(ScriptCatalog::load(k));
+		    return json {{"loaded_files", api.scripts().size()}};
+	    });
+
+	add("script_find", "Wyszukuje symbole skryptów we wszystkich wczytanych plikach .DAT: instancje klasy (np. C_NPC, C_ITEM, C_PARTICLEFX), funkcje itd. (wymaga script_load).",
 	    {opt("class_name", S, "Klasa instancji, np. C_ITEM"), opt("type", S, "Typ symbolu: INSTANCE, FUNCTION, CLASS, ..."),
 	     opt("name_contains", S, "Fragment nazwy (bez wielkości liter)"), opt("limit", I, "Limit (domyślnie 100, maks. 5000)"),
 	     opt("offset", I, "Pominięte wyniki")},
 	    false, false, [](CommandApi& api, const Params& p) {
-		    if (!api.scripts()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
+		    if (api.scripts().empty()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
 		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 5000));
 		    auto offset = static_cast<size_t>(std::max<int64_t>(p.integer("offset", 0), 0));
-		    return api.scripts()->find(p.opt_str("class_name").value_or(""), p.opt_str("type").value_or(""),
-		                               p.opt_str("name_contains").value_or(""), limit, offset);
+		    size_t matched = 0;
+		    json items = json::array();
+		    for (auto const& c : api.scripts()) {
+			    auto r = c.find(p.opt_str("class_name").value_or(""), p.opt_str("type").value_or(""), p.opt_str("name_contains").value_or(""), offset + limit, 0);
+			    matched += r["matched"].get<size_t>();
+			    for (auto it : r["items"]) { it["source"] = c.path().filename().string(); items.push_back(std::move(it)); }
+		    }
+		    json page = json::array();
+		    for (size_t i = offset; i < items.size() && page.size() < limit; ++i) page.push_back(items[i]);
+		    return json {{"matched", matched}, {"items", page}, {"files", api.scripts().size()}};
 	    });
 
-	add("script_instance", "Wartości pól instancji skryptu (przedmiot, NPC, efekt PFX itd.) z konstruktora w maszynie wirtualnej ZenKit; w procesie potomnym (wymaga script_load).",
-	    {req("name", S, "Nazwa instancji, np. ITMW_1H_SWORD_01 albo FIREPFX")}, false, false, [](CommandApi& api, const Params& p) {
-		    if (!api.scripts()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
-		    return api.run_script_instance(p.str("name"));
+	add("script_instance", "Wartości pól instancji skryptu (przedmiot, NPC, efekt PFX itd.) z konstruktora w maszynie wirtualnej ZenKit; w procesie potomnym. Szuka w wczytanych .DAT (opcjonalnie dat = nazwa pliku).",
+	    {req("name", S, "Nazwa instancji, np. ITMW_1H_SWORD_01 albo FIREPFX"), opt("dat", S, "Nazwa lub ścieżka pliku .DAT, gdy instancja występuje w kilku")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    if (api.scripts().empty()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
+		    return api.run_script_instance(p.str("name"), p.opt_str("dat").value_or(""));
 	    });
 
 	add("script_instance_to_daedalus", "Generuje tekst instancji Daedalus (.d) z pól instancji odczytanych z VM, z opcjonalnymi nadpisaniami (overrides) — do edycji PFX/przedmiotów/NPC poza grą.",
 	    {req("name", S, "Nazwa instancji źródłowej"), opt("new_name", S, "Nazwa generowanej instancji (domyślnie ta sama)"),
 	     opt("overrides", O, "Pola do zmiany: {NAZWAPOLA: wartość}; typ musi zgadzać się z odczytanym")},
 	    false, false, [](CommandApi& api, const Params& p) {
-		    if (!api.scripts()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
+		    if (api.scripts().empty()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
 		    auto inst = api.run_script_instance(p.str("name"));
 		    auto fields = inst["fields"];
 		    auto ov = p.object_or_empty("overrides");
@@ -1201,7 +1273,7 @@ std::vector<CommandSpec> build_commands() {
 	add("check_world_scripts", "Sprawdza referencje świata do skryptów: instancje przedmiotów/NPC, funkcje wyzwalaczy i obiektów, efekty PFX (wymaga script_load).",
 	    {req("session", S, "Identyfikator sesji"), opt("limit", I, "Limit zgłoszeń (domyślnie 200)")}, false, false,
 	    [](CommandApi& api, const Params& p) {
-		    if (!api.scripts()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
+		    if (api.scripts().empty()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
 		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 200), 1, 100000));
 		    auto refs = api.session(p).script_references();
 		    json missing = json::array();
@@ -1210,13 +1282,14 @@ std::vector<CommandSpec> build_commands() {
 			    ++checked;
 			    auto name = r["value"].get<std::string>();
 			    auto expect = r["expect"].get<std::string>();
-			    bool ok = expect == "FUNCTION" ? api.scripts()->has_function(name) : api.scripts()->has_instance_of(name, expect);
+			    bool ok = expect == "FUNCTION" ? api.scripts_have_function(name) : api.scripts_have_instance_of(name, expect);
 			    if (!ok) {
 				    ++missing_total;
 				    if (missing.size() < limit) missing.push_back(r);
 			    }
 		    }
-		    return json {{"checked", checked}, {"missing_count", missing_total}, {"missing", missing}};
+		    return json {{"checked", checked}, {"missing_count", missing_total}, {"missing", missing}, {"script_files", api.scripts().size()},
+		                 {"note", "sprawdzane we wszystkich wczytanych plikach .DAT; efekty C_PARTICLEFX są w PARTICLEFX.DAT, więc załaduj też ten plik (script_load_dir)"}};
 	    });
 
 	add("compare_worlds", "Porównuje dwa światy (tylko odczyt): typy, nazwy, pozycje, WayNet, geometria.",
@@ -1242,13 +1315,37 @@ json CommandApi::catalog() const {
 	return json {{"api_version", kApiVersion}, {"protocol", kProtocol}, {"commands", list}};
 }
 
-json CommandApi::run_script_instance(const std::string& name) {
+void CommandApi::add_script(ScriptCatalog c) {
+	auto key = c.path().lexically_normal().string();
+	for (auto& e : scripts_) {
+		if (e.path().lexically_normal().string() == key) { e = std::move(c); return; }
+	}
+	scripts_.push_back(std::move(c));
+}
+
+bool CommandApi::scripts_have_function(const std::string& name) const {
+	return std::any_of(scripts_.begin(), scripts_.end(), [&](ScriptCatalog const& c) { return c.has_function(name); });
+}
+
+bool CommandApi::scripts_have_instance_of(const std::string& name, const std::string& class_name) const {
+	return std::any_of(scripts_.begin(), scripts_.end(), [&](ScriptCatalog const& c) { return c.has_instance_of(name, class_name); });
+}
+
+json CommandApi::run_script_instance(const std::string& name, const std::string& dat) {
+	// Wybór pliku .DAT: wskazany albo pierwszy zawierający instancję o tej nazwie (każdy plik to osobna VM).
+	const ScriptCatalog* chosen = nullptr;
+	for (auto const& c : scripts_) {
+		if (!dat.empty()) {
+			if (c.path().filename().string() == std::filesystem::path(dat).filename().string()) { chosen = &c; break; }
+		} else if (c.has_instance(name)) { chosen = &c; break; }
+	}
+	if (!chosen) throw OfflineError("script_instance_not_found", "żaden wczytany plik .DAT nie zawiera tej instancji", {{"name", name}, {"dat", dat}});
 	std::error_code ec;
 	if (verifier_.empty() || !std::filesystem::exists(verifier_, ec)) {
 		throw OfflineError("verifier_unavailable", "uruchomienie VM wymaga procesu potomnego (zenbridge-offline)", {{"verifier", verifier_.string()}});
 	}
 	auto tmp = std::filesystem::temp_directory_path(ec) / ("zenbridge_script_" + std::to_string(next_session_++) + ".json");
-	auto proc = run_process(verifier_, {"--script-instance", scripts_->path().string(), name}, tmp, open_timeout_ms_, std::uint64_t(child_memory_mb_) << 20);
+	auto proc = run_process(verifier_, {"--script-instance", chosen->path().string(), name}, tmp, open_timeout_ms_, std::uint64_t(child_memory_mb_) << 20);
 	json out;
 	{
 		std::ifstream in(tmp);

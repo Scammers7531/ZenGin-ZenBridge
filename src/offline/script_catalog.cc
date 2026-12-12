@@ -121,6 +121,11 @@ bool ScriptCatalog::has_instance_of(const std::string& name, const std::string& 
 	return s.type == "INSTANCE" && upper(s.parent) == upper(class_name);
 }
 
+bool ScriptCatalog::has_instance(const std::string& name) const {
+	auto it = by_name_.find(upper(name));
+	return it != by_name_.end() && symbols_[it->second].type == "INSTANCE";
+}
+
 bool ScriptCatalog::has_function(const std::string& name) const {
 	auto it = by_name_.find(upper(name));
 	return it != by_name_.end() && symbols_[it->second].type == "FUNCTION";

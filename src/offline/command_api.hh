@@ -107,14 +107,20 @@ public:
 	void set_max_world_bytes(std::uintmax_t n) { max_world_bytes_ = n; }
 
 	WorldSession& session(const Params& params);
-	nlohmann::json run_script_instance(const std::string& name);
+	/// Uruchamia konstruktor instancji w VM; dat puste = pierwszy wczytany katalog zawierający instancję o tej nazwie.
+	nlohmann::json run_script_instance(const std::string& name, const std::string& dat = "");
 	WorldSession& open_session(const std::filesystem::path& path, bool isolated_check = true);
 	void close_session(const std::string& id);
 	nlohmann::json run_batch(const nlohmann::json& commands, bool stop_on_error, bool atomic,
 	                         const std::optional<std::string>& session_id, bool dry_run);
 	AssetCatalog& assets() { return assets_; }
-	[[nodiscard]] const std::optional<ScriptCatalog>& scripts() const { return scripts_; }
-	void set_scripts(ScriptCatalog c) { scripts_ = std::move(c); }
+	/// Wczytane katalogi skryptów (wiele plików .DAT jednocześnie: GOTHIC.DAT, PARTICLEFX.DAT, ...).
+	[[nodiscard]] const std::vector<ScriptCatalog>& scripts() const { return scripts_; }
+	/// Dodaje katalog; ponowne wczytanie tej samej ścieżki zastępuje poprzedni.
+	void add_script(ScriptCatalog c);
+	void clear_scripts() { scripts_.clear(); }
+	[[nodiscard]] bool scripts_have_function(const std::string& name) const;
+	[[nodiscard]] bool scripts_have_instance_of(const std::string& name, const std::string& class_name) const;
 	[[nodiscard]] const std::vector<nlohmann::json>& journal() const { return journal_; }
 	[[nodiscard]] const std::map<std::string, std::unique_ptr<WorldSession>>& session_map() const { return sessions_; }
 	[[nodiscard]] const std::vector<CommandSpec>& commands() const { return commands_; }
@@ -123,7 +129,7 @@ private:
 	std::vector<CommandSpec> commands_;
 	std::map<std::string, std::unique_ptr<WorldSession>> sessions_;
 	AssetCatalog assets_;
-	std::optional<ScriptCatalog> scripts_;
+	std::vector<ScriptCatalog> scripts_;
 	uint64_t next_session_ = 1;
 	/// Losowy znacznik instancji; wchodzi do identyfikatorów sesji, by id z utraconego procesu roboczego nigdy nie trafiło w nową sesję.
 	std::string epoch_ = make_epoch();

@@ -189,7 +189,8 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 						for (auto const& [pn, pv] : props.items()) {
 							try { set_property(nid, pn, pv); } catch (OfflineError const& e) { prop_errors.push_back({{"property", pn}, {"error", e.code()}}); }
 						}
-						for (auto const& [fn, fv] : op.value("fields", json::object()).items()) {
+						const json extra_fields = op.value("fields", json::object());
+						for (auto const& [fn, fv] : extra_fields.items()) {
 							try { set_property(nid, fn, fv); } catch (OfflineError const&) {}
 						}
 						id_of_key[key] = nid;
