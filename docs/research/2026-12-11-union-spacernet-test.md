@@ -247,3 +247,12 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Kamera: `camera_move` z `Activate()` do `(20385.6, 1997.3, -24899)` (VOb 4). **Potwierdzone:** pozycja VOba kamery się zmienia. Obraz zmienia się tylko nieznacznie (118 tys. pikseli: chmury, dym). Widok nadal jest ustawiony na gracza. Hipoteza: kamera gry jest przypięta do gracza (tryb gry, nie tryb swobodnej kamery edytora); `connectedVob` nie steruje widokiem w tym trybie. Do sprawdzenia: tryb kamery w `oCGame` / `zCCamera` i jak Spacer.NET przełącza kamerę edytora.
 - Nie zrobiono w tym kroku: dodawania i usuwania VObów (wymaga API tworzenia zCVob i usuwania z drzewa; osobny krok).
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 21: aktywna kamera renderowania (wynik: sterowanie kamerą wpływa na obraz; przyczyna: inny obiekt kamery)
+
+- `camera_pos` wykazał: `zCCamera::activeCam` **nie jest** `ogame->GetCamera()` przed ruchem; `activeCam->connectedVob` ma pozycję (0,0,0). Dlatego przesuwanie VOba kamery gry nie zmieniało obrazu: renderowanie szło przez inną kamerę.
+- Po `camera_move` (z `Activate()`) `activeCam` **staje się** kamerą gry, a jej pozycja to pozycja ustawiona (`active_is_game_cam=true`, `active_pos=(20385.6, 1997.3, -24899)`). Odczyt po 2 s: pozycja utrzymana (gra jej nie cofa).
+- Zrzut po tej zmianie (`cc-c.tga`) **różni się od poprzedniego o 1,33 mln pikseli**: obraz to **biała plansza** (brak widocznej geometrii w tym miejscu). Potwierdzone: kamera steruje obrazem. Nie potwierdzone: czy biel to brak geometrii w tym punkcie, czy błąd renderowania; do sprawdzenia w punkcie z geometrią (np. przy VObie z pozycją w pobliżu gracza).
+- Wniosek dla edytora: sterowanie kamerą wymaga `Activate()` po ustawieniu VOba (tak jak w `camera_move`). Spacer.NET działa na `zCCamera::activeCam` (`AB_Debug.cpp`), co jest zgodne.
+- Nie zrobiono: dodawanie i usuwanie VObów (osobny krok).
+- Procesy zamknięte; oryginał i DevBridge nietknięte.

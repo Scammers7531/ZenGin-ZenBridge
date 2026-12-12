@@ -200,3 +200,12 @@ See the Polish report for details and next steps.
 - Camera: `camera_move` with `Activate()` to `(20385.6, 1997.3, -24899)` (VOb 4). **Confirmed:** the camera VOb position changes. The image changes only slightly (118k pixels: clouds, smoke). The view stays on the player. Hypothesis: the game camera is attached to the player (game mode, not free editor camera); `connectedVob` does not drive the view in that mode. To check: the camera mode in `oCGame` / `zCCamera` and how Spacer.NET switches to the editor camera.
 - Not done in this step: VOb add and remove (needs zCVob creation and tree removal APIs; a separate step).
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 21: the active rendering camera (result: camera control affects the image; cause: a different camera object)
+
+- `camera_pos` showed: before the move, `zCCamera::activeCam` is **not** `ogame->GetCamera()`; `activeCam->connectedVob` is at (0,0,0). That is why moving the game camera's VOb did not change the image: rendering used a different camera.
+- After `camera_move` (which calls `Activate()`), `activeCam` **becomes** the game camera, and its position is the set one (`active_is_game_cam=true`, `active_pos=(20385.6, 1997.3, -24899)`). Read 2 s later: the position holds (the game does not reset it).
+- The capture after this change (`cc-c.tga`) **differs from the previous one by 1.33 million pixels**: the image is a **white field** (no visible geometry at that point). Confirmed: the camera controls the image. Not confirmed: whether the white is missing geometry at that point or a rendering fault; to check at a point with geometry (for example a VOb near the player).
+- For the editor: camera control needs `Activate()` after setting the VOb position (as in `camera_move`). Spacer.NET works on `zCCamera::activeCam` (`AB_Debug.cpp`), which matches.
+- Not done: VOb add and remove (a separate step).
+- Processes stopped; original game and DevBridge untouched.

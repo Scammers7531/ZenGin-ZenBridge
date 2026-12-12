@@ -213,6 +213,23 @@ void ProcessCommandOnEngineThread() {
       wsprintfA(resp, "{\"ok\":true,\"command\":\"render\",\"rendered\":true,\"render_frames\":%u}",
                 static_cast<unsigned>(g_frames));
     }
+  } else if (cmd == "camera_pos") {
+    // Reads the camera's connected vob position now (engine thread), to see whether the game
+    // moves it back after a camera_move (the frame update may re-place it from the player).
+    zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
+    if (!cam || !cam->connectedVob) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"camera_pos\",\"error\":\"no_camera_vob\"}");
+    } else {
+      float px = 0, py = 0, pz = 0;
+      cam->connectedVob->GetPositionWorld(px, py, pz);
+      zCCamera* active = zCCamera::activeCam;
+      const bool same = (active == cam);
+      float ax = 0, ay = 0, az = 0;
+      if (active && active->connectedVob) active->connectedVob->GetPositionWorld(ax, ay, az);
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"camera_pos\",\"pos\":[%.1f,%.1f,%.1f],\"active_is_game_cam\":%s,\"active_pos\":[%.1f,%.1f,%.1f]}",
+                    px, py, pz, same ? "true" : "false", ax, ay, az);
+    }
   } else if (cmd.rfind("camera_move ", 0) == 0) {
     // Moves the camera's connected vob to a world position (editor camera control, engine thread).
     float x = 0, y = 0, z = 0;
