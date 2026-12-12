@@ -28,6 +28,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <random>
 #include <set>
 #include <string>
 
@@ -2593,4 +2594,70 @@ TEST_CASE("stage 8: acceptance script has a CLI timeout and unique output names"
 	REQUIRE(res.started);
 	INFO("exit=" << res.exit_code);
 	CHECK(res.exit_code == 0);
+}
+
+TEST_CASE("stage 8: random editing sequences keep the world valid, undo restores it exactly and the result saves verified") {
+	size_t fuzz_ok = 0, fuzz_fail = 0;
+	for (unsigned seed = 1; seed <= 6; ++seed) {
+		std::mt19937 rng(seed * 7919u);
+		auto pick = [&](size_t n) { return static_cast<size_t>(rng() % n); };
+		auto num = [&]() { return static_cast<double>(static_cast<int>(rng() % 2001) - 1000); };
+		CommandApi api;
+		api.set_verifier_path(ZENBRIDGE_VERIFIER_EXE);
+		auto src = make_fixture("fuzz8_" + std::to_string(seed) + ".zen");
+		auto ses = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}})["result"]["session"].get<std::string>();
+		auto call = [&](const char* cmd, json params) {
+			params["session"] = ses;
+			auto r = api.execute({{"command", cmd}, {"params", params}});
+			(r["ok"].get<bool>() ? fuzz_ok : fuzz_fail)++;
+			if (!r["ok"].get<bool>()) CHECK_MESSAGE(r["error"]["code"] != "internal_error", cmd << " " << params.dump() << " -> " << r.dump().substr(0, 300));
+			return r;
+		};
+		auto base = api.session_map().at(ses)->fingerprint();
+		call("begin_edit", json::object());
+		std::vector<std::string> wps;
+		for (int step = 0; step < 150; ++step) {
+			auto objs = call("find_vobs", {{"limit", 1000}});
+			auto const& list = objs["result"]["objects"];
+			auto some = [&]() { return list.empty() ? std::string("vob:9999") : list[pick(list.size())]["id"].get<std::string>(); };
+			switch (pick(12)) {
+			case 0: call("add_object", {{"type", pick(2) ? "zCVob" : "zCVobLight"}, {"name", "F" + std::to_string(step)}, {"position", {num(), num(), num()}}}); break;
+			case 1: call("remove_object", {{"id", some()}, {"recursive", pick(2) == 0}}); break;
+			case 2: call("move_object", {{"id", some()}, {"position", {num(), num(), num()}}, {"relative", pick(2) == 0}}); break;
+			case 3: call("rotate_object", {{"id", some()}, {"axis", {0, 1, 0}}, {"degrees", num() / 3}}); break;
+			case 4: call("set_property", {{"id", some()}, {"field", "name"}, {"value", "R" + std::to_string(step)}}); break;
+			case 5: call("duplicate_object", {{"id", some()}, {"offset", {1, 0, 0}}}); break;
+			case 6: call("reparent_object", {{"id", some()}, {"new_parent_id", some()}}); break;
+			case 7: {
+				std::string n = "WPF_" + std::to_string(step);
+				if (call("add_waypoint", {{"name", n}, {"position", {num(), num(), num()}}})["ok"].get<bool>()) wps.push_back(n);
+				break;
+			}
+			case 8:
+				if (wps.size() >= 2) call(pick(2) ? "connect_waypoints" : "disconnect_waypoints", {{"a", wps[pick(wps.size())]}, {"b", wps[pick(wps.size())]}});
+				break;
+			case 9: if (!wps.empty()) call("remove_waypoint", {{"name", wps[pick(wps.size())]}, {"remove_edges", true}}); break;
+			case 10: call("undo", {{"steps", static_cast<int>(1 + pick(3))}}); break;
+			case 11: call("redo", {{"steps", static_cast<int>(1 + pick(3))}}); break;
+			}
+			if (step % 25 == 24) {
+				auto v = call("validate_world", json::object());
+				CHECK_MESSAGE(v["result"]["ok"] == true, "seed " << seed << " step " << step << " " << v["result"]["issues"].dump().substr(0, 400));
+			}
+		}
+		// Cofnięcie wszystkiego przywraca świat dokładnie; ponowienie wszystkiego wraca do stanu końcowego.
+		auto final_fp = api.session_map().at(ses)->fingerprint();
+		call("undo", {{"steps", 100000}});
+		CHECK_MESSAGE(api.session_map().at(ses)->fingerprint() == base, "seed " << seed << ": undo nie przywrócił stanu wyjściowego");
+		call("redo", {{"steps", 100000}});
+		CHECK_MESSAGE(fuzz_ok > fuzz_fail, "zbyt wiele nieudanych poleceń: ok=" << fuzz_ok << " fail=" << fuzz_fail);
+		CHECK_MESSAGE(api.session_map().at(ses)->fingerprint() == final_fp, "seed " << seed << ": redo nie odtworzył stanu końcowego");
+		// Zapis po zatwierdzeniu: weryfikacja bez różnic.
+		call("commit_edit", json::object());
+		auto out = (temp_dir() / ("fuzz8_out_" + std::to_string(seed) + ".zen")).string();
+		fs::remove(out);
+		auto saved = call("save_experimental", {{"output", out}, {"enabled", true}});
+		CHECK_MESSAGE(saved["ok"] == true, "seed " << seed << " " << saved.dump().substr(0, 600));
+		if (saved["ok"].get<bool>()) CHECK(saved["result"]["verification"]["differences"] == 0);
+	}
 }
