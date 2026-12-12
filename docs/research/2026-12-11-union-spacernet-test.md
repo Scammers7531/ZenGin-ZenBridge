@@ -220,3 +220,12 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - **Potwierdzone:** na zrzucie DirectX (`after-views-removed.tga`, 1680×1050) **nie ma już nakładki menu**. Widać trójwymiarową scenę.
 - **Nie potwierdzone:** czy ta scena to wczytany świat `OLDWORLD_TEST_IN`, czy tło menu. Scena jest identyczna z tłem na ekranie menu (ta sama skała i te same trzy postacie). Do rozstrzygnięcia: porównać z geometrią świata (np. przesunąć kamerę, odczytać znany VOb z pliku) albo wczytać inny świat i porównać obraz.
 - Procesy zamknięte; oryginalna gra i DevBridge nietknięte.
+
+## Krok 18: lista VObów i przesunięcie kamery (wynik: lista potwierdzona; przesunięcie kamery bez widocznego efektu)
+
+- Dodano `list_vobs`: przejście drzewa `globalVobTree` (`firstChild`/`next`) na wątku silnika; wynik zapisywany do `System\zenbridge-vobs.txt` (nr, nazwa presetu, pozycja świata).
+- **Potwierdzone:** `list_vobs` → `total=8107` VObów w `OLDWORLD_TEST_IN`. Pierwsze pozycje: `(-259.8, 397.6, 0)`, `(0, 247.7, 0)`, `(20365, 7824.3, -39650)`.
+- Dodano `camera_move x y z`: `SetPositionWorld` na `zCCamera::connectedVob`. Pierwszy build zwracał `[f,f,f]` (`wsprintfA` nie obsługuje `%f`); poprawiono na `snprintf`.
+- **Potwierdzone:** `camera_move` zwraca `ok:true`, ale **zrzut przed i po przesunięciu jest identyczny** (hash SHA-256 taki sam; zero pikseli różniących się o więcej niż 8). Kamera nie zmienia renderowanego obrazu.
+- Hipoteza (do sprawdzenia): silnik używa macierzy transformacji kamery (`zCCamera::SetTransform` / `Activate`), a nie pozycji `connectedVob` w tej ścieżce, albo obraz to nadal tło menu, które nie zależy od kamery. Następny krok: wywołać `Activate()` lub ustawić macierz widoku po przesunięciu; porównać z plikiem bez menu i z innym światem.
+- Procesy zamknięte; oryginał i DevBridge nietknięte.

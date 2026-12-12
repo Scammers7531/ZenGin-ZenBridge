@@ -213,6 +213,60 @@ void ProcessCommandOnEngineThread() {
       wsprintfA(resp, "{\"ok\":true,\"command\":\"render\",\"rendered\":true,\"render_frames\":%u}",
                 static_cast<unsigned>(g_frames));
     }
+  } else if (cmd.rfind("camera_move ", 0) == 0) {
+    // Moves the camera's connected vob to a world position (editor camera control, engine thread).
+    float x = 0, y = 0, z = 0;
+    zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
+    if (sscanf(cmd.c_str() + 12, "%f %f %f", &x, &y, &z) != 3 || !cam || !cam->connectedVob) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"camera_move\",\"error\":\"no_camera_vob_or_bad_args\"}");
+    } else {
+      zCVob* vob = cam->connectedVob;
+      float bx = 0, by = 0, bz = 0, ax = 0, ay = 0, az = 0;
+      vob->GetPositionWorld(bx, by, bz);
+      vob->SetPositionWorld(zVEC3(x, y, z));
+      vob->GetPositionWorld(ax, ay, az);
+      // wsprintfA has no %f support, so use snprintf for the float fields
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"camera_move\",\"before\":[%.1f,%.1f,%.1f],\"after\":[%.1f,%.1f,%.1f]}",
+                    bx, by, bz, ax, ay, az);
+    }
+  } else if (cmd.rfind("list_vobs", 0) == 0) {
+    // Walks the world's global vob tree (first-child / next links) on the engine thread and
+    // writes names and world positions to System\zenbridge-vobs.txt. Response carries the totals.
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"list_vobs\",\"error\":\"no_world\"}");
+    } else {
+      const std::string path = PluginFolderFile("zenbridge-vobs.txt");
+      std::FILE* out = std::fopen(path.c_str(), "wb");
+      int total = 0;
+      std::vector<zCTree<zCVob>*> stack;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      // depth-first over siblings and children
+      std::vector<zCTree<zCVob>*> nodes;
+      while (!stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n; n = n->next) {
+          nodes.push_back(n);
+          if (n->firstChild) stack.push_back(n->firstChild);
+        }
+      }
+      for (zCTree<zCVob>* n : nodes) {
+        zCVob* vob = n->data;
+        if (!vob) continue;
+        ++total;
+        if (out) {
+          float px = 0, py = 0, pz = 0;
+          vob->GetPositionWorld(px, py, pz);
+          zSTRING preset = vob->GetVobPresetName();
+          std::fprintf(out, "%d\t%s\t%.1f\t%.1f\t%.1f\n", total,
+                       preset.ToChar() ? preset.ToChar() : "", px, py, pz);
+        }
+      }
+      if (out) std::fclose(out);
+      wsprintfA(resp, "{\"ok\":true,\"command\":\"list_vobs\",\"total\":%d,\"file\":\"System\\\\zenbridge-vobs.txt\"}", total);
+    }
   } else if (cmd == "remove_menu_views") {
     // Removes the views of every registered zCMenu (window, inner window, info view) from the
     // screen view, with screen->RemoveItem as in SpacerNET_Union Spacer_Loop.cpp.

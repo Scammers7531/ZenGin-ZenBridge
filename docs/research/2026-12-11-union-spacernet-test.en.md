@@ -173,3 +173,12 @@ See the Polish report for details and next steps.
 - **Confirmed:** in the DirectX capture (`after-views-removed.tga`, 1680×1050) **the menu overlay is gone**; a 3D scene is shown.
 - **Not confirmed:** whether this scene is the loaded world `OLDWORLD_TEST_IN` or the menu backdrop. The scene matches the menu backdrop exactly (same rock pillar, same three figures). To settle it: compare against the world geometry (move the camera, or read a known VOb from the file), or load a different world and compare the images.
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 18: VOb list and camera move (result: list confirmed; camera move has no visible effect)
+
+- Added `list_vobs`: walks `globalVobTree` (`firstChild`/`next` links) on the engine thread; writes the result to `System\zenbridge-vobs.txt` (index, preset name, world position).
+- **Confirmed:** `list_vobs` → `total=8107` VObs in `OLDWORLD_TEST_IN`. First entries: `(-259.8, 397.6, 0)`, `(0, 247.7, 0)`, `(20365, 7824.3, -39650)`.
+- Added `camera_move x y z`: `SetPositionWorld` on `zCCamera::connectedVob`. The first build returned `[f,f,f]` (`wsprintfA` does not support `%f`); fixed with `snprintf`.
+- **Confirmed:** `camera_move` returns `ok:true`, but **the captures before and after the move are identical** (same SHA-256; zero pixels differing by more than 8). The camera move does not change the rendered image.
+- Hypothesis (to check): the engine renders from the camera's transform (`zCCamera::SetTransform` / `Activate`), not from the position of `connectedVob` on this path; or the image is still the menu backdrop, which does not depend on the camera. Next step: call `Activate()` or set the view matrix after the move; compare with a capture without the menu and with another world.
+- Processes stopped; original game and DevBridge untouched.
