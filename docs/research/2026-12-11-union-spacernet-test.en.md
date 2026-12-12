@@ -285,3 +285,12 @@ See the Polish report for details and next steps.
 - Capture: **white** (`vis-door.tga`). Whether the added VOb is visible is **not confirmed**: the frame is white before the addition too.
 - White image: after the game camera is activated (`camera_move` with `Activate()`), the frame is white (confirmed repeatedly, steps 21–24). Before activation the world was visible (step 20). Checked without changing the result: the view matrix (correct), the viewport 1680×1050 (correct), and the far plane 0 → 20000 (no change). What remains is the rendering path that does not draw the world with the active game camera. Not confirmed.
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 30: moving the active camera without Activate() (result: the white image depends on which camera is active; the rendering camera could not be moved)
+
+- Added `active_move x y z`: moves the `connectedVob` of `zCCamera::activeCam` without calling `Activate()` (as `CameraMoving` in SpacerNET_Union does, `Camera.cpp:82`).
+- Test (clean run, after `screen_clear`): in this run `activeCam` **was already the game camera** (`active_is_game=true`), so the test does not separate the two cameras. `active_move` returned `after=(20385.6, 1997.3, -24899)`, but `camera_pos` shortly after showed **-259.8, 397.7, 0** (the move was reverted). The game resets the camera VOb's position in this mode.
+- Captures `act-a` and `act-b`: **white** (the game camera is active).
+- Comparison with earlier results: the town image (step 20, `scr-after`) was produced when `activeCam` was **not** the game camera (in that run `camera_pos` showed `active_is_game=false`, `active_pos=(0,0,0)`). Conclusion: the world is drawn by a camera other than the game camera; the game camera gives a white image. Confirmed only by comparing runs, not by a direct test.
+- Next step: in a state where `activeCam` is not the game camera, set that camera's view matrix with `zCCamera::SetTransform` (instead of its VOb) and compare the captures.
+- Processes stopped; original game and DevBridge untouched.

@@ -424,6 +424,21 @@ void ProcessCommandOnEngineThread() {
     if (out) std::fclose(out);
     std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"camera_matrix\",\"file\":\"System\\\\zenbridge-camera.txt\",\"active_is_game\":%s}",
                   (active == game) ? "true" : "false");
+  } else if (cmd.rfind("active_move ", 0) == 0) {
+    // active_move x y z : moves the VOb of zCCamera::activeCam (the camera that renders), without
+    // Activate(), as SpacerNET_Union's CameraMoving does with its connected vob.
+    float x = 0, y = 0, z = 0;
+    zCCamera* active = zCCamera::activeCam;
+    if (!active || !active->connectedVob || sscanf(cmd.c_str() + 12, "%f %f %f", &x, &y, &z) != 3) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"active_move\",\"error\":\"no_active_camera_vob_or_bad_args\"}");
+    } else {
+      float bx = 0, by = 0, bz = 0;
+      active->connectedVob->GetPositionWorld(bx, by, bz);
+      active->connectedVob->SetPositionWorld(zVEC3(x, y, z));
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"active_move\",\"before\":[%.1f,%.1f,%.1f],\"after\":[%.1f,%.1f,%.1f],\"active_is_game\":%s}",
+                    bx, by, bz, x, y, z, (active == ogame->GetCamera()) ? "true" : "false");
+    }
   } else if (cmd == "camera_pos") {
     // Reads the camera's connected vob position now (engine thread), to see whether the game
     // moves it back after a camera_move (the frame update may re-place it from the player).

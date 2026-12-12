@@ -332,3 +332,12 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Zrzut: **biały** (`vis-door.tga`). Obecność dodanego VOba na obrazie **nie jest potwierdzona**: obraz jest biały także przed dodaniem.
 - Biały obraz: po aktywacji kamery gry (`camera_move` z `Activate()`) obraz jest biały (potwierdzone wielokrotnie, kroki 21–24). Przed aktywacją (kamera gry nieaktywna) świat był widoczny (krok 20). Parametry zbadane bez zmiany wyniku: macierz widoku (poprawna), viewport 1680×1050 (poprawny), daleka płaszczyzna 0 → 20000 (bez zmiany). Pozostaje: ścieżka renderowania, która nie rysuje świata przy aktywnej kamerze gry.
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 30: przesunięcie aktywnej kamery bez Activate() (wynik: biel zależy od tego, która kamera jest aktywna; nie udało się przesunąć renderującej kamery)
+
+- Dodano `active_move x y z`: przesuwa `connectedVob` obiektu `zCCamera::activeCam` bez wywołania `Activate()` (jak `CameraMoving` w SpacerNET_Union, `Camera.cpp:82`).
+- Test (czysty przebieg, po `screen_clear`): w tym przebiegu `activeCam` **był już kamerą gry** (`active_is_game=true`), więc test nie rozróżnia obu kamer. `active_move` zwrócił `after=(20385.6, 1997.3, -24899)`, ale `camera_pos` po chwili pokazał **-259.8, 397.7, 0** (pozycja cofnięta). Gra przywraca pozycję VOba kamery w tym trybie.
+- Zrzuty `act-a` i `act-b`: **białe** (kamera gry aktywna).
+- Porównanie z wcześniejszymi wynikami: obraz miasta (krok 20, `scr-after`) powstał, gdy `activeCam` **nie był** kamerą gry (w tym przebiegu `camera_pos` pokazał `active_is_game=false`, `active_pos=(0,0,0)`). Wniosek: świat jest rysowany przez inną kamerę niż kamera gry; kamera gry daje biały obraz. To potwierdzone tylko porównaniem przebiegów, nie bezpośrednim testem.
+- Następny krok: w stanie, gdy `activeCam` ≠ kamera gry, ustawić macierz widoku tej kamery przez `zCCamera::SetTransform` (zamiast VOba), i porównać zrzuty.
+- Procesy zamknięte; oryginał i DevBridge nietknięte.
