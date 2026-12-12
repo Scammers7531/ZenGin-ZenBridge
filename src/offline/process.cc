@@ -172,6 +172,7 @@ WorkerProcess::ReadStatus WorkerProcess::read_line(std::string& out, unsigned ti
 		if (auto nl = buffer_.find('\n'); nl != std::string::npos) {
 			out = buffer_.substr(0, nl);
 			buffer_.erase(0, nl + 1);
+			if (!out.empty() && out.back() == '\r') out.pop_back();
 			return ReadStatus::Line;
 		}
 		DWORD avail = 0;
@@ -370,6 +371,7 @@ WorkerProcess::ReadStatus WorkerProcess::read_line(std::string& out, unsigned ti
 		if (auto nl = buffer_.find('\n'); nl != std::string::npos) {
 			out = buffer_.substr(0, nl);
 			buffer_.erase(0, nl + 1);
+			if (!out.empty() && out.back() == '\r') out.pop_back();
 			return ReadStatus::Line;
 		}
 		auto now = std::chrono::steady_clock::now();
