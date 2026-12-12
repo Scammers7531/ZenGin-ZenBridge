@@ -313,3 +313,14 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Stan zapisu: **nie zakończony** (dwa VOby zmieniają pozycję). Nie uznaję zapisu za poprawny.
 - Nie zrobione w tej rundzie: VOb z wizualem i biały obraz.
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 28: klasy VObów przy punkcie startowym (wynik: znane klasy; zmienione obiekty to kamera i NPC gracza)
+
+- `list_vobs` zapisuje teraz klasę każdego VOba (`_GetClassDef()->className`). Wejście `OLDWORLD_TEST_IN`, 8107 VObów. **Potwierdzone:**
+  - nr 1: `(-200.0, 255.2, 0.0)` klasa **zCVob** (VOb kamery gry, `connectedVob`);
+  - nr 2: `(0.0, 255.2, 0.0)` klasa **oCNpc** (prawdopodobnie postać gracza / bohatera).
+- Po zapisie i ponownym otwarciu (krok 27) pojawiają się obiekty na wysokości 150 w tych samych miejscach x, z. Hipoteza: `oCNpc` (bohater) jest zapisywany w pliku z inną pozycją lub wczytywany na podłożu; zapisany VOb kamery jest dodawany ponownie z innym położeniem. Nie potwierdzone.
+- Różnica do Spacer.NET: Spacer zapisuje w trybie edytora bez sesji gry, więc nie ma bohatera. Nasz zapis działa w sesji gry, gdzie bohater jest w świecie. Wniosek: przed zapisem należy usunąć z świata bohatera (tak jak kamerę) albo zapisywać bez sesji gry. To wymaga ustalenia, jak odnaleźć obiekt gracza (np. `ogame->GetPlayer`), i nie jest jeszcze zrobione.
+- Stan zapisu: **nie zakończony** (dwa VOby przy starcie zmieniają położenie).
+- Nie zrobione w tej rundzie: VOb z wizualem i biały obraz.
+- Procesy zamknięte; oryginał i DevBridge nietknięte.

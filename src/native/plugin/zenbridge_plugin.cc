@@ -459,8 +459,10 @@ void ProcessCommandOnEngineThread() {
           float px = 0, py = 0, pz = 0;
           vob->GetPositionWorld(px, py, pz);
           zSTRING preset = vob->GetVobPresetName();
-          std::fprintf(out, "%d\t%s\t%.1f\t%.1f\t%.1f\n", total,
-                       preset.ToChar() ? preset.ToChar() : "", px, py, pz);
+          zCClassDef* def = vob->_GetClassDef();
+          const char* cls = (def && def->className.ToChar()) ? def->className.ToChar() : "";
+          std::fprintf(out, "%d\t%s\t%.1f\t%.1f\t%.1f\t%s\n", total,
+                       preset.ToChar() ? preset.ToChar() : "", px, py, pz, cls);
         }
       }
       if (out) std::fclose(out);

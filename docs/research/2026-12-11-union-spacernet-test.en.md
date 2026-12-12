@@ -266,3 +266,14 @@ See the Polish report for details and next steps.
 - Save state: **not finished** (two VObs change position). The save is not considered correct.
 - Not done in this step: a VOb with a visual, and the white image.
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 28: classes of the VObs at the start point (result: the classes are known; the changed objects are the camera and the player NPC)
+
+- `list_vobs` now writes the class of each VOb (`_GetClassDef()->className`). Input `OLDWORLD_TEST_IN`, 8107 VObs. **Confirmed:**
+  - no. 1: `(-200.0, 255.2, 0.0)` class **zCVob** (the game camera's VOb, `connectedVob`);
+  - no. 2: `(0.0, 255.2, 0.0)` class **oCNpc** (most likely the player's character).
+- After the save and reopen (step 27) objects appear at height 150 at the same x and z. Hypothesis: the `oCNpc` (player) is saved with a different position or placed on the ground when loaded; the camera VOb is added back at another position. Not confirmed.
+- Difference from Spacer.NET: Spacer saves in editor mode without a game session, so there is no player NPC in the world. Our save runs inside the game session, where the player is in the world. Conclusion: before the save, the player object must be removed from the world (as the camera VOb is), or the save must run without the game session. This is not done yet; finding the player object (for example through `ogame`'s player pointer) is the next step.
+- Save state: **not finished** (two start-point VObs change position).
+- Not done in this step: a VOb with a visual, and the white image.
+- Processes stopped; original game and DevBridge untouched.
