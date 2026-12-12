@@ -59,6 +59,6 @@ Stan: 2026-12-11. Status: **W** wykonane, **C** częściowe, **N** niewykonane, 
 | 7 | Skrypt akceptacyjny | W | limit czasu odpowiedzi CLI, restart, unikalne nazwy wyników; test regresji |
 | — | Testy losowe | W | losowe sekwencje edycji (6 ziaren x 150 kroków): ważność, dokładne undo/redo, zapis zweryfikowany |
 | — | Daedalus | W | `script_load`, `script_find`, `check_world_scripts`, `script_instance` (VM w procesie potomnym) |
-| — | Przenośna wersja Windows | C | workflow `offline-portable-windows` + `scripts/package-portable.py`; pierwsze uruchomienie w CI do potwierdzenia |
+| — | Przenośna wersja Windows | W | workflow `offline-portable-windows` + `scripts/package-portable.py`; przebieg w CI zakończony sukcesem (artefakt ZIP, test dymny, statyczne CRT) |
 | — | Przykłady dla agentów AI | W | `examples/agent` (klient + 4 scenariusze), uruchamiane w testach |
 | — | Zachowanie nieznanych klas | B | projekt w badaniu `2026-12-12-daedalus-i-nieznane-klasy.md`; wymaga prawdziwych modów |
