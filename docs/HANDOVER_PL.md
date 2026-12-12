@@ -173,7 +173,7 @@ Pełna: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md) (25 obszarów; lista 
 
 **Zakres zrobiony w tej sesji:** etap 5 (natywny backend, procedura, zamknięty z uczciwym stanem), etap 6 (zapis offline: przyczyna w ZenKit, NEWWORLD i ADDONWORLD bez różnic). Etapów 7–11 nie rozpoczęto.
 
-**Wyniki testów (zob. §4):** `zenbridge_offline_tests`: test `material alphaFunc keeps its value through a ZenKit archive (patch 0006)` przechodzi (wariant BINARY, 5 wartości). Pełny `ctest` — wynik w `build/ctest-final.log` (lokalnie; zob. także notatkę w wątku). Wcześniejszy wynik: 96/96 bez pominięć, z Pythonem z `scripts/tools/New-LocalPython.ps1`.
+**Wyniki testów (zob. §4):** `zenbridge_offline_tests`: test `material alphaFunc keeps its value through a ZenKit archive (patch 0006)` przechodzi (wariant BINARY, 5 wartości). Pełny zestaw na końcu sesji: `zenbridge_offline_tests` 97/97 przypadków przechodzi, 0 pominięć, 42 420 asercji (zob. `ctest` = 1 test, wynik OK). Test alphaFunc jest w tym zestawie. Wcześniejszy wynik: 96/96 bez pominięć, z Pythonem z `scripts/tools/New-LocalPython.ps1`.
 
 **Co jest w git, a czego nie (sandbox i build są ignorowane):**
 - w git: kod, testy, skrypty (`scripts/native/`, `scripts/tools/`), łatki (`patches/zenkit/`), dokumentacja.
