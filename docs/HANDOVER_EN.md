@@ -152,3 +152,13 @@ Full: [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md) (25 areas; the fu
 ## 13. Cloud-stage statistics (offline)
 
 96 commits on the branch since `682f997` (2026-12-11 → 2026-12-12), 75 files changed, ~17.5k lines added (`src`: ~10.7k; tests: 3.7k lines in `offline_tests.cc`), 126 commands, 96 test cases (~42.4k assertions); stages 4–11 are recorded in [QUEUE_PL.md](QUEUE_PL.md).
+
+## 14. State at the end of 2026-12-12 and how to resume (English summary)
+
+The Polish document [HANDOVER_PL.md](HANDOVER_PL.md) §8, §9 and §14 is binding; this is a summary.
+
+- Branch `claude/project-thread-yuynq2` (integration branch; `main` untouched). Latest commits: `a2aca6a` (ZenKit patch 0006 for `alphaFunc`, diagnostics), `1815fdb` (native regression docs), `ab415c9` (`freeze_world`, WIP), `880c806` (native regression scripts).
+- Save (stage 6): NEWWORLD and ADDONWORLD pass re-read verification with no differences after patch 0006. Not confirmed: byte equality (outputs are smaller than the originals), `dataRaw`, opening in the game. OLDWORLD fails verification on one mover property (`lerp_mode`, value 132198264 in the source, outside the `MoverLerpType` range); the writer blocks the save as designed. A decision on format (BINSAFE) or normalization is open.
+- Native backend (stage 5): the procedure runs on OLDWORLD and NEWWORLD; object presence was judged by hand on screenshots. The image metric is unconfirmed (the no-object control does not match on NEWWORLD). `freeze_world` pauses only `oCWorldTimer::Timer`, not a full freeze. The plugin does not report the VOb bounding box.
+- Unresolved: the BINSAFE variant of the `alphaFunc` round-trip test throws `bad_alloc` (cause not investigated; the test covers BINARY only).
+- Resume in a local Claude Code session: follow the steps in HANDOVER_PL.md §14 (checkout the branch, run `New-LocalPython.ps1`, rebuild and run `ctest`, then the save and regression scripts on local copies only).

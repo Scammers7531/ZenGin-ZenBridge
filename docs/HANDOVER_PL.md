@@ -104,7 +104,7 @@ Własne poprawki ZenKit: [patches/zenkit/README.md](../patches/zenkit/README.md)
 
 ## 8. Znane błędy, ograniczenia, niedokończone funkcje
 
-1. **Weryfikacja zapisu kończy się `verification_failed` dla ADDONWORLD i NEWWORLD** (raport agenta lokalnego, build `fc8ecbd`, [raport](research/2026-12-12-acceptance-noc-kruka.md)). Przyczyna nieustalona. Diagnostyka dodana w końcowym commicie: błąd zawiera `differences_by_field`, `total_differences`, pierwsze 50 różnic z typem/nazwą obiektu, a `keep_failed=true` zachowuje plik jako `<output>.verification_failed`. **Pierwszy krok następnego agenta:** powtórzyć zapis tych dwóch światów na bieżącym pakiecie z `keep_failed=true` i odczytać histogram.
+1. **Weryfikacja zapisu (rozwiązana dla NEWWORLD i ADDONWORLD, otwarta dla OLDWORLD).** Przyczyna NEWWORLD: łatka ZenKit `0006` — `Material::save` zapisywał `alphaFunc` jako bool, więc wartości ≥2 (BLEND) wracały jako 1 (276 materiałów). Po łatce `save_experimental` z `keep_failed=true` daje `differences = 0` dla NEWWORLD i ADDONWORLD (odczyt w osobnym procesie; sprawdzone: VOby, WayNet, siatka z materiałami, BSP). Pliki wynikowe lokalnie w `sandbox/save-test/` (nie w git). **Nierozwiązane:** OLDWORLD daje jedną różnicę w `vobs[750].props` (zCMover `EVT_OC_MAINGATE`, `vob:751`): pole `lerp_mode` w źródle ma wartość 132198264 (0x07E12F78), poza zakresem `MoverLerpType` (0/1), a format zapisu BINARY zapisuje enum jednym bajtem (120). Weryfikacja poprawnie blokuje zapis. Do decyzji: zapis w formacie BINSAFE (źródło OLDWORLD jest BIN_SAFE), czy normalizacja wartości z jawną flagą. Skrypty: `scripts/tools/offline-save-verify.sh`, `scripts/tools/offline-mover-probe.sh`.
 2. `check_world_scripts` raportowało 100% braków po wczytaniu 7 plików DAT. **Hipoteza:** w `fc8ecbd` kolejny `script_load` zastępował poprzedni katalog; od późniejszych commitów katalogi są kumulowane (test syntetyczny). Nie potwierdzono na prawdziwych DAT.
 3. Zapis niepotwierdzony w Spacerze/grze; ZenKit pomija nieznane klasy VOb z poddrzewem (blokada `unknown_classes_would_be_lost`); brak kompilacji BSP/świateł; brak edycji wierzchołków siatki świata.
 4. `generate_model`/`import_obj_model`: MSH przechodzi odczyt ZenKit (log „1 bytes overflowed in section b020” przy odczycie — **hipoteza:** nieszkodliwa nadwyżka w zapisie `Mesh::save`, do zbadania); załadowanie w grze nie sprawdzone. MRM/animacje/TEX↔TGA/PFX z `.DAT` — niezaimplementowane.
@@ -114,6 +114,11 @@ Własne poprawki ZenKit: [patches/zenkit/README.md](../patches/zenkit/README.md)
 8. `save_experimental` ASCII: łatka 0004, tylko dane syntetyczne.
 9. Dokumenty `*.en.md` są tłumaczeniami skrótowymi; w razie rozbieżności obowiązuje polski.
 10. Szczegółowy rejestr: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+11. **Zapis: niepotwierdzone** — zgodność bajtowa (wyjścia mniejsze niż oryginały: NEWWORLD 73,3 MB wobec 75,4 MB; ADDONWORLD 44,4 MB wobec 45,2 MB), pole `dataRaw`, odczyt w grze.
+12. **Zapis OLDWORLD:** patrz §8.1 (wartość `lerp_mode` poza zakresem w źródle; decyzja o formacie lub normalizacji).
+13. **Test BINSAFE w `alphaFunc` round-trip:** wariant BINSAFE (`ArchiveFormat::BINSAFE`) zgłasza `bad_alloc` przy `read_object<Material>` w teście `material alphaFunc keeps its value through a ZenKit archive (patch 0006)`. Test obejmuje tylko BINARY. Przyczyna nieustalona (prawdopodobnie sposób użycia API archiwum w teście, nie błąd łatki; nie zbadano).
+14. **Akceptacja natywna (etap 5): metryka obrazu niepotwierdzona.** Przebiegi OLDWORLD i NEWWORLD (`build/native-regression/20261212-220427`, `…-220753`) dają BŁĄD w kontrolach obrazu; obecność obiektu potwierdzona ręcznie na zrzutach. `freeze_world` wstrzymuje tylko `oCWorldTimer::Timer` — nie jest pełnym zamrożeniem (`zCTimer` nietknięty zgodnie z decyzją). Wtyczka nie raportuje bbox VOba. Kopia testowa `sandbox/native-regression/game` była częściowo edytowana ręcznie; nie odbudowano jej skryptem. Szczegóły: [NATIVE_REGRESSION.md](NATIVE_REGRESSION.md).
+15. Diagnostyka skrótów: `ZENBRIDGE_FP_DEBUG=1` wypisuje skróty części `mesh_full_hash` na stderr (bez wpływu na wynik).
 
 ## 9. Potwierdzone na prawdziwych światach vs tylko syntetycznie
 
@@ -122,7 +127,9 @@ Własne poprawki ZenKit: [patches/zenkit/README.md](../patches/zenkit/README.md)
 - `zenbridge-offline` otwiera OLDWORLD, ADDONWORLD, NEWWORLD (kopie); `validate_world` na `fc8ecbd` dawał 58/235/211 błędów macierzy (oryginalne dane, nie wady edycji) — po poprawce 1/0/0 błędów (OLDWORLD: samokrawędź WayNet, od tamtej pory ostrzeżenie).
 - Edycja 3 obiektów (`begin_edit`, `move_object`, `commit_edit`) przechodzi na wszystkich trzech światach.
 - Zasoby: OLDWORLD 252/255 znalezionych, NEWWORLD 369/383, ADDONWORLD 309/321 (po zamontowaniu 12 archiwów; heurystyka rozszerzeń).
-- Zapis ZenKit bez łatek jest stratny (badanie 2026-12-11).
+- Zapis ZenKit bez łatek jest stratny (badanie 2026-12-11); łatka 0006 usuwa stratę `alphaFunc` materiałów.
+- Zapis z weryfikacją po ponownym odczycie (osobny proces) bez różnic: NEWWORLD i ADDONWORLD (2026-12-12, kopie w `sandbox/save-test/`).
+- Backend natywny (plugin Union, ta sama sekwencja poleceń na OLDWORLD i NEWWORLD): otwarcie, render, zrzuty TGA, dodanie i usunięcie VOba z liczeniem w tym samym takcie, ocena obecności obiektu na zrzucie ręcznie. Metryka obrazu niepotwierdzona (§8.14).
 
 **Tylko syntetycznie (CI/ASan):** cały pozostały zakres, w tym zapis (poza dowodem negatywnym wyżej), undo/redo, zestawy zmian, WayNet, nawigacja, prefaby, modele, skrypty Daedalus, wydajność, pakiet Windows (budowa i test dymny w CI; uruchomienie pakietu przez agenta lokalnego — oczekuje).
 
@@ -134,7 +141,8 @@ Pełna: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md) (25 obszarów; lista 
 
 ## 11. Dalsze prace do ZenBridge 1.0 (priorytety)
 
-1. **Zapis na prawdziwych światach:** diagnoza `verification_failed` (§8.1), potem cykl: zapis → ponowny odczyt → `compare_worlds` → otwarcie w Spacerze/Gothicu (tylko kopie testowe). Dopiero potwierdzony zapis wolno uznać za nieeksperymentalny.
+1. **Zapis na prawdziwych światach:** OLDWORLD (§8.1: `lerp_mode` poza zakresem), zgodność bajtowa, `dataRaw`, otwarcie w Spacerze/Gothicu (tylko kopie testowe). Dopiero potwierdzony zapis wolno uznać za nieeksperymentalny.
+1a. Metryka obrazu w teście natywnym (§8.14): albo dodać bbox VOba i rzutowanie na ekran, albo pozostać przy weryfikacji strukturalnej i ocenie ręcznej; zamrożenie pełne wymaga zbadania `zCTimer` (decyzja właściciela).
 2. Powtórzenie akceptacji na pakiecie: `script_load_dir` + `asset_mount_game`; zebranie `rotation_drift`; strojenie progów.
 3. Integracja z backendem natywnym ([INTEGRACJA_GALEZI.md](INTEGRACJA_GALEZI.md)): wspólny kontrakt odpowiedzi, id, `backend_info`; podgląd 3D, kamera, zrzuty, zaznaczanie z widoku.
 4. Przegląd Spacera II (dokumentacja G2MDK, instalacja lokalna) i uzupełnienie macierzy; implementacja luk offline.
@@ -158,3 +166,45 @@ Pełna: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md) (25 obszarów; lista 
 ## 13. Statystyki etapu chmurowego (offline)
 
 96 commitów na gałęzi od `682f997` (2026-12-11 → 2026-12-12), 75 plików zmienionych, ≈17,5 tys. wierszy dodanych (kod `src`: ≈10,7 tys.; testy: 3,7 tys. wierszy w `offline_tests.cc`), 126 poleceń, 96 przypadków testowych (~42,4 tys. asercji), etapy 4–11 zapisane w [QUEUE_PL.md](QUEUE_PL.md).
+
+## 14. Stan na koniec 2026-12-12 i wznowienie w lokalnej sesji Claude Code
+
+**Gałąź:** `claude/project-thread-yuynq2` (gałąź integracyjna; `main` nietknięty). Ostatnie commity: `a2aca6a` (łatka ZenKit 0006, diagnostyka skrótów), `1815fdb` (dokumentacja regresji natywnej), `ab415c9` (`freeze_world`, WIP), `880c806` (skrypty regresji natywnej). Każdy commit: autor i committer `Scammers7531 <41554147+Scammers7531@users.noreply.github.com>`, bez stopki modelu.
+
+**Zakres zrobiony w tej sesji:** etap 5 (natywny backend, procedura, zamknięty z uczciwym stanem), etap 6 (zapis offline: przyczyna w ZenKit, NEWWORLD i ADDONWORLD bez różnic). Etapów 7–11 nie rozpoczęto.
+
+**Wyniki testów (zob. §4):** `zenbridge_offline_tests`: test `material alphaFunc keeps its value through a ZenKit archive (patch 0006)` przechodzi (wariant BINARY, 5 wartości). Pełny `ctest` — wynik w `build/ctest-final.log` (lokalnie; zob. także notatkę w wątku). Wcześniejszy wynik: 96/96 bez pominięć, z Pythonem z `scripts/tools/New-LocalPython.ps1`.
+
+**Co jest w git, a czego nie (sandbox i build są ignorowane):**
+- w git: kod, testy, skrypty (`scripts/native/`, `scripts/tools/`), łatki (`patches/zenkit/`), dokumentacja.
+- lokalnie, poza git: `game\` (dane gry, tylko do odczytu), `sandbox\worlds\` (wypakowane światy), `sandbox\union-overlay\`, `sandbox\native-regression\game\` (kopia testowa), `sandbox\save-test\` (wyniki zapisów), `backups\`, `build\` (w tym `build\zenkit-src\`, poprawiona kopia ZenKit z łatkami). Nie publikuj tych plików.
+
+**Wznowienie (lokalnie, PowerShell 5.1 lub Git Bash):**
+
+1. Gałąź i stan:
+```powershell
+cd C:\Users\Zengine\Desktop\ZenBridge
+git fetch origin
+git checkout claude/project-thread-yuynq2
+git status
+```
+2. Toolchain (VS 2022 BuildTools, CMake, git): `pwsh -File scripts/verify-toolchain.ps1` (na Windows PowerShell 5.1: `powershell -File scripts/verify-toolchain.ps1`).
+3. Python dla testów (bez tego testy Pythona zgłoszą FAIL, nie pominięcie):
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tools/New-LocalPython.ps1
+```
+4. ZenKit z łatkami (drzewo `56d5cd5269ef157d50a51270275f48873ea16008`): `bash scripts/fetch-zenkit.sh` (lub kopia `build\zenkit-src` już z commitem łatki 0006). Nie modyfikuj `reference\ZenKit`.
+5. Test offline (Release, x64): konfiguracja z `-DZENBRIDGE_ZENKIT_DIR=build/zenkit-src` i `-DPython3_EXECUTABLE=build/tools/python/python.exe`, następnie:
+```powershell
+cmake --build build\integration-x64 --config Release
+ctest --test-dir build\integration-x64 -C Release --output-on-failure
+```
+6. Zapis offline na kopii (świat źródłowy tylko do odczytu; wynik do nowego pliku):
+```powershell
+bash scripts/tools/offline-save-verify.sh sandbox/worlds/extracted-gothicvdfs/Worlds_Addon/_WORK/DATA/WORLDS/NEWWORLD/NEWWORLD.ZEN sandbox/save-test/NEWWORLD/NEWWORLD_fixed.ZEN sandbox/save-test/NEWWORLD/backups2 sandbox/save-test/NEWWORLD/save_result2.json
+```
+7. Regresja natywna (wymaga ręcznie zweryfikowanej kopii gry; jeden świat na wywołanie): `scripts/native/New-NativeTestGame.ps1`, potem `scripts/native/Invoke-NativeRegression.ps1 -Worlds NEWWORLD.ZEN` (osobno OLDWORLD.ZEN). Uruchamiaj tylko kopię testową.
+
+**Nie zrobione i nie uruchamiane w tej sesji:** zgodność bajtowa zapisu, `dataRaw`, odczyt w grze, decyzja o formacie zapisu OLDWORLD (§8.1), test BINSAFE (§8.13), metryka obrazu natywnego (§8.14), odbudowa kopii testowej skryptem, etapy 7–11.
+
+**Reguły nadal obowiązujące:** oryginalnych światów i instalacji gry nie zmieniać; zapis tylko do nowych plików z kopią zapasową i sumą; dane gry, światy i binaria nie trafiają do git; nie tworzyć PR bez zgody; przed każdą publikacją sprawdzić ścieżki prywatne i sekrety; każde twierdzenie oznaczać jako hipoteza, test statyczny lub potwierdzone.

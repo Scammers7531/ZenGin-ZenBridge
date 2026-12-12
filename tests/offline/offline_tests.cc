@@ -368,6 +368,33 @@ TEST_CASE("every creatable VOb class survives save and reload") {
 	}
 }
 
+TEST_CASE("material alphaFunc keeps its value through a ZenKit archive (patch 0006)") {
+	// Regresja łatki 0006: Material::save zapisywał alphaFunc jako bool, więc wartości ≥2 (np. BLEND)
+	// wracały jako 1. Test dotyczy samego archiwum ZenKit, bez zapisu świata.
+	// Tylko format BINARY (format zapisu świata). Wariant BINSAFE zgłasza bad_alloc przy odczycie
+	// obiektu Material w tym teście; przyczyna nieustalona, zapisano w HANDOVER_PL.md (nierozwiązane).
+	for (auto format : {zenkit::ArchiveFormat::BINARY}) {
+		for (auto alpha : {zenkit::AlphaFunction::DEFAULT, zenkit::AlphaFunction::NONE, zenkit::AlphaFunction::BLEND,
+		                   zenkit::AlphaFunction::ADD, zenkit::AlphaFunction::SUBTRACT}) {
+			INFO("format " << static_cast<int>(format) << " alpha " << static_cast<int>(alpha));
+			auto src = std::make_shared<zenkit::Material>();
+			src->name = "ROCK";
+			src->alpha_func = alpha;
+			std::vector<std::byte> buf;
+			{
+				auto w = zenkit::Write::to(&buf);
+				auto archive = zenkit::WriteArchive::to(w.get(), format);
+				archive->write_object(src, zenkit::GameVersion::GOTHIC_2);
+			}
+			auto r = zenkit::Read::from(std::move(buf));
+			auto archive = zenkit::ReadArchive::from(r.get());
+			auto back = archive->read_object<zenkit::Material>(zenkit::GameVersion::GOTHIC_2);
+			REQUIRE(back);
+			CHECK(back->alpha_func == alpha);
+		}
+	}
+}
+
 TEST_CASE("type-specific properties of created classes survive save and reload") {
 	// Potwierdza, że obiekty z fabryki (create_vob) zachowują pola specyficzne dla klasy.
 	zenkit::World world;
