@@ -3053,7 +3053,10 @@ TEST_CASE("stage 9: the backend conformance suite passes for the offline backend
 		if (!c["ok"].get<bool>()) MESSAGE("failed check: " << c.dump());
 	}
 	CHECK(report["ok"] == true);
-	CHECK(report["passed"].get<int>() > 30);
+	CHECK(report["passed"].get<int>() > 40);
+	bool saw_edit_checks = false;
+	for (auto const& c : report["checks"]) saw_edit_checks = saw_edit_checks || c["name"].get<std::string>().rfind("edit_", 0) == 0;
+	CHECK(saw_edit_checks);
 	// Backend natywny musiałby zaimplementować polecenia zarezerwowane: offline tego nie spełnia i suite to wykrywa.
 	auto as_native = zenbridge::offline::run_conformance(backend, "", true);
 	CHECK(as_native["ok"] == false);
@@ -3235,4 +3238,27 @@ TEST_CASE("stage 10: export of a world fragment as one prefab, deduplicates nest
 	CHECK(s->summary()["vob_count"].get<int>() == before + static_cast<int>(imp["object_count"].get<size_t>()));
 	CHECK(imp["object_count"] == ex["object_count"]);
 	s->rollback_edit();
+}
+
+TEST_CASE("stage 10: compare_backends reports identical behaviour for two offline backends and detects a divergent one") {
+	zenbridge::offline::OfflineBackend a(ZENBRIDGE_VERIFIER_EXE), b(ZENBRIDGE_VERIFIER_EXE);
+	auto path = make_fixture("compare10.zen");
+	auto same = zenbridge::offline::compare_backends(a, b, path);
+	for (auto const& d : same["differences"]) MESSAGE("difference: " << d.dump());
+	CHECK(same["ok"] == true);
+	CHECK(same["steps"].get<size_t>() >= 10);
+	// Backend rozbieżny: zmienia odpowiedź world_summary (symuluje błąd implementacji).
+	struct Divergent final : zenbridge::offline::IBackend {
+		zenbridge::offline::OfflineBackend inner {ZENBRIDGE_VERIFIER_EXE};
+		std::string name() const override { return "divergent"; }
+		nlohmann::json execute(const nlohmann::json& r) override {
+			auto out = inner.execute(r);
+			if (r.value("command", "") == "undo" && out.value("ok", false)) out["result"]["undone_steps"] = 42;
+			return out;
+		}
+		nlohmann::json catalog() const override { return inner.catalog(); }
+	} d;
+	auto diff = zenbridge::offline::compare_backends(a, d, path);
+	CHECK(diff["ok"] == false);
+	CHECK(diff["differences"].size() >= 1);
 }

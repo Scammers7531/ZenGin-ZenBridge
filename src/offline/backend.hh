@@ -47,4 +47,8 @@ private:
 /// false wymaga, aby zwracały błąd unsupported_by_backend (tak robi backend offline).
 [[nodiscard]] nlohmann::json run_conformance(IBackend& backend, const std::filesystem::path& world_path, bool expect_native);
 
+/// Porównuje wyniki dwóch backendów dla tego samego skryptu żądań na tym samym świecie (odczyt, edycja, undo/redo, błędy).
+/// Zwraca {ok, steps, differences:[{step, command, a, b}]}; różnice w kodach błędów i wynikach są zgłaszane, nie ukrywane.
+[[nodiscard]] nlohmann::json compare_backends(IBackend& a, IBackend& b, const std::filesystem::path& world_path);
+
 } // namespace zenbridge::offline
