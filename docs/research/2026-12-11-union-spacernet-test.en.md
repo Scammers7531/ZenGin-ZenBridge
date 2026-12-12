@@ -99,3 +99,23 @@ See the Polish report for details and next steps.
 - Conclusion (confirmed in process): in about 5 minutes the game did not call `CGameManager::InitScreen_Menu`, `zCMenu::HandleFrame`, `zCMenu::Render` or `oCGame::RenderBlit`. The earlier "blocked thread" hypothesis is void, since the thread never started.
 - Possible causes: the gothic-api addresses may not match this exe despite the matching version bytes; the hooked functions are not called in this state; the game is stuck before the menu. Next check: whether Union reports hook application errors, and whether the hooked addresses start with the expected prologue bytes, read from the process memory (not the file).
 - Processes stopped; original game untouched.
+
+## Step 11: DevBridge control and the cause of missing log lines (correction of earlier conclusions)
+
+### DevBridge control in the same environment (no ZenBridge, no Spacer.NET)
+
+- Environment: the same test copy (`sandbox/engine-test/game`), `Gothic2.exe` (SHA-256 `0655B481…`) and `shw32.dll` (`78D9312F…`) identical to the DevBridge testbed. `ZenGinDevBridge.dll` (hash matches the testbed) and its config were copied into Autorun; the ZenBridge plugin was moved to `sandbox/zb-holding/`, not deleted. Testbed untouched.
+- **Confirmed:** `plugin-heartbeat.json` with `hook_ready` and the game PID (the heartbeat is written by `pumpBridgeRuntime`, called from DevBridge's hooks).
+- **Confirmed (bytes in the process):** in the running DevBridge process, `oCGame::RenderBlit` (`0x006CA910`), `zCMenu::HandleFrame` (`0x004DC1C0`) and `zCMenu::Render` (`0x004DDC20`) begin with `E9` (jumps written by Union). The original file has the prologue `8B 0D 08 2F 98 00 …` at RenderBlit.
+- Build comparison: the `union-api` and `gothic-api` sources in DevBridge (`third_party/`) and ZenBridge (`reference/apis/`) are identical apart from `.git` metadata. Difference: DevBridge builds with `MultiThreaded` (static CRT), our plugin uses the default `/MD`. Not known to matter; to check if the problem returns.
+- An independent window capture (`PrintWindow`, full content) is **black**: DirectX output does not reach this capture. It cannot confirm the menu or world state.
+
+### Correction: the conclusions in steps 5–10 were wrong
+
+- The cause of missing lines was the **log path**: the plugin wrote `zenbridge-native.log` relative to the process working directory. Gothic changes its working directory after load, so the lines went to `game\zenbridge-native.log`, while only `System\` was read.
+- **Confirmed** in `game\zenbridge-native.log` (earlier runs): `first zCMenu::HandleFrame (menu stage)`, `first zCMenu::Render (menu stage)`, `first engine-thread call of CGameManager::Run`, `state gameMan=… ogame=…` lines with rising counters, and readout thread lines.
+- **Confirmed** in a clean run with an absolute log path (next to the DLL, `System\zenbridge-native.log`): `HookSpace active=1`, `DLL_PROCESS_ATTACH`, `readout thread started from hook`, `first zCMenu::HandleFrame`, `first zCMenu::Render`, then state lines. `gameMan=0135FBE4`, `ogame` non-zero, `menuHandleFrame` rises by about 480 per 5 s, so the game runs its menu loop.
+- **Confirmed** in the ZenBridge process: the bytes at `oCGame::RenderBlit`, `zCMenu::HandleFrame`, `zCMenu::Render` and `CGameManager::InitScreen_Menu` (`0x00426210`) are `E9` jumps, and their targets lie in `ZENBRIDGENATIVE.DLL` (range `0x72A70000`–`0x72A84000`). The hooks are installed correctly.
+- Conclusion: **the hooks work.** Steps 5–10 (no calls, no thread, no state lines, CRT hypothesis) came from reading the wrong log file. Treat those earlier conclusions as superseded.
+- Not yet known (hypothesis): whether the game is in the main menu or a world. `ogame` is non-zero and `renderBlit=0` in the clean run, so no world is being rendered. Confirming needs a read of `ogame->GetGameWorld()` from the plugin thread.
+- Processes stopped; original game and DevBridge untouched.

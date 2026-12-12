@@ -14,6 +14,7 @@
 
 #include <windows.h>
 #include <cstdio>
+#include <string>
 
 namespace {
 
@@ -21,8 +22,26 @@ unsigned long g_frames = 0;
 
 // Log writes use WinAPI only (no C runtime), so logging from the readout
 // thread cannot block on CRT locks.
+// The log lives next to the plugin's folder (System\zenbridge-native.log for
+// System\Autorun\ZenBridgeNative.dll). It must not be relative: Gothic changes the
+// working directory after load, so a relative path silently writes elsewhere.
 void AppendLog(const char* message) {
-  HANDLE f = CreateFileA("zenbridge-native.log", FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+  static char logPath[MAX_PATH] = {};
+  if (logPath[0] == '\0') {
+    HMODULE self = nullptr;
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCSTR>(&AppendLog), &self);
+    char dll[MAX_PATH] = {};
+    GetModuleFileNameA(self, dll, MAX_PATH);
+    std::string dir(dll);
+    for (int up = 0; up < 2; ++up) {  // Autorun\ZenBridgeNative.dll -> System
+      const auto cut = dir.find_last_of("\\/");
+      if (cut == std::string::npos) break;
+      dir.resize(cut);
+    }
+    std::snprintf(logPath, sizeof(logPath), "%s\\zenbridge-native.log", dir.c_str());
+  }
+  HANDLE f = CreateFileA(logPath, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
                          nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
   if (f == INVALID_HANDLE_VALUE) return;
   SetFilePointer(f, 0, nullptr, FILE_END);

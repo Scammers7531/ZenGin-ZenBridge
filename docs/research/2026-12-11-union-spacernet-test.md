@@ -146,3 +146,23 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Wniosek (potwierdzone w procesie): w ~5 minutach testu gra nie wywołuje `CGameManager::InitScreen_Menu`, `zCMenu::HandleFrame`, `zCMenu::Render` ani `oCGame::RenderBlit`. Wcześniejsza hipoteza o zablokowanym wątku jest nieaktualna, bo wątek w ogóle nie startował.
 - Możliwe przyczyny: adresy z gothic-api nie odpowiadają tej wersji exe, mimo zgodnego bajtu wersji; hook jest założony na funkcję, której gra w tym stanie nie wywołuje; gra stoi w pętli przed wejściem do menu. Najbliższe rozstrzygnięcie: sprawdzić, czy `Union` zapisuje błędy zastosowania hooka i czy adresy zaczynają się od oczekiwanych bajtów prologu (np. `CGameManager::InitScreen_Menu` na `0x00426210`), przez odczyt bajtów z pamięci procesu, a nie z pliku.
 - Procesy zamknięte; oryginalna gra nietknięta.
+
+## Krok 11: kontrola DevBridge i przyczyna braku wpisów (wynik: poprawka wcześniejszych wniosków)
+
+### Kontrola DevBridge w tym samym środowisku (bez ZenBridge i Spacer.NET)
+
+- Środowisko: ta sama kopia testowa (`sandbox/engine-test/game`), `Gothic2.exe` (SHA-256 `0655B481…`) i `shw32.dll` (`78D9312F…`) identyczne z testbedem DevBridge. Do Autorun skopiowano `ZenGinDevBridge.dll` (hash zgodny z testbedem) i config; plugin ZenBridge przeniesiono do `sandbox/zb-holding/`, nie usunięto. Testbed DevBridge nietknięty.
+- **Potwierdzone:** `plugin-heartbeat.json` z `hook_ready` i PID gry (heartbeat zapisuje `pumpBridgeRuntime`, wywoływany z hooków DevBridge).
+- **Potwierdzone (bajty w procesie):** w działającym procesie DevBridge `oCGame::RenderBlit` (`0x006CA910`), `zCMenu::HandleFrame` (`0x004DC1C0`) i `zCMenu::Render` (`0x004DDC20`) zaczynają się od `E9` (skok założony przez Union). Oryginalny plik ma tam prolog `8B 0D 08 2F 98 00 …` (RenderBlit).
+- Porównanie konfiguracji: źródła `union-api` i `gothic-api` w DevBridge (`third_party/`) i w ZenBridge (`reference/apis/`) są identyczne poza metadanymi `.git`. Różnica: DevBridge kompiluje z `MultiThreaded` (statyczny CRT), nasz plugin domyślnie z `/MD`. Nie wiadomo, czy to ma znaczenie; do rozstrzygnięcia, jeśli problem wróci.
+- Niezależny zrzut okna (`PrintWindow`, pełna zawartość) jest **czarny**: obraz DirectX nie trafia do takiego zrzutu. Stanu menu/świata nie da się tym potwierdzić.
+
+### Poprawka: wcześniejsze wnioski z kroków 5–10 były błędne
+
+- Przyczyną braku wpisów była **ścieżka logu**: plugin zapisywał `zenbridge-native.log` względem katalogu roboczego procesu. Gothic zmienia katalog roboczy po starcie, więc wpisy trafiały do `game\zenbridge-native.log`, a nie do `System\`. Czytano tylko `System\`.
+- **Potwierdzone** w pliku `game\zenbridge-native.log` (poprzednie przebiegi): `first zCMenu::HandleFrame (menu stage)`, `first zCMenu::Render (menu stage)`, `first engine-thread call of CGameManager::Run`, wpisy `state gameMan=… ogame=…` z rosnącymi licznikami i wpisy wątku odczytu (`state readout thread entered`).
+- **Potwierdzone** w czystym przebiegu z poprawioną ścieżką (absolutna, obok DLL, `System\zenbridge-native.log`): `HookSpace active=1`, `DLL_PROCESS_ATTACH`, `readout thread started from hook`, `first zCMenu::HandleFrame`, `first zCMenu::Render`, a potem linie stanu. `gameMan=0135FBE4`, `ogame` niezerowe, `menuHandleFrame` rośnie o ok. 480 na 5 s, czyli gra wykonuje pętlę menu.
+- **Potwierdzone** w procesie ZenBridge: bajty pod `oCGame::RenderBlit`, `zCMenu::HandleFrame`, `zCMenu::Render` i `CGameManager::InitScreen_Menu` (`0x00426210`) to skoki `E9`, a cel skoku leży w `ZENBRIDGENATIVE.DLL` (zakres `0x72A70000`–`0x72A84000`). Hooki są założone poprawnie.
+- Wniosek: **hooki działają**. Kroki 5–10 (brak wywołań, brak wątku, brak linii stanu, hipoteza CRT) wynikały z czytania złego pliku logu. Poprzednie wnioski należy traktować jako nieaktualne.
+- Nie wiadomo jeszcze (test statyczny / hipoteza), czy gra jest w menu głównym czy w świecie. `ogame` jest niezerowe, `RenderBlit` nie został wywołany w czystym przebiegu (licznik `renderBlit=0`), więc świat nie jest renderowany w tym przebiegu. Potwierdzenie wymagałoby odczytu `ogame->GetGameWorld()` z wątku pluginu.
+- Procesy zamknięte; oryginalna gra i DevBridge nietknięte.
