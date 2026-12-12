@@ -13,7 +13,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-$vdfs = @('Textures.vdf','Meshes.vdf','Anims.vdf','Sounds.vdf','Worlds.vdf') | ForEach-Object { Join-Path $DataDir $_ } | Where-Object { Test-Path $_ }
+$vdfs = @('Textures.vdf','Meshes.vdf','Anims.vdf','Sounds.vdf','Worlds.vdf','Textures_Addon.vdf','Meshes_Addon.vdf','Anims_Addon.vdf','Sounds_Addon.vdf','Worlds_Addon.vdf','Speech_Addon.vdf','SystemPack.vdf') | ForEach-Object { Join-Path $DataDir $_ } | Where-Object { Test-Path $_ }
+$datDir = Split-Path $ScriptsDat -Parent
+$dats = @('GOTHIC.DAT','PARTICLEFX.DAT','FIGHT.DAT','MENU.DAT','SFX.DAT','MUSIC.DAT','CAMERA.DAT') | ForEach-Object { Join-Path $datDir $_ } | Where-Object { Test-Path $_ }
 
 function New-Cli {
     $psi = [System.Diagnostics.ProcessStartInfo]::new($Exe)
@@ -41,8 +43,7 @@ foreach ($w in $World) {
     $shaIn = Get-Sha $w
     $p = New-Cli
     foreach ($v in $vdfs) { $m = Invoke-Cli $p 'asset_mount' @{ path = $v }; $res.steps["mount_$(Split-Path $v -Leaf)"] = @{ ok = [bool]$m.ok; error = (Err $m) } }
-    $sd = Invoke-Cli $p 'script_load' @{ path = $ScriptsDat }
-    $res.steps.script_load = @{ ok = [bool]$sd.ok; error = (Err $sd); symbols = $sd.result.symbol_count }
+    foreach ($d in $dats) { $sd = Invoke-Cli $p 'script_load' @{ path = $d }; $res.steps["script_load_$(Split-Path $d -Leaf)"] = @{ ok = [bool]$sd.ok; error = (Err $sd) } }
 
     $o = Invoke-Cli $p 'open_world' @{ path = $w }
     if (-not $o.ok) { $res.steps.open = @{ ok = $false; error = $o.error }; $report += $res; $p.Kill(); continue }
