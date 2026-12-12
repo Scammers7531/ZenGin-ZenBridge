@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
   push:
     tags: [ "v*" ]
+    branches: [ "claude/project-thread-eq9gdp" ]
+    paths: [ "scripts/package-portable.py", ".github/workflows/offline-portable-windows.yml" ]
 
 permissions:
   contents: read
