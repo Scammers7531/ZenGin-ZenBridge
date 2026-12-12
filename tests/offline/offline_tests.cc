@@ -3064,3 +3064,30 @@ TEST_CASE("stage 9: export_mesh_obj writes a new OBJ file, never overwrites, lea
 	CHECK(s->fingerprint() == before);
 	std::filesystem::remove(out);
 }
+
+TEST_CASE("stage 10: dependency_graph links triggers, movers and code masters by name, finds cycles and dangling targets") {
+	auto s = WorldSession::from_world("dg", make_floor_world());
+	s->begin_edit();
+	auto id = [&](const char* type, const char* name) {
+		return s->add_object(type, name, {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt)["id"].get<std::string>();
+	};
+	auto t1 = id("zCTrigger", "T1");
+	auto m1 = id("zCMover", "M1");
+	auto t2 = id("zCTrigger", "T2");
+	id("zCCodeMaster", "CM");
+	s->set_property(t1, "target", json("M1"));
+	s->set_property(m1, "target", json("T2"));
+	s->set_property(t2, "target", json("T1")); // cykl T1 -> M1 -> T2 -> T1
+	auto cm = s->find_vobs(std::string("CM"), std::nullopt, std::nullopt, 5, 0)["objects"][0]["id"].get<std::string>();
+	s->set_property(cm, "target", json("BRAK_TAKIEGO"));
+	auto g = s->dependency_graph(std::nullopt, "both", 10, 1000);
+	CHECK(g["edge_count"].get<size_t>() == 3);
+	REQUIRE(g["cycles"].size() >= 1);
+	CHECK(g["cycles"][0].size() == 3);
+	REQUIRE(g["dangling_targets"].size() == 1);
+	CHECK(g["dangling_targets"][0]["target_name"] == "BRAK_TAKIEGO");
+	auto down = s->dependency_graph(t1, "down", 1, 1000);
+	CHECK(down["edge_count"].get<size_t>() == 1); // tylko T1 -> M1 na głębokości 1
+	CHECK_THROWS_AS(s->dependency_graph(std::string("vob:99999"), "both", 3, 10), OfflineError);
+	CHECK_THROWS_AS(s->dependency_graph(std::nullopt, "sideways", 3, 10), OfflineError);
+}

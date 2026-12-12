@@ -3327,6 +3327,108 @@ json WorldSession::reparent_object(const std::string& id, const std::optional<st
 	             {"new_parent", parent ? json(*new_parent_id) : json(nullptr)}};
 }
 
+json WorldSession::dependency_graph(const std::optional<std::string>& root, const std::string& direction, size_t max_depth, size_t limit) const {
+	if (direction != "both" && direction != "down" && direction != "up") {
+		throw OfflineError("invalid_params", "direction musi być: both, down albo up", {{"direction", direction}});
+	}
+	struct Edge { std::string from, to, property; bool ambiguous; };
+	std::map<std::string, std::vector<std::string>> by_name; // nazwa -> identyfikatory
+	std::map<std::string, std::string> klass;
+	std::map<std::string, std::string> names;
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		auto id = id_of(&o);
+		klass[id] = vob_type_name(vob_type_of(o));
+		names[id] = o.vob_name;
+		if (!o.vob_name.empty()) by_name[o.vob_name].push_back(id);
+	});
+	auto is_link = [](const ClassProperty& cp) {
+		return cp.name.find("target") != std::string::npos || cp.name == "slaves";
+	};
+	std::vector<Edge> edges;
+	json dangling = json::array();
+	json script_refs = json::array();
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		auto from = id_of(&o);
+		for (auto const* cp : class_properties_for(o)) {
+			if (!is_link(*cp)) continue;
+			auto v = cp->get(o);
+			std::vector<std::string> values;
+			if (v.is_string()) values.push_back(v.get<std::string>());
+			else if (v.is_array()) for (auto const& x : v) if (x.is_string()) values.push_back(x.get<std::string>());
+			for (auto const& name : values) {
+				if (name.empty()) continue;
+				auto it = by_name.find(name);
+				if (it == by_name.end()) {
+					dangling.push_back({{"from", from}, {"property", cp->name}, {"target_name", name}});
+					continue;
+				}
+				for (auto const& to : it->second) {
+					if (to != from) edges.push_back({from, to, cp->name, it->second.size() > 1});
+				}
+			}
+		}
+	});
+	for (auto const& r : script_references()) script_refs.push_back(r);
+	// Zakres: cały świat albo przecięcie z osiągalnymi od korzenia.
+	std::set<std::string> keep;
+	if (root) {
+		(void)object(*root);
+		std::set<std::string> seen {*root};
+		std::vector<std::pair<std::string, size_t>> queue {{*root, 0}};
+		for (size_t qi = 0; qi < queue.size(); ++qi) {
+			auto [cur, depth] = queue[qi];
+			if (depth >= max_depth) continue;
+			for (auto const& e : edges) {
+				if (direction != "up" && e.from == cur && seen.insert(e.to).second) queue.push_back({e.to, depth + 1});
+				if (direction != "down" && e.to == cur && seen.insert(e.from).second) queue.push_back({e.from, depth + 1});
+			}
+		}
+		keep = std::move(seen);
+	}
+	json out_edges = json::array();
+	std::set<std::string> node_ids;
+	std::map<std::string, std::vector<std::string>> adj;
+	bool truncated = false;
+	for (auto const& e : edges) {
+		if (root && (!keep.count(e.from) || !keep.count(e.to))) continue;
+		adj[e.from].push_back(e.to);
+		if (out_edges.size() >= limit) { truncated = true; continue; }
+		out_edges.push_back({{"from", e.from}, {"to", e.to}, {"property", e.property}, {"ambiguous_name", e.ambiguous}});
+		node_ids.insert(e.from);
+		node_ids.insert(e.to);
+	}
+	json nodes = json::array();
+	for (auto const& id : node_ids) nodes.push_back({{"id", id}, {"name", names[id]}, {"class", klass[id]}});
+	// Cykle (DFS po krawędziach; zgłaszamy najwyżej kilka): pętla wyzwalaczy może zapętlić grę w czasie rzeczywistym (hipoteza).
+	json cycles = json::array();
+	std::map<std::string, int> color;
+	std::vector<std::string> stack;
+	std::function<void(const std::string&)> dfs = [&](const std::string& n) {
+		color[n] = 1;
+		stack.push_back(n);
+		for (auto const& m : adj[n]) {
+			if (cycles.size() >= 20) break;
+			if (color[m] == 1) {
+				json c = json::array();
+				bool on = false;
+				for (auto const& x : stack) { if (x == m) on = true; if (on) c.push_back(x); }
+				cycles.push_back(c);
+			} else if (color[m] == 0) dfs(m);
+		}
+		stack.pop_back();
+		color[n] = 2;
+	};
+	for (auto const& [n, _] : adj) if (color[n] == 0 && cycles.size() < 20) dfs(n);
+	json scripts_out = json::array();
+	for (auto const& r : script_refs) if (!root || keep.count(r["id"].get<std::string>())) scripts_out.push_back(r);
+	return json {{"root", root ? json(*root) : json(nullptr)}, {"direction", direction}, {"nodes", nodes}, {"edges", out_edges},
+	             {"edge_count", out_edges.size()}, {"truncated", truncated}, {"cycles", cycles},
+	             {"dangling_targets", dangling}, {"script_references", scripts_out},
+	             {"note", "krawędzie z tekstowych pól typu target/slaves równych nazwie obiektu (hipoteza: tak ZenGin łączy wyzwalacze); "
+	                      "cel o nazwie spoza świata (np. NPC, waypoint, funkcja skryptu) trafia do dangling_targets i nie jest błędem sam w sobie; "
+	                      "wyzwalanie przez skrypty, dotyk gracza czy kamery sekwencji fabularnych nie jest widoczne w analizie offline"}};
+}
+
 json WorldSession::find_references(const std::string& id) const {
 	const auto& target = object(id);
 	json refs = json::array();

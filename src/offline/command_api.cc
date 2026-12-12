@@ -254,6 +254,17 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).export_mesh_obj(p.str("output"), p.boolean("uv", true), p.boolean("normals", true));
 	    });
 
+	add("dependency_graph", "Graf zależności: wyzwalacze, movery, mastery kodu i filtry wiadomości łączone nazwami (target*, slaves), cykle, cele bez obiektu, odwołania do skryptów (tylko odczyt).",
+	    {req("session", S, "Identyfikator sesji"), opt("id", S, "Obiekt początkowy (domyślnie cały świat)"),
+	     opt("direction", S, "both | down | up (domyślnie both)"), opt("max_depth", I, "Głębokość od obiektu (domyślnie 10)"),
+	     opt("limit", I, "Maks. liczba krawędzi (domyślnie 2000)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).dependency_graph(p.has("id") ? std::optional<std::string>(p.str("id")) : std::nullopt,
+		                                           p.has("direction") ? p.str("direction") : std::string("both"),
+		                                           static_cast<size_t>(std::clamp<int64_t>(p.integer("max_depth", 10), 1, 1000)),
+		                                           static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 2000), 1, 100000)));
+	    });
+
 	add("validate_world", "Sprawdza niezmienniki: identyfikatory, pozycje, macierze obrotu, nazwy.",
 	    {req("session", S, "Identyfikator sesji")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).validate(); });
