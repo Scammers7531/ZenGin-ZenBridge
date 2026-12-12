@@ -274,3 +274,12 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Porównanie ze Spacer.NET: jego ruch kamery (`Camera.cpp:82`) przesuwa `ogame->GetCamera()->connectedVob` bez wywołania `Activate()` (`Activate` jest tylko w rysowaniu debugowym). Spacer.NET zakłada więc, że kamera gry jest już aktywna. W naszym przebiegu kamera gry nie była aktywna po wczytaniu (`activeCam` = null lub inna kamera), więc trzeba ją aktywować, a to daje biały obraz.
 - Nie zrobione w tym kroku: obrót VOba, zapis świata i ponowne otwarcie (wymagają kopii zapasowej i sprawdzenia sumą kontrolną; osobny etap).
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 24: viewport, daleka płaszczyzna, obrót VOba (wynik: obrót potwierdzony; biały obraz nadal bez wyjaśnienia)
+
+- `camera_matrix` pokazuje viewport kamery gry: `xmin=0 ymin=0 xdim=1680 ydim=1050`, poprawny. `vobFarClipZ` było **0** (co teoretycznie obcinałoby całą geometrię).
+- Test: `camera_farclip 20000` (przed=0, po=20000), zrzut: **nadal biały**. Daleka płaszczyzna nie jest jedyną przyczyną.
+- **Potwierdzone:** `vob_rotate 1 0 0 1` zmienia wektor „at” VOba nr 1 z (0.91, -0.41, 0) na (1, 0, 0).
+- Wnioski: viewport i macierz widoku kamery gry są poprawne; daleka płaszczyzna 0 nie była jedyną przyczyną bieli. Pozostaje hipoteza: ścieżka renderowania świata nie korzysta z tej kamery, gdy jest aktywna (sprawdzić kolejność `Render`/`RenderBlit` i tryb kamery w `oCGame`), albo dodatkowy parametr projekcji. Nie potwierdzone.
+- Nie zrobione: zapis świata i ponowne otwarcie (wymaga kopii, sumy kontrolnej i osobnego pliku), VOb z wizualem (wymaga źródła modelu).
+- Procesy zamknięte; oryginał i DevBridge nietknięte.

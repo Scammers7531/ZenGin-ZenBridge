@@ -227,3 +227,12 @@ See the Polish report for details and next steps.
 - Comparison with Spacer.NET: its camera move (`Camera.cpp:82`) moves `ogame->GetCamera()->connectedVob` without calling `Activate()` (`Activate` is only in its debug drawing). Spacer.NET therefore assumes the game camera is already active. In our run the game camera is not active after loading (`activeCam` is null or another camera), so we must activate it, and that produces the white image.
 - Not done in this step: VOb rotation, saving the world and reopening it (these need a backup, a checksum and a separate output file; a separate step).
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 24: viewport, far plane, VOb rotation (result: rotation confirmed; the white image still unexplained)
+
+- `camera_matrix` shows the game camera's viewport: `xmin=0 ymin=0 xdim=1680 ydim=1050`, correct. `vobFarClipZ` was **0** (which would clip all geometry).
+- Test: `camera_farclip 20000` (before=0, after=20000); capture: **still white**. The far plane is not the only cause.
+- **Confirmed:** `vob_rotate 1 0 0 1` changes the "at" vector of VOb 1 from (0.91, -0.41, 0) to (1, 0, 0).
+- Conclusions: the game camera's viewport and view matrix are correct; a far plane of 0 was not the only cause of the white image. Remaining hypothesis: the world render path does not use this camera when it is active (check the order of `Render` / `RenderBlit` and the camera mode in `oCGame`), or another projection parameter. Not confirmed.
+- Not done: saving the world and reopening it (needs a backup, a checksum and a separate output file), a VOb with a visual (needs a model source).
+- Processes stopped; original game and DevBridge untouched.

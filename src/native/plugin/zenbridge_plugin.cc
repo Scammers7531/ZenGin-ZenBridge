@@ -268,6 +268,49 @@ void ProcessCommandOnEngineThread() {
         }
       }
     }
+  } else if (cmd.rfind("camera_farclip ", 0) == 0) {
+    // camera_farclip <z> : sets vobFarClipZ of the game camera (0 clips all geometry).
+    int z = 0;
+    zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
+    if (!cam || sscanf(cmd.c_str() + 15, "%d", &z) != 1) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"camera_farclip\",\"error\":\"no_camera_or_bad_args\"}");
+    } else {
+      const int before = cam->vobFarClipZ;
+      cam->vobFarClipZ = z;
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"camera_farclip\",\"before\":%d,\"after\":%d}", before, cam->vobFarClipZ);
+    }
+  } else if (cmd.rfind("vob_rotate ", 0) == 0) {
+    // vob_rotate <index> <heading_y_deg_world_vector x y z> : sets the world heading (Y axis) of
+    // the VOb with the given list_vobs index, using zCVob::SetHeadingYWorld(zVEC3).
+    int index = 0;
+    float x = 0, y = 0, z = 0;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world || sscanf(cmd.c_str() + 11, "%d %f %f %f", &index, &x, &y, &z) != 4) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_rotate\",\"error\":\"no_world_or_bad_args\"}");
+    } else {
+      std::vector<zCTree<zCVob>*> stack;
+      std::vector<zCVob*> vobs;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      while (!stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n; n = n->next) {
+          if (n->data) vobs.push_back(n->data);
+          if (n->firstChild) stack.push_back(n->firstChild);
+        }
+      }
+      if (index < 1 || index > static_cast<int>(vobs.size())) {
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_rotate\",\"error\":\"index_out_of_range\"}");
+      } else {
+        zCVob* vob = vobs[index - 1];
+        zVEC3 at = vob->GetAtVectorWorld();
+        vob->SetHeadingYWorld(zVEC3(x, y, z));
+        zVEC3 after = vob->GetAtVectorWorld();
+        std::snprintf(resp, sizeof(resp),
+                      "{\"ok\":true,\"command\":\"vob_rotate\",\"index\":%d,\"at_before\":[%.2f,%.2f,%.2f],\"at_after\":[%.2f,%.2f,%.2f]}",
+                      index, at[0], at[1], at[2], after[0], after[1], after[2]);
+      }
+    }
   } else if (cmd == "camera_matrix") {
     // Writes camMatrix of zCCamera::activeCam and of the game camera (ogame->GetCamera()) to
     // System\zenbridge-camera.txt, with their viewport data, to compare the two cameras.
@@ -286,6 +329,10 @@ void ProcessCommandOnEngineThread() {
       for (int r = 0; r < 4; ++r)
         std::fprintf(out, "  row%d: %.3f %.3f %.3f %.3f\n", r, c->camMatrix.v[r][0], c->camMatrix.v[r][1],
                      c->camMatrix.v[r][2], c->camMatrix.v[r][3]);
+      std::fprintf(out, "  viewport: xmin=%d ymin=%d xdim=%d ydim=%d fmin=%.1f,%.1f fmax=%.1f,%.1f\n",
+                   c->vpData.xmin, c->vpData.ymin, c->vpData.xdim, c->vpData.ydim, c->vpData.xminFloat,
+                   c->vpData.yminFloat, c->vpData.xmaxFloat, c->vpData.ymaxFloat);
+      std::fprintf(out, "  fov: vobFarClipZ=%d\n", c->vobFarClipZ);
     };
     dump("active", active);
     dump("game", game);
