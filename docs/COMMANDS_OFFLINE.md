@@ -225,6 +225,14 @@ Montuje archiwum VDF/MOD lub katalog z zasobami do katalogu zasobów (kolejne na
 - `path`* (string): Plik VDF/MOD lub katalog
 - `priority` (integer): Priorytet (wyższy wygrywa; domyślnie 0, remis: późniejsze montowanie)
 
+## `asset_mount_game`
+
+Montuje zasoby instalacji Gothica: archiwa Data/*.vdf, potem Data/*.mod (wszystkie, także dodatku Noc Kruka: *_Addon.vdf) i luźne pliki z _work/Data, w kolejności rosnącego priorytetu (tylko odczyt).
+
+- `game_dir`* (string): Katalog gry (zawierający Data) albo sam katalog Data
+- `order` (string): Kolejność archiwów: mtime (domyślnie, jak silnik — hipoteza) | name
+- `include_loose` (boolean): Montuj też _work/Data (domyślnie true)
+
 ## `asset_stats`
 
 Statystyki katalogu zasobów (liczba wpisów, rozszerzenia).
@@ -721,6 +729,28 @@ EKSPERYMENTALNY import samodzielnego modelu OBJ do NOWEGO pliku MSH (nie dotyka 
 - `textures` (object): {nazwa materiału OBJ: PLIK.TGA}
 - `mesh_name` (string): Nazwa siatki w pliku
 
+## `changeset_create`
+
+Zestaw zmian A->B (format zenbridge-changeset-1): dodania, usunięcia, zmiany pól/właściwości, rodzica i WayNetu między dwiema sesjami; opcjonalnie zapis do NOWEGO pliku JSON (output). Tylko odczyt światów.
+
+- `base_session`* (string): Sesja bazowa (A)
+- `target_session`* (string): Sesja docelowa (B)
+- `include_waynet` (boolean): Uwzględnij WayNet (domyślnie true)
+- `tolerance` (number): Tolerancja liczb przy porównaniu (domyślnie 0.001)
+- `output` (string): Nowy plik .json (bez nadpisywania)
+- `preview_limit` (integer): Ile operacji zwrócić w odpowiedzi, gdy output podano (domyślnie 50)
+
+## `changeset_apply` [E]
+
+Stosuje zestaw zmian (changeset: obiekt albo plik path) w sesji edycji: atomowo, jedno cofnięcie, wykrywanie konfliktów (skip | abort), wybór podzbioru (only), dry_run.
+
+- `session`* (string): Sesja docelowa (z aktywną sesją edycji)
+- `changeset` (object): Zestaw zmian
+- `path` (string): Plik JSON z zestawem zmian
+- `dry_run` (boolean): Tylko raport (zmiany są cofane)
+- `on_conflict` (string): skip (domyślnie) | abort
+- `only` (object): {indices?:[...], kinds?:[add|remove|set|reparent|wp_add|wp_remove|wp_set|edge_add|edge_remove], key_prefix?}
+
 ## `find_near`
 
 VOby w promieniu od punktu, posortowane od najbliższego (z polem distance).
@@ -952,13 +982,31 @@ EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osob
 
 ## `script_load`
 
-Wczytuje symbole skryptów Daedalus z pliku .DAT (np. GOTHIC.DAT; tylko odczyt, bez maszyny wirtualnej).
+Wczytuje symbole skryptów Daedalus z jednego lub wielu plików .DAT (path albo paths; GOTHIC.DAT, PARTICLEFX.DAT, ...); pliki są dodawane do już wczytanych (ta sama ścieżka zastępuje). Tylko odczyt.
 
-- `path`* (string): Ścieżka do pliku .DAT
+- `path` (string): Ścieżka do pliku .DAT
+- `paths` (any): Tablica ścieżek .DAT (wszystkie albo żaden)
+
+## `script_load_dir`
+
+Wczytuje wszystkie znane pliki skryptów .DAT z katalogu (GOTHIC, PARTICLEFX, VISUALFX, FIGHT, MENU, SFX, MUSIC, CAMERA, SVM, TEXT — te, które istnieją).
+
+- `dir`* (string): Katalog z plikami .DAT (np. _work/data/scripts/_compiled)
+
+## `script_list`
+
+Lista wczytanych plików skryptów (.DAT).
+
+
+## `script_unload`
+
+Zwalnia wczytane skrypty: wskazany plik (path) albo wszystkie.
+
+- `path` (string): Plik .DAT do zwolnienia (domyślnie wszystkie)
 
 ## `script_find`
 
-Wyszukuje symbole skryptów: instancje klasy (np. C_NPC, C_ITEM, C_PARTICLEFX), funkcje itd. (wymaga script_load).
+Wyszukuje symbole skryptów we wszystkich wczytanych plikach .DAT: instancje klasy (np. C_NPC, C_ITEM, C_PARTICLEFX), funkcje itd. (wymaga script_load).
 
 - `class_name` (string): Klasa instancji, np. C_ITEM
 - `type` (string): Typ symbolu: INSTANCE, FUNCTION, CLASS, ...
@@ -968,9 +1016,10 @@ Wyszukuje symbole skryptów: instancje klasy (np. C_NPC, C_ITEM, C_PARTICLEFX), 
 
 ## `script_instance`
 
-Wartości pól instancji skryptu (przedmiot, NPC, efekt PFX itd.) z konstruktora w maszynie wirtualnej ZenKit; w procesie potomnym (wymaga script_load).
+Wartości pól instancji skryptu (przedmiot, NPC, efekt PFX itd.) z konstruktora w maszynie wirtualnej ZenKit; w procesie potomnym. Szuka w wczytanych .DAT (opcjonalnie dat = nazwa pliku).
 
 - `name`* (string): Nazwa instancji, np. ITMW_1H_SWORD_01 albo FIREPFX
+- `dat` (string): Nazwa lub ścieżka pliku .DAT, gdy instancja występuje w kilku
 
 ## `script_instance_to_daedalus`
 

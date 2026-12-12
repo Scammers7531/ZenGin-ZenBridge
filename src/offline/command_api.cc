@@ -326,6 +326,73 @@ std::vector<CommandSpec> build_commands() {
 		    return api.assets().mount(p.str("path"), static_cast<int>(std::clamp<int64_t>(p.integer("priority", 0), -1000000, 1000000)));
 	    });
 
+	add("asset_mount_game", "Montuje zasoby instalacji Gothica: archiwa Data/*.vdf, potem Data/*.mod (wszystkie, także dodatku Noc Kruka: *_Addon.vdf) i luźne pliki z _work/Data, w kolejności rosnącego priorytetu (tylko odczyt).",
+	    {req("game_dir", S, "Katalog gry (zawierający Data) albo sam katalog Data"), opt("order", S, "Kolejność archiwów: mtime (domyślnie, jak silnik — hipoteza) | name"),
+	     opt("include_loose", B, "Montuj też _work/Data (domyślnie true)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    namespace fs = std::filesystem;
+		    std::error_code ec;
+		    fs::path dir = p.str("game_dir");
+		    if (!fs::is_directory(dir, ec)) throw OfflineError("file_not_found", "katalog nie istnieje", {{"game_dir", dir.string()}});
+		    auto ieq = [](std::string a, std::string b) {
+			    for (auto* s : {&a, &b}) std::transform(s->begin(), s->end(), s->begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+			    return a == b;
+		    };
+		    fs::path data = dir;
+		    if (!ieq(dir.filename().string(), "data")) {
+			    data.clear();
+			    for (auto const& e : fs::directory_iterator(dir, ec)) if (e.is_directory(ec) && ieq(e.path().filename().string(), "data")) { data = e.path(); break; }
+		    }
+		    if (data.empty()) throw OfflineError("file_not_found", "nie znaleziono katalogu Data", {{"game_dir", dir.string()}});
+		    auto order = p.opt_str("order").value_or("mtime");
+		    if (order != "mtime" && order != "name") throw OfflineError("invalid_params", "order: mtime | name");
+		    std::vector<fs::path> vdf, mod;
+		    for (auto const& e : fs::directory_iterator(data, ec)) {
+			    if (!e.is_regular_file(ec)) continue;
+			    auto ext = e.path().extension().string();
+			    if (ieq(ext, ".vdf")) vdf.push_back(e.path());
+			    else if (ieq(ext, ".mod")) mod.push_back(e.path());
+		    }
+		    auto sorter = [&](std::vector<fs::path>& v) {
+			    std::sort(v.begin(), v.end(), [&](fs::path const& a, fs::path const& b) {
+				    if (order == "mtime") {
+					    std::error_code e1, e2;
+					    auto ta = fs::last_write_time(a, e1), tb = fs::last_write_time(b, e2);
+					    if (ta != tb) return ta < tb;
+				    }
+				    return a.filename().string() < b.filename().string();
+			    });
+		    };
+		    sorter(vdf);
+		    sorter(mod);
+		    json mounted = json::array(), failed = json::array();
+		    int priority = 0;
+		    auto mount_one = [&](const fs::path& path) {
+			    try {
+				    auto r = api.assets().mount(path, priority);
+				    mounted.push_back({{"path", path.filename().string()}, {"priority", priority}, {"archive_files", r["archive_files"]}});
+				    ++priority;
+			    } catch (OfflineError const& e) {
+				    failed.push_back({{"path", path.filename().string()}, {"error", e.code()}, {"message", e.what()}});
+			    }
+		    };
+		    for (auto const& v : vdf) mount_one(v);
+		    for (auto const& m : mod) mount_one(m);
+		    if (p.boolean("include_loose", true)) {
+			    fs::path loose = data.parent_path();
+			    for (const char* part : {"_work", "data"}) {
+				    fs::path next;
+				    for (auto const& e : fs::directory_iterator(loose, ec)) if (e.is_directory(ec) && ieq(e.path().filename().string(), part)) { next = e.path(); break; }
+				    loose = next;
+				    if (loose.empty()) break;
+			    }
+			    if (!loose.empty()) mount_one(loose);
+		    }
+		    if (mounted.empty()) throw OfflineError("file_not_found", "w Data nie ma archiwów VDF/MOD", {{"data", data.string()}});
+		    return json {{"data", data.string()}, {"order", order}, {"mounted", mounted}, {"failed", failed}, {"entries", api.assets().stats()["entries"]},
+		                 {"note", "kolejność ładowania archiwów w silniku (czas modyfikacji, później = wyższy priorytet) to hipoteza; luźne pliki _work/Data mają najwyższy priorytet"}};
+	    });
+
 	add("asset_stats", "Statystyki katalogu zasobów (liczba wpisów, rozszerzenia).", {}, false, false,
 	    [](CommandApi& api, const Params&) { return api.assets().stats(); });
 
@@ -1564,7 +1631,7 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 		aux = it->second->aux_snapshot(); // zaznaczenia i biblioteka presetów świateł są poza historią cofania
 		// Wsad atomowy obejmuje wyłącznie zmiany w jednej sesji. Polecenia, które zamykają sesję, otwierają nowe,
 		// zapisują na dysk lub zmieniają stan poza sesją, nie dają się cofnąć, więc odrzucamy cały wsad przed wykonaniem.
-		static const std::set<std::string> kNotUndoable = {"close_world", "open_world", "asset_mount", "asset_extract", "asset_export",
+		static const std::set<std::string> kNotUndoable = {"close_world", "open_world", "asset_mount", "asset_mount_game", "asset_extract", "asset_export",
 		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "export_region_prefab", "export_mesh_obj", "import_obj_model", "changeset_create", "save_experimental",
 		                                                   // sterowanie historią i sesją edycji: wsad atomowy sam nią zarządza
 		                                                   "begin_edit", "commit_edit", "rollback_edit", "undo", "redo",

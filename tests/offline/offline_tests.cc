@@ -3588,3 +3588,44 @@ TEST_CASE("stage 11: many rotations never worsen a matrix beyond its baseline; a
 	s->rollback_edit();
 	CHECK(deviation(s->get_object(drift)["rotation"]) == doctest::Approx(d0));
 }
+
+TEST_CASE("stage 11: asset_mount_game mounts base and addon archives in order and check_world_assets reports completeness details") {
+	auto root = temp_dir() / "game11";
+	fs::remove_all(root);
+	fs::create_directories(root / "Data");
+	fs::create_directories(root / "_work" / "Data" / "Meshes");
+	auto make_vdf = [&](const char* archive, const char* file) {
+		auto src = temp_dir() / (std::string("src11_") + archive);
+		fs::remove_all(src);
+		fs::create_directories(src);
+		std::ofstream(src / file, std::ios::binary) << "x";
+		CommandApi api;
+		auto r = api.execute({{"command", "asset_create_archive"}, {"params", {{"source_dir", src.string()}, {"output", (root / "Data" / archive).string()}}}});
+		REQUIRE(r["ok"] == true);
+	};
+	make_vdf("Meshes.vdf", "TREE.MRM");
+	make_vdf("Meshes_Addon.vdf", "ADDON_ROCK.MRM"); // archiwum dodatku
+	std::ofstream(root / "_work" / "Data" / "Meshes" / "LOOSE.MRM", std::ios::binary) << "y";
+
+	CommandApi api;
+	auto m = api.execute({{"command", "asset_mount_game"}, {"params", {{"game_dir", root.string()}, {"order", "name"}}}});
+	REQUIRE(m["ok"] == true);
+	CHECK(m["result"]["mounted"].size() == 3); // dwa archiwa + luźne pliki
+	CHECK(m["result"]["mounted"][0]["path"] == "Meshes.vdf");
+	CHECK(m["result"]["mounted"][1]["path"] == "Meshes_Addon.vdf");
+	CHECK(api.execute({{"command", "asset_mount_game"}, {"params", {{"game_dir", (root / "nie_ma").string()}}}})["error"]["code"] == "file_not_found");
+
+	auto s = WorldSession::from_world("av", make_floor_world());
+	s->begin_edit();
+	s->add_object("zCVob", "A", {0, 0, 0}, std::nullopt, std::string("TREE.3DS"), std::nullopt);       // w Meshes.vdf
+	s->add_object("zCVob", "B", {0, 0, 0}, std::nullopt, std::string("ADDON_ROCK.3DS"), std::nullopt); // w archiwum dodatku
+	s->add_object("zCVob", "C", {0, 0, 0}, std::nullopt, std::string("NOPE.3DS"), std::nullopt);       // brak
+	s->add_object("zCVob", "D", {0, 0, 0}, std::nullopt, std::string("FIREFX.PFX"), std::nullopt);     // efekt: nie plik
+	auto chk = api.assets().check_visuals(s->visual_names(), 50);
+	CHECK(chk["found"] == 2);
+	CHECK(chk["missing"] == 1);
+	CHECK(chk["particle_effect_visuals"] == 1);
+	CHECK(chk["unknown_extension"] == 0);
+	CHECK(chk["missing_by_extension"][".3DS"] == 1);
+	CHECK(chk["mounted_sources"].size() == 3);
+}

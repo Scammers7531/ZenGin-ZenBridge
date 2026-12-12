@@ -582,7 +582,7 @@ std::vector<std::string> AssetCatalog::candidates_for(const std::string& visual)
 	if (ext == ".MDS" || ext == ".ASC") return {stem + ".MDL", stem + ".MDM", stem + ".MDH"};
 	if (ext == ".MMS") return {stem + ".MMB"};
 	if (ext == ".TGA") return {stem + "-C.TEX"};
-	if (ext == ".TEX" || ext == ".MRM" || ext == ".MDL" || ext == ".MMB" || ext == ".MDM" || ext == ".MDH") return {n};
+	if (ext == ".TEX" || ext == ".MRM" || ext == ".MDL" || ext == ".MMB" || ext == ".MDM" || ext == ".MDH" || ext == ".MSH") return {n};
 	return {};
 }
 
@@ -599,9 +599,11 @@ json AssetCatalog::resolve_visual(const std::string& visual) const {
 }
 
 json AssetCatalog::check_visuals(const std::map<std::string, size_t>& visuals, size_t limit) const {
-	size_t found = 0, missing = 0, unknown = 0;
+	size_t found = 0, missing = 0, unknown = 0, effects = 0;
 	json missing_list = json::array(), unknown_list = json::array();
+	std::map<std::string, size_t> missing_by_ext;
 	for (auto const& [name, uses] : visuals) {
+		if (extension_of(upper(name)) == ".PFX") { ++effects; continue; } // efekt cząsteczkowy: instancja C_PARTICLEFX w skryptach, nie plik (check_world_scripts)
 		auto r = resolve_visual(name);
 		if (!r["known_extension"].get<bool>()) {
 			++unknown;
@@ -610,10 +612,15 @@ json AssetCatalog::check_visuals(const std::map<std::string, size_t>& visuals, s
 			++found;
 		} else {
 			++missing;
+			++missing_by_ext[extension_of(upper(name))];
 			if (missing_list.size() < limit) missing_list.push_back(json {{"visual", name}, {"uses", uses}, {"candidates", r["candidates"]}});
 		}
 	}
-	return json {{"distinct_visuals", visuals.size()}, {"found", found}, {"missing", missing},
+	json mount_names = json::array();
+	for (auto const& m : mounts_) mount_names.push_back(std::filesystem::path(m.path).filename().string());
+	return json {{"distinct_visuals", visuals.size()}, {"found", found}, {"missing", missing}, {"particle_effect_visuals", effects},
+	             {"missing_by_extension", missing_by_ext}, {"mounted_sources", mount_names},
+	             {"hint", missing ? "brakujące zasoby mogą należeć do niezamontowanych archiwów (np. dodatku Noc Kruka: *_Addon.vdf); użyj asset_mount_game" : ""},
 	             {"unknown_extension", unknown}, {"missing_list", missing_list}, {"unknown_list", unknown_list},
 	             {"status", "hipoteza: mapowanie rozszerzeń (3DS->MRM, MDS->MDL, MMS->MMB, TGA->-C.TEX) niepotwierdzone na danych gry"}};
 }
