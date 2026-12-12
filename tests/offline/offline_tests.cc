@@ -2463,3 +2463,38 @@ TEST_CASE("visual classes follow the extension (PFX, model, morph mesh, decal) a
 	auto mds = re->find_vobs(std::string("V_HUMANS.MDS"), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
 	CHECK(re->get_object(mds)["visual_type"] == 5);
 }
+
+TEST_CASE("extended class properties: filters, code masters, earthquake, fog, NPC, with verified save") {
+	auto s = WorldSession::open("props", make_fixture("props.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	s->begin_edit();
+	auto mk = [&](const char* type, const char* name, json props) {
+		return s->add_object(type, name, {1, 2, 3}, std::nullopt, std::nullopt, std::nullopt, props)["id"].get<std::string>();
+	};
+	auto f = mk("zCMessageFilter", "MF_1", json {{"on_trigger", 3}, {"on_untrigger", 5}});
+	auto cm = mk("zCCodeMaster", "CM_1", json {{"slaves", json::array({"A", "B", "C"})}});
+	auto eq = mk("zCEarthquake", "EQ_1", json {{"amplitude", {1.5, 2.5, 3.5}}});
+	auto fog = mk("zCZoneVobFarPlane", "FP_1", json::object());
+	auto zf = mk("zCZoneZFog", "ZF_1", json {{"color", {10, 20, 30, 255}}});
+	auto npc = mk("oCNpc", "NPC_T", json {{"level", 7}, {"guild", 3}, {"start_ai_state", "ZS_Talk"}, {"overlays", json::array({"HUMANS_RELAXED.MDS"})}});
+	(void)fog;
+	CHECK_THROWS_AS(s->set_property(f, "on_trigger", 9), OfflineError);
+	CHECK_THROWS_AS(s->set_property(cm, "slaves", "x"), OfflineError);
+	CHECK_THROWS_AS(s->set_property(eq, "amplitude", json::array({1, 2})), OfflineError);
+	CHECK_THROWS_AS(s->set_property(zf, "color", json::array({1, 2, 3})), OfflineError);
+	s->commit_edit();
+	auto out = temp_dir() / "props_out.zen";
+	fs::remove(out);
+	json saved;
+	try { saved = s->save_experimental(out); } catch (OfflineError const& e) { MESSAGE(e.details().dump().substr(0, 1500)); throw; }
+	CHECK(saved["verification"]["differences"] == 0);
+	auto re = WorldSession::open("r", out);
+	auto find = [&](const char* n) { return re->find_vobs(std::string(n), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>(); };
+	CHECK(re->get_object(find("MF_1"))["properties"]["on_untrigger"] == 5);
+	CHECK(re->get_object(find("CM_1"))["properties"]["slaves"].size() == 3);
+	CHECK(re->get_object(find("EQ_1"))["properties"]["amplitude"][1] == 2.5);
+	CHECK(re->get_object(find("ZF_1"))["properties"]["color"][2] == 30);
+	auto np = re->get_object(find("NPC_T"))["properties"];
+	CHECK(np["level"] == 7);
+	CHECK(np["start_ai_state"] == "ZS_Talk");
+}

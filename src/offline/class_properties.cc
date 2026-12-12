@@ -196,6 +196,65 @@ ClassProperty light_color_list() {
 	return p;
 }
 
+template <class T, class C>
+ClassProperty make_color(const char* owner, const char* name, zenkit::Color C::*member) {
+	ClassProperty p;
+	p.name = name;
+	p.owner_class = owner;
+	p.kind = PropKind::Json;
+	p.applies = [](const VirtualObject& o) { return dynamic_cast<const T*>(&o) != nullptr; };
+	p.get = [member](const VirtualObject& o) { return color_json(static_cast<const T&>(o).*member); };
+	std::string n = name;
+	p.set = [member, n](VirtualObject& o, const json& v) { static_cast<T&>(o).*member = color_from(v, n); };
+	return p;
+}
+
+template <class T, class C>
+ClassProperty make_vec3(const char* owner, const char* name, zenkit::Vec3 C::*member) {
+	ClassProperty p;
+	p.name = name;
+	p.owner_class = owner;
+	p.kind = PropKind::Json;
+	p.applies = [](const VirtualObject& o) { return dynamic_cast<const T*>(&o) != nullptr; };
+	p.get = [member](const VirtualObject& o) {
+		auto const& v = static_cast<const T&>(o).*member;
+		return json::array({v.x, v.y, v.z});
+	};
+	std::string n = name;
+	p.set = [member, n](VirtualObject& o, const json& v) {
+		if (!v.is_array() || v.size() != 3) bad(n, "array of 3 finite numbers");
+		float f[3];
+		for (int i = 0; i < 3; ++i) {
+			if (!v[i].is_number() || !std::isfinite(v[i].get<double>()) || std::fabs(v[i].get<double>()) > 1.0e9) bad(n, "array of 3 finite numbers");
+			f[i] = v[i].get<float>();
+		}
+		static_cast<T&>(o).*member = zenkit::Vec3 {f[0], f[1], f[2]};
+	};
+	return p;
+}
+
+template <class T, class C>
+ClassProperty make_string_list(const char* owner, const char* name, std::vector<std::string> C::*member) {
+	ClassProperty p;
+	p.name = name;
+	p.owner_class = owner;
+	p.kind = PropKind::Json;
+	p.applies = [](const VirtualObject& o) { return dynamic_cast<const T*>(&o) != nullptr; };
+	p.get = [member](const VirtualObject& o) { return json(static_cast<const T&>(o).*member); };
+	std::string n = name;
+	p.set = [member, n](VirtualObject& o, const json& v) {
+		if (!v.is_array() || v.size() > 1024) bad(n, "array of up to 1024 strings");
+		std::vector<std::string> out;
+		for (auto const& x : v) {
+			if (!x.is_string() || x.get<std::string>().size() > 256) bad(n, "array of strings up to 256 bytes");
+			for (unsigned char c : x.get<std::string>()) if (c < 0x20 || c == 0x7f) bad(n, "strings without control characters");
+			out.push_back(x.get<std::string>());
+		}
+		static_cast<T&>(o).*member = std::move(out);
+	};
+	return p;
+}
+
 ClassProperty light_range_scale() {
 	ClassProperty p;
 	p.name = "range_animation_scale";
@@ -376,6 +435,37 @@ const std::vector<ClassProperty>& registry() {
 	    ZB_PN(VItem, s_flags, "flags"),
 
 	    ZB_P(VMessageFilter, target),
+	    make_enum<zenkit::VMessageFilter, zenkit::MessageFilterAction>("VMessageFilter", "on_trigger", &zenkit::VMessageFilter::on_trigger, 5),
+	    make_enum<zenkit::VMessageFilter, zenkit::MessageFilterAction>("VMessageFilter", "on_untrigger", &zenkit::VMessageFilter::on_untrigger, 5),
+	    make_string_list<zenkit::VCodeMaster>("VCodeMaster", "slaves", &zenkit::VCodeMaster::slaves),
+	    make_enum<zenkit::VMoverController, zenkit::MoverMessageType>("VMoverController", "message", &zenkit::VMoverController::message, 3),
+	    ZB_P(VMoverController, key),
+	    make_vec3<zenkit::VEarthquake>("VEarthquake", "amplitude", &zenkit::VEarthquake::amplitude),
+	    make_color<zenkit::VZoneFog>("VZoneFog", "color", &zenkit::VZoneFog::color),
+	    make_enum<zenkit::VTouchDamage, zenkit::TouchCollisionType>("VTouchDamage", "collision", &zenkit::VTouchDamage::collision, 2),
+	    make_vec3<zenkit::VNpc>("VNpc", "model_scale", &zenkit::VNpc::model_scale),
+	    ZB_P(VNpc, flags),
+	    ZB_P(VNpc, guild),
+	    ZB_P(VNpc, guild_true),
+	    ZB_P(VNpc, level),
+	    ZB_P(VNpc, xp),
+	    ZB_P(VNpc, xp_next_level),
+	    ZB_P(VNpc, lp),
+	    ZB_P(VNpc, fight_tactic),
+	    ZB_P(VNpc, fight_mode),
+	    ZB_P(VNpc, wounded),
+	    ZB_P(VNpc, mad),
+	    ZB_P(VNpc, mad_time),
+	    ZB_P(VNpc, player),
+	    ZB_P(VNpc, start_ai_state),
+	    ZB_P(VNpc, script_waypoint),
+	    ZB_P(VNpc, attitude),
+	    ZB_P(VNpc, attitude_temp),
+	    ZB_P(VNpc, name_nr),
+	    ZB_P(VNpc, move_lock),
+	    ZB_P(VNpc, respawn),
+	    ZB_P(VNpc, respawn_time),
+	    make_string_list<zenkit::VNpc>("VNpc", "overlays", &zenkit::VNpc::overlays),
 	    ZB_P(VCodeMaster, target),
 	    ZB_P(VCodeMaster, ordered),
 	    ZB_P(VCodeMaster, first_false_is_failure),
