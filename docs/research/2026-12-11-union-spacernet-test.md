@@ -381,3 +381,11 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Wniosek dla białego obrazu: po aktywacji kamery gry biel pojawia się także przy tej kolejności (krok 30–31), więc problem biały jest odrębny od problemu menu.
 - Postać gracza widoczna na zrzucie potwierdza, że gracz jest dodawany przy wczytaniu (zgodnie z krokami 31–33).
 - Procesy gry zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 36: ruch kamery przy poprawnej kolejności (wynik: **świat widoczny po ruchu kamery**; biały obraz wynikał z kolejności menu, nie z kamery)
+
+- Przebieg: `open` → `suppress_menu on` → `screen_clear` → zrzut `cm-a` → `camera_move -200 300 -400` (przed: -259.8, 397.7, 0) → zrzut `cm-b` → `vob_add_visual -200 270 -700 6617` → `list_vobs` (total=8108) → zrzut `cm-c`.
+- **Potwierdzone na zrzutach:** `cm-a`, `cm-b` i `cm-c` pokazują świat z postacią gracza. Po `camera_move` z `Activate()` obraz **nie jest biały**; widok się zmienia (widać inne ujęcie chmur i budynków, `cm-b` i `cm-c` różnią się od `cm-a`).
+- **Wniosek:** biały obraz w krokach 21–34 wynikał z kolejności menu (brak `suppress_menu on`), a nie z aktywacji kamery gry. To koryguje wnioski z kroków 30–31, które przypisywały biel kamerze. Korekta: **potwierdzone** dla tej kolejności.
+- **VOb dodany (8108) z wizualem drzwi**, ale **na zrzucie nie widać go wyraźnie**. Pozycja (-200, 270, -700) może być poza polem widzenia kamery (kamera w (-200, 300, -400) patrzy w innym kierunku). **Nie potwierdzone**: widoczność VOba wymaga kamery skierowanej na jego pozycję.
+- Procesy gry zamknięte; oryginał i DevBridge nietknięte.

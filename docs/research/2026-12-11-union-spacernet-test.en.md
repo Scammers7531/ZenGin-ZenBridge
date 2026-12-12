@@ -334,3 +334,11 @@ See the Polish report for details and next steps.
 - The white image after camera activation (steps 30–31) is a separate problem from the menu issue, since it also appears with this order.
 - The player visible in the capture supports the finding that the player is added at load (steps 31–33).
 - Game processes stopped; original game and DevBridge untouched.
+
+## Step 36: camera move with the working order (result: **the world stays visible after the camera move**; the white image came from the menu order, not from the camera)
+
+- Run: `open` → `suppress_menu on` → `screen_clear` → capture `cm-a` → `camera_move -200 300 -400` (before: -259.8, 397.7, 0) → capture `cm-b` → `vob_add_visual -200 270 -700 6617` → `list_vobs` (total=8108) → capture `cm-c`.
+- **Confirmed on the captures:** `cm-a`, `cm-b` and `cm-c` show the world with the player. After `camera_move` with `Activate()` the image is **not white**; the view changes (`cm-b` and `cm-c` differ from `cm-a`).
+- **Conclusion:** the white image in steps 21–34 came from the menu order (no `suppress_menu on`), not from activating the game camera. This corrects the conclusions of steps 30–31, which attributed the white to the camera. **Confirmed** for this order.
+- **VOb added (8108) with the door visual**, but it is **not clearly visible** in `cm-c`. Its position (-200, 270, -700) may be outside the camera's view (the camera at (-200, 300, -400) looks in another direction). **Not confirmed**: visibility needs the camera aimed at its position.
+- Game processes stopped; original game and DevBridge untouched.
