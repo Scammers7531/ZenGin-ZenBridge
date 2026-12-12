@@ -33,3 +33,9 @@ Polecenia zarezerwowane (podgląd 3D, kamera, zaznaczanie w widoku, zrzuty ekran
 CLI offline działa jako nadzorca + proces roboczy (patrz [AI_USAGE.md](AI_USAGE.md)). Backend natywny działa w procesie gry, więc awarię obsługuje inny mechanizm (restart gry); kontrakt odpowiedzi błędów (`worker_crashed`, `worker_timeout`) dotyczy tylko offline.
 
 Status: interfejs i zestaw zgodności — test statyczny/jednostkowy na offline; **brak weryfikacji na backendzie natywnym** (hipoteza).
+
+## Rozszerzenia etapu 10
+
+- `run_conformance` obejmuje teraz realne edycje (dodanie, odczyt, przesunięcie, wsad atomowy z błędem, `undo`/`redo`, `rollback_edit`, błędy `unknown_object` i `no_edit_session`).
+- `compare_backends(a, b, świat)` wykonuje ten sam skrypt na dwóch backendach i zwraca różnice (wyniki i kody błędów; id sesji jest normalizowane). Backend natywny ma dawać pustą listę różnic na odczycie i edycji.
+- Klient Pythona `examples/agent/zenbridge_client.py` ma transport plikowy dla backendu natywnego: `zenbridge-command.json` (żądanie, zapis atomowy) i `zenbridge-response.json` (odpowiedź z tym samym `id`). To **propozycja**: obecny prototyp wtyczki natywnej używa starszego formatu tekstowego (polecenie w pliku, odpowiedź z błędem jako tekstem; klient normalizuje taki błąd do `{code,message,details}`).

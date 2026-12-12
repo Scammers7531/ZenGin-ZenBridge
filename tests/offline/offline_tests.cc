@@ -3308,3 +3308,37 @@ TEST_CASE("stage 10: performance guard - dense navigation grid, large populate a
 	CHECK(t_pop < 60.0);
 	CHECK(t_dep < 20.0);
 }
+
+TEST_CASE("stage 10: import_obj_model writes a verified MSH from OBJ, never overwrites, rejects malformed OBJ") {
+	auto dir = temp_dir();
+	auto obj = dir / "cube10.obj";
+	auto out = dir / "cube10.msh";
+	fs::remove(out);
+	{
+		std::ofstream f(obj);
+		f << "# kostka 1x1x1\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\nv 1 1 1\nv 0 1 1\n"
+		     "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nvn 0 0 -1\nvn 0 0 1\n"
+		     "usemtl WOOD\nf 1/1/1 4/4/1 3/3/1 2/2/1\nf 5/1/2 6/2/2 7/3/2 8/4/2\nusemtl STONE\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n";
+	}
+	zenbridge::offline::CommandApi api;
+	auto call = [&](json params) { return api.execute({{"command", "import_obj_model"}, {"params", params}}); };
+	CHECK(call({{"path", obj.string()}, {"output", out.string()}, {"enabled", false}})["error"]["code"] == "experimental_disabled");
+	auto r = call({{"path", obj.string()}, {"output", out.string()}, {"enabled", true}, {"scale", 100}});
+	REQUIRE(r["ok"] == true);
+	CHECK(r["result"]["vertices"] == 8);
+	CHECK(r["result"]["triangles"] == 12); // 6 czworokątów -> 12 trójkątów
+	CHECK(r["result"]["materials"].size() == 3); // DEFAULT, WOOD, STONE
+	CHECK(r["result"]["bbox"]["max"][0].get<double>() == doctest::Approx(100.0));
+	CHECK(fs::exists(out));
+	CHECK(call({{"path", obj.string()}, {"output", out.string()}, {"enabled", true}})["error"]["code"] == "output_exists");
+	auto bad = dir / "bad10.obj";
+	{ std::ofstream f(bad); f << "v 0 0 0\nv 1 0 0\nf 1 2 9\n"; }
+	auto bout = dir / "bad10.msh";
+	fs::remove(bout);
+	CHECK(call({{"path", bad.string()}, {"output", bout.string()}, {"enabled", true}})["error"]["code"] == "invalid_obj");
+	CHECK(!fs::exists(bout));
+	auto nan = dir / "nan10.obj";
+	{ std::ofstream f(nan); f << "v 0 0 nan\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"; }
+	CHECK(call({{"path", nan.string()}, {"output", (dir / "nan10.msh").string()}, {"enabled", true}})["error"]["code"] == "invalid_obj");
+	CHECK(call({{"path", (dir / "nie_ma.obj").string()}, {"output", (dir / "x10.msh").string()}, {"enabled", true}})["error"]["code"] == "file_not_found");
+}

@@ -15,3 +15,9 @@ How the future native backend (inside the Gothic process) plugs into the same in
 ## Process isolation
 
 The offline CLI is a supervisor plus worker; `worker_crashed`/`worker_timeout` apply to offline only. Status: unit-tested on offline; **not verified on a native backend** (hypothesis).
+
+## Stage 10 additions
+
+- `run_conformance` now covers real edits (add, read, move, atomic batch with an error, `undo`/`redo`, `rollback_edit`, `unknown_object`/`no_edit_session` errors).
+- `compare_backends(a, b, world)` runs one script on two backends and returns the differences (results and error codes; session ids are normalised). The native backend should produce an empty list for reads and edits.
+- The Python client `examples/agent/zenbridge_client.py` has a file transport for the native backend: `zenbridge-command.json` (atomic write) and `zenbridge-response.json` (reply with the same `id`). This is a **proposal**: the current native plugin prototype uses an older text format (the client normalises its string errors to `{code,message,details}`).

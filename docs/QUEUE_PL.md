@@ -76,3 +76,18 @@ Stan: 2026-12-11. Status: **W** wykonane, **C** częściowe, **N** niewykonane, 
 | 7 | Daedalus: `script_instance_to_daedalus` | W | generuje `INSTANCE` z nadpisanymi polami |
 | 8 | pycache / .gitignore | W | usunięte z indeksu, wzorce dodane |
 | 9 | Import/edycja geometrii | B | badanie: [2026-12-12-geometria.md](research/2026-12-12-geometria.md) |
+
+## Etap 10
+
+| Pkt | Zadanie | Status | Uwagi |
+|---|---|---|---|
+| 1 | Raporty agenta lokalnego | W | gałąź agenta: wtyczka natywna i test Spacera.NET; brak wyników testów backendu offline na prawdziwych światach (nic do naprawy) |
+| 2 | Id sesji po restarcie procesu roboczego | W | epoka w id (`ses_<epoka>_N`); stare id → `unknown_session` z `stale_session: true` |
+| 3 | `dependency_graph` | W | triggery, movery, mastery kodu, filtry; cykle, cele bez obiektu, odwołania do skryptów |
+| 4 | `navigation_analysis`, `suggest_waypoints` | W | siatka próbek, nachylenie, stopień, wolna wysokość, przeszkody VOb, spójne obszary; ograniczenia analizy offline w odpowiedzi |
+| 5 | `populate_region` | W | warstwy, zestawy zasobów z wagami, odstępy, unikanie warstw, pierścień i `face_center` (obozowiska); jedno cofnięcie |
+| 6 | Prefaby | W | `import_prefab`: `name_prefix`, `name_conflict` (keep/rename/error), przepisanie odwołań; `export_region_prefab` |
+| 7 | Conformance IBackend | W | realne edycje, błędy, undo/redo; `compare_backends` |
+| 8 | Wspólny klient | W | `examples/agent/zenbridge_client.py`: offline + transport plikowy (propozycja, nieweryfikowana na natywnym) |
+| 9 | Modele 3D | W | `import_obj_model` (OBJ → MSH); MRM i załadowanie w grze: B ([badanie](research/2026-12-12-modele-3d.md)) |
+| 10 | Testy | W | wydajność, ASan z LSan, test hostilnych parametrów obejmuje nowe polecenia |

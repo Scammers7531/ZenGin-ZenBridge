@@ -56,3 +56,12 @@ Agent czyta dokumentację użytkownika i zasady bezpieczeństwa, konfiguruje wł
 - **Rozmieszczanie:** `scatter_objects` (losowo, na powierzchni, deterministycznie po `seed`; najpierw `dry_run`), `array_objects` (szyk liniowy/promieniowy), cele `box`/`sphere` w `resolve_targets`.
 - **Daedalus:** `script_load`, `script_find`, `script_instance` (odczyt pól instancji), `script_instance_to_daedalus` (wygenerowanie kodu `INSTANCE`), `check_world_scripts`.
 - **Geometria:** `export_mesh_obj` do podglądu zewnętrznego; edycja wierzchołków i import nie są dostępne (patrz badanie geometrii).
+
+## Etap 10: analiza, proceduralne układanie, wspólny klient
+
+- **Zależności:** `dependency_graph` (opcjonalnie od obiektu, kierunek `down`/`up`) pokazuje łańcuchy wyzwalaczy i moverów, cykle oraz cele bez obiektu. Wyzwalanie przez skrypty i dotyk gracza jest poza zasięgiem analizy offline.
+- **Teren i WayNet:** `navigation_analysis` (spójne obszary, nachylenie, przeszkody, pokrycie waypointami) → `suggest_waypoints` (domyślnie tylko propozycja; `apply=true` dodaje punkty i krawędzie jednym krokiem cofania). Wynik to przybliżenie z próbkowania siatki (bez wody, drabin, skoków, drzwi) — wymaga przeglądu w grze.
+- **Las, krzaki, obozowisko:** `populate_region` z warstwami (`assets` z wagami, `min_spacing`, `avoid`, `min_radius` + `face_center` dla pierścienia). Zawsze najpierw `dry_run`.
+- **Prefaby:** `export_region_prefab` zapisuje fragment świata; `import_prefab` z `name_prefix`/`name_conflict` (`rename` przepisuje też odwołania wewnątrz prefabu).
+- **Modele:** `import_obj_model` tworzy MSH z OBJ (eksperymentalne, weryfikacja tylko odczytem ZenKit).
+- **Klient:** `examples/agent/zenbridge_client.py` — `connect("offline:<exe>")`; `info()`, `supports()`, `require()` wykrywają możliwości; `ZenBridgeError.stale_session` oznacza utraconą sesję po restarcie procesu roboczego (otwórz świat ponownie). Transport natywny (`native:<katalog>`) jest propozycją, niezweryfikowaną na prawdziwym backendzie.

@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-12 — backend offline, etap 10
+- Identyfikatory sesji niosą losową epokę procesu; id z utraconego procesu roboczego daje `unknown_session` z `stale_session`.
+- Nowe polecenia: `dependency_graph`, `navigation_analysis`, `suggest_waypoints`, `populate_region`, `export_region_prefab`, `import_obj_model` (eksperymentalne); `import_prefab` z prefiksem nazw i obsługą konfliktów (z przepisywaniem odwołań).
+- Zestaw zgodności `IBackend` obejmuje realne edycje, a `compare_backends` porównuje dwa backendy na tym samym skrypcie.
+- Wspólny klient Pythona (`examples/agent/zenbridge_client.py`) dla backendu offline i propozycji transportu plikowego natywnego.
+- Testy wydajności i badanie modeli 3D ([docs/research/2026-12-12-modele-3d.md](docs/research/2026-12-12-modele-3d.md)).
+
 ### 2026-12-12 — backend offline, etap 9
 - Wsady atomowe odrzucają polecenia niecofalne i historii edycji; stan pomocniczy sesji (zaznaczenia, presety świateł) jest przywracany.
 - CLI działa jako nadzorca i proces roboczy: awaria lub zawieszenie parsera daje błąd JSON (`worker_crashed`, `worker_timeout`), a nowy proces startuje przy następnym żądaniu.

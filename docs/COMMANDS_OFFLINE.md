@@ -145,6 +145,16 @@ Eksportuje siatkę świata do NOWEGO pliku Wavefront OBJ (nie zmienia świata; n
 - `uv` (boolean): Dołącz UV (domyślnie true)
 - `normals` (boolean): Dołącz normalne (domyślnie true)
 
+## `dependency_graph`
+
+Graf zależności: wyzwalacze, movery, mastery kodu i filtry wiadomości łączone nazwami (target*, slaves), cykle, cele bez obiektu, odwołania do skryptów (tylko odczyt).
+
+- `session`* (string): Identyfikator sesji
+- `id` (string): Obiekt początkowy (domyślnie cały świat)
+- `direction` (string): both | down | up (domyślnie both)
+- `max_depth` (integer): Głębokość od obiektu (domyślnie 10)
+- `limit` (integer): Maks. liczba krawędzi (domyślnie 2000)
+
 ## `validate_world`
 
 Sprawdza niezmienniki: identyfikatory, pozycje, macierze obrotu, nazwy.
@@ -558,6 +568,16 @@ EKSPERYMENTALNY eksport poddrzewa VOb do nowego pliku ZEN (prefab); wymaga enabl
 - `enabled`* (boolean): Musi być true
 - `recenter` (boolean): Przesuń korzeń do początku układu (domyślnie true)
 
+## `export_region_prefab` [X]
+
+EKSPERYMENTALNY eksport fragmentu świata (cele: ids | selection | query z box/sphere) do jednego nowego pliku ZEN (prefab); wymaga enabled=true.
+
+- `session`* (string): Identyfikator sesji
+- `targets`* (object): Cele (ids | selection | query)
+- `output`* (string): Nowy plik .ZEN
+- `enabled`* (boolean): Musi być true
+- `recenter` (boolean): Przesuń do początku układu (środek XZ, najniższe Y; domyślnie true)
+
 ## `import_prefab` [E]
 
 Importuje prefab (plik ZEN) do świata; opcjonalnie pod wskazanym rodzicem i z przesunięciem.
@@ -566,6 +586,8 @@ Importuje prefab (plik ZEN) do świata; opcjonalnie pod wskazanym rodzicem i z p
 - `path`* (string): Plik prefabu
 - `parent_id` (string): Rodzic (domyślnie korzeń)
 - `offset` (vec3 [x,y,z]): Przesunięcie prefabu
+- `name_prefix` (string): Prefiks dodawany do nazw importowanych obiektów
+- `name_conflict` (string): Kolizja nazw z istniejącymi obiektami: keep (domyślnie) | rename | error; odwołania wewnątrz prefabu są przepisywane
 
 ## `rotate_object` [E]
 
@@ -640,6 +662,64 @@ Rozmieszcza obiekty na powierzchni siatki w obszarze: nachylenie, odstęp, koliz
 - `parent_id` (string): Rodzic
 - `properties` (object): Właściwości klasy
 - `dry_run` (boolean): Tylko plan, bez zmian
+
+## `navigation_analysis`
+
+Analiza dostępności terenu w prostokącie XZ: spójne obszary, nachylenie, wysokość przejścia, przeszkody VOb, pokrycie WayNetem, krawędzie bez przejścia. Ograniczenia analizy offline w polu limitations (tylko odczyt).
+
+- `session`* (string): Identyfikator sesji
+- `area`* (object): {min:[x,z], max:[x,z]}
+- `cell` (number): Rozmiar próbki (domyślnie 100, min 10)
+- `max_slope_deg` (number): Maks. nachylenie (domyślnie 45)
+- `max_step` (number): Maks. różnica wysokości między próbkami (domyślnie 50)
+- `clearance` (number): Min. wolna wysokość nad podłożem (domyślnie 180)
+- `levels` (integer): Liczba poziomów podłoża w kolumnie 1..4 (domyślnie 1)
+- `limit` (integer): Maks. liczba pozycji list (domyślnie 100)
+
+## `suggest_waypoints`
+
+Proponuje waypointy i krawędzie WayNetu w obszarze na podstawie dostępności terenu; apply=true dodaje je (sesja edycji). Domyślnie tylko propozycja.
+
+- `session`* (string): Identyfikator sesji
+- `area`* (object): {min:[x,z], max:[x,z]}
+- `name_prefix` (string): Prefiks nazw (domyślnie WP_AUTO)
+- `spacing` (number): Odstęp punktów (domyślnie 400)
+- `link_distance` (number): Maks. długość krawędzi (domyślnie 1.6 * spacing)
+- `max_links` (integer): Maks. krawędzi z nowego punktu (domyślnie 4)
+- `cell` (number): Rozmiar próbki (domyślnie 100)
+- `max_slope_deg` (number): Maks. nachylenie (domyślnie 45)
+- `max_step` (number): Maks. stopień (domyślnie 50)
+- `clearance` (number): Min. wolna wysokość (domyślnie 180)
+- `levels` (integer): Poziomy podłoża 1..4 (domyślnie 1)
+- `min_component_cells` (integer): Pomijaj spójne obszary mniejsze niż tyle próbek (domyślnie 6)
+- `max_points` (integer): Maks. liczba punktów (domyślnie 500)
+- `apply` (boolean): Dodaj propozycję do świata (domyślnie false)
+
+## `populate_region` [E]
+
+Proceduralne zaludnianie obszaru według reguł: warstwy (las, krzaki, obozowisko) z zestawami zasobów i wagami, odstępami, nachyleniem, unikaniem innych warstw, pierścieniem wokół środka. Deterministyczne (seed); dry_run planuje; jedno cofnięcie.
+
+- `session`* (string): Identyfikator sesji
+- `area`* (object): {center:[x,z], radius, min_radius?} albo {min:[x,z], max:[x,z]}
+- `layers`* (any): Warstwy kolejno: {name, count, assets:[{visual, weight?, properties?}], type?, min_spacing?, max_slope_deg?, half_extents?, offset_y?, align_to_normal?, random_yaw?, face_center?, min_radius?, avoid?:[{layer, distance}], parent_id?, properties?}
+- `seed` (integer): Ziarno (domyślnie 1)
+- `dry_run` (boolean): Tylko plan, bez zmian
+
+## `import_obj_model` [X]
+
+EKSPERYMENTALNY import samodzielnego modelu OBJ do NOWEGO pliku MSH (nie dotyka świata); weryfikacja odczytem ZenKit; ładowanie w grze niesprawdzone. Wymaga enabled=true.
+
+- `path`* (string): Plik OBJ
+- `output`* (string): Nowy plik .MSH
+- `enabled`* (boolean): Musi być true
+- `scale` (number): Mnożnik współrzędnych (np. 100: metry -> jednostki Gothica; domyślnie 1)
+- `z_up` (boolean): OBJ z osią Z do góry (Blender)
+- `flip_v` (boolean): Odwróć V (domyślnie true)
+- `flip_winding` (boolean): Odwróć kolejność wierzchołków
+- `center_xz` (boolean): Wyśrodkuj XZ i opuść najniższy punkt na Y=0
+- `default_texture` (string): Tekstura domyślna (puste = NAZWA_MATERIAŁU.TGA)
+- `textures` (object): {nazwa materiału OBJ: PLIK.TGA}
+- `mesh_name` (string): Nazwa siatki w pliku
 
 ## `find_near`
 

@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-12 — offline backend, stage 10
+- Session ids carry a random per-process epoch; an id from a lost worker yields `unknown_session` with `stale_session`.
+- New commands: `dependency_graph`, `navigation_analysis`, `suggest_waypoints`, `populate_region`, `export_region_prefab`, `import_obj_model` (experimental); `import_prefab` gains a name prefix and conflict handling (with reference rewriting).
+- The `IBackend` conformance suite covers real edits, and `compare_backends` runs one script against two backends.
+- Common Python client (`examples/agent/zenbridge_client.py`) for the offline backend and a proposed native file transport.
+- Performance tests and a 3D model study ([docs/research/2026-12-12-modele-3d.md](docs/research/2026-12-12-modele-3d.md)).
+
 ### 2026-12-12 — offline backend, stage 9
 - Atomic batches reject non-reversible and edit-history commands; auxiliary session state (selections, light presets) is restored.
 - The CLI is a supervisor plus worker process: a parser crash or hang yields a JSON error (`worker_crashed`, `worker_timeout`) and a new worker starts on the next request.

@@ -17,6 +17,7 @@ add_library(zenbridge_offline
   world_session.hh
   world_session.cc
   world_navigation.cc
+  model_import.cc
   command_api.hh
   command_api.cc
   backend.hh

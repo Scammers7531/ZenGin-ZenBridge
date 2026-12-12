@@ -1,4 +1,5 @@
 #include "offline/command_api.hh"
+#include "offline/model_import.hh"
 
 #include "offline/errors.hh"
 #include "offline/process.hh"
@@ -179,7 +180,7 @@ std::vector<CommandSpec> build_commands() {
 		        // wywołanie zwraca błąd unsupported_by_backend.
 		        {"reserved_native_commands", json::array({"camera_get", "camera_set", "screenshot", "pick_object", "select_in_view",
 		                                                  "live_world_attach", "render_info"})},
-		        {"experimental_commands", json::array({"save_experimental", "export_prefab", "export_region_prefab", "asset_export"})},
+		        {"experimental_commands", json::array({"save_experimental", "export_prefab", "export_region_prefab", "asset_export", "import_obj_model"})},
 		        {"notes", json::array({"offline: pliki .ZEN i archiwa VDF/MOD, bez gry",
 		                               "native: podgląd 3D, kamera, zaznaczanie i zrzuty wymagają ZenGin (nie zaimplementowano)"})}};
 	    });
@@ -869,6 +870,26 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).populate_region(spec);
 	    });
 
+	add("import_obj_model", "EKSPERYMENTALNY import samodzielnego modelu OBJ do NOWEGO pliku MSH (nie dotyka świata); weryfikacja odczytem ZenKit; ładowanie w grze niesprawdzone. Wymaga enabled=true.",
+	    {req("path", S, "Plik OBJ"), req("output", S, "Nowy plik .MSH"), req("enabled", B, "Musi być true"),
+	     opt("scale", N, "Mnożnik współrzędnych (np. 100: metry -> jednostki Gothica; domyślnie 1)"), opt("z_up", B, "OBJ z osią Z do góry (Blender)"),
+	     opt("flip_v", B, "Odwróć V (domyślnie true)"), opt("flip_winding", B, "Odwróć kolejność wierzchołków"),
+	     opt("center_xz", B, "Wyśrodkuj XZ i opuść najniższy punkt na Y=0"), opt("default_texture", S, "Tekstura domyślna (puste = NAZWA_MATERIAŁU.TGA)"),
+	     opt("textures", O, "{nazwa materiału OBJ: PLIK.TGA}"), opt("mesh_name", S, "Nazwa siatki w pliku")},
+	    false, true, [](CommandApi&, const Params& p) {
+		    if (!p.boolean("enabled", false)) throw OfflineError("experimental_disabled", "import modelu jest eksperymentalny i domyślnie wyłączony");
+		    ObjImportParams ip;
+		    ip.scale = static_cast<float>(p.number("scale", 1.0));
+		    ip.z_up = p.boolean("z_up", false);
+		    ip.flip_v = p.boolean("flip_v", true);
+		    ip.flip_winding = p.boolean("flip_winding", false);
+		    ip.center_xz = p.boolean("center_xz", false);
+		    ip.default_texture = p.opt_str("default_texture").value_or("");
+		    ip.textures = p.object_or_empty("textures");
+		    ip.mesh_name = p.opt_str("mesh_name").value_or("");
+		    return import_obj_to_msh(p.str("path"), p.str("output"), ip);
+	    });
+
 	add("find_near", "VOby w promieniu od punktu, posortowane od najbliższego (z polem distance).",
 	    {req("session", S, "Identyfikator sesji"), req("center", V, "Środek"), req("radius", N, "Promień"),
 	     opt("type", S, "Typ VOb"), opt("limit", I, "Maks. wyników (domyślnie 100)")},
@@ -1402,7 +1423,7 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 		// Wsad atomowy obejmuje wyłącznie zmiany w jednej sesji. Polecenia, które zamykają sesję, otwierają nowe,
 		// zapisują na dysk lub zmieniają stan poza sesją, nie dają się cofnąć, więc odrzucamy cały wsad przed wykonaniem.
 		static const std::set<std::string> kNotUndoable = {"close_world", "open_world", "asset_mount", "asset_extract", "asset_export",
-		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "export_region_prefab", "export_mesh_obj", "save_experimental",
+		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "export_region_prefab", "export_mesh_obj", "import_obj_model", "save_experimental",
 		                                                   // sterowanie historią i sesją edycji: wsad atomowy sam nią zarządza
 		                                                   "begin_edit", "commit_edit", "rollback_edit", "undo", "redo",
 		                                                   // globalny stan API
