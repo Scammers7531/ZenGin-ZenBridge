@@ -119,3 +119,13 @@ See the Polish report for details and next steps.
 - Conclusion: **the hooks work.** Steps 5–10 (no calls, no thread, no state lines, CRT hypothesis) came from reading the wrong log file. Treat those earlier conclusions as superseded.
 - Not yet known (hypothesis): whether the game is in the main menu or a world. `ogame` is non-zero and `renderBlit=0` in the clean run, so no world is being rendered. Confirming needs a read of `ogame->GetGameWorld()` from the plugin thread.
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 12: engine-thread command queue (priorities 1–2, test)
+
+- The helper thread was removed. Commands are polled from the `zCMenu::HandleFrame` and `oCGame::RenderBlit` hooks (the engine thread), at most every 200 ms. Command file: `System\zenbridge-command.txt`; response: `System\zenbridge-response.json`. x86 build: 0 errors in the plugin; warnings only from the Union headers.
+- **Confirmed in a clean run** (test copy, no Spacer.NET, no DevBridge):
+  - `ping` → `{"ok":true,"command":"ping","engine_thread":true}`
+  - `state` → `gameMan=0135FBE4`, `ogame=14419C30`, `world=1444CE88` (non-zero), `menu_frames=314`, `render_frames=0`.
+- Meaning: commands run on the engine thread. The world pointer is non-zero, but `render_frames=0`, so `RenderBlit` is not running in this state. Whether a world is actually loaded is not yet confirmed (would need the world name or VOb count read on the engine thread).
+- Next: priority 2 (exact state: world name, load status), priority 3 (open and close worlds through the queue).
+- Processes stopped; original game and DevBridge untouched.

@@ -166,3 +166,13 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Wniosek: **hooki działają**. Kroki 5–10 (brak wywołań, brak wątku, brak linii stanu, hipoteza CRT) wynikały z czytania złego pliku logu. Poprzednie wnioski należy traktować jako nieaktualne.
 - Nie wiadomo jeszcze (test statyczny / hipoteza), czy gra jest w menu głównym czy w świecie. `ogame` jest niezerowe, `RenderBlit` nie został wywołany w czystym przebiegu (licznik `renderBlit=0`), więc świat nie jest renderowany w tym przebiegu. Potwierdzenie wymagałoby odczytu `ogame->GetGameWorld()` z wątku pluginu.
 - Procesy zamknięte; oryginalna gra i DevBridge nietknięte.
+
+## Krok 12: kolejka poleceń na wątku silnika (priorytety 1–2, test)
+
+- Wątek pomocniczy usunięto. Polecenia są sprawdzane w hookach `zCMenu::HandleFrame` i `oCGame::RenderBlit` (wątek silnika), co najwyżej co 200 ms. Plik polecenia: `System\zenbridge-command.txt`; odpowiedź: `System\zenbridge-response.json`. Kompilacja x86: 0 błędów w plugin, ostrzeżenia tylko z nagłówków Union.
+- **Potwierdzone w czystym przebiegu** (kopia testowa, bez Spacer.NET i DevBridge):
+  - `ping` → `{"ok":true,"command":"ping","engine_thread":true}`
+  - `state` → `gameMan=0135FBE4`, `ogame=14419C30`, `world=1444CE88` (niezerowy), `menu_frames=314`, `render_frames=0`.
+- Co to znaczy: polecenia wykonują się na wątku silnika. Wskaźnik świata jest niezerowy, ale `render_frames=0`, więc `RenderBlit` nie działa jeszcze w tym stanie. Czy świat jest faktycznie wczytany, nie jest jeszcze potwierdzone (wymagałoby sprawdzenia nazwy świata lub liczby VObów na wątku silnika).
+- Następne: priorytet 2 (dokładny odczyt stanu: nazwa świata, status wczytania), priorytet 3 (otwieranie i zamykanie świata z kolejki).
+- Procesy zamknięte; oryginalna gra i DevBridge nietknięte.
