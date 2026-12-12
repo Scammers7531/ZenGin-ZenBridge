@@ -349,3 +349,12 @@ See the Polish report for details and next steps.
 - **Ambiguous:** which row or column is the view direction. Candidates: (0,0,-1) or (0.992,-0.124,0). Not resolved without a test. Placing a VOb 400 units in front of the camera requires settling this.
 - **Not done:** NEWWORLD.ZEN (only OLDWORLD_TEST_IN.ZEN is in the test copy, so the milestone scenario needs that file first), and the ASCII_PROPS port (not started).
 - Game processes stopped; original game and DevBridge untouched.
+
+## Step 38: VOb in front of the camera (result: **confirmed on the capture**; view direction = the at-vector of the game camera's zCVob)
+
+- Added `vob_in_front <distance> <index>`: a VOb with the visual of VOb `<index>`, placed `<distance>` units along `zCVob::GetAtVectorWorld()` of the game camera (`reference/apis/gothic-api/ZenGin/Gothic_II_Addon/API/zVob.h:265`).
+- Compilation: **confirmed** (DLL rebuilt at 18:02, 0 errors).
+- Reading from the engine: at = (0.992, -0.124, 0). The VOb position (137.1, 348.2, 0) = the camera VOb position (-259.8, 397.7, 0) + 400 · at. So the `camera_move` to (-200, 300, -400) **did not persist**; the camera VOb went back to (-259.8, 397.7, 0) (as in step 30). Candidate (0, 0, -1) from step 37 is **rejected**: at is (0.992, -0.124, 0).
+- Capture `front.tga`: **confirmed**: a metal frame with the door visual (VOb 6617) is in front of the player, above the street, at the camera's world position.
+- Not done: NEWWORLD.ZEN (the search of `sandbox/worlds/extracted-gothicvdfs` did not find the file), and the ASCII_PROPS port.
+- Game processes stopped; original game and DevBridge untouched.

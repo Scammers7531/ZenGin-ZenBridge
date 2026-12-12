@@ -396,3 +396,12 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - **Niejednoznaczne:** który wiersz/kolumna jest wektorem patrzenia. Kandydaci: (0,0,-1) albo (0.992,-0.124,0). Nie rozstrzygnięto bez testu. Umieszczenie VOba 400 jednostek przed kamerą wymaga tego rozstrzygnięcia.
 - **Nie zrobione:** NEWWORLD.ZEN (w kopii testowej jest tylko OLDWORLD_TEST_IN.ZEN; zbiorcze milestone wymaga pliku, którego nie ma), port ASCII_PROPS (nie zaczęty).
 - Procesy gry zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 38: VOb przed kamerą (wynik: **potwierdzone na zrzucie**; kierunek patrzenia = wektor at zCVob kamery)
+
+- Dodano `vob_in_front <odległość> <indeks>`: VOb z wizualem obiektu `<indeks>`, umieszczony `<odległość>` jednostek wzdłuż `zCVob::GetAtVectorWorld()` kamery gry (`reference/apis/gothic-api/ZenGin/Gothic_II_Addon/API/zVob.h:265`).
+- Kompilacja: **potwierdzona** (DLL przebudowany 18:02, 0 błędów).
+- Odczyt z silnika: at = (0.992, -0.124, 0). Pozycja VOba (137.1, 348.2, 0) = pozycja VOba kamery (-259.8, 397.7, 0) + 400 · at. Wskazuje to, że `camera_move` do (-200, 300, -400) **nie utrzymał się** — pozycja kamery wróciła do (-259.8, 397.7, 0) (zgodnie z krokiem 30). Kandydat (0, 0, -1) z kroku 37 **odrzucony**: at to (0.992, -0.124, 0).
+- Zrzut `front.tga`: **potwierdzone**: w kadrze widać metalową ramę z wizualem drzwi (VOb 6617) przed postacią, nad ulicą, na pozycji kamery w świecie.
+- Nie zrobione: NEWWORLD.ZEN (wyszukiwanie w `sandbox/worlds/extracted-gothicvdfs` nie znalazło pliku), port ASCII_PROPS.
+- Procesy gry zamknięte; oryginał i DevBridge nietknięte.

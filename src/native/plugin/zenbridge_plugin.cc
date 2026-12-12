@@ -439,6 +439,49 @@ void ProcessCommandOnEngineThread() {
                     "{\"ok\":true,\"command\":\"active_move\",\"before\":[%.1f,%.1f,%.1f],\"after\":[%.1f,%.1f,%.1f],\"active_is_game\":%s}",
                     bx, by, bz, x, y, z, (active == ogame->GetCamera()) ? "true" : "false");
     }
+  } else if (cmd.rfind("vob_in_front ", 0) == 0) {
+    // vob_in_front <distance> <index> : VOb with the visual of VOb <index>, placed <distance> units
+    // along the at-vector of the game camera's VOb (zCVob::GetAtVectorWorld).
+    float dist = 0;
+    int index = 0;
+    zCVob* camVob = ogame && ogame->GetCamera() ? ogame->GetCamera()->connectedVob : nullptr;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!camVob || !world || sscanf(cmd.c_str() + 13, "%f %d", &dist, &index) != 2) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_in_front\",\"error\":\"no_camera_vob_or_bad_args\"}");
+    } else {
+      zVEC3 at = camVob->GetAtVectorWorld();
+      float cx = 0, cy = 0, cz = 0;
+      camVob->GetPositionWorld(cx, cy, cz);
+      zVEC3 p(cx + dist * at[0], cy + dist * at[1], cz + dist * at[2]);
+      std::vector<zCTree<zCVob>*> stack;
+      std::vector<zCVob*> vobs;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      while (!stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n; n = n->next) {
+          if (n->data) vobs.push_back(n->data);
+          if (n->firstChild) stack.push_back(n->firstChild);
+        }
+      }
+      if (index < 1 || index > static_cast<int>(vobs.size())) {
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_in_front\",\"error\":\"index_out_of_range\"}");
+      } else {
+        zCVisual* visual = vobs[index - 1]->GetVisual();
+        zCVob* vob = dynamic_cast<zCVob*>(zCVob::_CreateNewInstance());
+        if (!vob) {
+          wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_in_front\",\"error\":\"create_failed\"}");
+        } else {
+          world->AddVob(vob);
+          vob->SetPositionWorld(p);
+          if (visual) vob->SetVisual(visual);
+          g_addedVob = vob;
+          std::snprintf(resp, sizeof(resp),
+                        "{\"ok\":true,\"command\":\"vob_in_front\",\"at\":[%.3f,%.3f,%.3f],\"pos\":[%.1f,%.1f,%.1f],\"visual_set\":%s}",
+                        at[0], at[1], at[2], p[0], p[1], p[2], visual ? "true" : "false");
+        }
+      }
+    }
   } else if (cmd == "active_copy_matrix") {
     // Copies the game camera's camMatrix into zCCamera::activeCam, without Activate() and without
     // moving any VOb. Tests whether the rendering camera draws the world when its matrix is right.
