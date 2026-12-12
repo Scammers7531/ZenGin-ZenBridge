@@ -825,6 +825,12 @@ Wyszukuje symbole skryptów: instancje klasy (np. C_NPC, C_ITEM, C_PARTICLEFX), 
 - `limit` (integer): Limit (domyślnie 100, maks. 5000)
 - `offset` (integer): Pominięte wyniki
 
+## `script_instance`
+
+Wartości pól instancji skryptu (przedmiot, NPC, efekt PFX itd.) z konstruktora w maszynie wirtualnej ZenKit; w procesie potomnym (wymaga script_load).
+
+- `name`* (string): Nazwa instancji, np. ITMW_1H_SWORD_01 albo FIREPFX
+
 ## `check_world_scripts`
 
 Sprawdza referencje świata do skryptów: instancje przedmiotów/NPC, funkcje wyzwalaczy i obiektów, efekty PFX (wymaga script_load).

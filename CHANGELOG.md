@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-12 — backend offline, etap 8 (stabilizacja)
+- Poprawki z niezależnego przeglądu kodu: bezpieczeństwo `batch` (brak wskaźnika do zamykanej sesji; atomowy wsad odrzuca polecenia niecofalne i cudze sesje), ścisłe otwieranie z izolacją (`verifier_unavailable`, kontrola zmiany pliku), obowiązkowa kopia zapasowa przed zapisem, LeakSanitizer w CI, test limitu pamięci wymagający nałożenia limitu, skrypt akceptacyjny z limitem czasu i unikalnymi nazwami wyników.
+- Odcisk świata obejmuje pełny BSP, geometrię, cechy, lightmapy i skrót pełnej serializacji każdego VObu (ASan wykrył datę w nagłówku archiwum, wykluczona).
+- Nowe polecenia: `script_load`, `script_find`, `check_world_scripts`, `script_instance` (Daedalus przez ZenKit, VM w procesie potomnym).
+- Więcej właściwości klas (filtry wiadomości, mastery kodu, kontroler movera, trzęsienie ziemi, kolor mgły, NPC).
+- Test losowych sekwencji edycji, przykłady dla agentów AI (`examples/agent`), workflow przenośnej wersji Windows.
+
 ### 2026-12-11 — backend offline, etap 6 (kolejka: [docs/QUEUE_PL.md](docs/QUEUE_PL.md))
 - Decyzja o kryterium wydania 1.0 (równoważność ze Spacerem II) w [DECISIONS.md](docs/DECISIONS.md) i macierz zgodności [SPACER_PARITY_MATRIX.md](docs/SPACER_PARITY_MATRIX.md) (183 eksporty `Extern_*` SpacerNET_Union jako lista odniesienia, test statyczny).
 - `set_property` pole `bbox` (z undo, walidacją); bbox wchodzi do odcisku świata.

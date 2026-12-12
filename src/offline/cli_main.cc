@@ -4,6 +4,7 @@
 //   zenbridge-offline --catalog        wypisuje wykaz poleceń
 //   zenbridge-offline --fingerprint P  odcisk świata P (używany do weryfikacji zapisu w osobnym procesie)
 #include "offline/command_api.hh"
+#include "offline/script_catalog.hh"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -34,6 +35,19 @@ int main(int argc, char** argv) {
 		try {
 			std::cout << zenbridge::offline::WorldSession::fingerprint_file(argv[2]).dump() << '\n';
 			return 0;
+		} catch (std::exception const& e) {
+			std::cerr << e.what() << '\n';
+			return 2;
+		}
+	}
+	// Tryb potomny: wartości pól instancji skryptu (VM ZenKit). Awaria lub zawieszenie dotyczy tylko tego procesu.
+	if (argc >= 4 && std::string(argv[1]) == "--script-instance") {
+		try {
+			std::cout << zenbridge::offline::script_instance_fields(argv[2], argv[3]).dump() << '\n';
+			return 0;
+		} catch (zenbridge::offline::OfflineError const& e) {
+			std::cout << nlohmann::json {{"error", {{"code", e.code()}, {"message", e.what()}, {"details", e.details()}}}}.dump() << '\n';
+			return 3;
 		} catch (std::exception const& e) {
 			std::cerr << e.what() << '\n';
 			return 2;

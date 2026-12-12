@@ -3,6 +3,7 @@
 #include "offline/errors.hh"
 
 #include <zenkit/DaedalusScript.hh>
+#include <zenkit/DaedalusVm.hh>
 #include <zenkit/Stream.hh>
 
 #include <algorithm>
@@ -123,6 +124,52 @@ bool ScriptCatalog::has_instance_of(const std::string& name, const std::string& 
 bool ScriptCatalog::has_function(const std::string& name) const {
 	auto it = by_name_.find(upper(name));
 	return it != by_name_.end() && symbols_[it->second].type == "FUNCTION";
+}
+
+json script_instance_fields(const std::filesystem::path& dat, const std::string& instance_name) {
+	(void) ScriptCatalog::load(dat); // te same kontrole rozmiaru i spójności co script_load
+	try {
+		auto r = zenkit::Read::from(dat);
+		zenkit::DaedalusScript script;
+		script.load(r.get());
+		zenkit::DaedalusVm vm(std::move(script));
+		vm.register_default_external([](zenkit::DaedalusSymbol const&) {}); // zewnętrzne funkcje silnika: no-op
+		auto* sym = vm.find_symbol_by_name(instance_name);
+		if (sym == nullptr || (sym->type() != zenkit::DaedalusDataType::INSTANCE)) {
+			throw OfflineError("script_instance_not_found", "nie ma instancji o tej nazwie", {{"name", instance_name}});
+		}
+		auto* cls = sym;
+		for (int depth = 0; depth < 8 && cls != nullptr && cls->type() != zenkit::DaedalusDataType::CLASS; ++depth) {
+			cls = vm.find_symbol_by_index(cls->parent());
+		}
+		if (cls == nullptr || cls->type() != zenkit::DaedalusDataType::CLASS) {
+			throw OfflineError("script_invalid", "instancja bez klasy nadrzędnej", {{"name", instance_name}});
+		}
+		vm.register_as_opaque(cls);
+		auto inst = vm.init_opaque_instance(sym);
+		json fields = json::object();
+		for (auto* m : vm.find_class_members(*cls)) {
+			auto key = m->name();
+			if (auto dot = key.find('.'); dot != std::string::npos) key = key.substr(dot + 1);
+			json values = json::array();
+			for (std::uint16_t i = 0; i < m->count(); ++i) {
+				switch (m->type()) {
+				case zenkit::DaedalusDataType::INT: values.push_back(m->get_int(i, inst.get())); break;
+				case zenkit::DaedalusDataType::FLOAT: values.push_back(m->get_float(i, inst.get())); break;
+				case zenkit::DaedalusDataType::STRING: values.push_back(m->get_string(i, inst.get())); break;
+				case zenkit::DaedalusDataType::FUNCTION: values.push_back(m->get_int(i, inst.get())); break; // indeks symbolu funkcji
+				default: break;
+				}
+			}
+			if (values.empty()) continue;
+			fields[key] = values.size() == 1 ? values[0] : values;
+		}
+		return json {{"name", sym->name()}, {"class", cls->name()}, {"fields", fields}};
+	} catch (OfflineError const&) {
+		throw;
+	} catch (std::exception const& e) {
+		throw OfflineError("script_vm_error", "wykonanie konstruktora instancji nie powiodło się", {{"name", instance_name}, {"error", e.what()}});
+	}
 }
 
 } // namespace zenbridge::offline

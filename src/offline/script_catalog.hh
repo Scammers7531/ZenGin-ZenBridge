@@ -40,4 +40,10 @@ private:
 	std::map<std::string, size_t> by_name_; // nazwa wielkimi literami
 };
 
+/// Uruchamia konstruktor instancji skryptu w maszynie wirtualnej ZenKit (opaque instance, bez klas zarejestrowanych w C++)
+/// i zwraca wartości wszystkich pól klasy: {name, class, fields:{POLE:wartość|[wartości]}}. Zewnętrzne funkcje silnika są
+/// ignorowane (no-op), więc instancje zależne od ich wyników mogą mieć niepełne dane. WYMAGA zaufanego pliku .DAT; w CLI
+/// wywoływane w procesie potomnym (limit czasu i pamięci).
+nlohmann::json script_instance_fields(const std::filesystem::path& dat, const std::string& instance_name);
+
 } // namespace zenbridge::offline

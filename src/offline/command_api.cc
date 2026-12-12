@@ -892,6 +892,12 @@ std::vector<CommandSpec> build_commands() {
 		                               p.opt_str("name_contains").value_or(""), limit, offset);
 	    });
 
+	add("script_instance", "Wartości pól instancji skryptu (przedmiot, NPC, efekt PFX itd.) z konstruktora w maszynie wirtualnej ZenKit; w procesie potomnym (wymaga script_load).",
+	    {req("name", S, "Nazwa instancji, np. ITMW_1H_SWORD_01 albo FIREPFX")}, false, false, [](CommandApi& api, const Params& p) {
+		    if (!api.scripts()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
+		    return api.run_script_instance(p.str("name"));
+	    });
+
 	add("check_world_scripts", "Sprawdza referencje świata do skryptów: instancje przedmiotów/NPC, funkcje wyzwalaczy i obiektów, efekty PFX (wymaga script_load).",
 	    {req("session", S, "Identyfikator sesji"), opt("limit", I, "Limit zgłoszeń (domyślnie 200)")}, false, false,
 	    [](CommandApi& api, const Params& p) {
@@ -934,6 +940,32 @@ json CommandApi::catalog() const {
 	json list = json::array();
 	for (auto const& spec : commands_) list.push_back(spec_json(spec));
 	return json {{"api_version", kApiVersion}, {"protocol", kProtocol}, {"commands", list}};
+}
+
+json CommandApi::run_script_instance(const std::string& name) {
+	std::error_code ec;
+	if (verifier_.empty() || !std::filesystem::exists(verifier_, ec)) {
+		throw OfflineError("verifier_unavailable", "uruchomienie VM wymaga procesu potomnego (zenbridge-offline)", {{"verifier", verifier_.string()}});
+	}
+	auto tmp = std::filesystem::temp_directory_path(ec) / ("zenbridge_script_" + std::to_string(next_session_++) + ".json");
+	auto proc = run_process(verifier_, {"--script-instance", scripts_->path().string(), name}, tmp, open_timeout_ms_, std::uint64_t(child_memory_mb_) << 20);
+	json out;
+	{
+		std::ifstream in(tmp);
+		std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		out = json::parse(text, nullptr, false);
+	}
+	std::filesystem::remove(tmp, ec);
+	if (!proc.started) throw OfflineError("verifier_unavailable", "nie udało się uruchomić procesu potomnego");
+	if (proc.timed_out || proc.crashed) {
+		throw OfflineError("script_vm_error", proc.timed_out ? "VM skryptów przekroczyła limit czasu" : "VM skryptów zakończyła się awarią (plik .DAT uszkodzony?)",
+		                   {{"name", name}, {"timed_out", proc.timed_out}, {"crashed", proc.crashed}});
+	}
+	if (out.is_discarded() || !out.is_object()) throw OfflineError("script_vm_error", "nieczytelna odpowiedź procesu potomnego", {{"exit_code", proc.exit_code}});
+	if (out.contains("error")) {
+		throw OfflineError(out["error"].value("code", "script_vm_error"), out["error"].value("message", "błąd"), out["error"].value("details", json::object()));
+	}
+	return out;
 }
 
 WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool isolated_check) {

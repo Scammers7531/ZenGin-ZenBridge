@@ -2734,3 +2734,52 @@ TEST_CASE("stage 8: AI agent examples run end to end on a synthetic world") {
 	REQUIRE(res.started);
 	CHECK(res.exit_code == 0);
 }
+
+TEST_CASE("stage 8: script_instance runs an instance constructor in the ZenKit Daedalus VM (child process)") {
+	std::string d;
+	auto u32 = [&](uint32_t v) { d.append(reinterpret_cast<const char*>(&v), 4); };
+	auto sym = [&](const char* name, uint32_t type, uint32_t flags, uint32_t count, bool payload, int32_t parent, uint32_t pay = 0) {
+		u32(1);
+		d += std::string(name) + "\n";
+		u32(0);
+		u32(count | (type << 12) | (flags << 16));
+		for (int i = 0; i < 5; ++i) u32(0);
+		if (payload) u32(pay); // adres / przesunięcie klasy
+		u32(static_cast<uint32_t>(parent));
+	};
+	d.push_back(2);
+	u32(5);
+	for (uint32_t i = 0; i < 5; ++i) u32(i);
+	sym("C_ITEM", 4, 0, 2, true, -1);                 // klasa z dwoma składowymi
+	sym("C_ITEM.VALUE", 2, 4, 1, false, 0);           // int, MEMBER
+	sym("C_ITEM.NAME", 3, 4, 1, false, 0);            // string, MEMBER
+	sym("ITEM_X", 7, 1, 1, true, 0);                  // instancja (CONST), adres kodu = 0
+	sym("ITEM_LOOP", 7, 1, 1, true, 0, 12);           // instancja z nieskończoną pętlą (adres 12)
+	std::string code;
+	auto op = [&](uint8_t o) { code.push_back(static_cast<char>(o)); };
+	auto imm = [&](uint32_t v) { code.append(reinterpret_cast<const char*>(&v), 4); };
+	op(64); imm(77);   // PUSHI 77
+	op(65); imm(1);    // PUSHV C_ITEM.VALUE
+	op(9);             // MOVI
+	op(60);            // RSR
+	op(63); imm(12);   // B 12 (skok do siebie: pętla nieskończona)
+	u32(static_cast<uint32_t>(code.size()));
+	d += code;
+	auto dat = temp_dir() / "vm_items.dat";
+	std::ofstream(dat, std::ios::binary).write(d.data(), static_cast<std::streamsize>(d.size()));
+
+	CommandApi api;
+	api.set_verifier_path(ZENBRIDGE_VERIFIER_EXE);
+	REQUIRE(api.execute({{"command", "script_load"}, {"params", {{"path", dat.string()}}}})["ok"] == true);
+	auto r = api.execute({{"command", "script_instance"}, {"params", {{"name", "item_x"}}}});
+	INFO(r.dump());
+	REQUIRE(r["ok"] == true);
+	CHECK(r["result"]["class"] == "C_ITEM");
+	CHECK(r["result"]["fields"]["VALUE"] == 77);
+	CHECK(r["result"]["fields"]["NAME"] == "");
+	CHECK(api.execute({{"command", "script_instance"}, {"params", {{"name", "NOPE"}}}})["error"]["code"] == "script_instance_not_found");
+	// Pętla nieskończona w skrypcie kończy się błędem limitu czasu, a nie zawieszeniem procesu głównego.
+	api.set_open_timeout_ms(1500);
+	auto hang = api.execute({{"command", "script_instance"}, {"params", {{"name", "ITEM_LOOP"}}}});
+	CHECK(hang["error"]["code"] == "script_vm_error");
+}

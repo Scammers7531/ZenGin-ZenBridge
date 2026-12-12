@@ -45,3 +45,20 @@ Stan: 2026-12-11. Status: **W** wykonane, **C** częściowe, **N** niewykonane, 
 | 12 | Przegląd poleceń | W | test parametrów wrogich i przypadków brzegowych dla wszystkich poleceń katalogu |
 | 13 | Rozszerzenie macierzy | C | oparte na eksportach `Extern_*`; dokumentacji Spacera II brak w repozytorium |
 | 14 | Pozostałe funkcje wykonalne offline | C | patrz macierz |
+
+## Etap 8
+
+| Pkt | Zadanie | Status | Uwagi |
+|---|---|---|---|
+| 1 | `run_batch`: wskaźnik do sesji, atomowość | W | wsad atomowy/dry_run odrzuca `close_world`, `open_world`, zapisy i polecenia cudzych sesji przed wykonaniem; sesja wyszukiwana ponownie |
+| 2 | `open_session`: ponowne parsowanie po weryfikacji | W | brak/niedziałający weryfikator blokuje odczyt (`verifier_unavailable`); CLI wymusza izolację; kontrola zmiany pliku w trakcie otwierania |
+| 3 | Fingerprint | W | pełny BSP, geometria, cechy, lightmapy (piksele), indeksy oraz skrót pełnej serializacji każdego VObu; ASan znalazł datę w nagłówku archiwum (naprawione) |
+| 4 | Kopia zapasowa przed zapisem | W | obowiązkowa; domyślnie `zenbridge_backups` obok pliku wynikowego |
+| 5 | LeakSanitizer w CI | W | włączony (`detect_leaks=1`); lokalnie 0 wycieków |
+| 6 | Test limitu pamięci | W | na Linux i Windows wymaga `memory_limit_applied` |
+| 7 | Skrypt akceptacyjny | W | limit czasu odpowiedzi CLI, restart, unikalne nazwy wyników; test regresji |
+| — | Testy losowe | W | losowe sekwencje edycji (6 ziaren x 150 kroków): ważność, dokładne undo/redo, zapis zweryfikowany |
+| — | Daedalus | W | `script_load`, `script_find`, `check_world_scripts`, `script_instance` (VM w procesie potomnym) |
+| — | Przenośna wersja Windows | C | workflow `offline-portable-windows` + `scripts/package-portable.py`; pierwsze uruchomienie w CI do potwierdzenia |
+| — | Przykłady dla agentów AI | W | `examples/agent` (klient + 4 scenariusze), uruchamiane w testach |
+| — | Zachowanie nieznanych klas | B | projekt w badaniu `2026-12-12-daedalus-i-nieznane-klasy.md`; wymaga prawdziwych modów |

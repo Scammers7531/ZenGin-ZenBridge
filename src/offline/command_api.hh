@@ -106,6 +106,7 @@ public:
 	void set_max_world_bytes(std::uintmax_t n) { max_world_bytes_ = n; }
 
 	WorldSession& session(const Params& params);
+	nlohmann::json run_script_instance(const std::string& name);
 	WorldSession& open_session(const std::filesystem::path& path, bool isolated_check = true);
 	void close_session(const std::string& id);
 	nlohmann::json run_batch(const nlohmann::json& commands, bool stop_on_error, bool atomic,

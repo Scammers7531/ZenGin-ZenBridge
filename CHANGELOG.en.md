@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-12 — offline backend, stage 8 (stabilisation)
+- Fixes from an independent code review: safe `batch` (no dangling session pointer; atomic batches reject non-undoable and cross-session commands), strict isolated open (`verifier_unavailable`, file-change check), mandatory backup before save, LeakSanitizer in CI, memory-limit test that requires an applied limit, acceptance script with response timeout and unique output names.
+- World fingerprint covers the full BSP, geometry, features, lightmaps and a hash of each VOb's full ZenKit serialisation (ASan found the archive header date, now excluded).
+- New commands: `script_load`, `script_find`, `check_world_scripts`, `script_instance` (Daedalus via ZenKit, VM in a child process).
+- More class properties (message filter, code master, mover controller, earthquake, fog colour, NPC).
+- Random editing sequence test, AI agent examples (`examples/agent`), portable Windows workflow.
+
 ### 2026-12-11 — offline backend, stages 4–6
 - 90 commands ([docs/COMMANDS_OFFLINE.md](docs/COMMANDS_OFFLINE.md), Polish): WayNet analysis/merge/rename, VOb relations (reparent, references, safe rename, groups, copy between worlds), atomic `batch` with `dry_run`, journal/replay, paging, protocol versioning, VDF catalog with priorities and safe extraction, polygon/material editing, bbox and mover keyframes, collision queries with a grid index for raycast.
 - Save goes through a temporary file with child-process verification and atomic rename; optional source backup with checksum; file-size limit on open.
