@@ -325,3 +325,12 @@ See the Polish report for details and next steps.
 - Conclusion: the order `open` → `screen_clear` → capture does not show the world. The town image of step 20 came from a different command order that could not be rebuilt from the records in this round. The command is not identified (probably `suppress_menu on` or `drop_menu` before `screen_clear`). **Not confirmed.**
 - Porting `ASCII_PROPS` to read and write VOb properties: **not done** in this round. It needs its own implementation and a test on a copy of the world, with a backup and checksum.
 - Game processes stopped; original game and DevBridge untouched.
+
+## Step 35: reproducing the step 20 town image (result: **confirmed**; order: `open` → `suppress_menu on` → `screen_views` → `screen_clear` → capture)
+
+- Run: `open OLDWORLD_TEST_IN.ZEN` (ok), `suppress_menu on` (ok), `screen_views` (children=5), `screen_clear` (removed=5, left=0), capture `r20b.tga`.
+- **Confirmed on the capture:** the world `OLDWORLD_TEST_IN` with stone buildings, a street and the **player character** on a wooden platform, matching step 20.
+- Difference from step 34 (white): `suppress_menu on` before clearing. Without it the menu and views remain and `screen_clear` does not reveal the world. Confirmed by comparing the two runs.
+- The white image after camera activation (steps 30–31) is a separate problem from the menu issue, since it also appears with this order.
+- The player visible in the capture supports the finding that the player is added at load (steps 31–33).
+- Game processes stopped; original game and DevBridge untouched.

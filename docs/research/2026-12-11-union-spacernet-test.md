@@ -372,3 +372,12 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Wniosek: sama kolejność `open` → `screen_clear` → zrzut nie daje obrazu świata. Obraz miasta z kroku 20 powstał przy innej kolejności poleceń, której nie udało się odtworzyć z zapisów w tej rundzie. Nie ustalono, które polecenie tam było (prawdopodobnie `suppress_menu on` lub `drop_menu` przed `screen_clear`). **Nie potwierdzone.**
 - Port `ASCII_PROPS` do odczytu/zapisu właściwości VObów: **nie zrobiony** w tej rundzie. Wymaga osobnej implementacji i testu z kopią świata, z kopią zapasową i sumą kontrolną.
 - Procesy gry zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 35: odtworzenie obrazu miasta z kroku 20 (wynik: **potwierdzone**; kolejność: `open` → `suppress_menu on` → `screen_views` → `screen_clear` → zrzut)
+
+- Przebieg: `open OLDWORLD_TEST_IN.ZEN` (ok), `suppress_menu on` (ok), `screen_views` (children=5), `screen_clear` (removed=5, left=0), zrzut `r20b.tga`.
+- **Potwierdzone na zrzucie:** świat `OLDWORLD_TEST_IN` z kamiennymi budynkami, ulicą i **postacią gracza** na drewnianej platformie. Obraz zgodny z krokiem 20.
+- Różnica względem kroku 34 (biały obraz): dodanie `suppress_menu on` przed czyszczeniem widoków. Bez tego menu i widoki zostają, a `screen_clear` nie odsłania świata. Potwierdzone porównaniem dwóch przebiegów.
+- Wniosek dla białego obrazu: po aktywacji kamery gry biel pojawia się także przy tej kolejności (krok 30–31), więc problem biały jest odrębny od problemu menu.
+- Postać gracza widoczna na zrzucie potwierdza, że gracz jest dodawany przy wczytaniu (zgodnie z krokami 31–33).
+- Procesy gry zamknięte; oryginał i DevBridge nietknięte.
