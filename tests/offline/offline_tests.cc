@@ -3091,3 +3091,71 @@ TEST_CASE("stage 10: dependency_graph links triggers, movers and code masters by
 	CHECK_THROWS_AS(s->dependency_graph(std::string("vob:99999"), "both", 3, 10), OfflineError);
 	CHECK_THROWS_AS(s->dependency_graph(std::nullopt, "sideways", 3, 10), OfflineError);
 }
+
+namespace {
+std::unique_ptr<zenkit::World> make_nav_world() {
+	auto w = std::make_unique<zenkit::World>();
+	w->way_net = std::make_shared<zenkit::WayNet>();
+	auto& m = w->world_mesh;
+	m.vertices = {{0, 0, 0}, {1000, 0, 0}, {1000, 0, 1000}, {0, 0, 1000},                // A: płaska wyspa
+	              {1500, 0, 0}, {2500, 0, 0}, {2500, 0, 1000}, {1500, 0, 1000},          // B: druga wyspa (przerwa)
+	              {3000, 0, 0}, {4000, 2000, 0}, {4000, 2000, 1000}, {3000, 0, 1000}};   // C: stromy stok (~63 st.)
+	zenkit::Material mat;
+	mat.name = "GROUND";
+	m.materials = {mat};
+	m.features.emplace_back();
+	for (uint32_t i = 0; i < 12; ++i) {
+		m.polygon_vertex_indices.push_back(i);
+		m.polygon_feature_indices.push_back(0);
+	}
+	for (size_t k = 0; k < 3; ++k) {
+		zenkit::Polygon p {};
+		p.material = 0;
+		p.index_offset = k * 4;
+		p.index_count = 4;
+		m.geometry.push_back(p);
+	}
+	return w;
+}
+} // namespace
+
+TEST_CASE("stage 10: navigation_analysis finds islands and steep slopes; suggest_waypoints proposes connected points and applies atomically") {
+	auto s = WorldSession::from_world("nav", make_nav_world());
+	auto an = s->navigation_analysis({0, 0}, {4000, 1000}, 100.0f, 45.0f, 50.0f, 180.0f, 1, 100);
+	CHECK(an["component_count"].get<size_t>() == 2);
+	CHECK(an["too_steep"].get<size_t>() > 0);
+	CHECK(an["components"][0]["cells"].get<size_t>() == 121);
+	CHECK(an["uncovered_components"].size() == 2); // brak waypointów
+	CHECK(an.contains("limitations"));
+	CHECK_THROWS_AS(s->navigation_analysis({0, 0}, {4000, 1000}, 5.0f, 45.0f, 50.0f, 180.0f, 1, 10), OfflineError);        // cell < 10
+	CHECK_THROWS_AS(s->navigation_analysis({0, 0}, {400000, 400000}, 10.0f, 45.0f, 50.0f, 180.0f, 1, 10), OfflineError);   // region_too_large
+
+	s->begin_edit();
+	s->add_waypoint("A1", {500, 0, 500}, {0, 0, 1}, true);
+	s->add_waypoint("B1", {2000, 0, 500}, {0, 0, 1}, true);
+	s->connect_waypoints("A1", "B1");
+	auto an2 = s->navigation_analysis({0, 0}, {4000, 1000}, 100.0f, 45.0f, 50.0f, 180.0f, 1, 100);
+	CHECK(an2["edges_between_components"].size() == 1);
+	CHECK(an2["uncovered_components"].size() == 0);
+
+	auto before = s->fingerprint();
+	auto plan = s->suggest_waypoints({0, 0}, {1000, 1000}, 100.0f, 45.0f, 50.0f, 180.0f, 1, 300.0f, 480.0f, 4, 6, "AUTO", 100, false);
+	CHECK(plan["dry_run"] == true);
+	CHECK(plan["count"].get<size_t>() >= 4);
+	CHECK(plan["proposed_edges"].size() >= plan["count"].get<size_t>() - 1);
+	CHECK(plan["proposed_isolated_points"] == 0);
+	for (auto const& p : plan["proposed_waypoints"]) {
+		CHECK(p["position"][0].get<double>() >= 0.0);
+		CHECK(p["position"][0].get<double>() <= 1000.0);
+		CHECK(p["position"][1].get<double>() == doctest::Approx(0.0));
+	}
+	CHECK(s->fingerprint() == before); // dry run nic nie zmienia
+	auto plan2 = s->suggest_waypoints({0, 0}, {1000, 1000}, 100.0f, 45.0f, 50.0f, 180.0f, 1, 300.0f, 480.0f, 4, 6, "AUTO", 100, false);
+	CHECK(plan == plan2); // deterministyczne
+	auto applied = s->suggest_waypoints({0, 0}, {1000, 1000}, 100.0f, 45.0f, 50.0f, 180.0f, 1, 300.0f, 480.0f, 4, 6, "AUTO", 100, true);
+	CHECK(applied["applied"]["waypoints"] == plan["count"]);
+	CHECK(s->fingerprint() != before);
+	s->undo();
+	CHECK(s->fingerprint() == before); // jedno cofnięcie wycofuje całą propozycję
+	CHECK_THROWS_AS(s->suggest_waypoints({0, 0}, {1000, 1000}, 100.0f, 45.0f, 50.0f, 180.0f, 1, 300.0f, 480.0f, 4, 6, "", 100, false), OfflineError);
+}

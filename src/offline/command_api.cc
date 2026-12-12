@@ -77,6 +77,18 @@ ParamSpec opt(std::string name, ParamType t, std::string desc) {
 	return {std::move(name), t, false, std::move(desc)};
 }
 
+std::array<std::array<float, 2>, 2> nav_area(const Params& p) {
+	auto const& area = p.raw("area");
+	if (!area.is_object()) throw OfflineError("invalid_params", "area musi być obiektem {min:[x,z], max:[x,z]}");
+	std::array<std::array<float, 2>, 2> out {};
+	int i = 0;
+	for (const char* key : {"min", "max"}) {
+		if (!area.contains(key) || !area[key].is_array() || area[key].size() != 2 || !area[key][0].is_number() || !area[key][1].is_number())
+			throw OfflineError("invalid_params", std::string("area.") + key + " musi być [x,z]");
+		out[static_cast<size_t>(i++)] = {area[key][0].get<float>(), area[key][1].get<float>()};
+	}
+	return out;
+}
 std::vector<CommandSpec> build_commands() {
 	std::vector<CommandSpec> c;
 	auto add = [&](std::string name, std::string desc, std::vector<ParamSpec> params, bool edit, bool experimental,
@@ -799,6 +811,39 @@ std::vector<CommandSpec> build_commands() {
 			    sp.circle = false;
 		    }
 		    return api.session(p).scatter_objects(sp);
+	    });
+
+	add("navigation_analysis", "Analiza dostępności terenu w prostokącie XZ: spójne obszary, nachylenie, wysokość przejścia, przeszkody VOb, pokrycie WayNetem, krawędzie bez przejścia. Ograniczenia analizy offline w polu limitations (tylko odczyt).",
+	    {req("session", S, "Identyfikator sesji"), req("area", O, "{min:[x,z], max:[x,z]}"), opt("cell", N, "Rozmiar próbki (domyślnie 100, min 10)"),
+	     opt("max_slope_deg", N, "Maks. nachylenie (domyślnie 45)"), opt("max_step", N, "Maks. różnica wysokości między próbkami (domyślnie 50)"),
+	     opt("clearance", N, "Min. wolna wysokość nad podłożem (domyślnie 180)"), opt("levels", I, "Liczba poziomów podłoża w kolumnie 1..4 (domyślnie 1)"),
+	     opt("limit", I, "Maks. liczba pozycji list (domyślnie 100)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    auto a = nav_area(p);
+		    return api.session(p).navigation_analysis(a[0], a[1], static_cast<float>(p.number("cell", 100.0)), static_cast<float>(p.number("max_slope_deg", 45.0)),
+		                                              static_cast<float>(p.number("max_step", 50.0)), static_cast<float>(p.number("clearance", 180.0)),
+		                                              static_cast<size_t>(std::clamp<int64_t>(p.integer("levels", 1), 1, 4)),
+		                                              static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 10000)));
+	    });
+
+	add("suggest_waypoints", "Proponuje waypointy i krawędzie WayNetu w obszarze na podstawie dostępności terenu; apply=true dodaje je (sesja edycji). Domyślnie tylko propozycja.",
+	    {req("session", S, "Identyfikator sesji"), req("area", O, "{min:[x,z], max:[x,z]}"), opt("name_prefix", S, "Prefiks nazw (domyślnie WP_AUTO)"),
+	     opt("spacing", N, "Odstęp punktów (domyślnie 400)"), opt("link_distance", N, "Maks. długość krawędzi (domyślnie 1.6 * spacing)"),
+	     opt("max_links", I, "Maks. krawędzi z nowego punktu (domyślnie 4)"), opt("cell", N, "Rozmiar próbki (domyślnie 100)"),
+	     opt("max_slope_deg", N, "Maks. nachylenie (domyślnie 45)"), opt("max_step", N, "Maks. stopień (domyślnie 50)"),
+	     opt("clearance", N, "Min. wolna wysokość (domyślnie 180)"), opt("levels", I, "Poziomy podłoża 1..4 (domyślnie 1)"),
+	     opt("min_component_cells", I, "Pomijaj spójne obszary mniejsze niż tyle próbek (domyślnie 6)"),
+	     opt("max_points", I, "Maks. liczba punktów (domyślnie 500)"), opt("apply", B, "Dodaj propozycję do świata (domyślnie false)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    auto a = nav_area(p);
+		    float spacing = static_cast<float>(p.number("spacing", 400.0));
+		    return api.session(p).suggest_waypoints(
+		        a[0], a[1], static_cast<float>(p.number("cell", 100.0)), static_cast<float>(p.number("max_slope_deg", 45.0)),
+		        static_cast<float>(p.number("max_step", 50.0)), static_cast<float>(p.number("clearance", 180.0)),
+		        static_cast<size_t>(std::clamp<int64_t>(p.integer("levels", 1), 1, 4)), spacing,
+		        static_cast<float>(p.number("link_distance", 1.6 * spacing)), static_cast<size_t>(std::max<int64_t>(p.integer("max_links", 4), 0)),
+		        static_cast<size_t>(std::max<int64_t>(p.integer("min_component_cells", 6), 0)), p.opt_str("name_prefix").value_or("WP_AUTO"),
+		        static_cast<size_t>(std::max<int64_t>(p.integer("max_points", 500), 0)), p.boolean("apply", false));
 	    });
 
 	add("find_near", "VOby w promieniu od punktu, posortowane od najbliższego (z polem distance).",

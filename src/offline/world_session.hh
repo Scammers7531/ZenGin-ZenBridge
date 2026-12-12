@@ -109,6 +109,20 @@ public:
 	/// Diagnostyka świata z propozycjami napraw: lista {severity, code, id, message, fix:{command, params, safe}|null}.
 	/// Naprawy są poleceniami API (bez parametru session) do wykonania w sesji edycji (patrz repair_world).
 	[[nodiscard]] nlohmann::json diagnose(bool check_ground, float waypoint_tolerance, size_t limit) const;
+	/// Siatka dostępności terenu (próbkowanie XZ promieniami); definicja w world_navigation.cc.
+	struct NavGrid;
+	[[nodiscard]] NavGrid build_nav_grid(const std::array<float, 2>& amin, const std::array<float, 2>& amax, float cell, float max_slope_deg,
+	                                     float max_step, float clearance, size_t levels) const;
+	/// Analiza dostępności: składowe spójności, nieosiągalne obszary, punkty poza siatką, krawędzie WayNetu bez przejścia (tylko odczyt).
+	[[nodiscard]] nlohmann::json navigation_analysis(const std::array<float, 2>& amin, const std::array<float, 2>& amax, float cell,
+	                                                 float max_slope_deg, float max_step, float clearance, size_t levels, size_t limit) const;
+	/// Proponuje waypointy i krawędzie WayNetu w obszarze; apply=true dodaje je (atomowo, wymaga sesji edycji).
+	/// Dodaje waypointy i krawędzie jako jedną atomową operację (wymaga sesji edycji).
+	nlohmann::json apply_waypoint_plan(const std::vector<std::pair<std::string, std::array<float, 3>>>& points,
+	                                   const std::vector<std::pair<std::string, std::string>>& edges);
+	nlohmann::json suggest_waypoints(const std::array<float, 2>& amin, const std::array<float, 2>& amax, float cell, float max_slope_deg,
+	                                 float max_step, float clearance, size_t levels, float spacing, float link_distance, size_t max_links,
+	                                 size_t min_component_cells, const std::string& name_prefix, size_t max_points, bool apply);
 	/// Wszystkie niepuste nazwy wizualizacji VOb wraz z liczbą użyć.
 	[[nodiscard]] std::map<std::string, size_t> visual_names() const;
 

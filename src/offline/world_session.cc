@@ -2372,6 +2372,16 @@ json WorldSession::find_close_waypoints(float tolerance, size_t limit) const {
 	return json {{"pairs", pairs}, {"total", total}, {"tolerance", tolerance}};
 }
 
+json WorldSession::apply_waypoint_plan(const std::vector<std::pair<std::string, std::array<float, 3>>>& points,
+                                       const std::vector<std::pair<std::string, std::string>>& edges) {
+	require_edit("apply_waypoint_plan");
+	return atomically([&]() {
+		for (auto const& [name, pos] : points) add_waypoint(name, pos, {0, 0, 1}, true);
+		for (auto const& [a, b] : edges) connect_waypoints(a, b);
+		return json {{"waypoints", points.size()}, {"edges", edges.size()}};
+	});
+}
+
 json WorldSession::connect_waypoints(const std::string& a, const std::string& b) {
 	require_edit("connect_waypoints");
 	auto pa = find_waypoint(a);
