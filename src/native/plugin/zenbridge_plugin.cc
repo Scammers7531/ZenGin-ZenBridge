@@ -276,10 +276,20 @@ void ProcessCommandOnEngineThread() {
     if (!ogame || name.empty() || name.find_first_of("\\/:") != std::string::npos || name.find("..") != std::string::npos) {
       wsprintfA(resp, "{\"ok\":false,\"command\":\"save_world\",\"error\":\"bad_name\"}");
     } else {
+      // As SpacerNET_Union HandleWorldBeforeSave / HandleWorldAfterSave: the camera's connected vob
+      // is taken out of the world before saving and put back afterwards.
+      zCVob* camVob = ogame->GetCamera() ? ogame->GetCamera()->connectedVob : nullptr;
+      zCWorld* home = camVob ? camVob->GetHomeWorld() : nullptr;
+      const bool removedCam = (camVob && home);
+      if (removedCam) home->RemoveVob(camVob);
       zoptions->ChangeDir(DIR_WORLD);
       zSTRING target(name.c_str());
       ogame->SaveWorld(target, zCWorld::zWLD_SAVE_EDITOR_UNCOMPILED, 0, 0);
-      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"save_world\",\"file\":\"%s\"}", name.c_str());
+      if (removedCam) {
+        ogame->GetWorld()->AddVob(camVob);
+      }
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"save_world\",\"file\":\"%s\",\"camera_vob_removed\":%s}",
+                    name.c_str(), removedCam ? "true" : "false");
     }
   } else if (cmd.rfind("camera_farclip ", 0) == 0) {
     // camera_farclip <z> : sets vobFarClipZ of the game camera (0 clips all geometry).

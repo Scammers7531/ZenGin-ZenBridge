@@ -256,3 +256,13 @@ See the Polish report for details and next steps.
 - Conclusion: the native save is **not yet a round trip**: the number and kinds of VObs change on save. This must be explained before the save is considered correct.
 - The output `TEST_SAVE_CHK.ZEN` is in `_WORK\DATA\Worlds` of the test copy. Output format: ASCII (`zCArchiverGeneric`); input: `BIN_SAFE`. The structure (WayNet, sectors) is not compared yet.
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 27: removing the camera VOb before the save, as SpacerNET_Union does (result: the VOb count matches the input; two VObs at the start point still differ)
+
+- As in `World.cpp` (`HandleWorldBeforeSave` / `HandleWorldAfterSave`), Spacer removes `camera->connectedVob` from the world before saving and adds it back after. This is now in `save_world` (`zCWorld::RemoveVob`, `AddVob`).
+- Result: `open OLDWORLD_TEST_IN` → 8107; `save_world CAM2_CHK.ZEN` (`camera_vob_removed=true`) → `open CAM2_CHK` → `list_vobs` = **8107**. **Confirmed:** the VOb count matches the input (it was 8108 before).
+- Position differences: before the save there are (-200, 255.2, 0) and (0, 255.2, 0); after the reopen there are (-200, 150, 0) and (0, 150, 0). The two VObs at the start point changed height by 105.2. Not confirmed which objects these are (hypothesis: the player-related objects that the engine places on the ground when loading).
+- Next step: print the class name of each VOb before the save (via `GetClassDef()`), to confirm whether they are player or camera objects.
+- Save state: **not finished** (two VObs change position). The save is not considered correct.
+- Not done in this step: a VOb with a visual, and the white image.
+- Processes stopped; original game and DevBridge untouched.

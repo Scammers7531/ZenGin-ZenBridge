@@ -303,3 +303,13 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Wniosek: zapis natywny **nie jest jeszcze round-trip**: liczba i rodzaj VObów zmieniają się przy zapisie. Przed uznaniem zapisu za poprawny trzeba to wyjaśnić.
 - Plik wyjściowy `TEST_SAVE_CHK.ZEN` jest w `_WORK\DATA\Worlds` kopii testowej. Format wyjściowy: ASCII (`zCArchiverGeneric`); wejście: `BIN_SAFE`. Nie porównano jeszcze struktury (WayNet, sektory).
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 27: usunięcie VOba kamery przed zapisem (jak SpacerNET_Union) (wynik: liczba VObów zgodna z wejściem; dwa VOby przy starcie nadal zmienione)
+
+- Zgodnie z `World.cpp` (`HandleWorldBeforeSave` / `HandleWorldAfterSave`) Spacer usuwa `camera->connectedVob` z świata przed zapisem i dodaje go z powrotem po zapisie. Dodano to do `save_world` (`zCWorld::RemoveVob`, `AddVob`).
+- Wynik: `open OLDWORLD_TEST_IN` → 8107; `save_world CAM2_CHK.ZEN` (`camera_vob_removed=true`) → `open CAM2_CHK` → `list_vobs` = **8107**. **Potwierdzone:** liczba VObów zgodna z wejściem (wcześniej 8108).
+- Różnice po pozycjach: przed zapisem są (-200, 255.2, 0) i (0, 255.2, 0); po ponownym otwarciu są (-200, 150, 0) i (0, 150, 0). Dwa VOby przy punkcie startowym zmieniły wysokość o 105.2. Nie potwierdzone, co to za obiekty (hipoteza: obiekty gracza/bohatera, które silnik przy zapisie/wczytaniu ustawia na wysokości podłoża).
+- Następny krok: wypisać nazwę klasy każdego z tych VObów przed zapisem (nazwa klasy z `GetClassDef()`), aby potwierdzić, czy to obiekty gracza/kamery.
+- Stan zapisu: **nie zakończony** (dwa VOby zmieniają pozycję). Nie uznaję zapisu za poprawny.
+- Nie zrobione w tej rundzie: VOb z wizualem i biały obraz.
+- Procesy zamknięte; oryginał i DevBridge nietknięte.
