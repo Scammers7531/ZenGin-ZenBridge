@@ -264,3 +264,13 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Dodanie: `zCVob::_CreateNewInstance()` + `zCWorld::AddVob` + `SetPositionWorld`. Usuwanie: `zCVob::RemoveVobFromWorld()` (tylko VOby dodane przez plugin).
 - Nie zrobione: edycja istniejących VObów innych niż przesunięcie (obrót, usuwanie cudzych VObów), zapis świata, widoczność dodanego VOba (wymaga wizualu).
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 23: macierze kamer (wynik: macierz widoku kamery gry jest poprawna; biały obraz ma inną przyczynę)
+
+- Polecenie `camera_matrix` zapisuje `camMatrix` aktywnej kamery i kamery gry do `System\zenbridge-camera.txt`.
+- Przed ruchem (po czyszczeniu `screen`): `activeCam` = **null**, `camMatrix` kamery gry = macierz jednostkowa (kamera nie została jeszcze obliczona).
+- Po `camera_move` (z `Activate()`): `activeCam` = kamera gry (ten sam wskaźnik, `138A2018`); `camMatrix` = macierz widoku: rotacja (0 0 -1 / 0 1 0 / 1 0 0) i translacja `(-24899, -1997.3, -20385.6)`, czyli minus pozycja kamery. **Potwierdzone:** macierz widoku kamery gry jest aktualizowana po przesunięciu VOba.
+- Wniosek: biały obraz nie wynika z błędnej macierzy widoku. Pozostają: projekcja / viewport (`vpData`) kamery gry albo ścieżka renderowania, która nie rysuje świata przy tej kamerze. Hipoteza, nie potwierdzone.
+- Porównanie ze Spacer.NET: jego ruch kamery (`Camera.cpp:82`) przesuwa `ogame->GetCamera()->connectedVob` bez wywołania `Activate()` (`Activate` jest tylko w rysowaniu debugowym). Spacer.NET zakłada więc, że kamera gry jest już aktywna. W naszym przebiegu kamera gry nie była aktywna po wczytaniu (`activeCam` = null lub inna kamera), więc trzeba ją aktywować, a to daje biały obraz.
+- Nie zrobione w tym kroku: obrót VOba, zapis świata i ponowne otwarcie (wymagają kopii zapasowej i sprawdzenia sumą kontrolną; osobny etap).
+- Procesy zamknięte; oryginał i DevBridge nietknięte.

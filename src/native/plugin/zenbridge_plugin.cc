@@ -268,6 +268,30 @@ void ProcessCommandOnEngineThread() {
         }
       }
     }
+  } else if (cmd == "camera_matrix") {
+    // Writes camMatrix of zCCamera::activeCam and of the game camera (ogame->GetCamera()) to
+    // System\zenbridge-camera.txt, with their viewport data, to compare the two cameras.
+    zCCamera* game = ogame ? ogame->GetCamera() : nullptr;
+    zCCamera* active = zCCamera::activeCam;
+    const std::string path = PluginFolderFile("zenbridge-camera.txt");
+    std::FILE* out = std::fopen(path.c_str(), "wb");
+    auto dump = [&](const char* name, zCCamera* c) {
+      if (!out) return;
+      if (!c) {
+        std::fprintf(out, "%s: null\n", name);
+        return;
+      }
+      std::fprintf(out, "%s: ptr=%08X vob=%08X\n", name, static_cast<unsigned>(reinterpret_cast<uintptr_t>(c)),
+                   static_cast<unsigned>(reinterpret_cast<uintptr_t>(c->connectedVob)));
+      for (int r = 0; r < 4; ++r)
+        std::fprintf(out, "  row%d: %.3f %.3f %.3f %.3f\n", r, c->camMatrix.v[r][0], c->camMatrix.v[r][1],
+                     c->camMatrix.v[r][2], c->camMatrix.v[r][3]);
+    };
+    dump("active", active);
+    dump("game", game);
+    if (out) std::fclose(out);
+    std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"camera_matrix\",\"file\":\"System\\\\zenbridge-camera.txt\",\"active_is_game\":%s}",
+                  (active == game) ? "true" : "false");
   } else if (cmd == "camera_pos") {
     // Reads the camera's connected vob position now (engine thread), to see whether the game
     // moves it back after a camera_move (the frame update may re-place it from the player).

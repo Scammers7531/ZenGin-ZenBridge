@@ -217,3 +217,13 @@ See the Polish report for details and next steps.
 - Add: `zCVob::_CreateNewInstance()` + `zCWorld::AddVob` + `SetPositionWorld`. Remove: `zCVob::RemoveVobFromWorld()` (only VObs added by the plugin).
 - Not done: editing existing VObs beyond moving (rotation, removing others), saving the world, visibility of an added VOb (needs a visual).
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 23: camera matrices (result: the game camera's view matrix is correct; the white image has another cause)
+
+- The `camera_matrix` command writes `camMatrix` of the active camera and the game camera to `System\zenbridge-camera.txt`.
+- Before the move (after clearing `screen`): `activeCam` = **null**; the game camera's `camMatrix` = identity (not yet computed).
+- After `camera_move` (with `Activate()`): `activeCam` = the game camera (same pointer, `138A2018`); `camMatrix` = a view matrix: rotation (0 0 -1 / 0 1 0 / 1 0 0) and translation `(-24899, -1997.3, -20385.6)`, that is the negated camera position. **Confirmed:** the game camera's view matrix is updated after the VOb move.
+- Conclusion: the white image is not caused by a wrong view matrix. What remains: the projection or viewport (`vpData`) of the game camera, or a rendering path that does not draw the world with this camera. Hypothesis, not confirmed.
+- Comparison with Spacer.NET: its camera move (`Camera.cpp:82`) moves `ogame->GetCamera()->connectedVob` without calling `Activate()` (`Activate` is only in its debug drawing). Spacer.NET therefore assumes the game camera is already active. In our run the game camera is not active after loading (`activeCam` is null or another camera), so we must activate it, and that produces the white image.
+- Not done in this step: VOb rotation, saving the world and reopening it (these need a backup, a checksum and a separate output file; a separate step).
+- Processes stopped; original game and DevBridge untouched.
