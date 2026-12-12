@@ -3,6 +3,9 @@
 #include "offline/errors.hh"
 #include "offline/process.hh"
 
+#include <chrono>
+#include <cstdio>
+#include <random>
 #include <algorithm>
 #include <cstdlib>
 #include <cctype>
@@ -133,7 +136,7 @@ std::vector<CommandSpec> build_commands() {
 			    for (auto const& ps : c.params) {
 				    if (!ps.required) continue;
 				    switch (ps.type) {
-				    case ParamType::String: example[ps.name] = ps.name == "session" ? "ses_1" : "<tekst>"; break;
+				    case ParamType::String: example[ps.name] = ps.name == "session" ? "ses_<epoka>_1" : "<tekst>"; break;
 				    case ParamType::Number: example[ps.name] = 1.0; break;
 				    case ParamType::Integer: example[ps.name] = 1; break;
 				    case ParamType::Boolean: example[ps.name] = true; break;
@@ -1157,7 +1160,7 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 			                   {{"path", path.string()}, {"timed_out", proc.timed_out}, {"crashed", proc.crashed}, {"exit_code", proc.exit_code}});
 		}
 	}
-	std::string id = "ses_" + std::to_string(next_session_++);
+	std::string id = "ses_" + epoch_ + "_" + std::to_string(next_session_++);
 	auto s = WorldSession::open(id, path);
 	if (want_check) {
 		// Plik nie mógł się zmienić między sprawdzeniem w procesie potomnym a odczytem w procesie głównym.
@@ -1174,15 +1177,32 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 
 void CommandApi::close_session(const std::string& id) {
 	if (sessions_.erase(id) == 0) {
-		throw OfflineError("unknown_session", "nieznana sesja", {{"session", id}});
+		throw unknown_session_error(id);
 	}
+}
+
+std::string CommandApi::make_epoch() {
+	std::random_device rd;
+	char buf[16];
+	std::snprintf(buf, sizeof buf, "%08x", static_cast<unsigned>(rd() ^ (static_cast<unsigned>(std::chrono::steady_clock::now().time_since_epoch().count()) * 2654435761u)));
+	return buf;
+}
+
+OfflineError CommandApi::unknown_session_error(const std::string& id) const {
+	bool stale = id.rfind("ses_", 0) == 0 && id.rfind("ses_" + epoch_ + "_", 0) != 0;
+	json details {{"session", id}};
+	if (stale) details["stale_session"] = true;
+	return OfflineError("unknown_session",
+	                    stale ? "identyfikator sesji pochodzi z innego procesu (po restarcie procesu roboczego sesje przepadają); otwórz świat ponownie"
+	                          : "nieznana sesja",
+	                    details);
 }
 
 WorldSession& CommandApi::session(const Params& params) {
 	auto id = params.str("session");
 	auto it = sessions_.find(id);
 	if (it == sessions_.end()) {
-		throw OfflineError("unknown_session", "nieznana sesja", {{"session", id}});
+		throw unknown_session_error(id);
 	}
 	return *it->second;
 }
@@ -1297,7 +1317,7 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 	if (atomic || dry_run) {
 		if (!session_id) throw OfflineError("invalid_params", "atomic i dry_run wymagają parametru session");
 		auto it = sessions_.find(*session_id);
-		if (it == sessions_.end()) throw OfflineError("unknown_session", "nieznana sesja", {{"session", *session_id}});
+		if (it == sessions_.end()) throw unknown_session_error(*session_id);
 		mark = it->second->history_mark();
 		aux = it->second->aux_snapshot(); // zaznaczenia i biblioteka presetów świateł są poza historią cofania
 		// Wsad atomowy obejmuje wyłącznie zmiany w jednej sesji. Polecenia, które zamykają sesję, otwierają nowe,

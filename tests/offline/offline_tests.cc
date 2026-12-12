@@ -2856,9 +2856,15 @@ TEST_CASE("stage 9: supervisor isolates the world in a worker process; crashes a
 	CHECK(crash["error"]["code"] == "worker_crashed");
 	CHECK(crash["id"] == 3);
 	CHECK(crash["error"]["details"]["lost_sessions"][0] == ses);
-	CHECK(ask({{"id", 4}, {"command", "world_summary"}, {"params", {{"session", ses}}}})["error"]["code"] == "unknown_session");
+	auto stale = ask({{"id", 4}, {"command", "world_summary"}, {"params", {{"session", ses}}}});
+	CHECK(stale["error"]["code"] == "unknown_session");
 	auto reopen = ask({{"id", 5}, {"command", "open_world"}, {"params", {{"path", src.string()}}}});
 	CHECK(reopen["ok"] == true); // nowy proces roboczy
+	// Identyfikator z utraconego procesu nie trafia w nową sesję (epoka w id) i jest oznaczony jako przestarzały.
+	CHECK(reopen["result"]["session"].get<std::string>() != ses);
+	auto stale2 = ask({{"id", 55}, {"command", "world_summary"}, {"params", {{"session", ses}}}});
+	CHECK(stale2["error"]["code"] == "unknown_session");
+	CHECK(stale2["error"]["details"]["stale_session"] == true);
 	// Zawieszenie: limit czasu odpowiedzi zabija proces roboczy.
 	auto hang = ask({{"id", 6}, {"command", "__hang_for_test__"}});
 	CHECK(hang["error"]["code"] == "worker_timeout");

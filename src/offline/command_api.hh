@@ -125,6 +125,10 @@ private:
 	AssetCatalog assets_;
 	std::optional<ScriptCatalog> scripts_;
 	uint64_t next_session_ = 1;
+	/// Losowy znacznik instancji; wchodzi do identyfikatorów sesji, by id z utraconego procesu roboczego nigdy nie trafiło w nową sesję.
+	std::string epoch_ = make_epoch();
+	static std::string make_epoch();
+	[[nodiscard]] OfflineError unknown_session_error(const std::string& id) const;
 	std::filesystem::path verifier_;
 	std::vector<nlohmann::json> journal_;
 	unsigned open_timeout_ms_ = 120000;
