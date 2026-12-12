@@ -6,6 +6,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-12 — zamknięcie etapu chmurowego
+- Dokument przekazania `docs/HANDOVER_PL.md` / `HANDOVER_EN.md`, instrukcja integracji gałęzi, odświeżone README, status, ograniczenia, instalacja i macierz zgodności.
+- Zapis: niezgodna weryfikacja zwraca histogram różnic po polach i tożsamość obiektów; `keep_failed` zachowuje plik do diagnozy.
+- Pakiet Windows zawiera źródła (repozytorium, ZenKit z łatkami, nlohmann/json), skrypty budowania i testy; kompilacja bez sieci.
+
 ### 2026-12-12 — backend offline, etap 11
 - Walidacja rozdziela dane zastane od nowych edycji: odchylenie macierzy obrotu w oryginalnym świecie jest tylko informacją (`rotation_drift`), blokują wyłącznie macierze uszkodzone (NaN, zdegenerowane, absurdalna skala); edycje nie mogą pogorszyć macierzy ponad wartość wyjściową (+1e-4). Oryginalne macierze nie są normalizowane.
 - Krawędź WayNetu do samej siebie jest ostrzeżeniem, nie blokuje zapisu; nic nie jest usuwane automatycznie.

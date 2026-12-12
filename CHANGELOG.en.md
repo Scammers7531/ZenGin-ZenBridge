@@ -6,6 +6,11 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-12 — closing the cloud stage
+- Handover document `docs/HANDOVER_PL.md` / `HANDOVER_EN.md`, branch integration instructions, refreshed README, status, limitations, installation and parity matrix.
+- Saving: a mismatched verification returns a per-field difference histogram and object identities; `keep_failed` keeps the file for diagnosis.
+- The Windows package contains sources (repository, patched ZenKit, nlohmann/json), build scripts and tests; builds without network.
+
 ### 2026-12-12 — offline backend, stage 11
 - Validation separates pre-existing data from new edits: rotation-matrix deviation in an original world is informational only (`rotation_drift`); only corrupt matrices (NaN, degenerate, absurd scale) block. Edits may not worsen a matrix beyond its baseline (+1e-4). Original matrices are never normalised.
 - A WayNet self-edge is a warning and does not block saving; nothing is removed automatically.

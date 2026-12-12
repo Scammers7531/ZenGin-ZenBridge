@@ -106,3 +106,13 @@ Stan: 2026-12-11. Status: **W** wykonane, **C** częściowe, **N** niewykonane, 
 | 8 | Pakiet Windows | W | `REVISION.txt` w paczce; workflow `offline-portable-windows` |
 | 9 | Tekstury, materiały, animacje, definicje PFX | N | do kolejnych etapów (PFX z `.DAT`, MDS/MDL — B) |
 | 10 | Testy długiej sesji i pamięci | N | do kolejnych etapów |
+
+## Etap końcowy (zamknięcie etapu chmurowego, 2026-12-12)
+
+| Pkt | Zadanie | Status | Uwagi |
+|---|---|---|---|
+| 1 | Przegląd techniczny, raport agenta lokalnego `f38f0f9` | W | `verification_failed` (ADDON/NEW): diagnostyka (`differences_by_field`, `keep_failed`) — przyczyna nieustalona (B); `check_world_scripts`: hipoteza nadpisywania katalogów DAT (naprawione, niepotwierdzone) |
+| 2 | Dokument przekazania | W | [HANDOVER_PL.md](HANDOVER_PL.md), [HANDOVER_EN.md](HANDOVER_EN.md) |
+| 3 | Instrukcja integracji gałęzi | W | [INTEGRACJA_GALEZI.md](INTEGRACJA_GALEZI.md); scalenie z `05y4en` i `qyf0co` bez konfliktów (test statyczny); nic nie scalono |
+| 4 | README, status, ograniczenia, instalacja, macierz | W | zaktualizowane; dokumenty z 2026-12-11 oznaczone jako historyczne |
+| 5 | Pakiet Windows ze źródłami | W | `source/` (repozytorium, ZenKit z łatkami, nlohmann/json), `build-from-source.*`, test kompilacji bez sieci na Linux |
