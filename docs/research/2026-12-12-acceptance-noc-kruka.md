@@ -57,3 +57,39 @@ Wszystkie błędy walidacji to jeden typ: `macierz obrotu nie jest poprawnym obr
 - Ustalić tolerancję walidacji dla danych wejściowych (decyzja właściciela) i ponowić zapis round-trip.
 - Zebrać pełną listę błędów walidacji (bez ograniczenia do 20).
 - Uruchomić skrypt Pythonem, gdy będzie dostępny w środowisku, aby potwierdzić wynik w wersji referencyjnej.
+
+## Rozszerzony przebieg (2026-12-12, ten sam build, PowerShell 7)
+
+Skrypt: `scripts/acceptance-ps7-extended.ps1`. Wejścia: kopie trzech światów; archiwa VDF (Textures, Meshes, Anims, Sounds, Worlds) montowane tylko do odczytu z katalogu gry; skrypt `GOTHIC.DAT` wczytany przez `script_load`. SHA-256 wejść bez zmian.
+
+**Pełna walidacja (bez limitu 20), błędy / ostrzeżenia:**
+
+| Świat | Błędy | Ostrzeżenia | Typy błędów |
+|---|---|---|---|
+| OLDWORLD | 58 | 6389 | obrót ×57 (**potwierdzone**), krawędź do samej siebie ×1 |
+| ADDONWORLD | 235 | 9241 | obrót ×235 |
+| NEWWORLD | 211 | 22304 | obrót ×211 |
+
+Ostrzeżenia: puste nazwy obiektów, `show_visual` bez nazwy wizualizacji, zduplikowane krawędzie WayNet (tylko OLDWORLD).
+
+**Zasoby (`check_world_assets`, mapowanie rozszerzeń to heurystyka, status hipoteza):**
+- OLDWORLD: 275 wizualizacji, 252 znalezione, 3 brakujące (`*.3DS` bez odpowiednika `*.MRM`).
+- ADDONWORLD: 337 wizualizacji, 200 znalezionych, 121 brakujących.
+- NEWWORLD: 407 wizualizacji, 369 znalezionych, 14 brakujących.
+Brakujące pozycje w ADDONWORLD wymagają sprawdzenia, czy należą do archiwów, których nie zamontowano (Meshes_Addon, Textures_Addon itp.), i nie były montowane w tym przebiegu.
+
+**Skrypty (`check_world_scripts`):** OLDWORLD 1325, ADDONWORLD 2356, NEWWORLD 3113 odwołań sprawdzonych. Brakujące odwołania dotyczą głównie efektów `C_PARTICLEFX` (np. `FIRE_HOT`, `TORCH`) oraz funkcji wyzwalaczy. Przyczyna prawdopodobna: załadowano tylko `GOTHIC.DAT`, a efekty cząsteczek są w `PARTICLEFX.DAT`. **Hipoteza**, do potwierdzenia po wczytaniu pozostałych plików DAT (`script_load` z `PARTICLEFX.DAT`, `FIGHT.DAT`, `MENU.DAT`, `SFX.DAT`, `MUSIC.DAT`, `CAMERA.DAT`).
+
+**Cykl zapisu i edycji:**
+- Zapis bez zmian: odmowa, `invalid_world` (walidacja wejścia).
+- Edycja: `begin_edit`, `move_object` na 3 obiektach (+1 jednostka na osi X), `commit_edit` — przechodzi (**potwierdzone** na poziomie CLI).
+- Zapis po edycji: odmowa, `invalid_world` (ta sama walidacja).
+- Porównanie `compare_worlds` i ponowny odczyt wyniku: **nie wykonano**, bo nie powstał plik wyjściowy.
+- Otwarcie wyniku w Spacerze lub Gothicu: **nie wykonano**.
+
+**Wniosek:** odblokowanie zapisu wymaga poprawy tolerancji walidacji obrotu (patrz wyżej). Bez tego nie da się przejść do kroków zapis → ponowny odczyt → porównanie → otwarcie w grze.
+
+**Procedura odtworzenia rozszerzonego przebiegu:**
+```
+pwsh -File scripts/acceptance-ps7-extended.ps1 -Exe build/src/offline/Release/zenbridge-offline.exe -World <kopie OLD/ADDON/NEW> -DataDir <katalog gry>\Data -ScriptsDat <GOTHIC.DAT> -OutDir sandbox/acceptance-out/extended
+```
