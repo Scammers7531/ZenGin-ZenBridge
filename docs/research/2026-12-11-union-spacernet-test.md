@@ -256,3 +256,11 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Wniosek dla edytora: sterowanie kamerą wymaga `Activate()` po ustawieniu VOba (tak jak w `camera_move`). Spacer.NET działa na `zCCamera::activeCam` (`AB_Debug.cpp`), co jest zgodne.
 - Nie zrobiono: dodawanie i usuwanie VObów (osobny krok).
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 22: test w punkcie startowym z geometrią oraz dodawanie i usuwanie VOba (wynik: liczba VObów potwierdzona; obraz biały)
+
+- Zmiana zdania względem kroku 21: po `camera_move` do punktu startowego gracza `(-200, 255.2, 0)` (gdzie wcześniej było widać miasto) zrzut jest **biały**. Biel nie zależy więc od punktu, tylko od aktywacji kamery gry (`Activate()` → `activeCam` = kamera gry). Stara kamera (renderująca miasto) przestaje być aktywna. Hipoteza: kamera gry nie ma poprawnej macierzy widoku / projekcji lub nie jest używana przez `Render` w tym trybie. Nie potwierdzone.
+- **Potwierdzone (stan silnika):** `vob_add 0 1500 0` → `total_before=8107, total_after=8108`. `list_vobs` → 8108. `vob_remove_added` → `total_before=8108, total_after=8107`. `list_vobs` → 8107. Dodany VOb nie ma wizualu, więc nie jest widoczny na zrzucie; potwierdzona jest tylko zmiana liczby obiektów w drzewie.
+- Dodanie: `zCVob::_CreateNewInstance()` + `zCWorld::AddVob` + `SetPositionWorld`. Usuwanie: `zCVob::RemoveVobFromWorld()` (tylko VOby dodane przez plugin).
+- Nie zrobione: edycja istniejących VObów innych niż przesunięcie (obrót, usuwanie cudzych VObów), zapis świata, widoczność dodanego VOba (wymaga wizualu).
+- Procesy zamknięte; oryginał i DevBridge nietknięte.

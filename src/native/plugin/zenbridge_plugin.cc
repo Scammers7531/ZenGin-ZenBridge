@@ -104,6 +104,8 @@ bool g_inCommand = false;  // loading a world calls RenderBlit again; never re-e
 // When on: the main menu is neither handled nor drawn, and the world is rendered from
 // the menu-frame hook (as SpacerNET_Union's own loop does: Render() then RenderBlit()).
 bool g_suppressMenu = false;
+// VOb last created by vob_add (only this plugin's own test objects are ever removed).
+zCVob* g_addedVob = nullptr;
 
 // Copies the renderer's front buffer to an uncompressed TGA (same method as DevBridge
 // capturePendingScreenshot: zrenderer->Vid_GetFrontBufferCopy, then BGRA_8888 pixels).
@@ -212,6 +214,59 @@ void ProcessCommandOnEngineThread() {
       g_inCommand = false;
       wsprintfA(resp, "{\"ok\":true,\"command\":\"render\",\"rendered\":true,\"render_frames\":%u}",
                 static_cast<unsigned>(g_frames));
+    }
+  } else if (cmd.rfind("vob_add ", 0) == 0 || cmd == "vob_remove_added") {
+    // vob_add x y z : creates an empty zCVob with the engine's own factory, adds it to the world
+    // (zCWorld::AddVob) and places it. vob_remove_added : removes the last vob added by this plugin
+    // (zCVob::RemoveVobFromWorld). Both report the world's VOb count before and after.
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    auto countVobs = [&](oCWorld* w) {
+      int n = 0;
+      std::vector<zCTree<zCVob>*> stack;
+      if (w->globalVobTree.firstChild) stack.push_back(w->globalVobTree.firstChild);
+      while (!stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n2 = node; n2; n2 = n2->next) {
+          if (n2->data) ++n;
+          if (n2->firstChild) stack.push_back(n2->firstChild);
+        }
+      }
+      return n;
+    };
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_edit\",\"error\":\"no_world\"}");
+    } else if (cmd == "vob_remove_added") {
+      if (!g_addedVob) {
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_remove_added\",\"error\":\"nothing_added\"}");
+      } else {
+        const int before = countVobs(world);
+        g_addedVob->RemoveVobFromWorld();
+        g_addedVob = nullptr;
+        const int after = countVobs(world);
+        std::snprintf(resp, sizeof(resp),
+                      "{\"ok\":true,\"command\":\"vob_remove_added\",\"total_before\":%d,\"total_after\":%d}", before, after);
+      }
+    } else {
+      float x = 0, y = 0, z = 0;
+      if (sscanf(cmd.c_str() + 8, "%f %f %f", &x, &y, &z) != 3) {
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_add\",\"error\":\"bad_args\"}");
+      } else {
+        const int before = countVobs(world);
+        zCObject* created = zCVob::_CreateNewInstance();
+        zCVob* vob = dynamic_cast<zCVob*>(created);
+        if (!vob) {
+          wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_add\",\"error\":\"create_failed\"}");
+        } else {
+          world->AddVob(vob);
+          vob->SetPositionWorld(zVEC3(x, y, z));
+          g_addedVob = vob;
+          const int after = countVobs(world);
+          std::snprintf(resp, sizeof(resp),
+                        "{\"ok\":true,\"command\":\"vob_add\",\"total_before\":%d,\"total_after\":%d,\"pos\":[%.1f,%.1f,%.1f]}",
+                        before, after, x, y, z);
+        }
+      }
     }
   } else if (cmd == "camera_pos") {
     // Reads the camera's connected vob position now (engine thread), to see whether the game

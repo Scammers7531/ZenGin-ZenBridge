@@ -209,3 +209,11 @@ See the Polish report for details and next steps.
 - For the editor: camera control needs `Activate()` after setting the VOb position (as in `camera_move`). Spacer.NET works on `zCCamera::activeCam` (`AB_Debug.cpp`), which matches.
 - Not done: VOb add and remove (a separate step).
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 22: test at the start point with geometry, and VOb add and remove (result: VOb count confirmed; image white)
+
+- A correction to step 21: after `camera_move` to the player's start point `(-200, 255.2, 0)` (where the town was visible before), the capture is **white**. So the white does not depend on the point; it depends on activating the game camera (`Activate()` → `activeCam` = game camera). The old camera (which rendered the town) stops being active. Hypothesis: the game camera has no valid view matrix or projection, or `Render` does not use it in this mode. Not confirmed.
+- **Confirmed (engine state):** `vob_add 0 1500 0` → `total_before=8107, total_after=8108`. `list_vobs` → 8108. `vob_remove_added` → `total_before=8108, total_after=8107`. `list_vobs` → 8107. The added VOb has no visual, so it is not visible in a capture; only the change in the VOb count is confirmed.
+- Add: `zCVob::_CreateNewInstance()` + `zCWorld::AddVob` + `SetPositionWorld`. Remove: `zCVob::RemoveVobFromWorld()` (only VObs added by the plugin).
+- Not done: editing existing VObs beyond moving (rotation, removing others), saving the world, visibility of an added VOb (needs a visual).
+- Processes stopped; original game and DevBridge untouched.
