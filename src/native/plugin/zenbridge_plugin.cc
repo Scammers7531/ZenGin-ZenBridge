@@ -268,6 +268,19 @@ void ProcessCommandOnEngineThread() {
         }
       }
     }
+  } else if (cmd.rfind("save_world ", 0) == 0) {
+    // save_world <name.ZEN> : saves the loaded world as an uncompiled ZEN into the world directory
+    // with the engine's oCGame::SaveWorld (zWLD_SAVE_EDITOR_UNCOMPILED), as SpacerNET_Union does
+    // (Macros.cpp / World.cpp). The name must be a new file; the caller checks the result.
+    const std::string name = cmd.substr(11);
+    if (!ogame || name.empty() || name.find_first_of("\\/:") != std::string::npos || name.find("..") != std::string::npos) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"save_world\",\"error\":\"bad_name\"}");
+    } else {
+      zoptions->ChangeDir(DIR_WORLD);
+      zSTRING target(name.c_str());
+      ogame->SaveWorld(target, zCWorld::zWLD_SAVE_EDITOR_UNCOMPILED, 0, 0);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"save_world\",\"file\":\"%s\"}", name.c_str());
+    }
   } else if (cmd.rfind("camera_farclip ", 0) == 0) {
     // camera_farclip <z> : sets vobFarClipZ of the game camera (0 clips all geometry).
     int z = 0;

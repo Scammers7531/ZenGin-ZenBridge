@@ -283,3 +283,14 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Wnioski: viewport i macierz widoku kamery gry są poprawne; daleka płaszczyzna 0 nie była jedyną przyczyną bieli. Pozostaje hipoteza: ścieżka renderowania świata nie korzysta z tej kamery, gdy jest aktywna (sprawdzić kolejność `Render`/`RenderBlit` i tryb kamery w `oCGame`), albo dodatkowy parametr projekcji. Nie potwierdzone.
 - Nie zrobione: zapis świata i ponowne otwarcie (wymaga kopii, sumy kontrolnej i osobnego pliku), VOb z wizualem (wymaga źródła modelu).
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 25: zapis świata do osobnego pliku i ponowne otwarcie (wynik: zapis i ponowne otwarcie działają; liczba VObów o 1 większa niż oczekiwano; wynik nie jest jeszcze zweryfikowany strukturalnie)
+
+- Kopia zapasowa wejścia: `sandbox\backups\OLDWORLD_TEST_IN.before-save.ZEN`, SHA-256 `618B1F7D…` zgodny z oryginałem w kopii testowej. Po teście wejście ma ten sam hash: **wejście nie zmienione**.
+- Dodano `save_world <nazwa>`: `zoptions->ChangeDir(DIR_WORLD)` i `oCGame::SaveWorld(nazwa, zWLD_SAVE_EDITOR_UNCOMPILED, 0, 0)`, jak w SpacerNET_Union (`World.cpp`, `SAVE_ZEN_UC`).
+- Przebieg (czysty, kopia testowa): `open OLDWORLD_TEST_IN` → `vob_add 1234.5 1500 -777` (8107 → 8108) → `save_world TEST_SAVE_CHK.ZEN` → plik `_WORK\DATA\Worlds\TEST_SAVE_CHK.ZEN` (6 121 106 bajtów, SHA-256 `141D3F63…`) → `open TEST_SAVE_CHK` (ładuje się) → `list_vobs`.
+- **Potwierdzone:** plik powstał w osobnym pliku; świat się ponownie otwiera; oznaczony VOb jest na liście (`1234.5 1500.0 -777.0`).
+- **Niezgodność:** po ponownym otwarciu liczba VObów = **8109**, oczekiwano 8108. Przyczyna nieznana (możliwe: zapis lub wczytanie dodaje jeden obiekt, np. kamerę lub waypoint; do sprawdzenia przez porównanie list przed i po).
+- **Różnica rozmiaru:** wejście 15 054 355 bajtów, wyjście 6 121 106 bajtów. Wyjście to uncompiled (bez skompilowanej geometrii BSP), wejście prawdopodobnie skompilowane. Nie porównano jeszcze struktury (nagłówek, liczba VObów w pliku, WayNet).
+- Po ponownym otwarciu `render_frames=0` (świat nie był renderowany w tej sekwencji), więc brak obrazu nie jest tu wynikiem.
+- Procesy zamknięte; oryginał i DevBridge nietknięte.

@@ -236,3 +236,14 @@ See the Polish report for details and next steps.
 - Conclusions: the game camera's viewport and view matrix are correct; a far plane of 0 was not the only cause of the white image. Remaining hypothesis: the world render path does not use this camera when it is active (check the order of `Render` / `RenderBlit` and the camera mode in `oCGame`), or another projection parameter. Not confirmed.
 - Not done: saving the world and reopening it (needs a backup, a checksum and a separate output file), a VOb with a visual (needs a model source).
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 25: saving to a separate file and reopening (result: save and reopen work; the VOb count is one higher than expected; structure not yet verified)
+
+- Input backup: `sandbox\backups\OLDWORLD_TEST_IN.before-save.ZEN`, SHA-256 `618B1F7D…`, matching the original in the test copy. After the test the input has the same hash: **input unchanged**.
+- Added `save_world <name>`: `zoptions->ChangeDir(DIR_WORLD)` and `oCGame::SaveWorld(name, zWLD_SAVE_EDITOR_UNCOMPILED, 0, 0)`, as SpacerNET_Union does (`World.cpp`, `SAVE_ZEN_UC`).
+- Run (clean, test copy): `open OLDWORLD_TEST_IN` → `vob_add 1234.5 1500 -777` (8107 → 8108) → `save_world TEST_SAVE_CHK.ZEN` → file `_WORK\DATA\Worlds\TEST_SAVE_CHK.ZEN` (6,121,106 bytes, SHA-256 `141D3F63…`) → `open TEST_SAVE_CHK` (loads) → `list_vobs`.
+- **Confirmed:** the file is written to a separate file; the world reopens; the marked VOb is in the list (`1234.5 1500.0 -777.0`).
+- **Mismatch:** after reopening the VOb count is **8109**, expected 8108. Cause unknown (possibly the save or load adds one object, such as a camera or waypoint). To check: compare the lists before and after.
+- **Size difference:** input 15,054,355 bytes, output 6,121,106 bytes. The output is uncompiled (no compiled BSP geometry); the input is probably compiled. The structure is not yet compared (header, VOb count in the file, WayNet).
+- After reopening `render_frames=0` (the world was not rendered in this sequence), so the absence of an image is not a result here.
+- Processes stopped; original game and DevBridge untouched.
