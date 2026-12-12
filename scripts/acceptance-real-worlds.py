@@ -26,7 +26,7 @@ class Cli:
         self._start()
 
     def _start(self):
-        self.p = subprocess.Popen([self.exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.p = subprocess.Popen([self.exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", bufsize=1)
         self.q = queue.Queue()
         threading.Thread(target=self._pump, args=(self.p, self.q), daemon=True).start()
 

@@ -2724,3 +2724,13 @@ TEST_CASE("stage 8: Daedalus symbol catalog from a .DAT file and world script re
 	CHECK(api.execute({{"command", "script_load"}, {"params", {{"path", make_dat("bad.dat", true).string()}}}})["error"]["code"] == "script_invalid");
 	CHECK(api.execute({{"command", "script_load"}, {"params", {{"path", (temp_dir() / "none.dat").string()}}}})["error"]["code"] == "script_not_found");
 }
+
+TEST_CASE("stage 8: AI agent examples run end to end on a synthetic world") {
+	std::string py = ZENBRIDGE_PYTHON;
+	if (py.empty()) { MESSAGE("python3 niedostępny: pominięto"); return; }
+	auto fixture = make_fixture("examples_fixture.zen");
+	auto res = zenbridge::offline::run_process(py, {ZENBRIDGE_EXAMPLES_TEST, ZENBRIDGE_EXAMPLES_DIR, ZENBRIDGE_VERIFIER_EXE, fixture.string()},
+	                                           temp_dir() / "examples_py.out", 300000, 0);
+	REQUIRE(res.started);
+	CHECK(res.exit_code == 0);
+}

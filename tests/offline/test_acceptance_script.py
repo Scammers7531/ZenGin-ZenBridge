@@ -15,7 +15,7 @@ try:
         f.write("#!%s\nimport time\ntime.sleep(60)\n" % sys.executable)
     os.chmod(slow, os.stat(slow).st_mode | stat.S_IEXEC)
     r = subprocess.run([sys.executable, script, "--exe", slow, "--world-dir", tmp, "--timeout", "2",
-                        "--report", os.path.join(tmp, "r1.json")], capture_output=True, text=True, timeout=60)
+                        "--report", os.path.join(tmp, "r1.json")], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     assert r.returncode == 1, r.stdout + r.stderr
     rep = json.load(open(os.path.join(tmp, "r1.json")))
     assert rep["passed"] == 0 and rep["total"] == 2
@@ -23,7 +23,7 @@ try:
     # 2) Dwa światy o tej samej nazwie pliku dają dwa różne pliki wynikowe.
     out = os.path.join(tmp, "out")
     r = subprocess.run([sys.executable, script, "--exe", exe, "--world-dir", tmp, "--save", "--out-dir", out,
-                        "--report", os.path.join(tmp, "r2.json")], capture_output=True, text=True, timeout=120)
+                        "--report", os.path.join(tmp, "r2.json")], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     assert r.returncode == 0, r.stdout + r.stderr
     outs = [x for x in os.listdir(out) if x.endswith(".zb.zen")]
     assert len(outs) == 2, outs
