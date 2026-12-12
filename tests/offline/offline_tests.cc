@@ -3046,8 +3046,11 @@ TEST_CASE("stage 9: export_mesh_obj writes a new OBJ file, never overwrites, lea
 	auto r = s->export_mesh_obj(out, true, true);
 	CHECK(r["faces"].get<size_t>() > 0);
 	CHECK(r["skipped_polygons"].get<size_t>() == 0);
-	std::ifstream in(out);
-	std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	std::string text;
+	{
+		std::ifstream in(out, std::ios::binary);
+		text.assign((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	}
 	CHECK(text.find("\nv ") != std::string::npos);
 	CHECK(text.find("\nf ") != std::string::npos);
 	CHECK(text.find("usemtl ") != std::string::npos);
