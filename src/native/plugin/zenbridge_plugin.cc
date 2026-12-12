@@ -104,6 +104,10 @@ bool g_inCommand = false;  // loading a world calls RenderBlit again; never re-e
 // When on: the main menu is neither handled nor drawn, and the world is rendered from
 // the menu-frame hook (as SpacerNET_Union's own loop does: Render() then RenderBlit()).
 bool g_suppressMenu = false;
+// When on: oCWorldTimer::Timer is skipped, so world time, NPC routines and the world's
+// time-driven updates stop (same mechanism as SpacerNET_Union Spacer_Hooks.cpp
+// oCWorldTimer::Timer_Hook with theApp.holdTime). Used for deterministic screenshots.
+bool g_freezeWorldTimer = false;
 // VOb last created by vob_add (only this plugin's own test objects are ever removed).
 zCVob* g_addedVob = nullptr;
 
@@ -676,6 +680,9 @@ void ProcessCommandOnEngineThread() {
   } else if (cmd == "suppress_menu off") {
     g_suppressMenu = false;
     wsprintfA(resp, "{\"ok\":true,\"command\":\"suppress_menu\",\"on\":false}");
+  } else if (cmd == "freeze_world on" || cmd == "freeze_world off") {
+    g_freezeWorldTimer = (cmd == "freeze_world on");
+    wsprintfA(resp, "{\"ok\":true,\"command\":\"freeze_world\",\"on\":%s}", g_freezeWorldTimer ? "true" : "false");
   } else if (cmd == "drop_menu") {
     // Empties zCMenu::activeList (engine thread), so the game loop no longer draws the main
     // menu over the world. Spacer.NET never enters the menu at all (it runs its own loop),
@@ -780,6 +787,16 @@ void __fastcall ZenBridgeRenderBlit(oCGame* self, void* vtable) {
   if (g_frames == 1) AppendLog("zenbridge-native: first engine-thread oCGame::RenderBlit");
   ProcessCommandOnEngineThread();
   RenderBlitHook(self, vtable);
+}
+
+// Time freeze (freeze_world on|off): skips oCWorldTimer::Timer while enabled.
+void __fastcall ZenBridgeWorldTimer(oCWorldTimer* self, void* edx);
+auto WorldTimerHook = Union::CreateHook(
+    SIGNATURE_OF(&oCWorldTimer::Timer), &ZenBridgeWorldTimer, Union::HookType::Hook_Detours);
+
+void __fastcall ZenBridgeWorldTimer(oCWorldTimer* self, void* edx) {
+  if (g_freezeWorldTimer) return;
+  WorldTimerHook(self, edx);
 }
 
 }  // namespace GOTHIC_NAMESPACE

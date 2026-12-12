@@ -205,50 +205,74 @@ foreach ($world in $Worlds) {
         $rnd = Send-Native 'render'
         Assert-Check 'render' ([bool]$rnd.ok) ''
 
-        $shot1 = Send-Native "shot ${worldTag}_01_world.tga"
-        Assert-Check 'shot_world' ([bool]$shot1.ok) ([string]$shot1.file)
-        # Kontrola szumu: drugi zrzut bez zmiany sceny (NPC i swiatlo sie poruszaja).
-        $shot1b = Send-Native "shot ${worldTag}_01b_control.tga"
-        Assert-Check 'shot_control' ([bool]$shot1b.ok) ([string]$shot1b.file)
+        # Zamrozenie swiata (freeze_world on): wstrzymany oCWorldTimer::Timer, jak holdTime w SpacerNET_Union.
+        $fzOn = Send-Native 'freeze_world on'
+        Assert-Check 'freeze_world_on' ([bool]$fzOn.ok -and [bool]$fzOn.on) ''
 
+        # Kontrola A i B: ten sam stan bez dodanego obiektu. Dwa zrzuty musza byc identyczne (zamrozona scena).
+        $shotA = Send-Native "shot ${worldTag}_01_ctrl_a.tga"
+        Assert-Check 'shot_control_a' ([bool]$shotA.ok) ([string]$shotA.file)
+        $shotB = Send-Native "shot ${worldTag}_01b_ctrl_b.tga"
+        Assert-Check 'shot_control_b' ([bool]$shotB.ok) ([string]$shotB.file)
+
+        # Dodanie VOb przed kamera (wymiar i odleglosc z parametrow; pozycja przewidywana, nie wyszukiwana w obrazie).
         $add = Send-Native ("vob_in_front {0} {1}" -f $AddDistance, $doorIndex)
-        # Liczba VObow liczona przez wtyczke w tym samym takcie silnika (przed i po wstawieniu).
         Assert-Check 'vob_in_front' ([bool]$add.ok -and [bool]$add.visual_set) ("pos=" + (($add.pos | ForEach-Object { [string]$_ }) -join ' '))
         Assert-Check 'vob_count_plus_one' ([bool]$add.ok -and ([int]$add.total_after -eq [int]$add.total_before + 1)) ("before=" + $add.total_before + " after=" + $add.total_after)
+        $shotC = Send-Native "shot ${worldTag}_02_added.tga"
+        Assert-Check 'shot_added' ([bool]$shotC.ok) ([string]$shotC.file)
 
-        $listAfter = Send-Native 'list_vobs' 300
-        $totalAfter = Get-VobCount $listAfter
-        Write-Log ("info: list_vobs przed={0} po={1} (roznica moze zawierac VOby dodane przez swiat miedzy taktami)" -f $totalBefore, $totalAfter)
+        # Kontrola bez obiektu po usunieciu: musi byc zgodna z kontrola A (inaczej nie moze byc sukcesu).
+        $rm = Send-Native 'vob_remove_added'
+        Assert-Check 'vob_removed' ([bool]$rm.ok -and ([int]$rm.total_after -eq [int]$rm.total_before - 1)) ("before=" + $rm.total_before + " after=" + $rm.total_after)
+        $shotD = Send-Native "shot ${worldTag}_03_removed.tga"
+        Assert-Check 'shot_removed' ([bool]$shotD.ok) ([string]$shotD.file)
 
-        $shot2 = Send-Native "shot ${worldTag}_02_added.tga"
-        Assert-Check 'shot_added' ([bool]$shot2.ok) ([string]$shot2.file)
+        $fzOff = Send-Native 'freeze_world off'
+        Assert-Check 'freeze_world_off' ([bool]$fzOff.ok -and (-not [bool]$fzOff.on)) ''
 
         $st2 = Send-Native 'state'
         Assert-Check 'engine_state_after' ([int]$st2.render_frames -gt [int]$st1.render_frames) ("render_frames " + $st1.render_frames + " -> " + $st2.render_frames)
 
+        $listAfter = Send-Native 'list_vobs' 300
+        $totalAfter = Get-VobCount $listAfter
+        Write-Log ("info: list_vobs przed={0} po={1} (liczenie w tym samym takcie: total_before/total_after)" -f $totalBefore, $totalAfter)
+
         # Analiza obrazow (zrzuty z kopii testowej kopiowane do wyniku).
-        $tga1 = Join-Path $shotDir "${worldTag}_01_world.tga"
-        $tga1b = Join-Path $shotDir "${worldTag}_01b_control.tga"
-        $tga2 = Join-Path $shotDir "${worldTag}_02_added.tga"
-        Copy-Item -LiteralPath $tga1, $tga1b, $tga2 -Destination $runDir -Force
+        $tgaA = Join-Path $shotDir "${worldTag}_01_ctrl_a.tga"
+        $tgaB = Join-Path $shotDir "${worldTag}_01b_ctrl_b.tga"
+        $tgaC = Join-Path $shotDir "${worldTag}_02_added.tga"
+        $tgaD = Join-Path $shotDir "${worldTag}_03_removed.tga"
+        Copy-Item -LiteralPath $tgaA, $tgaB, $tgaC, $tgaD -Destination $runDir -Force
         Copy-Item -LiteralPath $logFile -Destination (Join-Path $runDir 'zenbridge-native.log') -Force -ErrorAction SilentlyContinue
-        $px1 = [NativeTga]::Load($tga1); $w = [NativeTga]::W; $h = [NativeTga]::H
-        $s1 = [NativeTga]::Stats($px1)
-        $px1b = [NativeTga]::Load($tga1b)
-        $px2 = [NativeTga]::Load($tga2)
-        $s2 = [NativeTga]::Stats($px2)
-        [NativeTga]::SavePng($px1, (Join-Path $runDir "${worldTag}_01_world.png"))
-        [NativeTga]::SavePng($px2, (Join-Path $runDir "${worldTag}_02_added.png"))
-        # Metryka lokalnej zmiany: najwiekszy udzial zmienionych pikseli w komorce 64x64.
-        # Dynamiczne tlo (NPC, swiatlo) daje rozproszone zmiany; obiekt daje zwarta zmiane.
-        $noise = [NativeTga]::MaxCell($px1, $px1b, 60, 64)
-        $effect = [NativeTga]::MaxCell($px1, $px2, 60, 64)
-        $d = [NativeTga]::Diff($px1, $px2, 60)
-        $changedFrac = $d[0] / [double]($w * $h)
-        Assert-Check 'world_image_not_white' ($s1[0] -lt 0.5 -and $s1[1] -gt 30) ("white=$([math]::Round($s1[0],3)) mean=$([math]::Round($s1[1],1)) size=${w}x${h}")
-        Assert-Check 'world_image_structured' ($s1[2] -gt 15) ("luma_sd=$([math]::Round($s1[2],1))")
-        Assert-Check 'added_vob_visible' ($effect -ge 0.35 -and $effect -gt (2 * $noise)) ("local_change_after_add=$([math]::Round($effect,3)) control_noise=$([math]::Round($noise,3)) changed_px=$([math]::Round($changedFrac*100,2))% bbox=[$($d[1]),$($d[2])]-[$($d[3]),$($d[4])]")
-        Assert-Check 'added_image_not_white' ($s2[0] -lt 0.5) ("white=$([math]::Round($s2[0],3))")
+        $pxA = [NativeTga]::Load($tgaA); $w = [NativeTga]::W; $h = [NativeTga]::H
+        $sA = [NativeTga]::Stats($pxA)
+        $pxB = [NativeTga]::Load($tgaB)
+        $pxC = [NativeTga]::Load($tgaC)
+        $sC = [NativeTga]::Stats($pxC)
+        $pxD = [NativeTga]::Load($tgaD)
+        [NativeTga]::SavePng($pxA, (Join-Path $runDir "${worldTag}_01_ctrl_a.png"))
+        [NativeTga]::SavePng($pxC, (Join-Path $runDir "${worldTag}_02_added.png"))
+        # Progi ustalone PRZED przebiegiem (patrz docs/NATIVE_REGRESSION.md). Zmiana pikseli: suma |dR|+|dG|+|dB| > 60.
+        $dAB = [NativeTga]::Diff($pxA, $pxB, 60)
+        $dAC = [NativeTga]::Diff($pxA, $pxC, 60)
+        $dAD = [NativeTga]::Diff($pxA, $pxD, 60)
+        $fAB = $dAB[0] / [double]($w * $h)
+        $fAC = $dAC[0] / [double]($w * $h)
+        $fAD = $dAD[0] / [double]($w * $h)
+        $cx = if ($dAC[0] -gt 0) { ($dAC[1] + $dAC[3]) / 2.0 } else { -1 }
+        $cy = if ($dAC[0] -gt 0) { ($dAC[2] + $dAC[4]) / 2.0 } else { -1 }
+        Assert-Check 'world_image_not_white' ($sA[0] -lt 0.5 -and $sA[1] -gt 30) ("white=$([math]::Round($sA[0],3)) mean=$([math]::Round($sA[1],1)) size=${w}x${h}")
+        Assert-Check 'world_image_structured' ($sA[2] -gt 15) ("luma_sd=$([math]::Round($sA[2],1))")
+        # Prog 0,5 % pikseli: zamrozona scena powinna byc powtarzalna.
+        Assert-Check 'control_repeatable' ($fAB -le 0.005) ("changed_px=$([math]::Round($fAB*100,3))%")
+        # Prog 0,5 %: kontrola po usunieciu VOb nie moze roznic sie od kontroli A.
+        Assert-Check 'control_without_object_matches_baseline' ($fAD -le 0.005) ("changed_px=$([math]::Round($fAD*100,3))%")
+        # Widocznosc: co najmniej 1 % pikseli zmienionych, srodek zmiany w centralnej czesci kadru
+        # (obiekt stoi na osi kamery, 400 jednostek przed nia).
+        $centred = ($cx -ge 0.25 * $w) -and ($cx -le 0.75 * $w) -and ($cy -ge 0.2 * $h) -and ($cy -le 0.8 * $h)
+        Assert-Check 'added_vob_visible' (($fAC -ge 0.01) -and $centred) ("changed_px=$([math]::Round($fAC*100,2))% centroid=($([math]::Round($cx)),$([math]::Round($cy))) bbox=[$($dAC[1]),$($dAC[2])]-[$($dAC[3]),$($dAC[4])]")
+        Assert-Check 'added_image_not_white' ($sC[0] -lt 0.5) ("white=$([math]::Round($sC[0],3))")
         $result.checks = $script:checks
         $result.passed = -not ($script:checks | Where-Object { -not $_.passed })
     }
