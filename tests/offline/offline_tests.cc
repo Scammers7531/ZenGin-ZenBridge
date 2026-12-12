@@ -3667,3 +3667,60 @@ TEST_CASE("stage 11: generate_model builds boxes, walls with openings, stairs, r
 	CHECK(gen({{"shape", "cylinder"}, {"radius", -1}, {"height", 1}}, "c0")["error"]["code"] == "invalid_params");
 	CHECK(!fs::exists(dir / "d.obj"));
 }
+
+TEST_CASE("stage 11: performance on a large world (50000 objects): queries, validation, diagnostics, edits, undo stay within limits") {
+	using clock = std::chrono::steady_clock;
+	auto secs = [](clock::time_point t) { return std::chrono::duration<double>(clock::now() - t).count(); };
+	auto w = make_nav_world();
+	auto group = make_vob("GROUP_ROOT", 0, 0, 0);
+	for (int i = 0; i < 50000; ++i) {
+		auto v = make_vob("OBJ_" + std::to_string(i), float(i % 200) * 10.0f, 0, float(i / 200) * 4.0f);
+		v->bbox.min = zenkit::Vec3(v->position.x - 1, 0, v->position.z - 1);
+		v->bbox.max = zenkit::Vec3(v->position.x + 1, 2, v->position.z + 1);
+		if (i % 7 == 0) v->vob_name.clear();
+		group->children.push_back(v);
+	}
+	w->world_vobs.push_back(group);
+	auto t0 = clock::now();
+	auto s = WorldSession::from_world("big", std::move(w));
+	double t_open = secs(t0);
+	std::map<std::string, double> t;
+	auto time = [&](const char* name, auto fn) { auto t1 = clock::now(); fn(); t[name] = secs(t1); };
+	time("summary", [&] { s->summary(); });
+	time("find_vobs", [&] { CHECK(s->find_vobs(std::string("OBJ_4999"), std::nullopt, std::nullopt, 50, 0)["total_matches"].get<size_t>() >= 1); });
+	time("validate", [&] { CHECK(s->validate()["ok"] == true); });
+	time("diagnose", [&] { s->diagnose(false, 1.0f, 100); });
+	time("fingerprint", [&] { s->fingerprint(); });
+	time("find_overlaps", [&] { s->find_overlaps(std::nullopt, 0.0f, 100); });
+	time("dependency_graph", [&] { s->dependency_graph(std::nullopt, "both", 5, 100); });
+	s->begin_edit();
+	time("bulk_move", [&] { s->bulk_move(json {{"query", {{"name_contains", "OBJ_1"}}}}, {1, 0, 0}); });
+	time("undo", [&] { s->undo(1); });
+	time("box_query_bulk", [&] { s->bulk_move(json {{"query", {{"box", {{"min", {0, -1, 0}}, {"max", {500, 5, 100}}}}}}}, {0, 1, 0}); });
+	time("find_vobs_all", [&] { s->find_vobs(std::nullopt, std::nullopt, std::nullopt, 10000000, 0); });
+	time("get_object_x50k", [&] {
+		auto all = s->find_vobs(std::nullopt, std::nullopt, std::nullopt, 10000000, 0)["objects"];
+		for (auto const& o : all) s->get_object(o["id"].get<std::string>());
+	});
+	time("changeset_create_50k", [&] {
+		auto other = WorldSession::from_world("big2", [&] {
+			auto w2 = make_nav_world();
+			auto g2 = make_vob("GROUP_ROOT", 0, 0, 0);
+			for (int i = 0; i < 50000; ++i) g2->children.push_back(make_vob("OBJ_" + std::to_string(i), float(i % 200) * 10.0f + (i == 77 ? 5.0f : 0.0f), 0, float(i / 200) * 4.0f));
+			w2->world_vobs.push_back(g2);
+			return w2;
+		}());
+		auto cs = WorldSession::changeset_create(*s, *other, true, 1e-3);
+		CHECK(cs["op_count"].get<size_t>() >= 1);
+	});
+	std::string line;
+	for (auto const& [k, v] : t) line += std::string(k) + "=" + std::to_string(v) + " ";
+	MESSAGE("czasy [s]: open=" << t_open << " " << line);
+	CHECK(t_open < 20.0);
+#if defined(__SANITIZE_ADDRESS__)
+	const double limit = 240.0; // ASan/UBSan spowalnia serializację JSON kilkukrotnie
+#else
+	const double limit = 60.0;  // zabezpieczenie przed regresją o rząd wielkości, nie benchmark
+#endif
+	for (auto const& [k, v] : t) CHECK_MESSAGE(v < limit, k);
+}

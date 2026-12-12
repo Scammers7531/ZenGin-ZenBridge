@@ -751,6 +751,15 @@ Stosuje zestaw zmian (changeset: obiekt albo plik path) w sesji edycji: atomowo,
 - `on_conflict` (string): skip (domyślnie) | abort
 - `only` (object): {indices?:[...], kinds?:[add|remove|set|reparent|wp_add|wp_remove|wp_set|edge_add|edge_remove], key_prefix?}
 
+## `generate_model` [X]
+
+EKSPERYMENTALNE generowanie prostych modeli (box/floor/platform, wall z otworem, stairs, ramp, cylinder) do NOWEGO pliku OBJ i opcjonalnie MSH; jednostki jak w spec (cm). Wymaga enabled=true.
+
+- `spec`* (object): {shape, wymiary..., material?, uv_scale?, texture?}
+- `output`* (string): Nowy plik .obj
+- `enabled`* (boolean): Musi być true
+- `msh_output` (string): Nowy plik .msh (import wygenerowanego OBJ)
+
 ## `find_near`
 
 VOby w promieniu od punktu, posortowane od najbliższego (z polem distance).

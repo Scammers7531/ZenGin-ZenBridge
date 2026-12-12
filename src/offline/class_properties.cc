@@ -1,3 +1,6 @@
+#include <typeindex>
+#include <typeinfo>
+#include <unordered_map>
 #include "offline/class_properties.hh"
 
 #include "offline/errors.hh"
@@ -586,12 +589,26 @@ const char* prop_kind_name(PropKind kind) {
 	return "unknown";
 }
 
-std::vector<const ClassProperty*> class_properties_for(const VirtualObject& obj) {
-	std::vector<const ClassProperty*> out;
-	for (auto const& p : registry()) {
-		if (p.applies(obj)) out.push_back(&p);
+namespace {
+// Wszystkie predykaty `applies` zależą wyłącznie od dynamicznego typu obiektu (dynamic_cast na klasę),
+// więc listę właściwości można zapamiętać per typ (istotne przy dziesiątkach tysięcy obiektów).
+const std::vector<const ClassProperty*>& applicable_for(const VirtualObject& obj) {
+	thread_local std::unordered_map<std::type_index, std::vector<const ClassProperty*>> cache;
+	auto key = std::type_index(typeid(obj));
+	auto it = cache.find(key);
+	if (it == cache.end()) {
+		std::vector<const ClassProperty*> out;
+		for (auto const& p : registry()) {
+			if (p.applies(obj)) out.push_back(&p);
+		}
+		it = cache.emplace(key, std::move(out)).first;
 	}
-	return out;
+	return it->second;
+}
+} // namespace
+
+std::vector<const ClassProperty*> class_properties_for(const VirtualObject& obj) {
+	return applicable_for(obj);
 }
 
 std::string property_persistence_note(const zenkit::VirtualObject& obj, std::string_view name) {
@@ -605,8 +622,8 @@ std::string property_persistence_note(const zenkit::VirtualObject& obj, std::str
 }
 
 const ClassProperty* find_class_property(const VirtualObject& obj, std::string_view name) {
-	for (auto const& p : registry()) {
-		if (p.name == name && p.applies(obj)) return &p;
+	for (const ClassProperty* p : applicable_for(obj)) {
+		if (p->name == name) return p;
 	}
 	return nullptr;
 }
