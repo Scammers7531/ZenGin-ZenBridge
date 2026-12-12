@@ -300,6 +300,34 @@ void ProcessCommandOnEngineThread() {
       if (out) std::fclose(out);
       wsprintfA(resp, "{\"ok\":true,\"command\":\"list_vobs\",\"total\":%d,\"file\":\"System\\\\zenbridge-vobs.txt\"}", total);
     }
+  } else if (cmd == "screen_views" || cmd == "screen_clear") {
+    // screen_views: list the children of the screen view (zCView::childs, intrusive list via next)
+    // into System\zenbridge-screen.txt. screen_clear: remove all of them with screen->RemoveItem.
+    if (!screen) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"%s\",\"error\":\"no_screen\"}", cmd.c_str());
+    } else {
+      std::vector<zCView*> kids;
+      for (zCView* v = screen->childs.root; v; v = v->next) kids.push_back(v);
+      if (cmd == "screen_views") {
+        const std::string path = PluginFolderFile("zenbridge-screen.txt");
+        std::FILE* out = std::fopen(path.c_str(), "wb");
+        for (size_t i = 0; i < kids.size(); ++i) {
+          int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+          kids[i]->GetScreenExtends(x1, y1, x2, y2);
+          if (out) std::fprintf(out, "%u\t%08X\t%d\t%d\t%d\t%d\n", static_cast<unsigned>(i + 1),
+                                static_cast<unsigned>(reinterpret_cast<uintptr_t>(kids[i])), x1, y1, x2, y2);
+        }
+        if (out) std::fclose(out);
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"screen_views\",\"children\":%u,\"file\":\"System\\\\zenbridge-screen.txt\"}",
+                      static_cast<unsigned>(kids.size()));
+      } else {
+        for (zCView* v : kids) screen->RemoveItem(v);
+        int left = 0;
+        for (zCView* v = screen->childs.root; v; v = v->next) ++left;
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"screen_clear\",\"removed\":%u,\"left\":%d}",
+                      static_cast<unsigned>(kids.size()), left);
+      }
+    }
   } else if (cmd == "remove_menu_views") {
     // Removes the views of every registered zCMenu (window, inner window, info view) from the
     // screen view, with screen->RemoveItem as in SpacerNET_Union Spacer_Loop.cpp.

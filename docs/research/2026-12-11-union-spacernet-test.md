@@ -238,3 +238,12 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Wniosek: przy wyłączonym menu obraz na zrzucie **nie zależy od pozycji kamery ani VObów**. Obraz nadal jest statyczny. Hipoteza: to tło menu (widok w `screen`, którego nie usuwa `remove_menu_views`), a świat nie jest rysowany do bufora, który czyta `Vid_GetFrontBufferCopy`. Nie potwierdzone.
 - Następny krok: policzyć i usunąć wszystkie widoki w `screen` (przez `zCView::GetItem`, `RemoveItem`), potem zrzut. Jeśli obraz zniknie, sprawdzić, co rysuje świat (kolejność `Render` / `RenderBlit`, bufor docelowy).
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 20: widoki `screen` i obraz świata (wynik: **świat wczytany i renderowany, potwierdzone na zrzucie**)
+
+- Dodano `screen_views` (lista dzieci `screen->childs`, zapis do `System\zenbridge-screen.txt`) i `screen_clear` (`screen->RemoveItem` na wszystkich dzieciach).
+- Lista przed czyszczeniem: 4 widoki: dwa pełnoekranowe (8187×8184) i dwa małe (98×94).
+- **Potwierdzone:** po `screen_clear` (`removed=4, left=0`) zrzut DirectX pokazuje **wczytany świat `OLDWORLD_TEST_IN`**: kamienne budynki, ulica, postać gracza na drewnianej platformie. Zmiana względem poprzedniego obrazu: ok. 1,4 mln z 1,76 mln pikseli. To koryguje kroki 16–19: statyczny obraz był **nakładką pełnoekranowych widoków `screen`**, a nie tłem świata.
+- Kamera: `camera_move` z `Activate()` do `(20385.6, 1997.3, -24899)` (VOb 4). **Potwierdzone:** pozycja VOba kamery się zmienia. Obraz zmienia się tylko nieznacznie (118 tys. pikseli: chmury, dym). Widok nadal jest ustawiony na gracza. Hipoteza: kamera gry jest przypięta do gracza (tryb gry, nie tryb swobodnej kamery edytora); `connectedVob` nie steruje widokiem w tym trybie. Do sprawdzenia: tryb kamery w `oCGame` / `zCCamera` i jak Spacer.NET przełącza kamerę edytora.
+- Nie zrobiono w tym kroku: dodawania i usuwania VObów (wymaga API tworzenia zCVob i usuwania z drzewa; osobny krok).
+- Procesy zamknięte; oryginał i DevBridge nietknięte.

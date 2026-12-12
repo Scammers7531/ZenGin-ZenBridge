@@ -191,3 +191,12 @@ See the Polish report for details and next steps.
 - Conclusion: with the menu suppressed, the captured image **does not depend on the camera or VOb positions**. The image is static. Hypothesis: it is the menu backdrop (a view in `screen` that `remove_menu_views` does not remove), and the world is not drawn into the buffer that `Vid_GetFrontBufferCopy` reads. Not confirmed.
 - Next step: count and remove all views in `screen` (`zCView::GetItem`, `RemoveItem`), then capture. If the image disappears, find what draws the world (the order of `Render` / `RenderBlit`, the target buffer).
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 20: screen views and the world image (result: **world loaded and rendered, confirmed in a capture**)
+
+- Added `screen_views` (lists the children of `screen->childs`, written to `System\zenbridge-screen.txt`) and `screen_clear` (`screen->RemoveItem` on all children).
+- Children before clearing: 4 views: two full-screen (8187×8184) and two small (98×94).
+- **Confirmed:** after `screen_clear` (`removed=4, left=0`), the DirectX capture shows **the loaded world `OLDWORLD_TEST_IN`**: stone buildings, a street, the player character on a wooden platform. Difference from the previous image: about 1.4 million of 1.76 million pixels. This corrects steps 16–19: the static image was a **full-screen overlay of `screen` views**, not a world backdrop.
+- Camera: `camera_move` with `Activate()` to `(20385.6, 1997.3, -24899)` (VOb 4). **Confirmed:** the camera VOb position changes. The image changes only slightly (118k pixels: clouds, smoke). The view stays on the player. Hypothesis: the game camera is attached to the player (game mode, not free editor camera); `connectedVob` does not drive the view in that mode. To check: the camera mode in `oCGame` / `zCCamera` and how Spacer.NET switches to the editor camera.
+- Not done in this step: VOb add and remove (needs zCVob creation and tree removal APIs; a separate step).
+- Processes stopped; original game and DevBridge untouched.
