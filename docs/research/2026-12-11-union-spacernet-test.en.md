@@ -294,3 +294,13 @@ See the Polish report for details and next steps.
 - Comparison with earlier results: the town image (step 20, `scr-after`) was produced when `activeCam` was **not** the game camera (in that run `camera_pos` showed `active_is_game=false`, `active_pos=(0,0,0)`). Conclusion: the world is drawn by a camera other than the game camera; the game camera gives a white image. Confirmed only by comparing runs, not by a direct test.
 - Next step: in a state where `activeCam` is not the game camera, set that camera's view matrix with `zCCamera::SetTransform` (instead of its VOb) and compare the captures.
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 31: comparison with the input file (offline) and a copy of the camera matrix (result: heights cannot be compared without transforms; the white image does not depend on the active camera)
+
+- **Offline (`sandbox/eq9gdp-fc8`, `zenbridge-offline.exe`, worker mode, confirmed):** `open_world` on `OLDWORLD_TEST_IN.ZEN` gives `vob_count=7971`, while the engine counts 8107. The difference of 136 suggests that some objects (including the start-point ones) are added by the game when the world loads, not stored in the file. **Hypothesis, not confirmed.**
+- `find_vobs type=oCNpc`: 0 results in the input file. Expected if the hero is added at load.
+- `find_near` / `find_vobs` return the **local** positions of children (relative to `parent_id`), while the engine reports **world** positions (`GetPositionWorld`). Without applying the parent transform, the heights 150 and 255.2 cannot be compared. The comparison needs a transform step or another source.
+- Added `active_copy_matrix`: copies the game camera's `camMatrix` into `zCCamera::activeCam` via `SetTransform(zCAM_TRAFO_VIEW, ...)`, without `Activate()` and without moving any VOb.
+- Run: `camera_pos` before the first capture: `active_is_game_cam=false`. Capture `mx-a`: **white**. Then `active_copy_matrix` returned `same_camera=true`, so the active camera became the game camera between the commands (probably by rendering during the capture). `camera_pos` afterwards: `active_is_game_cam=true`. Capture `mx-b`: **white**.
+- **Conclusion:** the image is white **also when the active camera was not the game camera** (`mx-a`). The step 30 hypothesis (that the white depends only on which camera is active) is **not confirmed**. The cause is still open. Next: check whether the world is visible after `screen_clear` before the first capture (the town image of step 20 did not appear here); compare the order of `screen_clear` and the first capture.
+- Processes stopped; original game and DevBridge untouched.

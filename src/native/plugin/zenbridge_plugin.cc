@@ -439,6 +439,19 @@ void ProcessCommandOnEngineThread() {
                     "{\"ok\":true,\"command\":\"active_move\",\"before\":[%.1f,%.1f,%.1f],\"after\":[%.1f,%.1f,%.1f],\"active_is_game\":%s}",
                     bx, by, bz, x, y, z, (active == ogame->GetCamera()) ? "true" : "false");
     }
+  } else if (cmd == "active_copy_matrix") {
+    // Copies the game camera's camMatrix into zCCamera::activeCam, without Activate() and without
+    // moving any VOb. Tests whether the rendering camera draws the world when its matrix is right.
+    zCCamera* active = zCCamera::activeCam;
+    zCCamera* game = ogame ? ogame->GetCamera() : nullptr;
+    if (!active || !game) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"active_copy_matrix\",\"error\":\"no_cameras\"}");
+    } else if (active == game) {
+      wsprintfA(resp, "{\"ok\":true,\"command\":\"active_copy_matrix\",\"same_camera\":true}");
+    } else {
+      active->SetTransform(zCAM_TRAFO_VIEW, game->GetTransform(zCAM_TRAFO_VIEW));
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"active_copy_matrix\",\"same_camera\":false}");
+    }
   } else if (cmd == "camera_pos") {
     // Reads the camera's connected vob position now (engine thread), to see whether the game
     // moves it back after a camera_move (the frame update may re-place it from the player).

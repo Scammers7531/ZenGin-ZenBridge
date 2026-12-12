@@ -341,3 +341,13 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Porównanie z wcześniejszymi wynikami: obraz miasta (krok 20, `scr-after`) powstał, gdy `activeCam` **nie był** kamerą gry (w tym przebiegu `camera_pos` pokazał `active_is_game=false`, `active_pos=(0,0,0)`). Wniosek: świat jest rysowany przez inną kamerę niż kamera gry; kamera gry daje biały obraz. To potwierdzone tylko porównaniem przebiegów, nie bezpośrednim testem.
 - Następny krok: w stanie, gdy `activeCam` ≠ kamera gry, ustawić macierz widoku tej kamery przez `zCCamera::SetTransform` (zamiast VOba), i porównać zrzuty.
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 31: porównanie z plikiem wejściowym (offline) i kopia macierzy kamery (wynik: wysokości nie da się porównać bez transformacji; biel nie zależy od aktywnej kamery)
+
+- **Offline (`sandbox/eq9gdp-fc8`, `zenbridge-offline.exe`, tryb `--worker`, potwierdzone):** `open_world` na `OLDWORLD_TEST_IN.ZEN` daje `vob_count=7971`, a silnik liczy 8107. Różnica 136 sugeruje, że część obiektów (w tym start-point) jest dodawana przez grę przy wczytaniu, a nie zapisana w pliku. **Hipoteza, nie potwierdzone.**
+- `find_vobs type=oCNpc`: 0 wyników w pliku wejściowym. Oczekiwane, jeśli bohater jest dodawany w czasie wczytania.
+- `find_near` / `find_vobs` zwracają pozycje **lokalne** dzieci (względem `parent_id`), a silnik podaje pozycje **światowe** (`GetPositionWorld`). Bez przeliczenia transformacji rodzica nie da się porównać wysokości 150 z 255,2. Porównanie wymaga dodania przeliczenia lub innego źródła.
+- Dodano `active_copy_matrix`: kopiuje `camMatrix` kamery gry do `zCCamera::activeCam` przez `SetTransform(zCAM_TRAFO_VIEW, ...)`, bez `Activate()` i bez ruchu VOba.
+- Przebieg: `camera_pos` przed zrzutem: `active_is_game_cam=false` (aktywna kamera to inna). Zrzut `mx-a`: **biały**. Następnie `active_copy_matrix` zwrócił `same_camera=true`, czyli aktywna kamera stała się kamerą gry między poleceniami (prawdopodobnie przez renderowanie w trakcie zrzutu). `camera_pos` po tym: `active_is_game_cam=true`. Zrzut `mx-b`: **biały**.
+- **Wniosek:** biały obraz występuje **także wtedy, gdy aktywna kamera nie była kamerą gry** (`mx-a`). Hipoteza z kroku 30 (że biel zależy wyłącznie od tego, która kamera jest aktywna) **nie została potwierdzona**. Przyczyna pozostaje otwarta. Kolejny krok: sprawdzić, czy w stanie z `screen_clear` przed zrzutem świat był widoczny (krok 20 miał obraz miasta, tu nie); porównać kolejność `screen_clear` i pierwszego zrzutu.
+- Procesy gry zamknięte; oryginał i DevBridge nietknięte.
