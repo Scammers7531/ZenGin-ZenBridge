@@ -312,3 +312,9 @@ See the Polish report for details and next steps.
 - Conclusion: the two start-point VObs (the game camera's zCVob and the player's oCNpc) are not stored in the input file. This matches the difference 7971 (file) vs 8107 (engine). **Hypothesis:** the game adds them at load. Full confirmation needs the remaining 4056 VObs.
 - Not done in this round: reproducing the step 20 capture order, ASCII_PROPS, VOb properties.
 - Processes: offline worker stopped; the game was not running. Original game and DevBridge untouched.
+
+## Step 33: text search for oCNpc and ASCII_PROPS (result: no oCNpc in the files; ASCII_PROPS is a different mode from world save)
+
+- Text search for the string `oCNpc` (grep, binary files): **0 matches** in `OLDWORLD_TEST_IN.ZEN` (input, BIN_SAFE), `NH3_CHK.ZEN` and `TEST_SAVE_CHK.ZEN` (ASCII outputs). `zCVob` appears in all of them. **Confirmed by text search:** the NPC class is not stored in any of the files, so the player is not part of the save. This agrees with steps 31–32: the player is added at load. (The `zCVob` counts in the binary file are approximate and are not used for comparison.)
+- `ASCII_PROPS` in SpacerNET_Union (`reference/SpacerNET_Union/SpacerNET_Union`: `Export.cpp`, `MatManager.cpp`, `Search.cpp`, `SpacerApp.cpp`): used for export, material saving and search, **not** for world save. Spacer's world save (`World.cpp`) uses the `zWLD_SAVE_EDITOR_UNCOMPILED` mode with the regular ASCII archiver. **Confirmed (static test):** the modes differ. Porting `ASCII_PROPS` is not needed for the world save; it would be needed for VOb properties and search, which were not done.
+- Not done: reproducing the step 20 capture order (needs a game run).

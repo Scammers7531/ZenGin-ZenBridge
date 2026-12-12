@@ -359,3 +359,9 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Wniosek: dwa VOby startowe (zCVob kamery i oCNpc gracza) nie są zapisane w pliku wejściowym. Zgadza się to z różnicą 7971 (plik) vs 8107 (silnik). **Hipoteza:** gra dodaje je przy wczytaniu. Pełne potwierdzenie wymaga przeliczenia pozostałych 4056 VObów.
 - Nie zrobione w tej rundzie: odtworzenie kolejności zrzutu z kroku 20, ASCII_PROPS, właściwości VObów.
 - Procesy: worker offline zatrzymany; gra nie była uruchomiona. Oryginał i DevBridge nietknięte.
+
+## Krok 33: wyszukiwanie tekstowe oCNpc i ASCII_PROPS (wynik: brak oCNpc w plikach; ASCII_PROPS to inny tryb niż zapis świata)
+
+- Wyszukiwanie ciągu `oCNpc` (grep, pliki binarne): **0 trafień** w `OLDWORLD_TEST_IN.ZEN` (wejście, BIN_SAFE), `NH3_CHK.ZEN` i `TEST_SAVE_CHK.ZEN` (wyjścia ASCII). Dla porównania `zCVob` występuje we wszystkich. **Potwierdzone tekstowo:** klasa NPC nie jest zapisana w żadnym z plików, więc gracz nie jest częścią zapisu. Wniosek zgodny z krokami 31–32: gracz jest dodawany przy wczytaniu. (Liczby wystąpień `zCVob` w pliku binarnym są przybliżone, nie służą do porównań.)
+- `ASCII_PROPS` w SpacerNET_Union (`reference/SpacerNET_Union/SpacerNET_Union`, `Export.cpp`, `MatManager.cpp`, `Search.cpp`, `SpacerApp.cpp`): używany przy eksporcie, zapisie materiałów i wyszukiwaniu, **nie** przy zapisie świata. Zapis świata w Spacerze (`World.cpp`) korzysta z trybu `zWLD_SAVE_EDITOR_UNCOMPILED` i zapisuje ASCII zwykłym archiwizatorem. **Potwierdzone (test statyczny):** różnica trybów. Przeniesienie `ASCII_PROPS` do ZenBridge nie jest potrzebne do zapisu świata; byłoby potrzebne do właściwości VObów i wyszukiwania, czego nie zrobiono.
+- Nie zrobione: odtworzenie kolejności zrzutu z kroku 20 (wymaga uruchomienia gry).
