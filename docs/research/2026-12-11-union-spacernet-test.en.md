@@ -247,3 +247,12 @@ See the Polish report for details and next steps.
 - **Size difference:** input 15,054,355 bytes, output 6,121,106 bytes. The output is uncompiled (no compiled BSP geometry); the input is probably compiled. The structure is not yet compared (header, VOb count in the file, WayNet).
 - After reopening `render_frames=0` (the world was not rendered in this sequence), so the absence of an image is not a result here.
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 26: the VOb count difference on save (result: saving unmodified adds one object; the cause is a swap of VObs near the start)
+
+- Unmodified input `OLDWORLD_TEST_IN`: `list_vobs` = 8107. `save_world CMP_CHK.ZEN` → `open CMP_CHK.ZEN` → `list_vobs` = **8108**. So the save and reload alone add one object; it does not come from `vob_add`.
+- Comparison of the lists (by position, without index): before the save there is a VOb at (0, 255.2, 0) that is missing after the reopen; after the reopen there are two new VObs at (-200, 150, 0) and (0, 150, 0). Net +1.
+- Hypothesis: the save/reload replaces VObs near the player's start point (possibly the player object, the camera, or start points). Not confirmed; the classes of these VObs (zCVob / zCVobSpot / a start-point class) must be checked before and after the save.
+- Conclusion: the native save is **not yet a round trip**: the number and kinds of VObs change on save. This must be explained before the save is considered correct.
+- The output `TEST_SAVE_CHK.ZEN` is in `_WORK\DATA\Worlds` of the test copy. Output format: ASCII (`zCArchiverGeneric`); input: `BIN_SAFE`. The structure (WayNet, sectors) is not compared yet.
+- Processes stopped; original game and DevBridge untouched.

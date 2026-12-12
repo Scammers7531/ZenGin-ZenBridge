@@ -294,3 +294,12 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - **Różnica rozmiaru:** wejście 15 054 355 bajtów, wyjście 6 121 106 bajtów. Wyjście to uncompiled (bez skompilowanej geometrii BSP), wejście prawdopodobnie skompilowane. Nie porównano jeszcze struktury (nagłówek, liczba VObów w pliku, WayNet).
 - Po ponownym otwarciu `render_frames=0` (świat nie był renderowany w tej sekwencji), więc brak obrazu nie jest tu wynikiem.
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 26: rozbieżność liczby VObów przy zapisie (wynik: zapis bez zmian zwiększa liczbę o 1; źródło: zamiana VObów w pobliżu startu)
+
+- Wejście `OLDWORLD_TEST_IN` bez zmian: `list_vobs` = 8107. `save_world CMP_CHK.ZEN` → `open CMP_CHK.ZEN` → `list_vobs` = **8108**. Zatem sam zapis i ponowne wczytanie dodają jeden obiekt; to nie wynika z `vob_add`.
+- Porównanie list (po pozycji, bez indeksu): przed zapisem jest VOb (0, 255.2, 0), którego nie ma po ponownym otwarciu; po ponownym otwarciu są dwa nowe VOby: (-200, 150, 0) i (0, 150, 0). Różnica netto +1.
+- Hipoteza: zapis/wczytanie zamienia VOby w okolicy punktu startowego gracza (może to być obiekt gracza, kamera lub punkty startowe). Nie potwierdzone; trzeba sprawdzić klasy tych VObów (typ zCVob / zCVobSpot / zCVobStartpoint) przed i po zapisie.
+- Wniosek: zapis natywny **nie jest jeszcze round-trip**: liczba i rodzaj VObów zmieniają się przy zapisie. Przed uznaniem zapisu za poprawny trzeba to wyjaśnić.
+- Plik wyjściowy `TEST_SAVE_CHK.ZEN` jest w `_WORK\DATA\Worlds` kopii testowej. Format wyjściowy: ASCII (`zCArchiverGeneric`); wejście: `BIN_SAFE`. Nie porównano jeszcze struktury (WayNet, sektory).
+- Procesy zamknięte; oryginał i DevBridge nietknięte.
