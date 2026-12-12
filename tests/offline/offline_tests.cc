@@ -2793,3 +2793,75 @@ TEST_CASE("stage 8: script_instance runs an instance constructor in the ZenKit D
 	auto hang = api.execute({{"command", "script_instance"}, {"params", {{"name", "ITEM_LOOP"}}}});
 	CHECK(hang["error"]["code"] == "script_vm_error");
 }
+
+TEST_CASE("stage 9: atomic batches roll back selections and light presets; history commands are refused inside them") {
+	CommandApi api;
+	api.set_verifier_path(ZENBRIDGE_VERIFIER_EXE);
+	auto ses = api.execute({{"command", "open_world"}, {"params", {{"path", make_fixture("atomic9.zen").string()}}}})["result"]["session"].get<std::string>();
+	api.execute({{"command", "begin_edit"}, {"params", {{"session", ses}}}});
+	auto cmd = [&](const char* c, json p) { p["session"] = ses; return json {{"command", c}, {"params", p}}; };
+	// Wsad kończy się błędem na ostatnim poleceniu: zaznaczenie i preset muszą zniknąć.
+	auto r = api.execute({{"command", "batch"}, {"params", {{"atomic", true}, {"session", ses}, {"commands", json::array({
+	    cmd("select", {{"name", "S1"}, {"targets", {{"query", {{"name_contains", "A"}}}}}}),
+	    cmd("light_preset_create", {{"name", "P1"}}),
+	    cmd("set_property", {{"id", "vob:9999"}, {"field", "name"}, {"value", "x"}})})}}}});
+	CHECK(r["result"]["rolled_back"] == true);
+	CHECK(api.execute(cmd("list_selections", json::object()))["result"]["items"].size() == 0);
+	CHECK(api.execute(cmd("light_presets", json::object()))["result"]["count"] == 0);
+	// Sukces zachowuje zmiany.
+	auto ok = api.execute({{"command", "batch"}, {"params", {{"atomic", true}, {"session", ses}, {"commands", json::array({
+	    cmd("light_preset_create", {{"name", "P2"}})})}}}});
+	CHECK(ok["result"]["failed_index"].is_null());
+	CHECK(api.execute(cmd("light_presets", json::object()))["result"]["count"] == 1);
+	// Polecenia sterujące historią są odrzucone w atomowym wsadzie.
+	for (const char* h : {"commit_edit", "rollback_edit", "undo", "redo", "begin_edit"}) {
+		auto bad = api.execute({{"command", "batch"}, {"params", {{"atomic", true}, {"session", ses}, {"commands", json::array({cmd(h, json::object())})}}}});
+		CHECK_MESSAGE(bad["error"]["code"] == "not_allowed_in_atomic_batch", h);
+	}
+	auto dry = api.execute({{"command", "batch"}, {"params", {{"dry_run", true}, {"session", ses}, {"commands", json::array({cmd("light_preset_create", {{"name", "P3"}})})}}}});
+	CHECK(dry["result"]["rolled_back"] == true);
+	CHECK(api.execute(cmd("light_presets", json::object()))["result"]["count"] == 1);
+}
+
+TEST_CASE("stage 9: supervisor isolates the world in a worker process; crashes and hangs return structured errors") {
+#if defined(_WIN32)
+	_putenv_s("ZENBRIDGE_TEST_HOOKS", "1");
+	_putenv_s("ZENBRIDGE_WORKER_TIMEOUT_MS", "4000");
+#else
+	setenv("ZENBRIDGE_TEST_HOOKS", "1", 1);
+	setenv("ZENBRIDGE_WORKER_TIMEOUT_MS", "4000", 1);
+#endif
+	zenbridge::offline::WorkerProcess sup;
+	REQUIRE(sup.start(ZENBRIDGE_VERIFIER_EXE, {}));
+	auto ask = [&](json req) {
+		REQUIRE(sup.write_line(req.dump()));
+		std::string line;
+		REQUIRE(sup.read_line(line, 60000) == zenbridge::offline::WorkerProcess::ReadStatus::Line);
+		return json::parse(line);
+	};
+	auto src = make_fixture("supervisor9.zen");
+	auto open = ask({{"id", 1}, {"command", "open_world"}, {"params", {{"path", src.string()}}}});
+	REQUIRE(open["ok"] == true);
+	auto ses = open["result"]["session"].get<std::string>();
+	CHECK(ask({{"id", 2}, {"command", "world_summary"}, {"params", {{"session", ses}}}})["ok"] == true);
+	// Awaria procesu roboczego: błąd strukturalny z listą utraconych sesji; nadzorca działa dalej.
+	auto crash = ask({{"id", 3}, {"command", "__crash_for_test__"}});
+	CHECK(crash["error"]["code"] == "worker_crashed");
+	CHECK(crash["id"] == 3);
+	CHECK(crash["error"]["details"]["lost_sessions"][0] == ses);
+	CHECK(ask({{"id", 4}, {"command", "world_summary"}, {"params", {{"session", ses}}}})["error"]["code"] == "unknown_session");
+	auto reopen = ask({{"id", 5}, {"command", "open_world"}, {"params", {{"path", src.string()}}}});
+	CHECK(reopen["ok"] == true); // nowy proces roboczy
+	// Zawieszenie: limit czasu odpowiedzi zabija proces roboczy.
+	auto hang = ask({{"id", 6}, {"command", "__hang_for_test__"}});
+	CHECK(hang["error"]["code"] == "worker_timeout");
+	CHECK(ask({{"id", 7}, {"command", "capabilities"}})["ok"] == true);
+	sup.kill_and_reset();
+#if defined(_WIN32)
+	_putenv_s("ZENBRIDGE_TEST_HOOKS", "");
+	_putenv_s("ZENBRIDGE_WORKER_TIMEOUT_MS", "");
+#else
+	unsetenv("ZENBRIDGE_TEST_HOOKS");
+	unsetenv("ZENBRIDGE_WORKER_TIMEOUT_MS");
+#endif
+}

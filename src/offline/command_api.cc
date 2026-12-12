@@ -1141,15 +1141,21 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 	if (!commands.is_array()) throw OfflineError("invalid_params", "commands musi być tablicą żądań");
 	if (commands.size() > 10000) throw OfflineError("invalid_params", "zbyt wiele poleceń w jednym wsadzie (max 10000)");
 	size_t mark = 0;
+	WorldSession::AuxState aux;
 	if (atomic || dry_run) {
 		if (!session_id) throw OfflineError("invalid_params", "atomic i dry_run wymagają parametru session");
 		auto it = sessions_.find(*session_id);
 		if (it == sessions_.end()) throw OfflineError("unknown_session", "nieznana sesja", {{"session", *session_id}});
 		mark = it->second->history_mark();
+		aux = it->second->aux_snapshot(); // zaznaczenia i biblioteka presetów świateł są poza historią cofania
 		// Wsad atomowy obejmuje wyłącznie zmiany w jednej sesji. Polecenia, które zamykają sesję, otwierają nowe,
 		// zapisują na dysk lub zmieniają stan poza sesją, nie dają się cofnąć, więc odrzucamy cały wsad przed wykonaniem.
 		static const std::set<std::string> kNotUndoable = {"close_world", "open_world", "asset_mount", "asset_extract", "asset_export",
-		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "save_experimental"};
+		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "save_experimental",
+		                                                   // sterowanie historią i sesją edycji: wsad atomowy sam nią zarządza
+		                                                   "begin_edit", "commit_edit", "rollback_edit", "undo", "redo",
+		                                                   // globalny stan API
+		                                                   "script_load"};
 		for (size_t i = 0; i < commands.size(); ++i) {
 			auto const& c = commands[i];
 			if (!c.is_object() || !c.contains("command") || !c["command"].is_string()) continue; // błąd zgłosi execute
@@ -1196,11 +1202,13 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 		if (dry_run) {
 			out["planned_changes"] = sess->changes_since(mark);
 			sess->rollback_to(mark);
+			sess->aux_restore(aux);
 			journal_.resize(journal_before);
 			out["rolled_back"] = true;
 			out["dry_run"] = true;
 		} else if (atomic && failed >= 0) {
 			sess->rollback_to(mark);
+			sess->aux_restore(aux);
 			journal_.resize(journal_before);
 			out["rolled_back"] = true;
 		} else {

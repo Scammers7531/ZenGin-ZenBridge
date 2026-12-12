@@ -4,6 +4,7 @@
 //   zenbridge-offline --catalog        wypisuje wykaz poleceń
 //   zenbridge-offline --fingerprint P  odcisk świata P (używany do weryfikacji zapisu w osobnym procesie)
 #include "offline/command_api.hh"
+#include "offline/process.hh"
 #include "offline/script_catalog.hh"
 
 #if defined(_WIN32)
@@ -18,6 +19,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <set>
 #include <thread>
 
 int main(int argc, char** argv) {
@@ -80,15 +82,81 @@ int main(int argc, char** argv) {
 		std::cout << api.catalog().dump() << '\n';
 		return 0;
 	}
-	if (argc >= 2) {
+	if (argc >= 2 && std::string(argv[1]) != "--worker") {
 		std::cout << api.execute_line(argv[1]).dump() << '\n';
 		return 0;
 	}
 
+	const bool worker_mode = argc >= 2 && std::string(argv[1]) == "--worker";
+	const bool test_hooks = std::getenv("ZENBRIDGE_TEST_HOOKS") != nullptr;
 	std::string line;
+
+	// Proces roboczy (albo tryb bez nadzorcy): przetwarza żądania w tym procesie.
+	if (worker_mode || std::getenv("ZENBRIDGE_NO_SUPERVISOR") != nullptr) {
+		while (std::getline(std::cin, line)) {
+			if (line.empty()) continue;
+			if (test_hooks && line.find("__crash_for_test__") != std::string::npos) {
+				volatile int* null_pointer = nullptr;
+				*null_pointer = 1;
+			}
+			if (test_hooks && line.find("__hang_for_test__") != std::string::npos) std::this_thread::sleep_for(std::chrono::seconds(120));
+			std::cout << api.execute_line(line).dump() << '\n' << std::flush;
+		}
+		return 0;
+	}
+
+	// Nadzorca (domyślnie): świat jest trzymany i edytowany w osobnym procesie roboczym. Awaria lub zawieszenie parsera
+	// zabija tylko proces roboczy; nadzorca zwraca błąd strukturalny i uruchamia nowy proces przy następnym żądaniu.
+	using zenbridge::offline::WorkerProcess;
+	unsigned timeout_ms = 900000;
+	if (const char* t = std::getenv("ZENBRIDGE_WORKER_TIMEOUT_MS")) timeout_ms = static_cast<unsigned>(std::strtoul(t, nullptr, 10));
+	auto self = zenbridge::offline::current_executable_path();
+	WorkerProcess worker;
+	std::set<std::string> sessions;
 	while (std::getline(std::cin, line)) {
 		if (line.empty()) continue;
-		std::cout << api.execute_line(line).dump() << '\n' << std::flush;
+		auto parsed = nlohmann::json::parse(line, nullptr, false);
+		nlohmann::json id = nullptr;
+		std::string command;
+		if (parsed.is_object()) {
+			if (parsed.contains("id")) id = parsed["id"];
+			if (parsed.contains("command") && parsed["command"].is_string()) command = parsed["command"];
+		}
+		auto fail = [&](const char* code, const std::string& message, const std::string& detail) {
+			nlohmann::json lost = nlohmann::json::array();
+			for (auto const& sid : sessions) lost.push_back(sid);
+			sessions.clear();
+			nlohmann::json resp {{"ok", false}, {"command", command},
+			                     {"error", {{"code", code}, {"message", message}, {"details", {{"lost_sessions", lost}, {"worker", detail}}}}}};
+			if (!id.is_null()) resp["id"] = id;
+			std::cout << resp.dump() << '\n' << std::flush;
+		};
+		if (!worker.alive() && !worker.start(self, {"--worker"})) {
+			fail("worker_unavailable", "nie udało się uruchomić procesu roboczego", "");
+			continue;
+		}
+		std::string reply;
+		if (!worker.write_line(line)) {
+			worker.kill_and_reset();
+			fail("worker_crashed", "proces roboczy nie przyjmuje żądań (zakończył się); sesje zostały utracone, uruchomiono nowy proces przy następnym żądaniu", "");
+			continue;
+		}
+		auto status = worker.read_line(reply, timeout_ms);
+		if (status == WorkerProcess::ReadStatus::Line) {
+			auto resp = nlohmann::json::parse(reply, nullptr, false);
+			if (resp.is_object() && resp.value("ok", false) && resp.contains("result") && resp["result"].is_object()) {
+				if (command == "open_world" && resp["result"].contains("session")) sessions.insert(resp["result"]["session"].get<std::string>());
+				if (command == "close_world" && resp["result"].contains("closed")) sessions.erase(resp["result"]["closed"].get<std::string>());
+			}
+			std::cout << reply << '\n' << std::flush;
+		} else if (status == WorkerProcess::ReadStatus::Timeout) {
+			worker.kill_and_reset();
+			fail("worker_timeout", "proces roboczy nie odpowiedział w limicie czasu i został zabity; sesje zostały utracone", "timeout");
+		} else {
+			std::string why = worker.exit_description();
+			worker.kill_and_reset();
+			fail("worker_crashed", "proces roboczy zakończył się awarią; sesje zostały utracone, następne żądanie uruchomi nowy proces", why);
+		}
 	}
 	return 0;
 }

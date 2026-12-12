@@ -922,6 +922,19 @@ json WorldSession::script_references() const {
 	return out;
 }
 
+WorldSession::AuxState WorldSession::aux_snapshot() const {
+	AuxState s;
+	s.selections = selections_;
+	for (auto const& [name, p] : light_presets_) s.light_presets[name] = std::make_shared<zenkit::VLight>(*p);
+	return s;
+}
+
+void WorldSession::aux_restore(const AuxState& state) {
+	selections_ = state.selections;
+	light_presets_.clear();
+	for (auto const& [name, p] : state.light_presets) light_presets_[name] = std::make_shared<zenkit::VLight>(*p);
+}
+
 json WorldSession::light_presets() const {
 	json items = json::array();
 	std::map<std::string, size_t> usage;

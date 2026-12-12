@@ -30,6 +30,37 @@ struct ProcessResult {
                                         unsigned timeout_ms,
                                         std::uint64_t memory_limit_bytes = 0);
 
+/// Proces potomny z potokami stdin/stdout (linia po linii) — podstawa nadzorcy: świat jest trzymany i edytowany w procesie
+/// roboczym, więc awaria parsera nie zabija procesu, z którym rozmawia agent.
+class WorkerProcess {
+public:
+	enum class ReadStatus { Line, Timeout, Closed };
+
+	WorkerProcess() = default;
+	WorkerProcess(const WorkerProcess&) = delete;
+	WorkerProcess& operator=(const WorkerProcess&) = delete;
+	~WorkerProcess();
+
+	/// Uruchamia proces; stderr jest odrzucany. memory_limit_bytes: jak w run_process (0 = bez limitu).
+	[[nodiscard]] bool start(const std::filesystem::path& exe, const std::vector<std::string>& args, std::uint64_t memory_limit_bytes = 0);
+	/// Zapisuje linię (dodaje '\n'); false, gdy potok jest zamknięty.
+	[[nodiscard]] bool write_line(const std::string& line);
+	/// Czeka na pełną linię do timeout_ms.
+	[[nodiscard]] ReadStatus read_line(std::string& out, unsigned timeout_ms);
+	/// Czy proces nadal działa (nie zakończył się).
+	[[nodiscard]] bool alive();
+	/// Zabija proces i zwalnia uchwyty; można wywołać start ponownie.
+	void kill_and_reset();
+	/// Opis zakończenia (po Closed): "crashed signal N", "exit code N".
+	[[nodiscard]] const std::string& exit_description() const { return exit_description_; }
+
+private:
+	struct Impl;
+	Impl* impl_ = nullptr;
+	std::string buffer_;
+	std::string exit_description_;
+};
+
 /// Ścieżka bieżącego pliku wykonywalnego (pusta, gdy nie da się ustalić).
 [[nodiscard]] std::filesystem::path current_executable_path();
 

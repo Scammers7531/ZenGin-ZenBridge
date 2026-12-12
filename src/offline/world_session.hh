@@ -159,6 +159,13 @@ public:
 	/// Referencje VObów do skryptów Daedalus (instancje przedmiotów/NPC, funkcje, efekty cząsteczkowe):
 	/// lista {id, property, value, expect}; expect to klasa instancji (C_ITEM, C_NPC, C_PARTICLEFX) albo FUNCTION.
 	[[nodiscard]] nlohmann::json script_references() const;
+	/// Stan sesji poza historią cofania (zaznaczenia, biblioteka presetów świateł) — do wsadów atomowych i dry-run.
+	struct AuxState {
+		std::map<std::string, std::vector<std::string>> selections;
+		std::map<std::string, std::shared_ptr<zenkit::VLight>> light_presets;
+	};
+	[[nodiscard]] AuxState aux_snapshot() const;
+	void aux_restore(const AuxState& state);
 	[[nodiscard]] nlohmann::json light_presets() const;
 	/// Tworzy preset z istniejącego światła (`from_id`) albo z wartości domyślnych + `overrides`.
 	nlohmann::json light_preset_create(const std::string& name, const std::optional<std::string>& from_id, const nlohmann::json& overrides);

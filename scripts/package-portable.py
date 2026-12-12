@@ -57,7 +57,7 @@ def main():
             shutil.copy(src, dst)
     ex = os.path.join(ROOT, "examples", "agent")
     if os.path.isdir(ex):
-        shutil.copytree(ex, os.path.join(stage, "examples", "agent"))
+        shutil.copytree(ex, os.path.join(stage, "examples", "agent"), ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     with open(os.path.join(stage, "README_PORTABLE.txt"), "w", encoding="utf-8") as f:
         f.write(README)
     sums = []
