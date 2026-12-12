@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Regresja skryptu acceptance-real-worlds.py: limit czasu CLI i unikalne nazwy wyników (etap 8, pkt 7)."""
+import sys as _s; _s.stderr = _s.stdout  # błędy do pliku wynikowego (run_process przechwytuje tylko stdout)
 import json, os, shutil, stat, subprocess, sys, tempfile
 
 script, exe = sys.argv[1], sys.argv[2]

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Uruchamia przyklady dla agentow (examples/agent) na swiecie syntetycznym; kazdy musi zakonczyc sie kodem 0."""
+import sys as _s; _s.stderr = _s.stdout  # błędy do pliku wynikowego (run_process przechwytuje tylko stdout)
 import os, subprocess, sys, tempfile, shutil
 
 examples, exe, fixture = sys.argv[1], sys.argv[2], sys.argv[3]
