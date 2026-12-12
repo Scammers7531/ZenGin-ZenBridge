@@ -2,7 +2,7 @@
 
 [English version](OFFLINE_BACKEND.en.md)
 
-Stan na 2026-12-11. Opis tego, co faktycznie zbudowano, jak to zweryfikowano i czego nie wiadomo. Dla agenta przejmującego kod: [HANDOVER_OFFLINE_PL.md](HANDOVER_OFFLINE_PL.md).
+Stan na 2026-12-11. Opis tego, co faktycznie zbudowano, jak to zweryfikowano i czego nie wiadomo. Dla agenta przejmującego kod: [HANDOVER_PL.md](HANDOVER_PL.md) (nadrzędny; starszy [HANDOVER_OFFLINE_PL.md](HANDOVER_OFFLINE_PL.md) pozostaje jako historia).
 
 ## 1. Zakres
 
@@ -25,7 +25,7 @@ Komponent offline operuje na plikach `.ZEN` bez gry i bez silnika. Odczyt i stru
 
 Etap 5 dodał: analizę WayNet (`waynet_analysis`, `waypoint_path`, `waypoint_reachable`, `nearest_waypoints`, `waynet_export/import`), relacje VOb (`reparent_object`, `find_references`, `rename_object`, `group_objects`, `rotate_group`, `replace_in_property`, `copy_objects_from`), `batch` (`atomic`, `dry_run`, `stop_on_error`), `journal`/`replay`, `describe_command`, stronicowanie (`offset`/`has_more`), pole `protocol` i `id` w żądaniach, katalog VDF z priorytetami (`duplicates`, `compare_archives`, `extract`, `dependencies`, `thumbnail`, `create_archive`), indeksowanie przyrostowe oraz zapis przez `<plik>.zbtmp` z weryfikacją w procesie potomnym i atomową zmianą nazwy. Pełny wykaz: [COMMANDS_OFFLINE.md](COMMANDS_OFFLINE.md). Wszystko to zweryfikowano wyłącznie na danych syntetycznych (test statyczny/jednostkowy), nie na prawdziwych światach.
 
-Interfejs poleceń JSON: 103 poleceń (kontrakt: [NATIVE_BACKEND_CONTRACT.md](NATIVE_BACKEND_CONTRACT.md), `backend_info`), wykaz maszynowo czytelny przez `capabilities` lub `zenbridge-offline --catalog`.
+Interfejs poleceń JSON: 126 poleceń (stan po etapie 11) (kontrakt: [NATIVE_BACKEND_CONTRACT.md](NATIVE_BACKEND_CONTRACT.md), `backend_info`), wykaz maszynowo czytelny przez `capabilities` lub `zenbridge-offline --catalog`.
 
 ## 2. Budowanie i testy
 

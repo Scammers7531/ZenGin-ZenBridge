@@ -2,6 +2,8 @@
 
 [English version](CLOUD_HANDOFF.en.md)
 
+> **Dokument historyczny (2026-12-11), poprzedza implementację backendu offline.** Aktualne przekazanie: [HANDOVER_PL.md](HANDOVER_PL.md).
+
 Stan na 2026-12-11. Dokument ma pozwolić agentowi, który zna tylko to repozytorium GitHub, kontynuować ZenBridge bez dostępu do lokalnego komputera i bez powtarzania badań. Najpierw przeczytaj [AGENTS.md](../AGENTS.md), [PROJECT.md](../PROJECT.md) i [PROJECT_VISION.md](PROJECT_VISION.md).
 
 ## 1. Cel i obowiązująca wizja

@@ -1,15 +1,15 @@
 # Instalacja
 
-Nie ma jeszcze gotowego wydania ZenBridge ani instalatora programu.
+Nie ma wydania ZenBridge ani instalatora. Dostępny jest **backend offline** w postaci programu `zenbridge-offline` (bez GUI) i przenośnego pakietu Windows.
 
-## Wymagania użytkownika przyszłego wydania
+## Pakiet przenośny (Windows x64)
 
-Założenie projektowe obejmuje Gothic II: Noc Kruka 2.6, pełny G2MDK 2.6 i aktualizację G2MDK 2.6a. Nie zweryfikowano jeszcze instalatora ZenBridge. Użytkownik gotowego wydania nie powinien potrzebować MSVC, CMake, Ninja ani SDK. Wymaganie Union zostanie ustalone po audycie architektury.
+Workflow `offline-portable-windows` buduje archiwum `zenbridge-offline-windows-x64.zip`: program, dokumentacja, przykłady, skrypty, `source/` (źródła, ZenKit z łatkami, nlohmann/json), `REVISION.txt`, `SHA256SUMS`. Rozpakuj do jednego katalogu (można go przenosić i archiwizować), sprawdź sumy kontrolne i uruchom `zenbridge-offline.exe`. Pakiet nie zawiera plików Gothica. Odtworzenie kompilacji bez sieci: `BUILD_FROM_SOURCE.md` (`build-from-source.ps1` / `.sh`).
 
-Korzystaj z własnej instalacji gry i przestrzegaj warunków jej licencji oraz licencji MDK. Nie kopiuj plików gry ani MDK do publicznego repozytorium.
+## Ze źródeł
 
-## Wymagania deweloperskie
+Wymagania: CMake ≥ 3.20, kompilator C++20 (GCC 13 / MSVC 2022), Git, Python 3. Polecenia: [HANDOVER_PL.md](HANDOVER_PL.md) §4. Windows: `git config core.autocrlf false` przed klonowaniem (łatki ZenKit wymagają LF).
 
-Deweloper korzysta ze współdzielonego toolchainu Windows: Visual Studio Build Tools 2022 (MSVC x86/x64, Windows SDK), CMake ≥ 3.24, Ninja, Git i PowerShell 7. Konfigurację, test toolchainu, przenoszenie i kopię zapasową opisuje [środowisko](ENVIRONMENT.md). ZenBridge nie wybrał jeszcze własnego języka ani systemu budowania.
+## Dane Gothica
 
-Po wyborze architektury dodaj instrukcje pobrania ze źródeł oficjalnych, sprawdzania wersji, konfiguracji ścieżki gry, kopii zapasowych, aktualizacji, odinstalowania i diagnostyki.
+Korzystaj z własnej instalacji Gothic II: Noc Kruka 2.6 i pracuj na kopiach światów; ZenBridge nie nadpisuje oryginałów. Nie kopiuj plików gry do repozytorium. Backend natywny wymaga dodatkowo Union runtime (osobna dokumentacja agenta lokalnego).

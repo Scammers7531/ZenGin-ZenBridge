@@ -1,5 +1,7 @@
 # Backlog techniczny (ROADMAP)
 
+> Stan 2026-12-12: etapy backendu offline 4–11 zrealizowane w chmurze (zob. [QUEUE_PL.md](QUEUE_PL.md)); aktualna lista priorytetów do 1.0: [HANDOVER_PL.md](HANDOVER_PL.md) §11. Poniższy plan jest historyczny.
+
 [English version](ROADMAP.en.md)
 
 **Plan kierunkowy, nie harmonogram.** Kolejność i zakres wymagają zatwierdzenia przez właściciela i mogą się zmienić po badaniach. Kierunek nadrzędny: [PROJECT_VISION.md](PROJECT_VISION.md) (wizja z 2026-12-11) i [PROJECT.md](../PROJECT.md). Aktualny stan: [PROJECT_STATUS.md](PROJECT_STATUS.md).

@@ -6,7 +6,7 @@ Release criterion for ZenBridge 1.0 (owner decision, 2026-12-11): full functiona
 
 The function list is derived from the `Extern_*` exports of SpacerNET_Union (`5b83682d`, 183 unique names; static analysis). **Hypothesis:** Spacer.NET covers the functions of Spacer II; gaps must be checked against Spacer II/G2MDK documentation or a local test.
 
-Status: O = done in the offline backend (synthetic tests only), C = partial, N = needs the native engine backend, — = not started.
+Status (2026-12-12): O = done in the offline backend (synthetic tests only), C = partial, N = needs the native engine backend, — = not started, B = blocked.
 
 | # | Area | Status |
 |---|---|---|
@@ -22,18 +22,18 @@ Status: O = done in the offline backend (synthetic tests only), C = partial, N =
 | 10 | WayNet and freepoints | O |
 | 11 | Materials, polygon selection | C |
 | 12 | Visuals check, VDF | O |
-| 13 | Lights and presets | C |
+| 13 | Lights and presets | O |
 | 14 | Particle effects | C |
 | 15 | Movers: keyframes | C |
-| 16 | Camera and camera splines | N |
+| 16 | Camera and camera splines | C |
 | 17 | 3D preview, render modes, screenshots | N |
 | 18 | Triggers: sources, sending | C |
-| 19 | Spawn lists | — |
-| 20 | UV and polygons | C |
+| 19 | Spawn lists | B |
+| 20 | UV and polygons | O |
 | 21 | Sound, music, time, rain | N |
 | 22 | Settings, macros | C |
 | 23 | World/VOb comparison, reports | O |
 | 24 | Prefabs and presets | O |
 | 25 | Mods/resources | C |
 
-Summary: O = 8 of 25, C = 12, N = 4, not started = 1. "O" does not mean compatibility with Gothic II.
+Summary (after stage 11, 2026-12-12): O = 10 of 25, C = 11, N = 3, B (blocked) = 1. "O" means done offline on synthetic data only, not Gothic compatibility. Stage 9–11 additions (change sets, region prefabs, navigation, multi-DAT, game archive mounting) did not change any area's classification. B = blocked until real data/engine tests. Details: Polish version.

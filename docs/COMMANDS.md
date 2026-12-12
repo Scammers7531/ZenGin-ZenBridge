@@ -1,5 +1,3 @@
-# Command interface (future)
+# Interfejs poleceń
 
-No ZenBridge CLI, API, or agent command interface exists yet. Do not invent executable commands in user guidance.
-
-After the interface is selected, document command names, arguments, schemas, exit codes, examples, read/write effects, backup behavior, validation results, and version compatibility here. A machine-readable schema should accompany the human documentation.
+Backend offline: JSON (`{"command","params","id"}` → `{"ok","result"|"error"}`), protokół 1. Pełny, generowany wykaz 126 poleceń z parametrami: [COMMANDS_OFFLINE.md](COMMANDS_OFFLINE.md); maszynowo: `zenbridge-offline --catalog` lub polecenie `capabilities`. Kontrakt wspólny z backendem natywnym: [NATIVE_BACKEND_CONTRACT.md](NATIVE_BACKEND_CONTRACT.md). Użycie przez agentów: [AI_USAGE.md](AI_USAGE.md).

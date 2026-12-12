@@ -1,5 +1,7 @@
 # Instrukcja przejęcia backendu offline ZenBridge (dla agenta lokalnego)
 
+> **Dokument historyczny (2026-12-11).** Aktualne przekazanie projektu: [HANDOVER_PL.md](HANDOVER_PL.md). Liczby i statusy poniżej mogą być nieaktualne.
+
 Stan na 2026-12-11, gałąź `claude/project-thread-eq9gdp` (utworzona z `682f997`, bez zmian w `main` i `src/native/`). Obowiązują [AGENTS.md](../AGENTS.md) i [CLOUD_HANDOFF.md](CLOUD_HANDOFF.md). Opis komponentu: [OFFLINE_BACKEND.md](OFFLINE_BACKEND.md). Pełny wykaz poleceń (generowany): [COMMANDS_OFFLINE.md](COMMANDS_OFFLINE.md). Kontrakt dla backendu natywnego: [NATIVE_BACKEND_CONTRACT.md](NATIVE_BACKEND_CONTRACT.md).
 
 Oznaczenia wiarygodności: **potwierdzone** (test na danych syntetycznych lub dowód z ASan/CI), **test statyczny** (analiza kodu), **hipoteza**. Nic poniżej nie zostało potwierdzone na prawdziwych światach Gothica.

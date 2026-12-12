@@ -2,6 +2,8 @@
 
 [Polska wersja (obowiązująca)](CLOUD_HANDOFF.md)
 
+> **Historical document (2026-12-11), predates the offline backend.** Current handover: [HANDOVER_EN.md](HANDOVER_EN.md).
+
 State as of 2026-12-11. This document lets an agent that only has this GitHub repository continue ZenBridge without access to the owner's computer and without repeating the research. The Polish version is authoritative; if they differ, follow the Polish text. Read first: [AGENTS.en.md](../AGENTS.en.md), [PROJECT.en.md](../PROJECT.en.md) and [PROJECT_VISION.md](PROJECT_VISION.md).
 
 ## 1. Goal and binding vision

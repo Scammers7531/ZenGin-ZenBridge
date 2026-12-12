@@ -7,6 +7,7 @@ These rules are mandatory for every AI agent (regardless of vendor or model) and
 ## Mandatory start and resume procedure
 
 1. Read [PROJECT.en.md](PROJECT.en.md) — mission, boundaries, maturity criteria.
+1a. Read [docs/HANDOVER_EN.md](docs/HANDOVER_EN.md) — the current offline-backend handover (state, known bugs, plan, takeover rules).
 2. Read [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), [CHANGELOG.en.md](CHANGELOG.en.md), [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/SAFETY.en.md](docs/SAFETY.en.md).
 3. Check `git status` and `git log`. Uncommitted changes may be earlier work — do not revert them without checking.
 4. Check the environment: `pwsh -File scripts/verify-toolchain.ps1` (see [docs/ENVIRONMENT.en.md](docs/ENVIRONMENT.en.md)).

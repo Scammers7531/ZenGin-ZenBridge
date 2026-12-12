@@ -1,8 +1,15 @@
 # Status projektu
 
-**Etap: przygotowanie zakończone; gotowe do rozpoczęcia rozwoju (pierwszy etap: analiza tylko do odczytu).** Implementacja produktu nie rozpoczęta. Stan na 2026-12-11.
+**Etap: backend offline zaimplementowany i przekazany (koniec etapu chmurowego, 2026-12-12); wydanie 1.0 nie ogłoszone.** Aktualny stan, funkcje, znane błędy i plan: [HANDOVER_PL.md](HANDOVER_PL.md) (nadrzędny wobec poniższej listy z 2026-12-11, zachowanej jako historia przygotowania). Kolejka etapów: [QUEUE_PL.md](QUEUE_PL.md).
 
-## Wykonano i zweryfikowano
+## Stan po etapie chmurowym (2026-12-12)
+- Backend offline `zenbridge-offline`: 126 poleceń, testy syntetyczne (Debug 96 przypadków, ASan/LSan, CI Linux/Windows), pakiet Windows ze źródłami do odtworzenia kompilacji bez sieci.
+- **Potwierdzone na prawdziwych światach (agent lokalny):** odczyt i walidacja OLDWORLD/ADDONWORLD/NEWWORLD, edycja 3 obiektów. **Niepotwierdzone:** zapis (`verification_failed` dla ADDONWORLD/NEWWORLD na buildzie `fc8ecbd`; diagnostyka dodana), otwarcie wyniku w Spacerze/Gothicu.
+- Backend natywny (podgląd 3D): prace agenta lokalnego na osobnych gałęziach; integracja: [INTEGRACJA_GALEZI.md](INTEGRACJA_GALEZI.md).
+
+## Historia: stan przygotowania (2026-12-11)
+
+### Wykonano i zweryfikowano
 - Przygotowano przekazanie do pracy w chmurze: [CLOUD_HANDOFF.md](CLOUD_HANDOFF.md) (stan, wyniki, referencje z rewizjami i licencjami w [REFERENCE_SOURCES.lock.json](REFERENCE_SOURCES.lock.json), zadania bez gry).
 - Trzy próby testu natywnego w kopii gry: plugin się ładuje i instaluje hook, ale pętla gry nie jest obserwowana; OLDWORLD nie został wczytany. **Brak porównania natywnego z ZenKit** ([raport](research/2026-12-11-engine-test-attempt.md)).
 - Historia Git zachowana; lokalny `main` zawiera prace przygotowawcze (fast-forward, bez push).
@@ -15,7 +22,7 @@
 - Rekomendacja architektury (hybryda, bez przesądzania o własnej warstwie zapisu): [ARCHITECTURE.md](ARCHITECTURE.md).
 - Dokumentacja PL/EN, prototyp badawczy `research/zenkit-probe/`.
 
-## Nie wykonano lub nie zweryfikowano
+### Nie wykonano lub nie zweryfikowano (stan z 2026-12-11; patrz wyżej)
 - Brak kodu produktu (CLI, parser, zapis ZEN).
 - Wyniki zapisu nie były sprawdzane w Spacerze ani w grze (wymaga zgody; zakres w raporcie badania).
 - Nie zbadano zapisu ZenKit w formacie ASCII/BINARY ani zachowania przy klasach spoza G2 (mody).
@@ -23,7 +30,7 @@
 - G2MDK nie jest zainstalowany (niepotrzebny do wypakowania światów).
 - Architektura, język, system budowania i licencja czekają na decyzję właściciela.
 
-## Ocena gotowości
+### Ocena gotowości (2026-12-11)
 
 Kierunek nadrzędny od 2026-12-11: [PROJECT_VISION.md](PROJECT_VISION.md) — edytor świata dla agentów AI z podglądem 3D przez ZenGin; sam odczyt i analiza ZEN nie realizują celu projektu. Badania renderowania i programowej kamery w ZenGin oraz sposobu uruchamiania środowiska natywnego są otwarte ([ROADMAP](ROADMAP.md), etap 1).
 

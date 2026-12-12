@@ -1,6 +1,6 @@
 # Macierz zgodności funkcjonalnej ze Spacerem II
 
-Stan: 2026-12-11. Dokument roboczy służący do oceny gotowości do wydania 1.0 ([decyzja o kryterium wydania](DECISIONS.md)).
+Stan: 2026-12-12 (po etapie 11). Dokument roboczy służący do oceny gotowości do wydania 1.0 ([decyzja o kryterium wydania](DECISIONS.md)).
 
 ## Jak czytać macierz
 
@@ -54,6 +54,16 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 - Wymagają silnika (N): 2, 17, 21 — **3 z 25** (obszar 16 częściowo offline).
 - Niezaczęte (—): 19 — **1 z 25**.
 - Status „O" nie oznacza zgodności z Gothic II: potwierdzone tylko na danych syntetycznych.
+
+## Uzupełnienia etapów 9–11 (2026-12-12; testy syntetyczne)
+
+- Obszar 1: `changeset_create`/`changeset_apply` (przenoszenie wybranych zmian bez zapisu ZEN), `export_region_prefab`; zapis nadal eksperymentalny i niepotwierdzony na prawdziwych światach.
+- Obszar 3/4: `populate_region`, `scatter_objects`, `array_objects`; `generate_model` i `import_obj_model` (modele proste; ładowanie w grze — B).
+- Obszar 10: `navigation_analysis`, `suggest_waypoints`, samokrawędź WayNetu jako ostrzeżenie.
+- Obszar 12/25: `asset_mount_game` (archiwa gry i dodatku), `check_visuals` rozróżnia PFX.
+- Obszar 14/19: wiele plików DAT naraz (`script_load` z listą, `script_load_dir`).
+- Obszar 23: `compare_worlds`, `changeset_create`, `dependency_graph`.
+- **Liczby zbiorcze bez zmian (10 O / 11 C / 3 N / 1 B):** nowe możliwości nie zmieniły klasyfikacji żadnego z 25 obszarów; luki wobec Spacera II (poza listą z `Extern_*`) nieznane do czasu przeglądu jego dokumentacji i testu lokalnego.
 
 ## Plan uzupełniania
 

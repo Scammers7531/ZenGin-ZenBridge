@@ -1,5 +1,7 @@
 # Planowane funkcjonalności
 
+> Stan 2026-12-12: część pozycji jest zrealizowana w backendzie offline (testy syntetyczne) — lista i statusy: [HANDOVER_PL.md](HANDOVER_PL.md) §3 oraz [macierz zgodności](SPACER_PARITY_MATRIX.md). Poniższa lista pozostaje listą celów, nie deklaracją zgodności.
+
 Każda pozycja to **planowana możliwość**, a nie zaimplementowana funkcja. Wykonalność techniczna wielu pozycji nie jest jeszcze potwierdzona. Kierunek: [PROJECT_VISION.md](PROJECT_VISION.md). Gdzie to możliwe, funkcje mają pochodzić z integracji istniejących narzędzi (ZenKit, SpacerNET_Union, Phoenix Studio, Union/Gothic API, ZenGin), a nie z implementacji od podstaw.
 
 Wszystkie funkcje — w tym kamera, podgląd, zaznaczanie i zrzuty ekranu — muszą być **dostępne programowo** przez jednolity interfejs ZenBridge.

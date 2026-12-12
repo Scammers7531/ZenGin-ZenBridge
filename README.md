@@ -10,16 +10,30 @@ ZenBridge nie jest wyłącznie parserem ZEN ani narzędziem konsolowym, nie jest
 
 ## Stan projektu
 
-**Etap przygotowawczy. ZenBridge nie zawiera jeszcze żadnej działającej funkcji** — nie ma edytora, interfejsu poleceń, parsera ani zapisu ZEN. Przygotowano środowisko programistyczne, dokumentację i materiały badawcze. Preferowany jest kierunek hybrydowy (decyzja właściciela z 2026-12-11); szczegóły architektury, język implementacji i licencja nie zostały wybrane.
+**Działa backend offline (`zenbridge-offline`); wydanie 1.0 nie zostało ogłoszone.** Program edytuje pliki `.ZEN` Gothic II: Noc Kruka bez gry, przez interfejs JSON dla agentów AI (126 poleceń): zapytania, edycja z undo/redo i wsadami atomowymi, WayNet, nawigacja, rozmieszczanie proceduralne, zasoby VDF/MOD, skrypty Daedalus, prefaby, proste modele, zestawy zmian niezależne od zapisu ZEN, walidacja i naprawa. **Zapis światów jest eksperymentalny i domyślnie wyłączony** — nie potwierdzono go na prawdziwych światach (zob. [znane ograniczenia](docs/KNOWN_LIMITATIONS.md)). Podgląd 3D przez ZenGin (backend natywny) rozwija się na osobnych gałęziach agenta lokalnego i nie jest częścią tej gałęzi.
 
-- Misja i kierunek: [PROJECT.md](PROJECT.md)
-- Stan szczegółowy: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
-- Backlog: [docs/ROADMAP.md](docs/ROADMAP.md)
+Wszystko oprócz odczytu i walidacji trzech światów Noc Kruka było testowane **wyłącznie na danych syntetycznych** (CI Linux/Windows, ASan). Szczegóły i rozróżnienie: [docs/HANDOVER_PL.md](docs/HANDOVER_PL.md).
+
+- **Zacznij tutaj (przejęcie projektu):** [docs/HANDOVER_PL.md](docs/HANDOVER_PL.md) · integracja gałęzi: [docs/INTEGRACJA_GALEZI.md](docs/INTEGRACJA_GALEZI.md)
+- Misja i kierunek: [PROJECT.md](PROJECT.md) · wizja: [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md)
+- Stan szczegółowy: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) · kolejka etapów: [docs/QUEUE_PL.md](docs/QUEUE_PL.md)
+- Macierz zgodności ze Spacerem II: [docs/SPACER_PARITY_MATRIX.md](docs/SPACER_PARITY_MATRIX.md)
+- Polecenia: [docs/COMMANDS_OFFLINE.md](docs/COMMANDS_OFFLINE.md) · dla agentów AI: [docs/AI_USAGE.md](docs/AI_USAGE.md)
 - Znane ograniczenia: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
 
-## Planowane możliwości
+## Szybki start (backend offline)
 
-Docelowo: podgląd 3D świata z programową kamerą, zrzutami ekranu, podświetlaniem obiektów i wizualizacją WayNetu; inspekcja struktury świata i VObów, wyszukiwanie, walidacja, edycja VObów, WayNet i klas specjalnych, dopasowanie do powierzchni i kolizje, kompilacja świata, porównywanie światów oraz bezpieczny zapis z kopią zapasową i możliwością wycofania zmian — wszystko dostępne programowo dla agentów AI. **To plany, nie dostępne funkcje.** Zob. [docs/FEATURES.md](docs/FEATURES.md), [docs/AI_USAGE.md](docs/AI_USAGE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) i [zasady bezpieczeństwa](docs/SAFETY.md).
+```sh
+scripts/fetch-zenkit.sh                       # ZenKit w pinowanej rewizji + łatki
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+build/src/offline/zenbridge-offline '{"command":"capabilities"}'
+```
+Gotowy pakiet Windows (program, dokumentacja, przykłady, źródła z zależnościami do kompilacji bez sieci, sumy kontrolne) buduje workflow `offline-portable-windows`. Instrukcja: [docs/INSTALLATION.md](docs/INSTALLATION.md).
+
+## Możliwości docelowe (1.0)
+
+Pełna równoważność funkcjonalna ze Spacerem II dla Gothic II NK, w pełni programowa: podgląd 3D z programową kamerą i zrzutami ekranu (ZenGin), kompilacja świata, edycja wszystkich klas, WayNet, zasoby i bezpieczny zapis z kopią zapasową. Część jest zrealizowana offline (syntetycznie), część wymaga backendu natywnego — zob. [macierz](docs/SPACER_PARITY_MATRIX.md) i [docs/FEATURES.md](docs/FEATURES.md).
 
 ## ZenBridge i DevBridge
 
@@ -28,11 +42,11 @@ Docelowo: podgląd 3D świata z programową kamerą, zrzutami ekranu, podświetl
 ## Wymagania
 
 - **Użytkownik przyszłego wydania:** Gothic II: Noc Kruka 2.6, G2MDK 2.6 i aktualizacja 2.6a (założenie projektowe; brak wydania). Kompilator nie będzie potrzebny.
-- **Deweloper:** Windows, Visual Studio Build Tools 2022 (MSVC x86/x64, Windows SDK), CMake ≥ 3.24, Ninja, Git, PowerShell 7. Konfiguracja i test toolchainu: [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
+- **Deweloper backendu offline:** CMake ≥ 3.20, kompilator C++20 (GCC 13 lub MSVC 2022), Git, Python 3. Backend natywny (x86) dodatkowo: MSVC 32-bit, Union API, Gothic API ([docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)).
 
 ## Struktura repozytorium
 
-`docs/` dokumentacja · `scripts/` skrypty środowiska · `src/`, `tests/`, `tools/`, `examples/`, `third_party/` — przygotowane, puste do czasu decyzji architektonicznej. Katalogi lokalne `game/`, `reference/`, `sandbox/`, `backups/`, `build/` i `logs/` są ignorowane przez Git i nigdy nie są publikowane.
+`src/offline/` backend offline · `tests/offline/` testy · `docs/` dokumentacja · `scripts/` budowanie, pakowanie, akceptacja · `patches/zenkit/` łatki ZenKit · `examples/agent/` przykłady dla agentów · `.github/workflows/` CI. `src/native/` (backend natywny) rozwija agent lokalny na osobnych gałęziach. Katalogi lokalne `game/`, `reference/`, `sandbox/`, `backups/`, `build/` i `logs/` są ignorowane przez Git i nigdy nie są publikowane.
 
 ## Pliki gry i przenośność
 

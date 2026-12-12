@@ -1,5 +1,7 @@
 # Offline backend handover for the local agent (summary)
 
+> **Historical document (2026-12-11).** Current handover: [HANDOVER_EN.md](HANDOVER_EN.md).
+
 [Polish version (binding)](HANDOVER_OFFLINE_PL.md)
 
 Everything in `src/offline/` was built and tested on **synthetic data only**. Nothing was verified on real Gothic worlds or in the game. World saving is experimental and disabled by default.

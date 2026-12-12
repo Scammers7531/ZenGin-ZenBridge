@@ -7,6 +7,7 @@ Instrukcje są obowiązkowe dla każdego agenta AI (niezależnie od dostawcy i m
 ## Obowiązkowa procedura rozpoczynania i wznawiania prac
 
 1. Przeczytaj [PROJECT.md](PROJECT.md) — misję, granice i kryteria dojrzałości — oraz [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md) — obowiązującą wizję projektu.
+1a. Przeczytaj [docs/HANDOVER_PL.md](docs/HANDOVER_PL.md) — aktualne przekazanie backendu offline (stan, znane błędy, plan, zasady przejęcia).
 2. Przeczytaj [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), [CHANGELOG.md](CHANGELOG.md), [docs/DECISIONS.md](docs/DECISIONS.md) i [docs/SAFETY.md](docs/SAFETY.md).
 3. Sprawdź `git status` i `git log`. Niezacommitowane zmiany mogą być wynikiem wcześniejszej pracy — nie cofaj ich bez sprawdzenia.
 4. Sprawdź środowisko: `pwsh -File scripts/verify-toolchain.ps1` (zob. [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)).
@@ -29,7 +30,7 @@ Instrukcje są obowiązkowe dla każdego agenta AI (niezależnie od dostawcy i m
 
 ## Granice projektu
 - ZenBridge jest niezależnym projektem, a nie forkiem. Zachowuj odrębną historię, repozytorium i dokumentację.
-- Nie implementuj funkcji edytora, prototypu pluginu ani zapisu ZEN, dopóki właściciel nie rozpocznie tego etapu.
+- Nie implementuj funkcji edytora, prototypu pluginu ani zapisu ZEN, dopóki właściciel nie rozpocznie tego etapu. (Stan 2026-12-12: właściciel rozpoczął implementację backendu offline w `src/offline/`; backend natywny i zapis nieeksperymentalny nadal wymagają jego decyzji.)
 - Nie ustalaj architektury, języka, systemu budowania ani licencji bez audytu i decyzji właściciela.
 - Nie uzależniaj projektu od DevBridge, konkretnego dostawcy AI, pamięci agenta ani komputera autora.
 - Nie modyfikuj DevBridge, jego testbedu, GO3, GO3 DEV ani innych projektów.

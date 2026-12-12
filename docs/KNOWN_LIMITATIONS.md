@@ -1,8 +1,17 @@
 # Znane ograniczenia i otwarte problemy
 
-Stan na 2026-12-11.
+Stan na 2026-12-12 (koniec etapu chmurowego). Najważniejsze i aktualne: [HANDOVER_PL.md](HANDOVER_PL.md) §8–§9. Pozycje poniżej pochodzą w części z 2026-12-11 i bywają historyczne.
 
-- ZenBridge nie ma implementacji produktu; wszystkie funkcje edytora są planowane.
+## Aktualne (2026-12-12)
+- Zapis światów (`save_experimental`) jest eksperymentalny, domyślnie wyłączony i **niepotwierdzony na prawdziwych światach**: na buildzie `fc8ecbd` weryfikacja po zapisie nie przeszła dla ADDONWORLD i NEWWORLD (przyczyna nieustalona; od końcowego commitu błąd niesie `differences_by_field`, a `keep_failed=true` zachowuje plik do diagnozy).
+- Backend natywny (podgląd 3D, kamera, zrzuty, zaznaczanie z widoku, kompilacja świata/świateł) nie istnieje w tej gałęzi; macierz zgodności ze Spacerem II ma luki (10 obszarów O, 11 C, 3 N, 1 B; lista funkcji z eksportów SpacerNET_Union — hipoteza).
+- Progi walidacji macierzy obrotu to hipotezy; dane zastane są tylko informacją (`rotation_drift`), edycje nie mogą ich pogarszać.
+- Modele proceduralne i import OBJ→MSH przechodzą odczyt ZenKit, ale ładowanie w grze nie było sprawdzane; brak TEX↔TGA, animacji, definicji PFX z `.DAT`.
+- Nieznane klasy VOb: zapis zablokowany (`unknown_classes_would_be_lost`). Brak testów pamięci długiej sesji; `changeset_create` dwóch światów po 50 tys. VOb ≈ 10 s (Debug).
+- Wyniki testów skryptów (`check_world_scripts`) na prawdziwych DAT: zgłoszone jako błędne na `fc8ecbd` (hipoteza przyczyny: nadpisywanie katalogów, naprawione; niepotwierdzone).
+
+## Historyczne (2026-12-11)
+- (Nieaktualne) ZenBridge nie ma implementacji produktu; wszystkie funkcje edytora są planowane.
 - **Zapis ZenKit 1.3.0 (`World::save()`) jest stratny** dla pełnych światów G2/NK: błędne nazwy kluczy (dźwięki, movery, triggerList), przekodowane packed zCVob (`bias`, `ambient`), uszkodzone `colorAniList`, wersje wizualizacji = 0, dryf indeksów wielokątów, brak idempotencji. Na MSVC zapis bez łatki kończy się awarią (`strftime %-d`). ZenKit zapisuje nazwę użytkownika Windows w nagłówku.
 - Przyczyny różnic zapisu ZenKit są zlokalizowane w kodzie (zob. [badanie](research/2026-12-11-native-save-spacernet.md)); poprawki nie zostały jeszcze wykonane ani przetestowane.
 - Natywny backend ZenGin (Union) wymaga Union runtime, który nie jest zainstalowany; budowa samego Spacer.NET wymagałaby pakietu .NET Framework 4.0 i zestawu `v140_xp` (oba nieobecne).
