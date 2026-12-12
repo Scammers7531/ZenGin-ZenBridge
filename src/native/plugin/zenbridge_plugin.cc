@@ -135,10 +135,12 @@ void ProcessCommandOnEngineThread() {
     const std::string worldName = CurrentWorldName();
     wsprintfA(resp,
               "{\"ok\":true,\"command\":\"state\",\"engine_thread\":true,\"gameMan\":\"%08X\",\"ogame\":\"%08X\","
-              "\"world\":\"%08X\",\"world_name\":\"%s\",\"menu_frames\":%u,\"render_frames\":%u}",
+              "\"world\":\"%08X\",\"world_name\":\"%s\",\"camera\":\"%08X\",\"menu_frames\":%u,\"render_frames\":%u}",
               static_cast<unsigned>(reinterpret_cast<uintptr_t>(gameMan)),
               static_cast<unsigned>(reinterpret_cast<uintptr_t>(game)), static_cast<unsigned>(worldPtr),
-              worldName.c_str(), static_cast<unsigned>(g_menuHandleFrames), static_cast<unsigned>(g_frames));
+              worldName.c_str(),
+              static_cast<unsigned>(reinterpret_cast<uintptr_t>(game ? game->GetCamera() : nullptr)),
+              static_cast<unsigned>(g_menuHandleFrames), static_cast<unsigned>(g_frames));
   } else if (cmd.rfind("open ", 0) == 0) {
     // Same sequence as SpacerNET_Union SpacerApp::LoadWorld: ChangeDir(DIR_WORLD), then
     // ogame->LoadGame(-2, name). Runs on the engine thread from a hook.
@@ -151,6 +153,20 @@ void ProcessCommandOnEngineThread() {
     const std::string loaded = CurrentWorldName();
     wsprintfA(resp, "{\"ok\":true,\"command\":\"open\",\"requested\":\"%s\",\"loaded_world\":\"%s\"}",
               name.c_str(), loaded.c_str());
+  } else if (cmd == "render") {
+    // Same guard as SpacerNET_Union Spacer_Loop.cpp: a game session, a world and a camera
+    // are needed before Render() and RenderBlit() are called.
+    oCGame* game = ogame;
+    if (!game || !game->GetGameWorld() || !game->GetCamera()) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"render\",\"error\":\"no_world_or_camera\"}");
+    } else {
+      g_inCommand = true;
+      game->Render();
+      game->RenderBlit();
+      g_inCommand = false;
+      wsprintfA(resp, "{\"ok\":true,\"command\":\"render\",\"rendered\":true,\"render_frames\":%u}",
+                static_cast<unsigned>(g_frames));
+    }
   } else {
     wsprintfA(resp, "{\"ok\":false,\"error\":\"unknown_command\",\"command\":\"%s\"}", cmd.c_str());
   }

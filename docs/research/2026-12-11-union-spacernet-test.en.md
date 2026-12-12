@@ -140,3 +140,11 @@ See the Polish report for details and next steps.
 - **Not confirmed:** `render_frames` stays `0` after the open, so `oCGame::RenderBlit` is not called in this menu/load phase. This blocks the render capture (priority 6) and needs its own investigation (for example, whether the game enters its game loop after the world load, and whether a render capture needs that).
 - Not yet checked whether the loaded world has VObs (the VOb list is priority 4).
 - Processes stopped; original game and DevBridge untouched. Test file: the copy `OLDWORLD_TEST_IN.ZEN` in `sandbox/engine-test/game/_WORK/DATA/Worlds`, not saved or changed.
+
+## Step 14: render after opening a world (priority 6 blocker partly resolved)
+
+- Cause of the missing `RenderBlit` (step 13): SpacerNET_Union (`Spacer_Loop.cpp`, around lines 110–125) calls `gameSession->Render()` and `RenderBlit()` only when there is a game session, a world, a **camera** (`ogame->GetCamera()`) and a compiled world. The camera was missing after `open`.
+- Added the camera pointer to `state`, and a `render` command (same guard: world and camera; `Render()` and `RenderBlit()` on the engine thread).
+- **Confirmed in a clean run:** `open OLDWORLD_TEST_IN.ZEN` → `world_name=OLDWORLD_TEST_IN`; `state` → `camera=1382B020` (non-zero); `render` → `{"ok":true,"rendered":true,"render_frames":1}`. The `oCGame::RenderBlit` hook counted the call, so rendering through the queue works.
+- **Not confirmed:** the actual image. The `PrintWindow` capture after the render is black, as before. A black capture does not prove the world did not draw, because DirectX output does not reach that capture. A real image needs a DirectX-buffer capture (for example a hook on frame presentation, or a readback from the back buffer).
+- Processes stopped; original game and DevBridge untouched.

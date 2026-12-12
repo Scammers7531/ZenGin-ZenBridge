@@ -187,3 +187,11 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - **Nie potwierdzone:** `render_frames` nadal `0` po otwarciu, czyli `oCGame::RenderBlit` nie jest wywoływane w tej fazie menu/ładowania. To blokuje zrzut renderera (priorytet 6) i wymaga osobnego wyjaśnienia (np. sprawdzenie, czy gra po wczytaniu świata przechodzi do pętli gry, czy zrzut z `RenderBlit` wymaga wejścia do gry).
 - Nie sprawdzono jeszcze, czy załadowany świat ma VObyy (lista VObów to priorytet 4).
 - Procesy zamknięte; oryginalna gra i DevBridge nietknięte. Plik testowy: kopia `OLDWORLD_TEST_IN.ZEN` w `sandbox/engine-test/game/_WORK/DATA/Worlds` (nie został zapisany ani zmieniony).
+
+## Krok 14: render po otwarciu świata (blokada priorytetu 6 częściowo rozwiązana)
+
+- Przyczyna braku `RenderBlit` (krok 13): SpacerNET_Union (`Spacer_Loop.cpp`, ok. linii 110–125) wywołuje `gameSession->Render()` i `RenderBlit()` tylko gdy są: sesja gry, świat, **kamera** (`ogame->GetCamera()`) i świat skompilowany. Brakowało kamery w stanie po `open`.
+- Dodano do `state` wskaźnik kamery i polecenie `render` (ta sama ochrona: świat i kamera; wywołanie `Render()` i `RenderBlit()` na wątku silnika).
+- **Potwierdzone w czystym przebiegu:** `open OLDWORLD_TEST_IN.ZEN` → `world_name=OLDWORLD_TEST_IN`; `state` → `camera=1382B020` (niezerowa); `render` → `{"ok":true,"rendered":true,"render_frames":1}`. Hook `oCGame::RenderBlit` zliczył wywołanie, więc render przez kolejkę działa.
+- **Nie potwierdzone:** rzeczywisty obraz. Zrzut `PrintWindow` po renderze jest czarny, tak jak wcześniej. Czarny zrzut nie dowodzi, że świat się nie narysował, bo DirectX nie trafia do tego zrzutu. Do potwierdzenia potrzebny jest zrzut z bufora DirectX (np. hook na prezentację klatki albo odczyt z tylnego bufora przez mechanizm silnika).
+- Procesy zamknięte; oryginał i DevBridge nietknięte.
