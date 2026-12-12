@@ -2594,6 +2594,11 @@ TEST_CASE("stage 8: acceptance script has a CLI timeout and unique output names"
 	REQUIRE(res.started);
 	INFO("exit=" << res.exit_code);
 	CHECK(res.exit_code == 0);
+	if (res.exit_code != 0) {
+		std::ifstream in(temp_dir() / "acceptance_py.out");
+		std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		MESSAGE("python output: " << text.substr(0, 3000));
+	}
 }
 
 TEST_CASE("stage 8: random editing sequences keep the world valid, undo restores it exactly and the result saves verified") {
@@ -2733,6 +2738,11 @@ TEST_CASE("stage 8: AI agent examples run end to end on a synthetic world") {
 	                                           temp_dir() / "examples_py.out", 300000, 0);
 	REQUIRE(res.started);
 	CHECK(res.exit_code == 0);
+	if (res.exit_code != 0) {
+		std::ifstream in(temp_dir() / "examples_py.out");
+		std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		MESSAGE("python output: " << text.substr(0, 3000));
+	}
 }
 
 TEST_CASE("stage 8: script_instance runs an instance constructor in the ZenKit Daedalus VM (child process)") {

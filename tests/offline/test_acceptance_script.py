@@ -10,10 +10,15 @@ try:
         os.makedirs(os.path.join(tmp, d))
         shutil.copy(fixture, os.path.join(tmp, d, "w.zen"))
     # 1) CLI, które nie odpowiada: skrypt kończy się w rozsądnym czasie i zgłasza błąd.
-    slow = os.path.join(tmp, "slow.py")
-    with open(slow, "w") as f:
-        f.write("#!%s\nimport time\ntime.sleep(60)\n" % sys.executable)
-    os.chmod(slow, os.stat(slow).st_mode | stat.S_IEXEC)
+    if os.name == "nt":
+        slow = os.path.join(tmp, "slow.bat")
+        with open(slow, "w") as f:
+            f.write("@echo off\r\nping -n 60 127.0.0.1 >nul\r\n")
+    else:
+        slow = os.path.join(tmp, "slow.py")
+        with open(slow, "w") as f:
+            f.write("#!%s\nimport time\ntime.sleep(60)\n" % sys.executable)
+        os.chmod(slow, os.stat(slow).st_mode | stat.S_IEXEC)
     r = subprocess.run([sys.executable, script, "--exe", slow, "--world-dir", tmp, "--timeout", "2",
                         "--report", os.path.join(tmp, "r1.json")], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     assert r.returncode == 1, r.stdout + r.stderr
