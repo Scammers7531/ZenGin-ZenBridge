@@ -3213,7 +3213,8 @@ TEST_CASE("stage 10: populate_region builds layered, weighted, rule-based placem
 	// Brak pozycji ze ściśle wewnątrz pierścienia: policz po stronie testu przez dry-run scatter.
 	WorldSession::ScatterParams sp;
 	sp.type = "zCVob"; sp.name_prefix = "R"; sp.circle = true; sp.area_a = {5, 5}; sp.area_b = {4, 0}; sp.min_radius = 2.0f; sp.count = 20; sp.dry_run = true;
-	for (auto const& it : s->scatter_objects(sp)["planned"]) {
+	auto ring = s->scatter_objects(sp);
+	for (auto const& it : ring["planned"]) {
 		double dx = it["position"][0].get<double>() - 5, dz = it["position"][2].get<double>() - 5;
 		CHECK(std::sqrt(dx * dx + dz * dz) >= 2.0 - 1e-4);
 	}
