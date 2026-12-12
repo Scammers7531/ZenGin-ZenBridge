@@ -180,7 +180,7 @@ std::vector<CommandSpec> build_commands() {
 		        // wywołanie zwraca błąd unsupported_by_backend.
 		        {"reserved_native_commands", json::array({"camera_get", "camera_set", "screenshot", "pick_object", "select_in_view",
 		                                                  "live_world_attach", "render_info"})},
-		        {"experimental_commands", json::array({"save_experimental", "export_prefab", "export_region_prefab", "asset_export", "import_obj_model"})},
+		        {"experimental_commands", json::array({"save_experimental", "export_prefab", "export_region_prefab", "asset_export", "import_obj_model", "generate_model"})},
 		        {"notes", json::array({"offline: pliki .ZEN i archiwa VDF/MOD, bez gry",
 		                               "native: podgląd 3D, kamera, zaznaczanie i zrzuty wymagają ZenGin (nie zaimplementowano)"})}};
 	    });
@@ -1002,6 +1002,14 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).changeset_apply(cs, p.boolean("dry_run", false), p.opt_str("on_conflict").value_or("skip"), p.has("only") ? p.raw("only") : json(nullptr));
 	    });
 
+	add("generate_model", "EKSPERYMENTALNE generowanie prostych modeli (box/floor/platform, wall z otworem, stairs, ramp, cylinder) do NOWEGO pliku OBJ i opcjonalnie MSH; jednostki jak w spec (cm). Wymaga enabled=true.",
+	    {req("spec", O, "{shape, wymiary..., material?, uv_scale?, texture?}"), req("output", S, "Nowy plik .obj"), req("enabled", B, "Musi być true"),
+	     opt("msh_output", S, "Nowy plik .msh (import wygenerowanego OBJ)")},
+	    false, true, [](CommandApi&, const Params& p) {
+		    if (!p.boolean("enabled", false)) throw OfflineError("experimental_disabled", "generowanie modeli jest eksperymentalne i domyślnie wyłączone");
+		    return generate_model(p.raw("spec"), p.str("output"), p.opt_str("msh_output").value_or(""));
+	    });
+
 	add("find_near", "VOby w promieniu od punktu, posortowane od najbliższego (z polem distance).",
 	    {req("session", S, "Identyfikator sesji"), req("center", V, "Środek"), req("radius", N, "Promień"),
 	     opt("type", S, "Typ VOb"), opt("limit", I, "Maks. wyników (domyślnie 100)")},
@@ -1632,7 +1640,7 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 		// Wsad atomowy obejmuje wyłącznie zmiany w jednej sesji. Polecenia, które zamykają sesję, otwierają nowe,
 		// zapisują na dysk lub zmieniają stan poza sesją, nie dają się cofnąć, więc odrzucamy cały wsad przed wykonaniem.
 		static const std::set<std::string> kNotUndoable = {"close_world", "open_world", "asset_mount", "asset_mount_game", "asset_extract", "asset_export",
-		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "export_region_prefab", "export_mesh_obj", "import_obj_model", "changeset_create", "save_experimental",
+		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "export_region_prefab", "export_mesh_obj", "import_obj_model", "generate_model", "changeset_create", "save_experimental",
 		                                                   // sterowanie historią i sesją edycji: wsad atomowy sam nią zarządza
 		                                                   "begin_edit", "commit_edit", "rollback_edit", "undo", "redo",
 		                                                   // globalny stan API

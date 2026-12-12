@@ -3629,3 +3629,41 @@ TEST_CASE("stage 11: asset_mount_game mounts base and addon archives in order an
 	CHECK(chk["missing_by_extension"][".3DS"] == 1);
 	CHECK(chk["mounted_sources"].size() == 3);
 }
+
+TEST_CASE("stage 11: generate_model builds boxes, walls with openings, stairs, ramps and cylinders as OBJ and verified MSH") {
+	CommandApi api;
+	auto dir = temp_dir() / "gen11";
+	fs::remove_all(dir);
+	fs::create_directories(dir);
+	auto gen = [&](json spec, const char* name, bool msh = true) {
+		json params {{"spec", spec}, {"output", (dir / (std::string(name) + ".obj")).string()}, {"enabled", true}};
+		if (msh) params["msh_output"] = (dir / (std::string(name) + ".msh")).string();
+		return api.execute({{"command", "generate_model"}, {"params", params}});
+	};
+	CHECK(api.execute({{"command", "generate_model"}, {"params", {{"spec", {{"shape", "box"}, {"size", {1, 1, 1}}}}, {"output", (dir / "x.obj").string()}, {"enabled", false}}}})["error"]["code"] == "experimental_disabled");
+	auto box = gen({{"shape", "box"}, {"size", {400, 20, 300}}}, "floor");
+	REQUIRE(box["ok"] == true);
+	CHECK(box["result"]["triangles"] == 12);
+	CHECK(box["result"]["msh"]["triangles"] == 12);
+	CHECK(box["result"]["bbox"]["max"][1].get<double>() == doctest::Approx(20.0));
+	auto wall = gen({{"shape", "wall"}, {"length", 500}, {"height", 300}, {"thickness", 20}, {"opening", {{"offset", 200}, {"width", 100}, {"height", 220}}}}, "wall");
+	REQUIRE(wall["ok"] == true);
+	CHECK(wall["result"]["triangles"] == 36); // lewa, prawa, nadproże = 3 pudełka
+	auto stairs = gen({{"shape", "stairs"}, {"steps", 8}, {"width", 200}, {"step_height", 20}, {"step_depth", 30}}, "stairs");
+	REQUIRE(stairs["ok"] == true);
+	CHECK(stairs["result"]["bbox"]["max"][1].get<double>() == doctest::Approx(160.0));
+	CHECK(stairs["result"]["bbox"]["max"][2].get<double>() == doctest::Approx(240.0));
+	auto ramp = gen({{"shape", "ramp"}, {"width", 200}, {"length", 400}, {"height", 100}}, "ramp");
+	REQUIRE(ramp["ok"] == true);
+	CHECK(ramp["result"]["msh"]["triangles"].get<size_t>() >= 6);
+	auto cyl = gen({{"shape", "cylinder"}, {"radius", 50}, {"height", 300}, {"segments", 16}}, "pillar");
+	REQUIRE(cyl["ok"] == true);
+	CHECK(cyl["result"]["msh"]["skipped_degenerate_triangles"].get<size_t>() > 0); // wachlarze jako zdegenerowane czworokąty
+	// Błędy i brak nadpisywania.
+	CHECK(gen({{"shape", "box"}, {"size", {400, 20, 300}}}, "floor")["error"]["code"] == "output_exists");
+	CHECK(gen({{"shape", "dome"}}, "d")["error"]["code"] == "invalid_params");
+	CHECK(gen({{"shape", "wall"}, {"length", 100}, {"height", 100}, {"thickness", 10}, {"opening", {{"offset", 80}, {"width", 100}, {"height", 50}}}}, "w2")["error"]["code"] == "invalid_params");
+	CHECK(gen({{"shape", "stairs"}, {"steps", 0}, {"width", 1}, {"step_height", 1}, {"step_depth", 1}}, "s0")["error"]["code"] == "invalid_params");
+	CHECK(gen({{"shape", "cylinder"}, {"radius", -1}, {"height", 1}}, "c0")["error"]["code"] == "invalid_params");
+	CHECK(!fs::exists(dir / "d.obj"));
+}

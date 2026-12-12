@@ -222,3 +222,143 @@ json import_obj_to_msh(const std::filesystem::path& obj, const std::filesystem::
 }
 
 } // namespace zenbridge::offline
+
+namespace zenbridge::offline {
+
+namespace {
+struct Builder {
+	std::ostringstream v, vt, vn, f;
+	size_t nv = 0, nt = 0, nn = 0, tris = 0;
+	float uv_scale = 100.0f;
+	double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30};
+	// Czworokąt a,b,c,d w kolejności przeciwnej do ruchu wskazówek patrząc z zewnątrz (normalna n).
+	void quad(const double a[3], const double b[3], const double c[3], const double d[3], const double n[3], int ua, int ub) {
+		const double* p[4] = {a, b, c, d};
+		for (auto* q : p) for (int i = 0; i < 3; ++i) { lo[i] = std::min(lo[i], q[i]); hi[i] = std::max(hi[i], q[i]); }
+		vn << "vn " << n[0] << ' ' << n[1] << ' ' << n[2] << '\n';
+		++nn;
+		for (auto* q : p) {
+			v << "v " << q[0] << ' ' << q[1] << ' ' << q[2] << '\n';
+			vt << "vt " << q[ua] / uv_scale << ' ' << q[ub] / uv_scale << '\n';
+		}
+		f << "f";
+		for (size_t i = 0; i < 4; ++i) f << ' ' << nv + i + 1 << '/' << nt + i + 1 << '/' << nn;
+		f << '\n';
+		nv += 4; nt += 4; tris += 2;
+	}
+	void box(double x0, double y0, double z0, double x1, double y1, double z1) {
+		double p[8][3] = {{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0}, {x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}};
+		double nz0[3] = {0, 0, -1}, nz1[3] = {0, 0, 1}, nx0[3] = {-1, 0, 0}, nx1[3] = {1, 0, 0}, ny0[3] = {0, -1, 0}, ny1[3] = {0, 1, 0};
+		quad(p[0], p[3], p[2], p[1], nz0, 0, 1); // -Z
+		quad(p[4], p[5], p[6], p[7], nz1, 0, 1); // +Z
+		quad(p[0], p[4], p[7], p[3], nx0, 2, 1); // -X
+		quad(p[1], p[2], p[6], p[5], nx1, 2, 1); // +X
+		quad(p[0], p[1], p[5], p[4], ny0, 0, 2); // -Y
+		quad(p[3], p[7], p[6], p[2], ny1, 0, 2); // +Y
+	}
+};
+
+double num(const json& s, const char* k, double def, bool required = false) {
+	if (!s.contains(k)) {
+		if (required) throw OfflineError("invalid_params", std::string("brak parametru ") + k);
+		return def;
+	}
+	if (!s[k].is_number() || !std::isfinite(s[k].get<double>())) throw OfflineError("invalid_params", std::string(k) + " musi być liczbą");
+	return s[k].get<double>();
+}
+double pos(const json& s, const char* k, double def, bool required = false) {
+	double x = num(s, k, def, required);
+	if (!(x > 0) || x > 1.0e6) throw OfflineError("invalid_params", std::string(k) + " musi być w zakresie (0, 1e6]");
+	return x;
+}
+} // namespace
+
+json generate_model(const json& spec, const std::filesystem::path& obj_out, const std::filesystem::path& msh_out) {
+	if (!spec.is_object() || !spec.contains("shape") || !spec["shape"].is_string()) throw OfflineError("invalid_params", "spec.shape jest wymagane");
+	auto shape = spec["shape"].get<std::string>();
+	std::error_code ec;
+	if (std::filesystem::exists(obj_out, ec)) throw OfflineError("output_exists", "plik OBJ już istnieje; nie nadpisujemy", {{"output", obj_out.string()}});
+	if (!msh_out.empty() && std::filesystem::exists(msh_out, ec)) throw OfflineError("output_exists", "plik MSH już istnieje; nie nadpisujemy", {{"output", msh_out.string()}});
+	Builder b;
+	b.uv_scale = static_cast<float>(pos(spec, "uv_scale", 100.0));
+	std::string material = spec.value("material", std::string("WALL"));
+	if (material.empty() || material.size() > 60 || material.find_first_of(" \t\r\n") != std::string::npos) throw OfflineError("invalid_params", "material: 1..60 znaków bez spacji");
+	if (shape == "box" || shape == "floor" || shape == "platform") {
+		if (!spec.contains("size") || !spec["size"].is_array() || spec["size"].size() != 3) throw OfflineError("invalid_params", "size: [x,y,z]");
+		double sx = spec["size"][0].get<double>(), sy = spec["size"][1].get<double>(), sz = spec["size"][2].get<double>();
+		for (double d : {sx, sy, sz}) if (!(d > 0) || d > 1.0e6 || !std::isfinite(d)) throw OfflineError("invalid_params", "size: wymiary w (0, 1e6]");
+		b.box(-sx / 2, 0, -sz / 2, sx / 2, sy, sz / 2);
+	} else if (shape == "wall") {
+		double len = pos(spec, "length", 0, true), h = pos(spec, "height", 0, true), th = pos(spec, "thickness", 0, true);
+		if (spec.contains("opening")) {
+			auto const& o = spec["opening"];
+			double off = num(o, "offset", 0), w = pos(o, "width", 0, true), oh = pos(o, "height", 0, true);
+			double x0 = -len / 2 + off, x1 = x0 + w;
+			if (x0 < -len / 2 || x1 > len / 2 || oh > h) throw OfflineError("invalid_params", "otwór wykracza poza ścianę");
+			if (x0 > -len / 2) b.box(-len / 2, 0, -th / 2, x0, h, th / 2);
+			if (x1 < len / 2) b.box(x1, 0, -th / 2, len / 2, h, th / 2);
+			if (oh < h) b.box(x0, oh, -th / 2, x1, h, th / 2);
+		} else {
+			b.box(-len / 2, 0, -th / 2, len / 2, h, th / 2);
+		}
+	} else if (shape == "stairs") {
+		double steps = pos(spec, "steps", 0, true), w = pos(spec, "width", 0, true), sh = pos(spec, "step_height", 0, true), sd = pos(spec, "step_depth", 0, true);
+		if (steps != std::floor(steps) || steps > 200) throw OfflineError("invalid_params", "steps: liczba całkowita 1..200");
+		for (int i = 0; i < static_cast<int>(steps); ++i) b.box(-w / 2, 0, i * sd, w / 2, (i + 1) * sh, (i + 1) * sd);
+	} else if (shape == "ramp") {
+		double w = pos(spec, "width", 0, true), len = pos(spec, "length", 0, true), h = pos(spec, "height", 0, true);
+		double A[3] = {-w / 2, 0, 0}, B[3] = {w / 2, 0, 0}, C[3] = {w / 2, 0, len}, D[3] = {-w / 2, 0, len};
+		double At[3] = {-w / 2, h, len}, Bt[3] = {w / 2, h, len};
+		double ln = std::sqrt(h * h + len * len);
+		double slope_n[3] = {0, len / ln, -h / ln}, back[3] = {0, 0, 1}, down[3] = {0, -1, 0}, left[3] = {-1, 0, 0}, right[3] = {1, 0, 0};
+		b.quad(A, B, C, D, down, 0, 2);
+		b.quad(D, C, Bt, At, back, 0, 1);
+		b.quad(A, At, Bt, B, slope_n, 0, 2); // pochyła powierzchnia
+		// trójkątne boki jako zdegenerowane czworokąty (powtórzony wierzchołek) są pomijane przez import (zdegenerowane trójkąty)
+		b.quad(A, D, At, At, left, 2, 1);
+		b.quad(B, Bt, C, C, right, 2, 1);
+	} else if (shape == "cylinder") {
+		double r = pos(spec, "radius", 0, true), h = pos(spec, "height", 0, true);
+		double segd = num(spec, "segments", 12);
+		if (segd != std::floor(segd) || segd < 3 || segd > 128) throw OfflineError("invalid_params", "segments: 3..128");
+		int seg = static_cast<int>(segd);
+		for (int i = 0; i < seg; ++i) {
+			double a0 = 2 * 3.14159265358979323846 * i / seg, a1 = 2 * 3.14159265358979323846 * (i + 1) / seg;
+			double p0[3] = {r * std::cos(a0), 0, r * std::sin(a0)}, p1[3] = {r * std::cos(a1), 0, r * std::sin(a1)};
+			double q0[3] = {p0[0], h, p0[2]}, q1[3] = {p1[0], h, p1[2]};
+			double am = (a0 + a1) / 2, n[3] = {std::cos(am), 0, std::sin(am)}, up[3] = {0, 1, 0}, dn[3] = {0, -1, 0};
+			double c0[3] = {0, 0, 0}, c1[3] = {0, h, 0};
+			b.quad(p1, p0, q0, q1, n, 0, 1);
+			b.quad(c1, q0, q1, q1, up, 0, 2); // wachlarz górny jako zdegenerowany czworokąt (trójkąt)
+			b.quad(c0, p1, p0, p0, dn, 0, 2);
+		}
+	} else {
+		throw OfflineError("invalid_params", "shape: box | floor | platform | wall | stairs | ramp | cylinder", {{"shape", shape}});
+	}
+	{
+		std::ofstream out(obj_out, std::ios::binary);
+		if (!out) throw OfflineError("write_failed", "nie można utworzyć pliku OBJ", {{"output", obj_out.string()}});
+		out.imbue(std::locale::classic());
+		out << "# ZenBridge: model proceduralny (" << shape << "), jednostki: jak w spec\nusemtl " << material << '\n'
+		    << b.v.str() << b.vt.str() << b.vn.str() << b.f.str();
+		out.close();
+		if (!out) { std::filesystem::remove(obj_out, ec); throw OfflineError("write_failed", "zapis OBJ nie powiódł się"); }
+	}
+	json result {{"shape", shape}, {"obj", obj_out.string()}, {"vertices", b.nv}, {"triangles", b.tris},
+	             {"bbox", {{"min", {b.lo[0], b.lo[1], b.lo[2]}}, {"max", {b.hi[0], b.hi[1], b.hi[2]}}}}, {"material", material},
+	             {"note", "podstawa na Y=0, środek XZ w 0; schody/rampa rosną wzdłuż +Z; zgodność z silnikiem Gothica niezweryfikowana (hipoteza)"}};
+	if (!msh_out.empty()) {
+		ObjImportParams ip;
+		ip.flip_v = false; // UV generowane już w układzie Gothica? (hipoteza): bez odwracania V
+		ip.default_texture = spec.value("texture", std::string());
+		try {
+			result["msh"] = import_obj_to_msh(obj_out, msh_out, ip);
+		} catch (...) {
+			std::filesystem::remove(obj_out, ec);
+			throw;
+		}
+	}
+	return result;
+}
+
+} // namespace zenbridge::offline

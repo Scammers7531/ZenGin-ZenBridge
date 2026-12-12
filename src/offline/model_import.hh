@@ -26,3 +26,15 @@ struct ObjImportParams {
 nlohmann::json import_obj_to_msh(const std::filesystem::path& obj, const std::filesystem::path& output, const ObjImportParams& params);
 
 } // namespace zenbridge::offline
+
+namespace zenbridge::offline {
+
+/// Generuje prosty model proceduralny (pudełko/podłoga/platforma, ściana z otworem, schody, rampa, walec/kolumna) do NOWEGO pliku OBJ
+/// (wierzchołki, UV w skali świata, normalne, jeden materiał), a opcjonalnie od razu do MSH (import_obj_to_msh).
+/// spec: {shape, ...wymiary w jednostkach docelowych (domyślnie cm), material?, uv_scale?}. Kształty:
+///   box|floor|platform {size:[x,y,z]}; wall {length,height,thickness, opening?:{offset,width,height}};
+///   stairs {steps,width,step_height,step_depth}; ramp {width,length,height}; cylinder {radius,height,segments?}.
+/// Podstawa kształtu leży na Y=0 i jest wyśrodkowana w XZ (schody/rampa rosną wzdłuż +Z). Zgodność z silnikiem: hipoteza.
+nlohmann::json generate_model(const nlohmann::json& spec, const std::filesystem::path& obj_out, const std::filesystem::path& msh_out);
+
+} // namespace zenbridge::offline
