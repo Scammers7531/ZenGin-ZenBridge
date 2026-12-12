@@ -19,12 +19,19 @@ namespace {
 
 unsigned long g_frames = 0;
 
+// Log writes use WinAPI only (no C runtime), so logging from the readout
+// thread cannot block on CRT locks.
 void AppendLog(const char* message) {
-  FILE* f = nullptr;
-  if (fopen_s(&f, "zenbridge-native.log", "a") == 0 && f) {
-    fprintf(f, "%s\n", message);
-    fclose(f);
-  }
+  HANDLE f = CreateFileA("zenbridge-native.log", FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                         nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (f == INVALID_HANDLE_VALUE) return;
+  SetFilePointer(f, 0, nullptr, FILE_END);
+  DWORD len = 0;
+  while (message[len]) ++len;
+  DWORD written = 0;
+  WriteFile(f, message, len, &written, nullptr);
+  WriteFile(f, "\r\n", 2, &written, nullptr);
+  CloseHandle(f);
 }
 
 }  // namespace
@@ -110,10 +117,13 @@ DWORD WINAPI StateReadoutThread(LPVOID) {
   for (;;) {
     Sleep(5000);
     char buf[256];
-    sprintf_s(buf, "zenbridge-native: state gameMan=%p ogame=%p menuHandleFrame=%lu menuRender=%lu initScreenMenu=%lu renderBlit=%lu",
-              static_cast<void*>(Gothic_II_Addon::gameMan), static_cast<void*>(Gothic_II_Addon::ogame),
-              Gothic_II_Addon::g_menuHandleFrames, Gothic_II_Addon::g_menuRenders,
-              Gothic_II_Addon::g_initScreenMenus, g_frames);
+    wsprintfA(buf, "zenbridge-native: state gameMan=%08X ogame=%08X menuHandleFrame=%u menuRender=%u initScreenMenu=%u renderBlit=%u",
+              static_cast<unsigned>(reinterpret_cast<uintptr_t>(Gothic_II_Addon::gameMan)),
+              static_cast<unsigned>(reinterpret_cast<uintptr_t>(Gothic_II_Addon::ogame)),
+              static_cast<unsigned>(Gothic_II_Addon::g_menuHandleFrames),
+              static_cast<unsigned>(Gothic_II_Addon::g_menuRenders),
+              static_cast<unsigned>(Gothic_II_Addon::g_initScreenMenus),
+              static_cast<unsigned>(g_frames));
     AppendLog(buf);
   }
   return 0;

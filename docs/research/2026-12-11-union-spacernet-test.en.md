@@ -84,3 +84,10 @@ See the Polish report for details and next steps.
 - Confirmed in process: the thread entered its function (`state readout thread entered`), but for many seconds afterwards it wrote no `state gameMan=…` line. The game kept responding and reached the `Gothic II - 2.6 (fix)` window.
 - Hypothesis to check: the thread blocks inside the C runtime (`sprintf_s`/`fopen`), for example on a CRT lock held by another thread. Next: write via WinAPI (`CreateFileA`/`WriteFile`) and avoid `sprintf_s` in the readout thread.
 - Processes stopped; original game untouched.
+
+## Step 9: WinAPI logging (result: thread runs, still no state lines)
+
+- Log writes switched to WinAPI (`CreateFileA`/`WriteFile`), no C runtime. The `CreateThread` and `state readout thread entered` lines are written correctly.
+- Confirmed in process: even with WinAPI writes, the thread wrote no `state gameMan=…` line for tens of seconds. The CRT-lock hypothesis is rejected.
+- Remaining: the thread never reaches its `Sleep`/write loop, or `Sleep` does not return. Next check: create the thread after the first hook call (inside the game), not in `DllMain`.
+- Processes stopped; original game untouched.

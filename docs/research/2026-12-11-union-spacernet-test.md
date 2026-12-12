@@ -131,3 +131,10 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - **Potwierdzone w procesie:** wątek wszedł do funkcji (`state readout thread entered`), ale przez kilkanaście sekund po wejściu nie zapisał ani jednej linii `state gameMan=…`. Gra w tym czasie odpowiadała i doszła do okna `Gothic II - 2.6 (fix)`.
 - Hipoteza do sprawdzenia: wątek blokuje się w bibliotece C (`sprintf_s`/`fopen`), np. na blokadzie CRT trzymanej przez inny wątek. Następny krok: zapis przez WinAPI (`CreateFileA`/`WriteFile`) zamiast CRT w wątku odczytu oraz log bez `sprintf_s`.
 - Procesy zamknięte; oryginalna gra nietknięta.
+
+## Krok 9: log przez WinAPI (wynik: wątek działa, nadal brak linii stanu)
+
+- Zapis logu zmieniono na WinAPI (`CreateFileA`/`WriteFile`), bez CRT. Wpisy `CreateThread` i `state readout thread entered` pojawiają się poprawnie.
+- **Potwierdzone w procesie:** mimo zapisu przez WinAPI wątek nie zapisał linii `state gameMan=…` w ciągu kilkudziesięciu sekund. Hipoteza o blokadzie CRT jest odrzucona.
+- Pozostaje: wątek nie dochodzi do pętli `Sleep`/zapisu, albo `Sleep` nie wraca, np. przez zatrzymanie wątku przez loader albo przez silnik. Do sprawdzenia: wątek utworzony dopiero po pierwszym wywołaniu hooka (wewnątrz gry), a nie w `DllMain`.
+- Procesy zamknięte; oryginalna gra nietknięta.
