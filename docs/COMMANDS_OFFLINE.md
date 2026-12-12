@@ -580,6 +580,46 @@ Dodaje obiekt VOb dowolnej obsługiwanej klasy (w tym eksperymentalny oCNpc), z 
 - `parent_id` (string): Rodzic w hierarchii
 - `properties` (object): Właściwości klasy, np. {"range": 500} (patrz list_properties)
 
+## `diagnose_world`
+
+Diagnostyka świata z propozycjami napraw (pole fix = polecenie do wykonania; safe=true oznacza naprawę bez utraty informacji).
+
+- `session`* (string): Identyfikator sesji
+- `check_ground` (boolean): Sprawdź podłoże pod każdym obiektem (wolniejsze)
+- `waypoint_tolerance` (number): Odległość uznawana za bliskie waypointy (domyślnie 1.0)
+- `limit` (integer): Limit zgłoszeń (domyślnie 200)
+
+## `repair_world` [E]
+
+Stosuje naprawy z diagnose_world atomowo (w sesji edycji). Domyślnie tylko naprawy bezpieczne; codes zawęża do wybranych kodów.
+
+- `session`* (string): Identyfikator sesji
+- `codes` (any): Lista kodów zgłoszeń do naprawy (domyślnie wszystkie z naprawą)
+- `include_unsafe` (boolean): Zastosuj także naprawy niebezpieczne (safe=false)
+- `dry_run` (boolean): Tylko plan zmian
+- `waypoint_tolerance` (number): Tolerancja bliskich waypointów (domyślnie 1.0)
+
+## `scatter_objects` [E]
+
+Rozmieszcza obiekty na powierzchni siatki w obszarze: nachylenie, odstęp, kolizje, wyrównanie do normalnej; deterministyczne (seed). dry_run tylko planuje.
+
+- `session`* (string): Identyfikator sesji
+- `type`* (string): Nazwa typu VOb
+- `name_prefix`* (string): Prefiks nazw (dodawany _N)
+- `count`* (integer): Liczba obiektów (1..20000)
+- `area`* (object): {center:[x,z], radius} albo {min:[x,z], max:[x,z]}
+- `seed` (integer): Ziarno losowania (domyślnie 1)
+- `min_spacing` (number): Minimalny odstęp w XZ
+- `max_slope_deg` (number): Maksymalne nachylenie terenu w stopniach (domyślnie 35)
+- `offset_y` (number): Wysokość nad powierzchnią
+- `half_extents` (vec3 [x,y,z]): Połowy bboxa kandydata do testu kolizji z VObami (domyślnie bez testu)
+- `align_to_normal` (boolean): Oś góry = normalna powierzchni (domyślnie false)
+- `random_yaw` (boolean): Losowy obrót wokół osi góry (domyślnie true)
+- `visual` (string): Wizualizacja
+- `parent_id` (string): Rodzic
+- `properties` (object): Właściwości klasy
+- `dry_run` (boolean): Tylko plan, bez zmian
+
 ## `find_near`
 
 VOby w promieniu od punktu, posortowane od najbliższego (z polem distance).

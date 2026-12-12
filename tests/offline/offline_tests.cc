@@ -2520,7 +2520,7 @@ TEST_CASE("stage 8: batch cannot close the session it runs on, cross-session and
 	CHECK(api.execute({{"command", "world_summary"}, {"params", {{"session", a}}}})["ok"] == true);
 	// Zmiana innej sesji w atomowym wsadzie jest odrzucona.
 	auto r2 = api.execute({{"command", "batch"}, {"params", {{"atomic", true}, {"session", a},
-	    {"commands", json::array({json {{"command", "begin_edit"}, {"params", {{"session", b}}}}})}}}});
+	    {"commands", json::array({json {{"command", "remove_object"}, {"params", {{"session", b}, {"id", "vob:1"}}}}})}}}});
 	CHECK(r2["error"]["code"] == "cross_session_in_atomic_batch");
 	CHECK(api.execute({{"command", "world_summary"}, {"params", {{"session", b}}}})["result"]["in_edit"] == false);
 	// Zapis na dysk w dry_run jest odrzucony.
