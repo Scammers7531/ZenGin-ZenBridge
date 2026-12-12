@@ -2661,3 +2661,66 @@ TEST_CASE("stage 8: random editing sequences keep the world valid, undo restores
 		if (saved["ok"].get<bool>()) CHECK(saved["result"]["verification"]["differences"] == 0);
 	}
 }
+
+namespace {
+// Minimalny plik .DAT z kilkoma symbolami (format odczytywany przez ZenKit DaedalusScript::load).
+fs::path make_dat(const char* name, bool corrupt_count = false) {
+	std::string d;
+	auto u32 = [&](uint32_t v) { d.append(reinterpret_cast<const char*>(&v), 4); };
+	struct Sym { std::string name; uint32_t type; uint32_t flags; int32_t parent; };
+	std::vector<Sym> syms = {{"C_NPC", 4, 0, -1}, {"C_ITEM", 4, 0, -1}, {"C_PARTICLEFX", 4, 0, -1},
+	                         {"PC_HERO", 7, 1, 0}, {"ITMW_1H_SWORD", 7, 1, 1}, {"FIREFX", 7, 1, 2}, {"ZS_TALK", 5, 1, -1}};
+	d.push_back(2);                                    // wersja
+	u32(corrupt_count ? 0x7fffffffu : static_cast<uint32_t>(syms.size()));
+	for (size_t i = 0; i < syms.size(); ++i) u32(static_cast<uint32_t>(i)); // tablica sortowania (pomijana)
+	for (auto const& s : syms) {
+		u32(1);
+		d += s.name + "\n";
+		u32(0);                                           // vary
+		u32((1u) | (s.type << 12) | (s.flags << 16));     // count=1, typ, flagi (CONST=1)
+		for (int i = 0; i < 5; ++i) u32(0);
+		if (s.type == 4 || s.type == 7 || s.type == 5) u32(0); // class_offset / address
+		u32(static_cast<uint32_t>(s.parent));
+	}
+	u32(0); // rozmiar kodu
+	auto path = temp_dir() / name;
+	std::ofstream(path, std::ios::binary).write(d.data(), static_cast<std::streamsize>(d.size()));
+	return path;
+}
+} // namespace
+
+TEST_CASE("stage 8: Daedalus symbol catalog from a .DAT file and world script references") {
+	CommandApi api;
+	api.set_verifier_path(ZENBRIDGE_VERIFIER_EXE);
+	auto dat = make_dat("scripts.dat");
+	auto loaded = api.execute({{"command", "script_load"}, {"params", {{"path", dat.string()}}}});
+	REQUIRE(loaded["ok"] == true);
+	CHECK(loaded["result"]["symbols"] == 7);
+	CHECK(loaded["result"]["instances_by_class"]["C_NPC"] == 1);
+	auto found = api.execute({{"command", "script_find"}, {"params", {{"class_name", "c_item"}}}});
+	REQUIRE(found["result"]["items"].size() == 1);
+	CHECK(found["result"]["items"][0]["name"] == "ITMW_1H_SWORD");
+	CHECK(api.execute({{"command", "script_find"}, {"params", {{"type", "FUNCTION"}}}})["result"]["matched"] == 1);
+
+	auto ses = api.execute({{"command", "open_world"}, {"params", {{"path", make_fixture("scriptref.zen").string()}}}})["result"]["session"].get<std::string>();
+	api.execute({{"command", "begin_edit"}, {"params", {{"session", ses}}}});
+	auto add = [&](const char* type, const char* name, json props, const char* visual = nullptr) {
+		json p {{"session", ses}, {"type", type}, {"name", name}, {"position", {0, 0, 0}}, {"properties", props}};
+		if (visual) p["visual"] = visual;
+		return api.execute({{"command", "add_object"}, {"params", p}});
+	};
+	REQUIRE(add("oCItem", "I_OK", {{"instance", "ITMW_1H_SWORD"}})["ok"] == true);
+	REQUIRE(add("oCItem", "I_BAD", {{"instance", "ITMW_NOPE"}})["ok"] == true);
+	REQUIRE(add("zCVob", "FX_OK", json::object(), "FIREFX.PFX")["ok"] == true);
+	REQUIRE(add("zCVob", "FX_BAD", json::object(), "GHOSTFX.PFX")["ok"] == true);
+	REQUIRE(add("oCTriggerScript", "TS_BAD", {{"function", "NO_SUCH_FUNC"}})["ok"] == true);
+	auto check = api.execute({{"command", "check_world_scripts"}, {"params", {{"session", ses}}}});
+	REQUIRE(check["ok"] == true);
+	CHECK(check["result"]["missing_count"] == 3);
+
+	// Błędy: brak katalogu, uszkodzony plik, nieistniejący plik.
+	CommandApi fresh;
+	CHECK(fresh.execute({{"command", "script_find"}, {"params", json::object()}})["error"]["code"] == "scripts_not_loaded");
+	CHECK(api.execute({{"command", "script_load"}, {"params", {{"path", make_dat("bad.dat", true).string()}}}})["error"]["code"] == "script_invalid");
+	CHECK(api.execute({{"command", "script_load"}, {"params", {{"path", (temp_dir() / "none.dat").string()}}}})["error"]["code"] == "script_not_found");
+}

@@ -1,0 +1,128 @@
+#include "offline/script_catalog.hh"
+
+#include "offline/errors.hh"
+
+#include <zenkit/DaedalusScript.hh>
+#include <zenkit/Stream.hh>
+
+#include <algorithm>
+#include <cctype>
+
+namespace zenbridge::offline {
+
+using json = nlohmann::json;
+
+namespace {
+std::string upper(std::string s) {
+	std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+	return s;
+}
+const char* type_name(zenkit::DaedalusDataType t) {
+	using T = zenkit::DaedalusDataType;
+	switch (t) {
+	case T::VOID: return "VOID";
+	case T::FLOAT: return "FLOAT";
+	case T::INT: return "INT";
+	case T::STRING: return "STRING";
+	case T::CLASS: return "CLASS";
+	case T::FUNCTION: return "FUNCTION";
+	case T::PROTOTYPE: return "PROTOTYPE";
+	case T::INSTANCE: return "INSTANCE";
+	}
+	return "UNKNOWN";
+}
+} // namespace
+
+ScriptCatalog ScriptCatalog::load(const std::filesystem::path& path, std::uintmax_t max_bytes) {
+	std::error_code ec;
+	if (!std::filesystem::is_regular_file(path, ec)) {
+		throw OfflineError("script_not_found", "plik skryptów nie istnieje", {{"path", path.string()}});
+	}
+	auto size = std::filesystem::file_size(path, ec);
+	if (ec || size < 9 || size > max_bytes) {
+		throw OfflineError("script_invalid", "rozmiar pliku skryptów poza dopuszczalnym zakresem", {{"path", path.string()}, {"bytes", size}});
+	}
+	// Przed parsowaniem sprawdzamy liczbę symboli względem rozmiaru pliku (każdy symbol zajmuje wiele bajtów).
+	{
+		auto r = zenkit::Read::from(path);
+		if (!r) throw OfflineError("script_not_found", "nie można otworzyć pliku skryptów", {{"path", path.string()}});
+		(void) r->read_ubyte();
+		auto count = r->read_uint();
+		if (static_cast<std::uint64_t>(count) * 24ull > size) {
+			throw OfflineError("script_invalid", "liczba symboli niezgodna z rozmiarem pliku", {{"path", path.string()}, {"symbols", count}});
+		}
+	}
+	ScriptCatalog c;
+	c.path_ = path;
+	try {
+		auto r = zenkit::Read::from(path);
+		zenkit::DaedalusScript script;
+		script.load(r.get());
+		auto const& syms = script.symbols();
+		c.symbols_.reserve(syms.size());
+		for (size_t i = 0; i < syms.size(); ++i) {
+			auto const& s = syms[i];
+			ScriptSymbolInfo info;
+			info.name = s.name();
+			info.type = type_name(s.type());
+			info.member = s.is_member();
+			info.constant = s.is_const();
+			if (s.type() == zenkit::DaedalusDataType::INSTANCE || s.type() == zenkit::DaedalusDataType::PROTOTYPE) {
+				// Instancja może dziedziczyć po prototypie; szukamy klasy w łańcuchu rodziców (maks. 8 kroków).
+				auto p = static_cast<std::int32_t>(s.parent());
+				for (int depth = 0; depth < 8 && p >= 0 && static_cast<size_t>(p) < syms.size(); ++depth) {
+					auto const& ps = syms[static_cast<size_t>(p)];
+					info.parent = ps.name();
+					if (ps.type() == zenkit::DaedalusDataType::CLASS) break;
+					p = static_cast<std::int32_t>(ps.parent());
+				}
+			}
+			c.by_name_.emplace(upper(info.name), c.symbols_.size());
+			c.symbols_.push_back(std::move(info));
+		}
+	} catch (OfflineError const&) {
+		throw;
+	} catch (std::exception const& e) {
+		throw OfflineError("script_invalid", "nie udało się odczytać pliku skryptów", {{"path", path.string()}, {"error", e.what()}});
+	}
+	return c;
+}
+
+json ScriptCatalog::summary() const {
+	std::map<std::string, size_t> types, classes;
+	for (auto const& s : symbols_) {
+		types[s.type]++;
+		if (s.type == "INSTANCE" && !s.parent.empty()) classes[s.parent]++;
+	}
+	return json {{"path", path_.string()}, {"symbols", symbols_.size()}, {"by_type", types}, {"instances_by_class", classes}};
+}
+
+json ScriptCatalog::find(const std::string& class_name, const std::string& type, const std::string& name_contains, size_t limit,
+                         size_t offset) const {
+	auto cls = upper(class_name), ty = upper(type), nc = upper(name_contains);
+	json items = json::array();
+	size_t matched = 0;
+	for (auto const& s : symbols_) {
+		if (!cls.empty() && upper(s.parent) != cls) continue;
+		if (!ty.empty() && s.type != ty) continue;
+		if (!nc.empty() && upper(s.name).find(nc) == std::string::npos) continue;
+		if (s.member) continue; // składowe klas (C_NPC.NAME itd.) pomijamy
+		if (matched++ < offset) continue;
+		if (items.size() < limit) items.push_back({{"name", s.name}, {"type", s.type}, {"parent", s.parent}});
+	}
+	return json {{"matched", matched}, {"items", items}};
+}
+
+bool ScriptCatalog::has_instance_of(const std::string& name, const std::string& class_name) const {
+	auto it = by_name_.find(upper(name));
+	if (it == by_name_.end()) return false;
+	auto const& s = symbols_[it->second];
+	return s.type == "INSTANCE" && upper(s.parent) == upper(class_name);
+}
+
+bool ScriptCatalog::has_function(const std::string& name) const {
+	auto it = by_name_.find(upper(name));
+	return it != by_name_.end() && symbols_[it->second].type == "FUNCTION";
+}
+
+} // namespace zenbridge::offline

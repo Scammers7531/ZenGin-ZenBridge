@@ -1,0 +1,43 @@
+// ZenBridge offline – katalog symboli skryptów Daedalus (plik .DAT, np. GOTHIC.DAT) przez ZenKit.
+// Tylko odczyt symboli (bez maszyny wirtualnej): nazwy instancji, klasy, funkcje. Służy do sprawdzania referencji
+// świata do skryptów (instancje przedmiotów/NPC, funkcje wyzwalaczy, efekty cząsteczkowe).
+#pragma once
+
+#include <nlohmann/json.hpp>
+
+#include <filesystem>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace zenbridge::offline {
+
+struct ScriptSymbolInfo {
+	std::string name;
+	std::string type;        // CLASS, INSTANCE, FUNCTION, PROTOTYPE, INT, FLOAT, STRING, ...
+	std::string parent;      // nazwa klasy (dla instancji) lub pusta
+	bool member = false;
+	bool constant = false;
+};
+
+class ScriptCatalog {
+public:
+	/// Wczytuje plik .DAT; wyjątek OfflineError przy błędzie (rozmiar, uszkodzenie).
+	static ScriptCatalog load(const std::filesystem::path& path, std::uintmax_t max_bytes = 256ull << 20);
+
+	[[nodiscard]] const std::filesystem::path& path() const { return path_; }
+	[[nodiscard]] size_t size() const { return symbols_.size(); }
+	[[nodiscard]] nlohmann::json summary() const;
+	/// Wyszukiwanie: class_name (np. C_NPC) filtruje instancje tej klasy; type filtruje typ symbolu.
+	[[nodiscard]] nlohmann::json find(const std::string& class_name, const std::string& type, const std::string& name_contains,
+	                                  size_t limit, size_t offset) const;
+	[[nodiscard]] bool has_instance_of(const std::string& name, const std::string& class_name) const;
+	[[nodiscard]] bool has_function(const std::string& name) const;
+
+private:
+	std::filesystem::path path_;
+	std::vector<ScriptSymbolInfo> symbols_;
+	std::map<std::string, size_t> by_name_; // nazwa wielkimi literami
+};
+
+} // namespace zenbridge::offline

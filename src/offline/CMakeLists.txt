@@ -12,6 +12,8 @@ add_library(zenbridge_offline
   waynet_analysis.cc
   asset_catalog.hh
   asset_catalog.cc
+  script_catalog.hh
+  script_catalog.cc
   world_session.hh
   world_session.cc
   command_api.hh

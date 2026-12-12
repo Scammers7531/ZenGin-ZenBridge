@@ -805,9 +805,32 @@ EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osob
 - `session`* (string): Identyfikator sesji
 - `output`* (string): Nowa ścieżka pliku .ZEN
 - `enabled`* (boolean): Musi być true, aby zapis został wykonany
-- `backup_dir` (string): Katalog kopii zapasowej pliku źródłowego (kopia i suma kontrolna przed zapisem)
+- `backup_dir` (string): Katalog kopii zapasowej pliku źródłowego (kopia obowiązkowa; domyślnie zenbridge_backups obok pliku wynikowego)
 - `format` (string): binary (domyślnie) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)
 - `allow_class_loss` (boolean): Zezwól na zapis mimo pominiętych nieznanych klas obiektów (utrata danych; domyślnie false)
+
+## `script_load`
+
+Wczytuje symbole skryptów Daedalus z pliku .DAT (np. GOTHIC.DAT; tylko odczyt, bez maszyny wirtualnej).
+
+- `path`* (string): Ścieżka do pliku .DAT
+
+## `script_find`
+
+Wyszukuje symbole skryptów: instancje klasy (np. C_NPC, C_ITEM, C_PARTICLEFX), funkcje itd. (wymaga script_load).
+
+- `class_name` (string): Klasa instancji, np. C_ITEM
+- `type` (string): Typ symbolu: INSTANCE, FUNCTION, CLASS, ...
+- `name_contains` (string): Fragment nazwy (bez wielkości liter)
+- `limit` (integer): Limit (domyślnie 100, maks. 5000)
+- `offset` (integer): Pominięte wyniki
+
+## `check_world_scripts`
+
+Sprawdza referencje świata do skryptów: instancje przedmiotów/NPC, funkcje wyzwalaczy i obiektów, efekty PFX (wymaga script_load).
+
+- `session`* (string): Identyfikator sesji
+- `limit` (integer): Limit zgłoszeń (domyślnie 200)
 
 ## `compare_worlds`
 

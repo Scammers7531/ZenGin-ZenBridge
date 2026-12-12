@@ -895,6 +895,33 @@ std::shared_ptr<zenkit::Visual> make_visual_for(const std::string& name) {
 
 } // namespace
 
+json WorldSession::script_references() const {
+	struct Ref { const char* prop; const char* expect; };
+	static const Ref kRefs[] = {{"instance", "C_ITEM"}, {"npc_instance", "C_NPC"}, {"pfx_name", "C_PARTICLEFX"},
+	                            {"start_ai_state", "FUNCTION"}, {"function", "FUNCTION"}, {"condition_function", "FUNCTION"},
+	                            {"on_state_change_function", "FUNCTION"}};
+	json out = json::array();
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		auto id = id_of(&o);
+		for (auto const* cp : class_properties_for(o)) {
+			for (auto const& r : kRefs) {
+				if (cp->name != r.prop || cp->kind != PropKind::String) continue;
+				auto v = cp->get(o);
+				if (v.is_string() && !v.get<std::string>().empty()) {
+					out.push_back({{"id", id}, {"property", cp->name}, {"value", v}, {"expect", r.expect}});
+				}
+			}
+		}
+		// Wizualizacja efektu cząsteczkowego: nazwa pliku PFX to nazwa instancji C_PARTICLEFX.
+		if (o.visual && o.visual->type == zenkit::VisualType::PARTICLE_EFFECT && !o.visual->name.empty()) {
+			auto n = o.visual->name;
+			if (auto dot = n.rfind('.'); dot != std::string::npos) n.resize(dot);
+			out.push_back({{"id", id}, {"property", "visual"}, {"value", n}, {"expect", "C_PARTICLEFX"}});
+		}
+	});
+	return out;
+}
+
 json WorldSession::light_presets() const {
 	json items = json::array();
 	std::map<std::string, size_t> usage;

@@ -156,6 +156,9 @@ public:
 	/// Przypisuje wielokątom inny materiał (jeden krok undo).
 	nlohmann::json set_polygon_material(const std::vector<size_t>& polygons, size_t material);
 	// --- Presety świateł (biblioteka po stronie ZenBridge; nie jest to plik presetów silnika) ---
+	/// Referencje VObów do skryptów Daedalus (instancje przedmiotów/NPC, funkcje, efekty cząsteczkowe):
+	/// lista {id, property, value, expect}; expect to klasa instancji (C_ITEM, C_NPC, C_PARTICLEFX) albo FUNCTION.
+	[[nodiscard]] nlohmann::json script_references() const;
 	[[nodiscard]] nlohmann::json light_presets() const;
 	/// Tworzy preset z istniejącego światła (`from_id`) albo z wartości domyślnych + `overrides`.
 	nlohmann::json light_preset_create(const std::string& name, const std::optional<std::string>& from_id, const nlohmann::json& overrides);

@@ -874,6 +874,45 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).save_experimental(p.str("output"), bd, fmt == "ascii");
 	    });
 
+	add("script_load", "Wczytuje symbole skryptów Daedalus z pliku .DAT (np. GOTHIC.DAT; tylko odczyt, bez maszyny wirtualnej).",
+	    {req("path", S, "Ścieżka do pliku .DAT")}, false, false, [](CommandApi& api, const Params& p) {
+		    api.set_scripts(ScriptCatalog::load(p.str("path")));
+		    return api.scripts()->summary();
+	    });
+
+	add("script_find", "Wyszukuje symbole skryptów: instancje klasy (np. C_NPC, C_ITEM, C_PARTICLEFX), funkcje itd. (wymaga script_load).",
+	    {opt("class_name", S, "Klasa instancji, np. C_ITEM"), opt("type", S, "Typ symbolu: INSTANCE, FUNCTION, CLASS, ..."),
+	     opt("name_contains", S, "Fragment nazwy (bez wielkości liter)"), opt("limit", I, "Limit (domyślnie 100, maks. 5000)"),
+	     opt("offset", I, "Pominięte wyniki")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    if (!api.scripts()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
+		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 5000));
+		    auto offset = static_cast<size_t>(std::max<int64_t>(p.integer("offset", 0), 0));
+		    return api.scripts()->find(p.opt_str("class_name").value_or(""), p.opt_str("type").value_or(""),
+		                               p.opt_str("name_contains").value_or(""), limit, offset);
+	    });
+
+	add("check_world_scripts", "Sprawdza referencje świata do skryptów: instancje przedmiotów/NPC, funkcje wyzwalaczy i obiektów, efekty PFX (wymaga script_load).",
+	    {req("session", S, "Identyfikator sesji"), opt("limit", I, "Limit zgłoszeń (domyślnie 200)")}, false, false,
+	    [](CommandApi& api, const Params& p) {
+		    if (!api.scripts()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
+		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 200), 1, 100000));
+		    auto refs = api.session(p).script_references();
+		    json missing = json::array();
+		    size_t checked = 0, missing_total = 0;
+		    for (auto const& r : refs) {
+			    ++checked;
+			    auto name = r["value"].get<std::string>();
+			    auto expect = r["expect"].get<std::string>();
+			    bool ok = expect == "FUNCTION" ? api.scripts()->has_function(name) : api.scripts()->has_instance_of(name, expect);
+			    if (!ok) {
+				    ++missing_total;
+				    if (missing.size() < limit) missing.push_back(r);
+			    }
+		    }
+		    return json {{"checked", checked}, {"missing_count", missing_total}, {"missing", missing}};
+	    });
+
 	add("compare_worlds", "Porównuje dwa światy (tylko odczyt): typy, nazwy, pozycje, WayNet, geometria.",
 	    {req("path_a", S, "Pierwszy plik .ZEN"), req("path_b", S, "Drugi plik .ZEN")}, false, false,
 	    [](CommandApi&, const Params& p) {

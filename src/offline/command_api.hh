@@ -3,6 +3,7 @@
 #pragma once
 
 #include "offline/asset_catalog.hh"
+#include "offline/script_catalog.hh"
 #include "offline/world_session.hh"
 
 #include <nlohmann/json.hpp>
@@ -110,6 +111,8 @@ public:
 	nlohmann::json run_batch(const nlohmann::json& commands, bool stop_on_error, bool atomic,
 	                         const std::optional<std::string>& session_id, bool dry_run);
 	AssetCatalog& assets() { return assets_; }
+	[[nodiscard]] const std::optional<ScriptCatalog>& scripts() const { return scripts_; }
+	void set_scripts(ScriptCatalog c) { scripts_ = std::move(c); }
 	[[nodiscard]] const std::vector<nlohmann::json>& journal() const { return journal_; }
 	[[nodiscard]] const std::map<std::string, std::unique_ptr<WorldSession>>& session_map() const { return sessions_; }
 	[[nodiscard]] const std::vector<CommandSpec>& commands() const { return commands_; }
@@ -118,6 +121,7 @@ private:
 	std::vector<CommandSpec> commands_;
 	std::map<std::string, std::unique_ptr<WorldSession>> sessions_;
 	AssetCatalog assets_;
+	std::optional<ScriptCatalog> scripts_;
 	uint64_t next_session_ = 1;
 	std::filesystem::path verifier_;
 	std::vector<nlohmann::json> journal_;
