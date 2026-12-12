@@ -104,8 +104,15 @@ public:
 		float min_spacing = 0, max_slope_deg = 35, offset_y = 0;
 		std::array<float, 3> half_extents {0, 0, 0}; // połowy bboxa kandydata do testu kolizji (0 = pomiń)
 		bool align_to_normal = false, random_yaw = true, dry_run = false;
+		float min_radius = 0;                              // koło: pierścień (obozowisko wokół środka)
+		bool face_center = false;                          // koło: obiekty zwrócone ku środkowi (kierunek "at")
+		std::vector<std::array<float, 3>> avoid_discs;     // {x, z, promień}: zabronione dyski XZ (inne warstwy)
 	};
 	nlohmann::json scatter_objects(const ScatterParams& params);
+	/// Proceduralne zaludnianie obszaru według reguł: warstwy (np. drzewa, krzaki, obozowisko) z zestawami zasobów (wagi),
+	/// odstępami, nachyleniem, unikaniem innych warstw i pierścieniem wokół środka. Deterministyczne; dry_run planuje.
+	/// Atomowe (jedno cofnięcie). Spec: patrz polecenie populate_region.
+	nlohmann::json populate_region(const nlohmann::json& spec);
 	/// Diagnostyka świata z propozycjami napraw: lista {severity, code, id, message, fix:{command, params, safe}|null}.
 	/// Naprawy są poleceniami API (bez parametru session) do wykonania w sesji edycji (patrz repair_world).
 	[[nodiscard]] nlohmann::json diagnose(bool check_ground, float waypoint_tolerance, size_t limit) const;

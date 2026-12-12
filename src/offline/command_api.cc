@@ -846,6 +846,16 @@ std::vector<CommandSpec> build_commands() {
 		        static_cast<size_t>(std::max<int64_t>(p.integer("max_points", 500), 0)), p.boolean("apply", false));
 	    });
 
+	add("populate_region", "Proceduralne zaludnianie obszaru według reguł: warstwy (las, krzaki, obozowisko) z zestawami zasobów i wagami, odstępami, nachyleniem, unikaniem innych warstw, pierścieniem wokół środka. Deterministyczne (seed); dry_run planuje; jedno cofnięcie.",
+	    {req("session", S, "Identyfikator sesji"),
+	     req("area", O, "{center:[x,z], radius, min_radius?} albo {min:[x,z], max:[x,z]}"),
+	     req("layers", A, "Warstwy kolejno: {name, count, assets:[{visual, weight?, properties?}], type?, min_spacing?, max_slope_deg?, half_extents?, offset_y?, align_to_normal?, random_yaw?, face_center?, min_radius?, avoid?:[{layer, distance}], parent_id?, properties?}"),
+	     opt("seed", I, "Ziarno (domyślnie 1)"), opt("dry_run", B, "Tylko plan, bez zmian")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    json spec {{"area", p.raw("area")}, {"layers", p.raw("layers")}, {"seed", p.integer("seed", 1)}, {"dry_run", p.boolean("dry_run", false)}};
+		    return api.session(p).populate_region(spec);
+	    });
+
 	add("find_near", "VOby w promieniu od punktu, posortowane od najbliższego (z polem distance).",
 	    {req("session", S, "Identyfikator sesji"), req("center", V, "Środek"), req("radius", N, "Promień"),
 	     opt("type", S, "Typ VOb"), opt("limit", I, "Maks. wyników (domyślnie 100)")},

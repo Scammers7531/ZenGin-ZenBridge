@@ -3060,6 +3060,8 @@ json WorldSession::scatter_objects(const ScatterParams& sp) {
 	if (sp.min_spacing < 0 || sp.max_slope_deg < 0 || sp.max_slope_deg > 90) throw OfflineError("invalid_params", "min_spacing >= 0, max_slope_deg 0..90");
 	for (float x : sp.half_extents) if (!(x >= 0) || !std::isfinite(x)) throw OfflineError("invalid_params", "half_extents >= 0");
 	if (sp.circle && !(sp.area_b[0] > 0)) throw OfflineError("invalid_params", "promień obszaru musi być > 0");
+	if (!(sp.min_radius >= 0) || !std::isfinite(sp.min_radius) || (sp.circle && sp.min_radius >= sp.area_b[0])) throw OfflineError("invalid_params", "min_radius: 0 <= min_radius < promień");
+	for (auto const& d : sp.avoid_discs) for (float f : d) if (!std::isfinite(f)) throw OfflineError("invalid_params", "avoid_discs musi być skończone");
 	if (!sp.circle && (sp.area_b[0] <= sp.area_a[0] || sp.area_b[1] <= sp.area_a[1])) throw OfflineError("invalid_params", "prostokąt: max musi być > min");
 	if (world_->world_mesh.vertices.empty()) throw OfflineError("no_geometry", "świat nie ma geometrii siatki");
 	float top = -1e30f;
@@ -3081,7 +3083,7 @@ json WorldSession::scatter_objects(const ScatterParams& sp) {
 		++attempts;
 		float x, z;
 		if (sp.circle) {
-			float ang = uni(0, 6.2831853f), r = sp.area_b[0] * std::sqrt(uni(0, 1));
+			float ang = uni(0, 6.2831853f), r = std::sqrt(sp.min_radius * sp.min_radius + (sp.area_b[0] * sp.area_b[0] - sp.min_radius * sp.min_radius) * uni(0, 1));
 			x = sp.area_a[0] + r * std::cos(ang);
 			z = sp.area_a[1] + r * std::sin(ang);
 		} else {
@@ -3103,6 +3105,10 @@ json WorldSession::scatter_objects(const ScatterParams& sp) {
 			float dx = p.pos[0] - x, dz = p.pos[2] - z;
 			if (dx * dx + dz * dz < sp.min_spacing * sp.min_spacing) { spaced = false; break; }
 		}
+		for (auto const& d : sp.avoid_discs) {
+			float dx = d[0] - x, dz = d[1] - z;
+			if (dx * dx + dz * dz < d[2] * d[2]) { spaced = false; break; }
+		}
 		if (!spaced) { ++rejected_spacing; continue; }
 		if (!boxes.empty()) {
 			zenkit::AxisAlignedBoundingBox cand;
@@ -3116,6 +3122,7 @@ json WorldSession::scatter_objects(const ScatterParams& sp) {
 		// Baza obrotu: oś Y (up) = normalna albo (0,1,0); oś "at" = kierunek obrotu wokół Y (losowy lub +Z) rzutowany na płaszczyznę.
 		std::array<float, 3> up = sp.align_to_normal ? n : std::array<float, 3> {0, 1, 0};
 		float yaw = sp.random_yaw ? uni(0, 6.2831853f) : 0.0f;
+		if (sp.face_center && sp.circle) yaw = std::atan2(sp.area_a[0] - x, sp.area_a[1] - z);
 		std::array<float, 3> at {std::sin(yaw), 0, std::cos(yaw)};
 		float d = at[0] * up[0] + at[1] * up[1] + at[2] * up[2];
 		for (int i = 0; i < 3; ++i) at[static_cast<size_t>(i)] -= d * up[static_cast<size_t>(i)];
@@ -3128,7 +3135,7 @@ json WorldSession::scatter_objects(const ScatterParams& sp) {
 		if (boxes.empty() && false) break;
 	}
 	json items = json::array();
-	for (auto const& p : plan) items.push_back({{"position", p.pos}, {"slope_deg", p.slope}});
+	for (auto const& p : plan) items.push_back({{"position", p.pos}, {"rotation", p.rot}, {"slope_deg", p.slope}});
 	json stats {{"requested", sp.count}, {"placed", plan.size()}, {"attempts", attempts}, {"rejected_slope", rejected_slope},
 	            {"rejected_spacing", rejected_spacing}, {"rejected_collision", rejected_collision}, {"no_ground", no_ground}};
 	if (sp.dry_run) return json {{"dry_run", true}, {"stats", stats}, {"planned", items}};
@@ -3143,6 +3150,147 @@ json WorldSession::scatter_objects(const ScatterParams& sp) {
 		return json::object();
 	});
 	return json {{"stats", stats}, {"ids", ids}};
+}
+
+json WorldSession::populate_region(const json& spec) {
+	auto bad = [](const std::string& m, json d = json::object()) { return OfflineError("invalid_params", m, std::move(d)); };
+	if (!spec.is_object()) throw bad("spec musi być obiektem");
+	bool dry = spec.value("dry_run", false);
+	if (!dry) require_edit("populate_region");
+	if (!spec.contains("area") || !spec["area"].is_object()) throw bad("spec.area jest wymagane");
+	if (!spec.contains("layers") || !spec["layers"].is_array() || spec["layers"].empty() || spec["layers"].size() > 20) throw bad("spec.layers: 1..20 warstw");
+	auto const& area = spec["area"];
+	auto num = [&](const json& j, const char* k, float def) -> float {
+		if (!j.contains(k)) return def;
+		if (!j[k].is_number()) throw bad(std::string(k) + " musi być liczbą");
+		return j[k].get<float>();
+	};
+	auto pair2 = [&](const json& j, const char* k) -> std::array<float, 2> {
+		if (!j.contains(k) || !j[k].is_array() || j[k].size() != 2 || !j[k][0].is_number() || !j[k][1].is_number()) throw bad(std::string("area.") + k + " musi być [x,z]");
+		return {j[k][0].get<float>(), j[k][1].get<float>()};
+	};
+	std::array<float, 2> a {}, b {};
+	bool circle = area.contains("center");
+	float area_min_radius = num(area, "min_radius", 0);
+	if (circle) { a = pair2(area, "center"); b = {num(area, "radius", 0), 0}; }
+	else { a = pair2(area, "min"); b = pair2(area, "max"); }
+	unsigned base_seed = static_cast<unsigned>(spec.value("seed", 1));
+	struct Item { std::string type, visual, parent; json props; std::array<float, 3> pos; std::array<float, 9> rot; std::string name; };
+	std::vector<Item> items;
+	std::map<std::string, std::vector<std::array<float, 2>>> placed_by_layer;
+	std::set<std::string> layer_names;
+	json report = json::array();
+	size_t total_requested = 0;
+	size_t li = 0;
+	for (auto const& L : spec["layers"]) {
+		if (!L.is_object() || !L.contains("name") || !L["name"].is_string()) throw bad("każda warstwa wymaga pola name");
+		std::string lname = L["name"].get<std::string>();
+		if (lname.empty() || lname.size() > 60 || !layer_names.insert(lname).second) throw bad("nazwa warstwy: 1..60 znaków, unikalna", {{"layer", lname}});
+		if (!L.contains("assets") || !L["assets"].is_array() || L["assets"].empty() || L["assets"].size() > 50) throw bad("warstwa wymaga assets (1..50)", {{"layer", lname}});
+		int64_t count = L.contains("count") && L["count"].is_number_integer() ? L["count"].get<int64_t>() : 0;
+		if (count < 1 || count > 20000) throw bad("warstwa: count 1..20000", {{"layer", lname}});
+		total_requested += static_cast<size_t>(count);
+		if (total_requested > 50000) throw bad("łącznie najwyżej 50000 obiektów");
+		std::string type = L.value("type", std::string("zCVob"));
+		float min_spacing = num(L, "min_spacing", 0);
+		std::vector<std::array<float, 3>> discs;
+		if (L.contains("avoid")) {
+			if (!L["avoid"].is_array()) throw bad("avoid musi być tablicą {layer, distance}", {{"layer", lname}});
+			for (auto const& av : L["avoid"]) {
+				if (!av.is_object() || !av.contains("layer") || !av["layer"].is_string() || !av.contains("distance") || !av["distance"].is_number())
+					throw bad("avoid: {layer, distance}", {{"layer", lname}});
+				auto it = placed_by_layer.find(av["layer"].get<std::string>());
+				if (it == placed_by_layer.end()) throw OfflineError("unknown_layer", "avoid wskazuje warstwę, która nie występuje wcześniej", {{"layer", lname}, {"avoid", av["layer"]}});
+				float dist = av["distance"].get<float>();
+				for (auto const& pt : it->second) discs.push_back({pt[0], pt[1], dist});
+			}
+		}
+		// Podział liczby obiektów na zasoby wg wag (metoda największej reszty; deterministyczny).
+		auto const& assets = L["assets"];
+		std::vector<double> w;
+		double wsum = 0;
+		for (auto const& as : assets) {
+			double wt = as.is_object() && as.contains("weight") && as["weight"].is_number() ? as["weight"].get<double>() : 1.0;
+			if (!(wt > 0) || !std::isfinite(wt)) throw bad("waga zasobu musi być > 0", {{"layer", lname}});
+			w.push_back(wt);
+			wsum += wt;
+		}
+		std::vector<size_t> alloc(w.size(), 0);
+		std::vector<std::pair<double, size_t>> rem;
+		size_t given = 0;
+		for (size_t i = 0; i < w.size(); ++i) {
+			double exact = static_cast<double>(count) * w[i] / wsum;
+			alloc[i] = static_cast<size_t>(std::floor(exact));
+			given += alloc[i];
+			rem.push_back({exact - std::floor(exact), i});
+		}
+		std::stable_sort(rem.begin(), rem.end(), [](auto const& x, auto const& y) { return x.first > y.first; });
+		for (size_t k = 0; given < static_cast<size_t>(count); ++k, ++given) ++alloc[rem[k % rem.size()].second];
+		json asset_report = json::array();
+		size_t layer_placed = 0;
+		for (size_t ai = 0; ai < assets.size(); ++ai) {
+			auto const& as = assets[ai];
+			if (!as.is_object()) throw bad("zasób musi być obiektem {visual, weight, properties}", {{"layer", lname}});
+			if (alloc[ai] == 0) { asset_report.push_back({{"visual", as.value("visual", "")}, {"requested", 0}, {"placed", 0}}); continue; }
+			ScatterParams sp;
+			sp.type = type;
+			sp.name_prefix = lname;
+			sp.count = alloc[ai];
+			sp.seed = base_seed * 7919u + static_cast<unsigned>(li) * 131u + static_cast<unsigned>(ai);
+			sp.circle = circle;
+			sp.area_a = a;
+			sp.area_b = b;
+			sp.min_radius = L.contains("min_radius") ? num(L, "min_radius", 0) : area_min_radius;
+			sp.min_spacing = min_spacing;
+			sp.max_slope_deg = num(L, "max_slope_deg", 35);
+			sp.offset_y = num(L, "offset_y", 0);
+			if (L.contains("half_extents")) {
+				auto const& he = L["half_extents"];
+				if (!he.is_array() || he.size() != 3) throw bad("half_extents musi być [x,y,z]", {{"layer", lname}});
+				for (size_t k = 0; k < 3; ++k) sp.half_extents[k] = he[k].get<float>();
+			}
+			sp.align_to_normal = L.value("align_to_normal", false);
+			sp.random_yaw = L.value("random_yaw", true);
+			sp.face_center = L.value("face_center", false);
+			sp.dry_run = true;
+			sp.avoid_discs = discs;
+			if (min_spacing > 0) for (auto const& pt : placed_by_layer[lname]) sp.avoid_discs.push_back({pt[0], pt[1], min_spacing});
+			sp.properties = as.contains("properties") ? as["properties"] : (L.contains("properties") ? L["properties"] : json::object());
+			auto plan = scatter_objects(sp);
+			size_t n = 0;
+			for (auto const& it : plan["planned"]) {
+				Item item;
+				item.type = type;
+				item.visual = as.value("visual", std::string());
+				item.parent = L.value("parent_id", std::string());
+				item.props = sp.properties;
+				for (size_t k = 0; k < 3; ++k) item.pos[k] = it["position"][k].get<float>();
+				for (size_t k = 0; k < 9; ++k) item.rot[k] = it["rotation"][k].get<float>();
+				item.name = lname + "_" + std::to_string(layer_placed + n);
+				placed_by_layer[lname].push_back({item.pos[0], item.pos[2]});
+				items.push_back(std::move(item));
+				++n;
+			}
+			layer_placed += n;
+			asset_report.push_back({{"visual", as.value("visual", "")}, {"requested", alloc[ai]}, {"placed", n}, {"stats", plan["stats"]}});
+		}
+		placed_by_layer[lname]; // warstwa istnieje także bez obiektów
+		report.push_back({{"name", lname}, {"requested", count}, {"placed", layer_placed}, {"assets", asset_report}});
+		++li;
+	}
+	json ids = json::array();
+	if (!dry) {
+		atomically([&]() {
+			for (auto const& it : items) {
+				auto r = add_object(it.type, it.name, it.pos, it.rot, it.visual.empty() ? std::nullopt : std::optional<std::string>(it.visual),
+				                    it.parent.empty() ? std::nullopt : std::optional<std::string>(it.parent), it.props);
+				ids.push_back(r["id"]);
+			}
+			return json::object();
+		});
+	}
+	return json {{"dry_run", dry}, {"layers", report}, {"total_placed", items.size()}, {"total_requested", total_requested}, {"ids", ids},
+	             {"note", "rotacja i wyrównanie do powierzchni to hipoteza (konwencja ZenGin); obiekty nie mają skali; kolizje z VObami liczone tylko gdy half_extents > 0"}};
 }
 
 json WorldSession::diagnose(bool check_ground, float waypoint_tolerance, size_t limit) const {

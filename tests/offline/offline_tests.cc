@@ -3159,3 +3159,44 @@ TEST_CASE("stage 10: navigation_analysis finds islands and steep slopes; suggest
 	CHECK(s->fingerprint() == before); // jedno cofnięcie wycofuje całą propozycję
 	CHECK_THROWS_AS(s->suggest_waypoints({0, 0}, {1000, 1000}, 100.0f, 45.0f, 50.0f, 180.0f, 1, 300.0f, 480.0f, 4, 6, "", 100, false), OfflineError);
 }
+
+TEST_CASE("stage 10: populate_region builds layered, weighted, rule-based placements; deterministic; one undo") {
+	auto s = WorldSession::from_world("pop", make_floor_world());
+	json spec = json::parse(R"({"area":{"min":[1,1],"max":[9,9]},"seed":7,"layers":[
+	  {"name":"TREES","count":4,"min_spacing":2.0,"assets":[{"visual":"TREE_A.3DS","weight":3},{"visual":"TREE_B.3DS","weight":1}]},
+	  {"name":"BUSH","count":4,"avoid":[{"layer":"TREES","distance":1.0}],"assets":[{"visual":"BUSH.3DS"}]}]})");
+	spec["dry_run"] = true;
+	auto plan = s->populate_region(spec);
+	CHECK(plan["layers"][0]["assets"][0]["requested"] == 3); // 4 * 3/4
+	CHECK(plan["layers"][0]["assets"][1]["requested"] == 1);
+	CHECK(plan["total_placed"].get<size_t>() >= 4);
+	CHECK(plan == s->populate_region(spec)); // deterministyczne
+	CHECK(plan["ids"].empty());
+	spec["dry_run"] = false;
+	CHECK_THROWS_AS(s->populate_region(spec), OfflineError); // brak sesji edycji
+	s->begin_edit();
+	auto before = s->fingerprint();
+	auto done = s->populate_region(spec);
+	CHECK(done["ids"].size() == done["total_placed"].get<size_t>());
+	CHECK(s->find_vobs(std::string("TREES_"), std::nullopt, std::nullopt, 50, 0)["total_matches"].get<size_t>() >= 1);
+	s->undo();
+	CHECK(s->fingerprint() == before);
+	auto bad = spec;
+	bad["layers"][0]["avoid"] = json::array({{{"layer", "BUSH"}, {"distance", 1.0}}}); // warstwa występuje później
+	CHECK_THROWS_AS(s->populate_region(bad), OfflineError);
+	auto bad2 = spec;
+	bad2["layers"][1]["name"] = "TREES"; // duplikat
+	CHECK_THROWS_AS(s->populate_region(bad2), OfflineError);
+	// Pierścień wokół środka (obozowisko), obiekty zwrócone ku środkowi.
+	json camp = json::parse(R"({"area":{"center":[5,5],"radius":4.0,"min_radius":2.0},"seed":3,"dry_run":true,
+	  "layers":[{"name":"LOG","count":5,"face_center":true,"assets":[{"visual":"LOG.3DS"}]}]})");
+	auto cp = s->populate_region(camp);
+	CHECK(cp["total_placed"].get<size_t>() >= 1);
+	// Brak pozycji ze ściśle wewnątrz pierścienia: policz po stronie testu przez dry-run scatter.
+	WorldSession::ScatterParams sp;
+	sp.type = "zCVob"; sp.name_prefix = "R"; sp.circle = true; sp.area_a = {5, 5}; sp.area_b = {4, 0}; sp.min_radius = 2.0f; sp.count = 20; sp.dry_run = true;
+	for (auto const& it : s->scatter_objects(sp)["planned"]) {
+		double dx = it["position"][0].get<double>() - 5, dz = it["position"][2].get<double>() - 5;
+		CHECK(std::sqrt(dx * dx + dz * dz) >= 2.0 - 1e-4);
+	}
+}
