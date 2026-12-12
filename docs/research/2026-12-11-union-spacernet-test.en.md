@@ -342,3 +342,10 @@ See the Polish report for details and next steps.
 - **Conclusion:** the white image in steps 21–34 came from the menu order (no `suppress_menu on`), not from activating the game camera. This corrects the conclusions of steps 30–31, which attributed the white to the camera. **Confirmed** for this order.
 - **VOb added (8108) with the door visual**, but it is **not clearly visible** in `cm-c`. Its position (-200, 270, -700) may be outside the camera's view (the camera at (-200, 300, -400) looks in another direction). **Not confirmed**: visibility needs the camera aimed at its position.
 - Game processes stopped; original game and DevBridge untouched.
+
+## Step 37: camera matrix and placing a VOb in front of the camera (result: partial; view direction ambiguous; NEWWORLD.ZEN and ASCII_PROPS not done)
+
+- After `open` → `suppress_menu on` → `screen_clear` → `camera_move -200 300 -400`: `camera_matrix` (active camera = the game camera). Matrix (rows): row0 (-0, -0, -1, -0.004), row1 (0.124, 0.992, -0, -362.481), row2 (0.992, -0.124, -0, 307.002). Viewport 1680×1050. **Confirmed** (read from the engine).
+- **Ambiguous:** which row or column is the view direction. Candidates: (0,0,-1) or (0.992,-0.124,0). Not resolved without a test. Placing a VOb 400 units in front of the camera requires settling this.
+- **Not done:** NEWWORLD.ZEN (only OLDWORLD_TEST_IN.ZEN is in the test copy, so the milestone scenario needs that file first), and the ASCII_PROPS port (not started).
+- Game processes stopped; original game and DevBridge untouched.

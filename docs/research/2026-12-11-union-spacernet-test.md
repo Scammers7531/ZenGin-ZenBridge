@@ -389,3 +389,10 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - **Wniosek:** biały obraz w krokach 21–34 wynikał z kolejności menu (brak `suppress_menu on`), a nie z aktywacji kamery gry. To koryguje wnioski z kroków 30–31, które przypisywały biel kamerze. Korekta: **potwierdzone** dla tej kolejności.
 - **VOb dodany (8108) z wizualem drzwi**, ale **na zrzucie nie widać go wyraźnie**. Pozycja (-200, 270, -700) może być poza polem widzenia kamery (kamera w (-200, 300, -400) patrzy w innym kierunku). **Nie potwierdzone**: widoczność VOba wymaga kamery skierowanej na jego pozycję.
 - Procesy gry zamknięte; oryginał i DevBridge nietknięte.
+
+## Krok 37: macierz kamery i umieszczenie VOba przed kamerą (wynik: częściowo; kierunek patrzenia niejednoznaczny; NEWWORLD.ZEN i ASCII_PROPS nie zrobione)
+
+- Po `open` → `suppress_menu on` → `screen_clear` → `camera_move -200 300 -400`: `camera_matrix` (aktywna = kamera gry). Macierz (wiersze): row0 (-0, -0, -1, -0.004), row1 (0.124, 0.992, -0, -362.481), row2 (0.992, -0.124, -0, 307.002). Viewport 1680×1050. **Potwierdzone** (odczyt z silnika).
+- **Niejednoznaczne:** który wiersz/kolumna jest wektorem patrzenia. Kandydaci: (0,0,-1) albo (0.992,-0.124,0). Nie rozstrzygnięto bez testu. Umieszczenie VOba 400 jednostek przed kamerą wymaga tego rozstrzygnięcia.
+- **Nie zrobione:** NEWWORLD.ZEN (w kopii testowej jest tylko OLDWORLD_TEST_IN.ZEN; zbiorcze milestone wymaga pliku, którego nie ma), port ASCII_PROPS (nie zaczęty).
+- Procesy gry zamknięte; oryginał i DevBridge nietknięte.
