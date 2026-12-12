@@ -22,6 +22,7 @@
 #include <fstream>
 #include <set>
 #include <numeric>
+#include <random>
 #include <sstream>
 #include <system_error>
 
@@ -2908,6 +2909,101 @@ json WorldSession::placement_check(const std::array<float, 3>& c, const std::arr
 	          {"note", "wielokąty: test bboxów trójkątów (przybliżenie, możliwe fałszywe trafienia)"}};
 	out["free"] = vob_hits == 0 && polys.empty();
 	return out;
+}
+
+json WorldSession::scatter_objects(const ScatterParams& sp) {
+	if (!sp.dry_run) require_edit("scatter_objects");
+	if (sp.count == 0 || sp.count > 20000) throw OfflineError("invalid_params", "count: 1..20000");
+	if (sp.name_prefix.empty() || sp.name_prefix.size() > 100) throw OfflineError("invalid_params", "name_prefix: 1..100 znaków");
+	for (float f : {sp.min_spacing, sp.max_slope_deg, sp.offset_y, sp.area_a[0], sp.area_a[1], sp.area_b[0], sp.area_b[1]}) {
+		if (!std::isfinite(f)) throw OfflineError("invalid_params", "wartości liczbowe muszą być skończone");
+	}
+	if (sp.min_spacing < 0 || sp.max_slope_deg < 0 || sp.max_slope_deg > 90) throw OfflineError("invalid_params", "min_spacing >= 0, max_slope_deg 0..90");
+	for (float x : sp.half_extents) if (!(x >= 0) || !std::isfinite(x)) throw OfflineError("invalid_params", "half_extents >= 0");
+	if (sp.circle && !(sp.area_b[0] > 0)) throw OfflineError("invalid_params", "promień obszaru musi być > 0");
+	if (!sp.circle && (sp.area_b[0] <= sp.area_a[0] || sp.area_b[1] <= sp.area_a[1])) throw OfflineError("invalid_params", "prostokąt: max musi być > min");
+	if (world_->world_mesh.vertices.empty()) throw OfflineError("no_geometry", "świat nie ma geometrii siatki");
+	float top = -1e30f;
+	for (auto const& v : world_->world_mesh.vertices) top = std::max(top, v.y);
+	top += 10.0f;
+
+	std::mt19937 rng(sp.seed);
+	auto uni = [&](float lo, float hi) { return lo + (hi - lo) * (static_cast<float>(rng() % 1000001u) / 1000000.0f); };
+	struct Placed { std::array<float, 3> pos; std::array<float, 9> rot; float slope; };
+	std::vector<Placed> plan;
+	std::vector<zenkit::AxisAlignedBoundingBox> boxes; // istniejące oraz planowane (kolizje)
+	if (sp.half_extents[0] > 0 || sp.half_extents[1] > 0 || sp.half_extents[2] > 0) {
+		visit([&](const VirtualObject& o, const VirtualObject*, int) { if (bbox_valid(o.bbox)) boxes.push_back(o.bbox); });
+	}
+	const float max_slope_cos = std::cos(sp.max_slope_deg * 3.14159265f / 180.0f);
+	size_t attempts = 0, rejected_slope = 0, rejected_spacing = 0, rejected_collision = 0, no_ground = 0;
+	const size_t max_attempts = sp.count * 40 + 100;
+	while (plan.size() < sp.count && attempts < max_attempts) {
+		++attempts;
+		float x, z;
+		if (sp.circle) {
+			float ang = uni(0, 6.2831853f), r = sp.area_b[0] * std::sqrt(uni(0, 1));
+			x = sp.area_a[0] + r * std::cos(ang);
+			z = sp.area_a[1] + r * std::sin(ang);
+		} else {
+			x = uni(sp.area_a[0], sp.area_b[0]);
+			z = uni(sp.area_a[1], sp.area_b[1]);
+		}
+		auto hit = raycast({x, top, z}, {0, -1, 0}, 1.0e7f);
+		if (!hit["hit"].get<bool>()) { ++no_ground; continue; }
+		std::array<float, 3> n {static_cast<float>(hit["normal"][0].get<double>()), static_cast<float>(hit["normal"][1].get<double>()),
+		                        static_cast<float>(hit["normal"][2].get<double>())};
+		float nl = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+		if (nl < 1e-6f) { ++no_ground; continue; }
+		for (auto& c : n) c /= nl;
+		if (n[1] < 0) for (auto& c : n) c = -c; // powierzchnia oglądana od góry
+		if (n[1] < max_slope_cos) { ++rejected_slope; continue; }
+		float y = static_cast<float>(hit["point"][1].get<double>()) + sp.offset_y;
+		bool spaced = true;
+		for (auto const& p : plan) {
+			float dx = p.pos[0] - x, dz = p.pos[2] - z;
+			if (dx * dx + dz * dz < sp.min_spacing * sp.min_spacing) { spaced = false; break; }
+		}
+		if (!spaced) { ++rejected_spacing; continue; }
+		if (!boxes.empty()) {
+			zenkit::AxisAlignedBoundingBox cand;
+			cand.min = zenkit::Vec3(x - sp.half_extents[0], y - sp.half_extents[1], z - sp.half_extents[2]);
+			cand.max = zenkit::Vec3(x + sp.half_extents[0], y + sp.half_extents[1], z + sp.half_extents[2]);
+			bool clash = false;
+			for (auto const& b : boxes) if (aabb_overlap(b, cand, 0)) { clash = true; break; }
+			if (clash) { ++rejected_collision; continue; }
+			boxes.push_back(cand);
+		}
+		// Baza obrotu: oś Y (up) = normalna albo (0,1,0); oś "at" = kierunek obrotu wokół Y (losowy lub +Z) rzutowany na płaszczyznę.
+		std::array<float, 3> up = sp.align_to_normal ? n : std::array<float, 3> {0, 1, 0};
+		float yaw = sp.random_yaw ? uni(0, 6.2831853f) : 0.0f;
+		std::array<float, 3> at {std::sin(yaw), 0, std::cos(yaw)};
+		float d = at[0] * up[0] + at[1] * up[1] + at[2] * up[2];
+		for (int i = 0; i < 3; ++i) at[static_cast<size_t>(i)] -= d * up[static_cast<size_t>(i)];
+		float al = std::sqrt(at[0] * at[0] + at[1] * at[1] + at[2] * at[2]);
+		if (al < 1e-6f) at = {0, 0, 1}; else for (auto& c : at) c /= al;
+		std::array<float, 3> right {up[1] * at[2] - up[2] * at[1], up[2] * at[0] - up[0] * at[2], up[0] * at[1] - up[1] * at[0]};
+		// Macierz wierszami: kolumny to osie (right, up, at) — konwencja ZenGin (hipoteza, zgodna z odczytem rotation w ZenKit).
+		std::array<float, 9> rot {right[0], up[0], at[0], right[1], up[1], at[1], right[2], up[2], at[2]};
+		plan.push_back({{x, y, z}, rot, static_cast<float>(std::acos(std::min(1.0f, n[1])) * 180.0f / 3.14159265f)});
+		if (boxes.empty() && false) break;
+	}
+	json items = json::array();
+	for (auto const& p : plan) items.push_back({{"position", p.pos}, {"slope_deg", p.slope}});
+	json stats {{"requested", sp.count}, {"placed", plan.size()}, {"attempts", attempts}, {"rejected_slope", rejected_slope},
+	            {"rejected_spacing", rejected_spacing}, {"rejected_collision", rejected_collision}, {"no_ground", no_ground}};
+	if (sp.dry_run) return json {{"dry_run", true}, {"stats", stats}, {"planned", items}};
+	json ids = json::array();
+	atomically([&]() {
+		size_t i = 0;
+		for (auto const& p : plan) {
+			auto r = add_object(sp.type, sp.name_prefix + "_" + std::to_string(i++), p.pos, p.rot, sp.visual.empty() ? std::nullopt : std::optional<std::string>(sp.visual),
+			                    sp.parent_id, sp.properties);
+			ids.push_back(r["id"]);
+		}
+		return json::object();
+	});
+	return json {{"stats", stats}, {"ids", ids}};
 }
 
 json WorldSession::place_on_ground(const std::string& id, float offset_y, bool with_children) {

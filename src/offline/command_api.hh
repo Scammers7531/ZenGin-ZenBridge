@@ -49,6 +49,7 @@ public:
 		return has(name) ? obj_.at(name).get<int64_t>() : fallback;
 	}
 	[[nodiscard]] double number(const std::string& name) const { return obj_.at(name).get<double>(); }
+	[[nodiscard]] double number(const std::string& name, double fallback) const { return has(name) ? obj_.at(name).get<double>() : fallback; }
 	[[nodiscard]] std::array<float, 3> vec3(const std::string& name, std::array<float, 3> fallback) const {
 		if (!has(name)) return fallback;
 		const auto& a = obj_.at(name);

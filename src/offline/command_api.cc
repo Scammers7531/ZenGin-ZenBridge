@@ -681,6 +681,50 @@ std::vector<CommandSpec> build_commands() {
 		                                     p.opt_str("visual"), p.opt_str("parent_id"), p.object_or_empty("properties"));
 	    });
 
+	add("scatter_objects", "Rozmieszcza obiekty na powierzchni siatki w obszarze: nachylenie, odstęp, kolizje, wyrównanie do normalnej; deterministyczne (seed). dry_run tylko planuje.",
+	    {req("session", S, "Identyfikator sesji"), req("type", S, "Nazwa typu VOb"), req("name_prefix", S, "Prefiks nazw (dodawany _N)"),
+	     req("count", I, "Liczba obiektów (1..20000)"), req("area", O, "{center:[x,z], radius} albo {min:[x,z], max:[x,z]}"),
+	     opt("seed", I, "Ziarno losowania (domyślnie 1)"), opt("min_spacing", N, "Minimalny odstęp w XZ"),
+	     opt("max_slope_deg", N, "Maksymalne nachylenie terenu w stopniach (domyślnie 35)"), opt("offset_y", N, "Wysokość nad powierzchnią"),
+	     opt("half_extents", V, "Połowy bboxa kandydata do testu kolizji z VObami (domyślnie bez testu)"),
+	     opt("align_to_normal", B, "Oś góry = normalna powierzchni (domyślnie false)"), opt("random_yaw", B, "Losowy obrót wokół osi góry (domyślnie true)"),
+	     opt("visual", S, "Wizualizacja"), opt("parent_id", S, "Rodzic"), opt("properties", O, "Właściwości klasy"), opt("dry_run", B, "Tylko plan, bez zmian")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    WorldSession::ScatterParams sp;
+		    sp.type = p.str("type");
+		    sp.name_prefix = p.str("name_prefix");
+		    sp.count = static_cast<size_t>(std::max<int64_t>(p.integer("count", 1), 0));
+		    sp.seed = static_cast<unsigned>(p.integer("seed", 1));
+		    sp.min_spacing = static_cast<float>(p.number("min_spacing", 0.0));
+		    sp.max_slope_deg = static_cast<float>(p.number("max_slope_deg", 35.0));
+		    sp.offset_y = static_cast<float>(p.number("offset_y", 0.0));
+		    sp.half_extents = p.vec3("half_extents", {0, 0, 0});
+		    sp.align_to_normal = p.boolean("align_to_normal", false);
+		    sp.random_yaw = p.boolean("random_yaw", true);
+		    sp.dry_run = p.boolean("dry_run", false);
+		    sp.visual = p.opt_str("visual").value_or("");
+		    sp.parent_id = p.opt_str("parent_id");
+		    sp.properties = p.object_or_empty("properties");
+		    auto const& area = p.raw("area");
+		    auto num2 = [&](const char* key, std::array<float, 2>& out) {
+			    if (!area.contains(key) || !area[key].is_array() || area[key].size() != 2 || !area[key][0].is_number() || !area[key][1].is_number())
+				    throw OfflineError("invalid_params", std::string("area.") + key + " musi być [x,z]");
+			    out = {area[key][0].get<float>(), area[key][1].get<float>()};
+		    };
+		    if (!area.is_object()) throw OfflineError("invalid_params", "area musi być obiektem");
+		    if (area.contains("center")) {
+			    num2("center", sp.area_a);
+			    if (!area.contains("radius") || !area["radius"].is_number()) throw OfflineError("invalid_params", "area.radius jest wymagane");
+			    sp.area_b = {area["radius"].get<float>(), 0};
+			    sp.circle = true;
+		    } else {
+			    num2("min", sp.area_a);
+			    num2("max", sp.area_b);
+			    sp.circle = false;
+		    }
+		    return api.session(p).scatter_objects(sp);
+	    });
+
 	add("find_near", "VOby w promieniu od punktu, posortowane od najbliższego (z polem distance).",
 	    {req("session", S, "Identyfikator sesji"), req("center", V, "Środek"), req("radius", N, "Promień"),
 	     opt("type", S, "Typ VOb"), opt("limit", I, "Maks. wyników (domyślnie 100)")},

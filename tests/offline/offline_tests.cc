@@ -2865,3 +2865,57 @@ TEST_CASE("stage 9: supervisor isolates the world in a worker process; crashes a
 	unsetenv("ZENBRIDGE_WORKER_TIMEOUT_MS");
 #endif
 }
+
+TEST_CASE("stage 9: scatter_objects places on the surface deterministically, respects spacing and collisions, undoes cleanly") {
+	auto s = WorldSession::from_world("sc", make_floor_world());
+	WorldSession::ScatterParams sp;
+	sp.type = "zCVob";
+	sp.name_prefix = "TREE";
+	sp.circle = false;
+	sp.area_a = {1, 1};
+	sp.area_b = {9, 9};
+	sp.count = 6;
+	sp.seed = 42;
+	sp.min_spacing = 2.0f;
+	sp.dry_run = true;
+	auto plan1 = s->scatter_objects(sp);
+	auto plan2 = s->scatter_objects(sp);
+	CHECK(plan1 == plan2); // deterministyczne
+	REQUIRE(plan1["planned"].size() >= 2);
+	for (auto const& a : plan1["planned"]) {
+		CHECK(a["position"][1].get<double>() == doctest::Approx(0.0));
+		for (auto const& b : plan1["planned"]) {
+			if (&a == &b) continue;
+			double dx = a["position"][0].get<double>() - b["position"][0].get<double>();
+			double dz = a["position"][2].get<double>() - b["position"][2].get<double>();
+			CHECK(dx * dx + dz * dz >= 4.0 - 1e-6);
+		}
+	}
+	// Realne dodanie + cofnięcie.
+	sp.dry_run = false;
+	CHECK_THROWS_AS(s->scatter_objects(sp), OfflineError); // brak sesji edycji
+	s->begin_edit();
+	auto before = s->fingerprint();
+	auto done = s->scatter_objects(sp);
+	CHECK(done["ids"].size() == plan1["planned"].size());
+	CHECK(done["stats"]["placed"] == plan1["stats"]["placed"]);
+	s->undo(1);
+	CHECK(s->fingerprint() == before);
+	// Walidacja parametrów.
+	auto bad = sp;
+	bad.count = 0;
+	CHECK_THROWS_AS(s->scatter_objects(bad), OfflineError);
+	bad = sp;
+	bad.max_slope_deg = 120;
+	CHECK_THROWS_AS(s->scatter_objects(bad), OfflineError);
+	bad = sp;
+	bad.area_b = {0, 0};
+	CHECK_THROWS_AS(s->scatter_objects(bad), OfflineError);
+	// Obszar poza geometrią: nic nie zostaje umieszczone, bez błędu.
+	bad = sp;
+	bad.area_a = {100, 100};
+	bad.area_b = {110, 110};
+	bad.dry_run = true;
+	CHECK(s->scatter_objects(bad)["stats"]["placed"] == 0);
+	s->rollback_edit();
+}

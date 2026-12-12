@@ -90,6 +90,22 @@ public:
 	                                             const std::array<float, 3>& half_extents) const;
 	/// Opuszcza obiekt na podłoże (promień w dół); wymaga sesji edycji.
 	nlohmann::json place_on_ground(const std::string& id, float offset_y, bool with_children);
+	/// Rozmieszcza obiekty na powierzchni siatki w obszarze (koło lub prostokąt XZ): promień w dół, ograniczenie nachylenia,
+	/// minimalny odstęp, brak kolizji bbox z istniejącymi VObami, opcjonalne ustawienie wzdłuż normalnej i losowy obrót wokół osi Y.
+	/// Deterministyczne dla danego ziarna. Atomowe (wymaga sesji edycji). dry_run=true tylko planuje pozycje.
+	struct ScatterParams {
+		std::string type, name_prefix, visual;
+		std::optional<std::string> parent_id;
+		nlohmann::json properties = nlohmann::json::object();
+		std::array<float, 2> area_a {0, 0}, area_b {0, 0}; // koło: a=środek, b[0]=promień; prostokąt: a=min, b=max (XZ)
+		bool circle = true;
+		size_t count = 1;
+		unsigned seed = 1;
+		float min_spacing = 0, max_slope_deg = 35, offset_y = 0;
+		std::array<float, 3> half_extents {0, 0, 0}; // połowy bboxa kandydata do testu kolizji (0 = pomiń)
+		bool align_to_normal = false, random_yaw = true, dry_run = false;
+	};
+	nlohmann::json scatter_objects(const ScatterParams& params);
 	/// Wszystkie niepuste nazwy wizualizacji VOb wraz z liczbą użyć.
 	[[nodiscard]] std::map<std::string, size_t> visual_names() const;
 
