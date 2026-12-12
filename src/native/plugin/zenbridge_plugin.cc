@@ -42,6 +42,9 @@ HOOKSPACE(Gothic_II_Addon, GetGameVersion() == Engine_G2A);
 #include "ZenGin/Gothic_II_Addon/API/zMenu.h"
 #include "ZenGin/Gothic_II_Addon/API/oGameManager.h"
 
+// Starts the state readout thread once, from inside an engine hook (not DllMain).
+void EnsureReadoutThread();
+
 namespace GOTHIC_NAMESPACE {
 
 // Diagnostic: is the Union hook space active when hooks are created?
@@ -61,6 +64,7 @@ auto InitScreenMenuHook = Union::CreateHook(
 
 void __fastcall ZenBridgeInitScreenMenu(CGameManager* self, void* edx) {
   ++g_initScreenMenus;
+  EnsureReadoutThread();
   if (g_initScreenMenus == 1) AppendLog("zenbridge-native: first CGameManager::InitScreen_Menu (pre-gameplay)");
   InitScreenMenuHook(self, edx);
 }
@@ -75,6 +79,7 @@ auto MenuHandleFrameHook = Union::CreateHook(
 
 void __fastcall ZenBridgeMenuHandleFrame(zCMenu* self, void* edx, int frameTime) {
   ++g_menuHandleFrames;
+  EnsureReadoutThread();
   if (g_menuHandleFrames == 1) AppendLog("zenbridge-native: first zCMenu::HandleFrame (menu stage)");
   MenuHandleFrameHook(self, edx, frameTime);
 }
@@ -85,6 +90,7 @@ auto MenuRenderHook = Union::CreateHook(
 
 void __fastcall ZenBridgeMenuRender(zCMenu* self, void* edx) {
   ++g_menuRenders;
+  EnsureReadoutThread();
   if (g_menuRenders == 1) AppendLog("zenbridge-native: first zCMenu::Render (menu stage)");
   MenuRenderHook(self, edx);
 }
@@ -96,6 +102,7 @@ auto RenderBlitHook = Union::CreateHook(
 
 void __fastcall ZenBridgeRenderBlit(oCGame* self, void* vtable) {
   ++g_frames;
+  EnsureReadoutThread();
   if (g_frames == 1) AppendLog("zenbridge-native: first engine-thread oCGame::RenderBlit");
   if (g_frames % 600 == 0) {
     char buf[128];
@@ -129,17 +136,21 @@ DWORD WINAPI StateReadoutThread(LPVOID) {
   return 0;
 }
 
+void EnsureReadoutThread() {
+  static volatile LONG started = 0;
+  if (InterlockedCompareExchange(&started, 1, 0) != 0) return;
+  HANDLE readout = CreateThread(nullptr, 0, StateReadoutThread, nullptr, 0, nullptr);
+  char buf[128];
+  wsprintfA(buf, "zenbridge-native: readout thread started from hook, handle=%08X",
+            static_cast<unsigned>(reinterpret_cast<uintptr_t>(readout)));
+  AppendLog(buf);
+}
+
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved*/) {
   switch (reason) {
     case DLL_PROCESS_ATTACH:
       DisableThreadLibraryCalls(module);
       AppendLog("zenbridge-native: DLL_PROCESS_ATTACH");
-      {
-        HANDLE readout = CreateThread(nullptr, 0, StateReadoutThread, nullptr, 0, nullptr);
-        char buf[128];
-        sprintf_s(buf, "zenbridge-native: CreateThread handle=%p err=%lu", static_cast<void*>(readout), GetLastError());
-        AppendLog(buf);
-      }
       break;
     case DLL_PROCESS_DETACH:
       AppendLog("zenbridge-native: DLL_PROCESS_DETACH");

@@ -91,3 +91,11 @@ See the Polish report for details and next steps.
 - Confirmed in process: even with WinAPI writes, the thread wrote no `state gameMan=…` line for tens of seconds. The CRT-lock hypothesis is rejected.
 - Remaining: the thread never reaches its `Sleep`/write loop, or `Sleep` does not return. Next check: create the thread after the first hook call (inside the game), not in `DllMain`.
 - Processes stopped; original game untouched.
+
+## Step 10: readout thread started from a hook (result: no engine hook was called)
+
+- The readout thread moved from `DllMain` to `EnsureReadoutThread()`, called from the `InitScreen_Menu`, `zCMenu::HandleFrame`, `zCMenu::Render` and `oCGame::RenderBlit` hooks.
+- Spacer-free test: the `Gothic II - 2.6 (fix)` window runs and responds, but **the log has no hook line at all**, including `readout thread started from hook`. The thread never started because no hook fired.
+- Conclusion (confirmed in process): in about 5 minutes the game did not call `CGameManager::InitScreen_Menu`, `zCMenu::HandleFrame`, `zCMenu::Render` or `oCGame::RenderBlit`. The earlier "blocked thread" hypothesis is void, since the thread never started.
+- Possible causes: the gothic-api addresses may not match this exe despite the matching version bytes; the hooked functions are not called in this state; the game is stuck before the menu. Next check: whether Union reports hook application errors, and whether the hooked addresses start with the expected prologue bytes, read from the process memory (not the file).
+- Processes stopped; original game untouched.

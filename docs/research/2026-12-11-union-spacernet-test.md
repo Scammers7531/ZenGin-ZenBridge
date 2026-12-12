@@ -138,3 +138,11 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - **Potwierdzone w procesie:** mimo zapisu przez WinAPI wątek nie zapisał linii `state gameMan=…` w ciągu kilkudziesięciu sekund. Hipoteza o blokadzie CRT jest odrzucona.
 - Pozostaje: wątek nie dochodzi do pętli `Sleep`/zapisu, albo `Sleep` nie wraca, np. przez zatrzymanie wątku przez loader albo przez silnik. Do sprawdzenia: wątek utworzony dopiero po pierwszym wywołaniu hooka (wewnątrz gry), a nie w `DllMain`.
 - Procesy zamknięte; oryginalna gra nietknięta.
+
+## Krok 10: wątek uruchamiany z hooka (wynik: żaden hook silnika nie został wywołany)
+
+- Wątek odczytu przeniesiono z `DllMain` do `EnsureReadoutThread()`, wywoływanego przez hooki `InitScreen_Menu`, `zCMenu::HandleFrame`, `zCMenu::Render` i `oCGame::RenderBlit`.
+- Test w kopii bez Spacer.NET: okno `Gothic II - 2.6 (fix)` działa i odpowiada, ale **w logu nie ma ani jednego wpisu z hooków**, także wpisu `readout thread started from hook`. Wątek nie został uruchomiony, bo żaden hook nie został wywołany.
+- Wniosek (potwierdzone w procesie): w ~5 minutach testu gra nie wywołuje `CGameManager::InitScreen_Menu`, `zCMenu::HandleFrame`, `zCMenu::Render` ani `oCGame::RenderBlit`. Wcześniejsza hipoteza o zablokowanym wątku jest nieaktualna, bo wątek w ogóle nie startował.
+- Możliwe przyczyny: adresy z gothic-api nie odpowiadają tej wersji exe, mimo zgodnego bajtu wersji; hook jest założony na funkcję, której gra w tym stanie nie wywołuje; gra stoi w pętli przed wejściem do menu. Najbliższe rozstrzygnięcie: sprawdzić, czy `Union` zapisuje błędy zastosowania hooka i czy adresy zaczynają się od oczekiwanych bajtów prologu (np. `CGameManager::InitScreen_Menu` na `0x00426210`), przez odczyt bajtów z pamięci procesu, a nie z pliku.
+- Procesy zamknięte; oryginalna gra nietknięta.
