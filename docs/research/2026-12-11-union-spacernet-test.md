@@ -124,3 +124,10 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Test w kopii bez Spacer.NET: okno przeszło przez „Union Splash” do `Gothic II - 2.6 (fix)` po ok. 4–5 minutach, ale **w logu nie pojawiła się ani jedna linia stanu** (tylko `HookSpace active=1` i `DLL_PROCESS_ATTACH`). Proces nie zakończył się, nie zgłosił błędu.
 - Możliwe przyczyny (nie sprawdzone): wątek nie został uruchomiony przez loader lock przy `DllMain`; `Sleep` nie wróciło; zapis do logu z wątku nie działa. Najbliższe sprawdzenie: utworzenie wątku poza `DllMain` (np. po wejściu do hooka) albo log w `DllMain` przed `CreateThread`, z kodem błędu.
 - Procesy zamknięte; oryginalna gra nietknięta.
+
+## Krok 8: start wątku odczytu (wynik: wątek działa, brak linii stanu)
+
+- `CreateThread` w `DllMain` zwraca poprawny uchwyt (log `CreateThread handle=…`). Wpis `err=183` to stary kod błędu z wcześniejszych wywołań, nie błąd utworzenia wątku.
+- **Potwierdzone w procesie:** wątek wszedł do funkcji (`state readout thread entered`), ale przez kilkanaście sekund po wejściu nie zapisał ani jednej linii `state gameMan=…`. Gra w tym czasie odpowiadała i doszła do okna `Gothic II - 2.6 (fix)`.
+- Hipoteza do sprawdzenia: wątek blokuje się w bibliotece C (`sprintf_s`/`fopen`), np. na blokadzie CRT trzymanej przez inny wątek. Następny krok: zapis przez WinAPI (`CreateFileA`/`WriteFile`) zamiast CRT w wątku odczytu oraz log bez `sprintf_s`.
+- Procesy zamknięte; oryginalna gra nietknięta.

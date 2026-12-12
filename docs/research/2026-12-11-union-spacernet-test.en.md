@@ -77,3 +77,10 @@ See the Polish report for details and next steps.
 - Spacer-free test: the window went from "Union Splash" to `Gothic II - 2.6 (fix)` after about 4–5 minutes, but **no state line was logged** (only `HookSpace active=1` and `DLL_PROCESS_ATTACH`). The process did not crash.
 - Possible causes (not checked): the thread did not start due to the loader lock during `DllMain`; `Sleep` did not return; logging from the thread fails. Next check: create the thread after the first hook call, or log the `CreateThread` result from `DllMain`.
 - Processes stopped; original game untouched.
+
+## Step 8: readout thread start (result: thread runs, no state lines)
+
+- `CreateThread` in `DllMain` returns a valid handle. The `err=183` value is a stale error code from earlier calls, not a creation failure.
+- Confirmed in process: the thread entered its function (`state readout thread entered`), but for many seconds afterwards it wrote no `state gameMan=…` line. The game kept responding and reached the `Gothic II - 2.6 (fix)` window.
+- Hypothesis to check: the thread blocks inside the C runtime (`sprintf_s`/`fopen`), for example on a CRT lock held by another thread. Next: write via WinAPI (`CreateFileA`/`WriteFile`) and avoid `sprintf_s` in the readout thread.
+- Processes stopped; original game untouched.

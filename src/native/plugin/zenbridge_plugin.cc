@@ -106,6 +106,7 @@ HOOKSPACE(Global, true);
 // Diagnostic state readout from a plugin thread (every 5 s): reads the engine
 // globals and the hook counters, so the log shows which stage the game is in.
 DWORD WINAPI StateReadoutThread(LPVOID) {
+  AppendLog("zenbridge-native: state readout thread entered");
   for (;;) {
     Sleep(5000);
     char buf[256];
@@ -123,7 +124,12 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved*/) {
     case DLL_PROCESS_ATTACH:
       DisableThreadLibraryCalls(module);
       AppendLog("zenbridge-native: DLL_PROCESS_ATTACH");
-      CreateThread(nullptr, 0, StateReadoutThread, nullptr, 0, nullptr);
+      {
+        HANDLE readout = CreateThread(nullptr, 0, StateReadoutThread, nullptr, 0, nullptr);
+        char buf[128];
+        sprintf_s(buf, "zenbridge-native: CreateThread handle=%p err=%lu", static_cast<void*>(readout), GetLastError());
+        AppendLog(buf);
+      }
       break;
     case DLL_PROCESS_DETACH:
       AppendLog("zenbridge-native: DLL_PROCESS_DETACH");
