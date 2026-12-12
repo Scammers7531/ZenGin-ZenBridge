@@ -2273,7 +2273,7 @@ bool fnv1a64_file(const std::filesystem::path& path, std::uint64_t& out, std::ui
 }
 } // namespace
 
-json WorldSession::save_experimental(const std::filesystem::path& output, const std::filesystem::path& backup_dir, bool ascii) {
+json WorldSession::save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir, bool ascii) {
 	if (edit_active_) {
 		throw OfflineError("edit_active", "zapis wymaga zatwierdzenia lub wycofania sesji edycji (commit_edit / rollback_edit)");
 	}
@@ -2303,10 +2303,14 @@ json WorldSession::save_experimental(const std::filesystem::path& output, const 
 		throw OfflineError("invalid_world", "stan świata w pamięci nie przechodzi walidacji", pre);
 	}
 
+	// Kopia zapasowa pliku źródłowego jest obowiązkowa; bez wskazanego katalogu trafia do
+	// "zenbridge_backups" obok pliku wynikowego.
 	json backup_info = nullptr;
-	if (!backup_dir.empty()) {
+	if (!source_.empty()) { // świat utworzony w pamięci nie ma pliku źródłowego do skopiowania
 		std::error_code bec;
+		if (backup_dir.empty()) backup_dir = output.parent_path() / "zenbridge_backups";
 		std::filesystem::create_directories(backup_dir, bec);
+		if (bec) throw OfflineError("backup_failed", "nie można utworzyć katalogu kopii zapasowej", {{"dir", backup_dir.string()}, {"error", bec.message()}});
 		std::uint64_t h1 = 0, h2 = 0;
 		std::uintmax_t sz1 = 0, sz2 = 0;
 		if (!fnv1a64_file(source_, h1, sz1)) {

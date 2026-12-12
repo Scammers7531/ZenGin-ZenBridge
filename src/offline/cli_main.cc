@@ -27,6 +27,7 @@ int main(int argc, char** argv) {
 #endif
 	using zenbridge::offline::CommandApi;
 	CommandApi api;
+	api.set_require_isolation(true);
 
 	// Tryb weryfikatora: odczyt pliku i wypisanie odcisku. Awaria odczytu zabija tylko ten proces.
 	if (argc >= 3 && std::string(argv[1]) == "--fingerprint") {

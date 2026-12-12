@@ -859,7 +859,7 @@ std::vector<CommandSpec> build_commands() {
 	add("save_experimental", "EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osobnym procesie). Domyślnie wyłączony; wymaga enabled=true.",
 	    {req("session", S, "Identyfikator sesji"), req("output", S, "Nowa ścieżka pliku .ZEN"),
 	     req("enabled", B, "Musi być true, aby zapis został wykonany"),
-	     opt("backup_dir", S, "Katalog kopii zapasowej pliku źródłowego (kopia i suma kontrolna przed zapisem)"),
+	     opt("backup_dir", S, "Katalog kopii zapasowej pliku źródłowego (kopia obowiązkowa; domyślnie zenbridge_backups obok pliku wynikowego)"),
 	     opt("format", S, "binary (domyślnie) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)"),
 	     opt("allow_class_loss", B, "Zezwól na zapis mimo pominiętych nieznanych klas obiektów (utrata danych; domyślnie false)")},
 	    false, true, [](CommandApi& api, const Params& p) {
@@ -906,13 +906,28 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 			                   {{"bytes", sz}, {"limit", max_world_bytes_}});
 		}
 	}
+	std::error_code ec0;
+	bool want_check = isolated_check && std::filesystem::exists(path, ec0);
+	if (want_check && require_isolation_ && (verifier_.empty() || !std::filesystem::exists(verifier_, ec0))) {
+		throw OfflineError("verifier_unavailable", "brak programu weryfikującego; izolowany odczyt jest wymagany (set_require_isolation)",
+		                   {{"verifier", verifier_.string()}});
+	}
+	if (want_check && !verifier_.empty() && !std::filesystem::exists(verifier_, ec0)) {
+		throw OfflineError("verifier_unavailable", "wskazany program weryfikujący nie istnieje", {{"verifier", verifier_.string()}});
+	}
+	auto stamp_size = want_check ? std::filesystem::file_size(path, ec0) : 0;
+	auto stamp_time = want_check ? std::filesystem::last_write_time(path, ec0) : std::filesystem::file_time_type {};
 	// Obcięte pliki ZEN potrafią zawiesić odczyt w ZenKit (pętla na końcu pliku), a uszkodzone mogą zakończyć proces
 	// awarią, więc przed odczytem w procesie głównym sprawdzamy plik w procesie potomnym z limitem czasu.
 	if (isolated_check && !verifier_.empty() && std::filesystem::exists(verifier_, ec) && std::filesystem::exists(path, ec)) {
 		auto tmp = std::filesystem::temp_directory_path(ec) / ("zenbridge_open_" + std::to_string(next_session_) + ".tmp");
 		auto proc = run_process(verifier_, {"--fingerprint", path.string()}, tmp, open_timeout_ms_, std::uint64_t(child_memory_mb_) << 20);
 		std::filesystem::remove(tmp, ec);
-		if (proc.started && (proc.timed_out || proc.crashed || proc.exit_code != 0)) {
+		if (!proc.started) {
+			throw OfflineError("verifier_unavailable", "nie udało się uruchomić procesu weryfikującego; odczyt świata zablokowany",
+			                   {{"verifier", verifier_.string()}});
+		}
+		if (proc.timed_out || proc.crashed || proc.exit_code != 0) {
 			throw OfflineError("world_parse_failed",
 			                   proc.timed_out ? "odczyt świata przekroczył limit czasu (plik prawdopodobnie uszkodzony lub obcięty)"
 			                                  : "odczyt świata w procesie potomnym nie powiódł się lub zakończył się awarią (plik prawdopodobnie uszkodzony)",
@@ -921,6 +936,13 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 	}
 	std::string id = "ses_" + std::to_string(next_session_++);
 	auto s = WorldSession::open(id, path);
+	if (want_check) {
+		// Plik nie mógł się zmienić między sprawdzeniem w procesie potomnym a odczytem w procesie głównym.
+		std::error_code e2;
+		if (std::filesystem::file_size(path, e2) != stamp_size || std::filesystem::last_write_time(path, e2) != stamp_time) {
+			throw OfflineError("file_changed_during_open", "plik zmienił się w trakcie otwierania; spróbuj ponownie", {{"path", path.string()}});
+		}
+	}
 	if (!verifier_.empty()) s->set_verifier(verifier_);
 	s->set_child_memory_limit_mb(child_memory_mb_);
 	auto [it, inserted] = sessions_.emplace(id, std::move(s));
@@ -1047,14 +1069,34 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
                            bool dry_run) {
 	if (!commands.is_array()) throw OfflineError("invalid_params", "commands musi być tablicą żądań");
 	if (commands.size() > 10000) throw OfflineError("invalid_params", "zbyt wiele poleceń w jednym wsadzie (max 10000)");
-	WorldSession* sess = nullptr;
 	size_t mark = 0;
 	if (atomic || dry_run) {
 		if (!session_id) throw OfflineError("invalid_params", "atomic i dry_run wymagają parametru session");
 		auto it = sessions_.find(*session_id);
 		if (it == sessions_.end()) throw OfflineError("unknown_session", "nieznana sesja", {{"session", *session_id}});
-		sess = it->second.get();
-		mark = sess->history_mark();
+		mark = it->second->history_mark();
+		// Wsad atomowy obejmuje wyłącznie zmiany w jednej sesji. Polecenia, które zamykają sesję, otwierają nowe,
+		// zapisują na dysk lub zmieniają stan poza sesją, nie dają się cofnąć, więc odrzucamy cały wsad przed wykonaniem.
+		static const std::set<std::string> kNotUndoable = {"close_world", "open_world", "asset_mount", "asset_extract", "asset_export",
+		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "save_experimental"};
+		for (size_t i = 0; i < commands.size(); ++i) {
+			auto const& c = commands[i];
+			if (!c.is_object() || !c.contains("command") || !c["command"].is_string()) continue; // błąd zgłosi execute
+			auto name = c["command"].get<std::string>();
+			bool undoable = !kNotUndoable.count(name);
+			if (undoable) {
+				auto spec = std::find_if(commands_.begin(), commands_.end(), [&](const CommandSpec& x) { return x.name == name; });
+				if (spec != commands_.end() && spec->experimental) undoable = false;
+			}
+			if (!undoable) {
+				throw OfflineError("not_allowed_in_atomic_batch", "polecenie nie może być wykonane w atomowym wsadzie ani w dry_run (zmienia stan poza cofanymi zmianami sesji)",
+				                   {{"index", i}, {"command", name}});
+			}
+			if (c.contains("params") && c["params"].is_object() && c["params"].contains("session") && c["params"]["session"] != *session_id) {
+				throw OfflineError("cross_session_in_atomic_batch", "w atomowym wsadzie wszystkie polecenia muszą dotyczyć sesji wsadu",
+				                   {{"index", i}, {"batch_session", *session_id}, {"command_session", c["params"]["session"]}});
+			}
+		}
 	}
 	json results = json::array();
 	long failed = -1;
@@ -1072,6 +1114,13 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 		if (failed >= 0 && (stop_on_error || atomic)) break;
 	}
 	json out {{"executed", results.size()}, {"failed_index", failed >= 0 ? json(failed) : json(nullptr)}, {"results", results}};
+	// Sesję wyszukujemy ponownie (żaden wskaźnik nie jest trzymany między poleceniami).
+	WorldSession* sess = nullptr;
+	if (atomic || dry_run) {
+		auto it = sessions_.find(*session_id);
+		if (it == sessions_.end()) throw OfflineError("session_lost", "sesja wsadu zniknęła w trakcie wykonania");
+		sess = it->second.get();
+	}
 	if (sess) {
 		if (dry_run) {
 			out["planned_changes"] = sess->changes_since(mark);

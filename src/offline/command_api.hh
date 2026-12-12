@@ -99,6 +99,8 @@ public:
 	/// Limit pamięci (MB) procesów potomnych (sprawdzanie przy open_world i weryfikacja zapisu); 0 = bez limitu.
 	/// Domyślnie z zmiennej środowiskowej ZENBRIDGE_CHILD_MEMORY_MB.
 	void set_child_memory_limit_mb(unsigned mb) { child_memory_mb_ = mb; }
+	/// Wymaga izolowanego odczytu przy open_world: brak weryfikatora blokuje otwarcie (domyślnie włączone w zenbridge-offline).
+	void set_require_isolation(bool v) { require_isolation_ = v; }
 	/// Limit rozmiaru otwieranego pliku świata (0 = bez limitu; domyślnie 1 GiB).
 	void set_max_world_bytes(std::uintmax_t n) { max_world_bytes_ = n; }
 
@@ -121,6 +123,7 @@ private:
 	std::vector<nlohmann::json> journal_;
 	unsigned open_timeout_ms_ = 120000;
 	unsigned child_memory_mb_ = 0;
+	bool require_isolation_ = false;
 	std::uintmax_t max_world_bytes_ = 1ull << 30;
 };
 

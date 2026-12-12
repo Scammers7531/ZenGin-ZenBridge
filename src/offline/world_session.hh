@@ -207,7 +207,7 @@ public:
 	[[nodiscard]] const std::vector<std::string>& unknown_classes() const noexcept { return unknown_classes_; }
 	/// `ascii`=true: zapis w wariancie ASCII (VObe niespakowane jak w plikach Spacera; liczby zaokrąglone do 6 miejsc,
 	/// weryfikacja z tolerancją 1e-5). Wymaga poprawki ZenKit 0004.
-	nlohmann::json save_experimental(const std::filesystem::path& output, const std::filesystem::path& backup_dir = {},
+	nlohmann::json save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir = {},
 	                                 bool ascii = false);
 
 	/// Program używany do weryfikacji zapisu w osobnym procesie (zenbridge-offline --fingerprint).

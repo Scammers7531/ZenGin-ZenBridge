@@ -1851,7 +1851,8 @@ TEST_CASE("backup before save and file size limit") {
 	fs::remove(out2);
 	auto saved2 = s->save_experimental(out2, bdir);
 	CHECK(saved2["backup"]["path"] == saved["backup"]["path"]);
-	CHECK(s->save_experimental(temp_dir() / "backup_out3.zen")["backup"].is_null());
+	CHECK(s->save_experimental(temp_dir() / "backup_out3.zen")["backup"].is_object()); // kopia jest obowiązkowa
+	CHECK(fs::exists(temp_dir() / "zenbridge_backups"));
 	fs::remove(temp_dir() / "backup_out3.zen");
 
 	CommandApi api;
@@ -2497,4 +2498,57 @@ TEST_CASE("extended class properties: filters, code masters, earthquake, fog, NP
 	auto np = re->get_object(find("NPC_T"))["properties"];
 	CHECK(np["level"] == 7);
 	CHECK(np["start_ai_state"] == "ZS_Talk");
+}
+
+TEST_CASE("stage 8: batch cannot close the session it runs on, cross-session and disk commands are refused in atomic batches") {
+	CommandApi api;
+	api.set_verifier_path(ZENBRIDGE_VERIFIER_EXE);
+	auto src = make_fixture("batch8.zen");
+	auto a = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}})["result"]["session"].get<std::string>();
+	auto b = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}})["result"]["session"].get<std::string>();
+	api.execute({{"command", "begin_edit"}, {"params", {{"session", a}}}});
+	// Atomowy wsad z close_world: odrzucony w całości, sesja nadal istnieje (regresja use-after-free).
+	auto r = api.execute({{"command", "batch"}, {"params", {{"atomic", true}, {"session", a},
+	    {"commands", json::array({json {{"command", "close_world"}, {"params", {{"session", a}}}}})}}}});
+	CHECK(r["error"]["code"] == "not_allowed_in_atomic_batch");
+	CHECK(api.execute({{"command", "world_summary"}, {"params", {{"session", a}}}})["ok"] == true);
+	// Zmiana innej sesji w atomowym wsadzie jest odrzucona.
+	auto r2 = api.execute({{"command", "batch"}, {"params", {{"atomic", true}, {"session", a},
+	    {"commands", json::array({json {{"command", "begin_edit"}, {"params", {{"session", b}}}}})}}}});
+	CHECK(r2["error"]["code"] == "cross_session_in_atomic_batch");
+	CHECK(api.execute({{"command", "world_summary"}, {"params", {{"session", b}}}})["result"]["in_edit"] == false);
+	// Zapis na dysk w dry_run jest odrzucony.
+	auto out = (temp_dir() / "batch8_out.zen").string();
+	fs::remove(out);
+	auto r3 = api.execute({{"command", "batch"}, {"params", {{"dry_run", true}, {"session", a},
+	    {"commands", json::array({json {{"command", "save_experimental"}, {"params", {{"session", a}, {"output", out}, {"enabled", true}}}}})}}}});
+	CHECK(r3["error"]["code"] == "not_allowed_in_atomic_batch");
+	CHECK_FALSE(fs::exists(out));
+	// Nieatomowy wsad może zamknąć sesję; kolejne polecenie dostaje błąd, bez awarii.
+	auto r4 = api.execute({{"command", "batch"}, {"params", {{"stop_on_error", false}, {"commands", json::array({
+	    json {{"command", "close_world"}, {"params", {{"session", b}}}},
+	    json {{"command", "world_summary"}, {"params", {{"session", b}}}}})}}}});
+	CHECK(r4["ok"] == true);
+	CHECK(r4["result"]["results"][1]["error"]["code"] == "unknown_session");
+}
+
+TEST_CASE("stage 8: open_world refuses to read when the verifier cannot run") {
+	auto src = make_fixture("verifier8.zen");
+	{
+		CommandApi api;
+		api.set_verifier_path(temp_dir() / "no_such_verifier.exe");
+		auto r = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}});
+		CHECK(r["error"]["code"] == "verifier_unavailable");
+		CHECK(api.session_map().empty());
+	}
+	{
+		CommandApi api;
+		api.set_verifier_path("");
+		api.set_require_isolation(true);
+		auto r = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}});
+		CHECK(r["error"]["code"] == "verifier_unavailable");
+		// świadome pominięcie sprawdzenia nadal działa wyłącznie, gdy izolacja nie jest wymagana
+		auto r2 = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}, {"isolated_check", false}}}});
+		CHECK(r2["error"]["code"] != "verifier_unavailable");
+	}
 }
