@@ -2,7 +2,15 @@
 add_executable(zenbridge_offline_tests offline_tests.cc)
 target_include_directories(zenbridge_offline_tests PRIVATE "${ZENBRIDGE_ZENKIT_DIR}/vendor/doctest")
 target_link_libraries(zenbridge_offline_tests PRIVATE zenbridge_offline)
+find_package(Python3 QUIET COMPONENTS Interpreter)
+set(ZB_PYTHON "")
+if(Python3_Interpreter_FOUND)
+  set(ZB_PYTHON "${Python3_EXECUTABLE}")
+endif()
 target_compile_definitions(zenbridge_offline_tests PRIVATE
-  ZENBRIDGE_VERIFIER_EXE="$<TARGET_FILE:zenbridge-offline>")
+  ZENBRIDGE_VERIFIER_EXE="$<TARGET_FILE:zenbridge-offline>"
+  ZENBRIDGE_PYTHON="${ZB_PYTHON}"
+  ZENBRIDGE_ACCEPTANCE_SCRIPT="${CMAKE_SOURCE_DIR}/scripts/acceptance-real-worlds.py"
+  ZENBRIDGE_ACCEPTANCE_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_acceptance_script.py")
 add_dependencies(zenbridge_offline_tests zenbridge-offline)
 add_test(NAME zenbridge_offline COMMAND zenbridge_offline_tests)

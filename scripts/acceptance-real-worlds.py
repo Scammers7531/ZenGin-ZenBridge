@@ -14,22 +14,55 @@ Użycie:
 Światy można też podać jako katalog (--world-dir; szukane *.ZEN rekursywnie).
 Status wyników: zapis niezweryfikowany na prawdziwych światach pozostaje eksperymentalny.
 """
-import argparse, json, os, subprocess, sys, time, hashlib
+import argparse, hashlib, json, os, queue, subprocess, sys, threading, time
 
 
 class Cli:
-    def __init__(self, exe):
-        self.p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-        self.n = 0
+    """Proces CLI z limitem czasu odpowiedzi; po przekroczeniu proces jest zabijany i uruchamiany od nowa."""
+
+    def __init__(self, exe, timeout=300):
+        self.exe, self.timeout, self.n = exe, timeout, 0
+        self.mounts = []
+        self._start()
+
+    def _start(self):
+        self.p = subprocess.Popen([self.exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.q = queue.Queue()
+        threading.Thread(target=self._pump, args=(self.p, self.q), daemon=True).start()
+
+    @staticmethod
+    def _pump(p, q):
+        for line in p.stdout:
+            q.put(line)
+        q.put(None)
+
+    def restart(self):
+        self.close()
+        self._start()
+        for v in self.mounts:
+            self.call("asset_mount", path=v)
 
     def call(self, command, **params):
         self.n += 1
-        self.p.stdin.write(json.dumps({"id": self.n, "command": command, "params": params}) + "\n")
-        self.p.stdin.flush()
-        line = self.p.stdout.readline()
-        if not line:
+        try:
+            self.p.stdin.write(json.dumps({"id": self.n, "command": command, "params": params}) + "\n")
+            self.p.stdin.flush()
+        except (BrokenPipeError, OSError):
+            return {"ok": False, "error": {"code": "cli_died", "message": "proces CLI nie przyjmuje danych"}}
+        try:
+            line = self.q.get(timeout=self.timeout)
+        except queue.Empty:
+            self.p.kill()
+            return {"ok": False, "error": {"code": "cli_timeout", "message": f"brak odpowiedzi w {self.timeout} s"}}
+        if line is None:
             return {"ok": False, "error": {"code": "cli_died", "message": "proces CLI zakończył się"}}
-        return json.loads(line)
+        try:
+            return json.loads(line)
+        except ValueError:
+            return {"ok": False, "error": {"code": "cli_bad_output", "message": line[:200]}}
+
+    def alive(self):
+        return self.p.poll() is None
 
     def close(self):
         try:
@@ -69,7 +102,9 @@ def run_world(cli, path, args):
         a = cli.call("check_world_assets", session=sid, limit=50)
         r["checks"]["assets"] = {"ok": a.get("ok"), "result": a.get("result") if a.get("ok") else a.get("error")}
     if args.save:
-        out = os.path.join(args.out_dir, os.path.basename(path) + (".ascii" if args.ascii else "") + ".zb.zen")
+        # Unikalna nazwa: skrót pełnej ścieżki, bo światy z różnych katalogów mogą mieć tę samą nazwę pliku.
+        tag = hashlib.sha1(os.path.abspath(path).encode("utf-8")).hexdigest()[:10]
+        out = os.path.join(args.out_dir, f"{tag}_{os.path.basename(path)}" + (".ascii" if args.ascii else "") + ".zb.zen")
         if os.path.exists(out):
             os.remove(out)
         t = time.time()
@@ -95,6 +130,7 @@ def main():
     ap.add_argument("--ascii", action="store_true")
     ap.add_argument("--out-dir", default="zb_acceptance_out")
     ap.add_argument("--report", default="acceptance_report.json")
+    ap.add_argument("--timeout", type=int, default=300, help="limit czasu odpowiedzi CLI na jedno polecenie (s)")
     args = ap.parse_args()
     worlds = list(args.world)
     if args.world_dir:
@@ -104,12 +140,18 @@ def main():
         print("brak światów (--world / --world-dir)", file=sys.stderr)
         return 2
     os.makedirs(args.out_dir, exist_ok=True)
-    cli = Cli(args.exe)
+    cli = Cli(args.exe, args.timeout)
+    cli.mounts = list(args.vdf)
     for v in args.vdf:
         m = cli.call("asset_mount", path=v)
         if not m.get("ok"):
             print("nie zamontowano", v, m.get("error"), file=sys.stderr)
-    results = [run_world(cli, w, args) for w in worlds]
+    results = []
+    for w in worlds:
+        results.append(run_world(cli, w, args))
+        if not cli.alive() or any((c.get("error") or {}).get("code") in ("cli_timeout", "cli_died") for c in results[-1]["checks"].values()):
+            cli.restart()
+    # Raport: wyniki kluczowane pełną ścieżką; powtórzone ścieżki są liczone osobno (lista, nie słownik).
     cli.close()
     report = {"worlds": results, "passed": sum(1 for r in results if r["ok"]), "total": len(results)}
     with open(args.report, "w", encoding="utf-8") as f:

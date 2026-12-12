@@ -65,5 +65,5 @@ jobs:
 
       - name: Test
         env:
-          ASAN_OPTIONS: detect_leaks=0
+          ASAN_OPTIONS: detect_leaks=1
         run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure

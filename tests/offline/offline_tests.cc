@@ -2146,6 +2146,10 @@ TEST_CASE("child process memory limit stops runaway allocation") {
 	auto limited = zenbridge::offline::run_process(ZENBRIDGE_VERIFIER_EXE, {"--alloc-for-test", "200"}, tmp, 60000, 96ull << 20);
 	REQUIRE(limited.started);
 	INFO("applied=" << limited.memory_limit_applied << " exit=" << limited.exit_code << " crashed=" << limited.crashed);
+#if defined(_WIN32) || defined(__linux__)
+	// Na obsługiwanych platformach limit MUSI zostać nałożony (inaczej test przechodziłby bez sprawdzania czegokolwiek).
+	REQUIRE(limited.memory_limit_applied);
+#endif
 	if (limited.memory_limit_applied) {
 		CHECK((limited.crashed || limited.exit_code != 0));
 	}
@@ -2578,4 +2582,15 @@ TEST_CASE("stage 8: fingerprint detects changes outside the property registry, i
 	CHECK_FALSE(diff_fingerprints(base, make(6, 1, 2), 10).empty());   // pole spoza rejestru właściwości
 	CHECK_FALSE(diff_fingerprints(base, make(5, 2, 2), 10).empty());   // indeksy BSP
 	CHECK_FALSE(diff_fingerprints(base, make(5, 1, 3), 10).empty());   // indeksy geometrii
+}
+
+TEST_CASE("stage 8: acceptance script has a CLI timeout and unique output names") {
+	std::string py = ZENBRIDGE_PYTHON;
+	if (py.empty()) { MESSAGE("python3 niedostępny: pominięto"); return; }
+	auto fixture = make_fixture("acceptance_fixture.zen");
+	auto res = zenbridge::offline::run_process(py, {ZENBRIDGE_ACCEPTANCE_TEST, ZENBRIDGE_ACCEPTANCE_SCRIPT, ZENBRIDGE_VERIFIER_EXE, fixture.string()},
+	                                           temp_dir() / "acceptance_py.out", 180000, 0);
+	REQUIRE(res.started);
+	INFO("exit=" << res.exit_code);
+	CHECK(res.exit_code == 0);
 }
