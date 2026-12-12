@@ -35,7 +35,7 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Package
-        run: python scripts/package-portable.py --exe build/src/offline/Release/zenbridge-offline.exe --out dist --name zenbridge-offline-windows-x64
+        run: python scripts/package-portable.py --exe build/src/offline/Release/zenbridge-offline.exe --out dist --name zenbridge-offline-windows-x64 --zenkit-dir reference/ZenKit --json-dir build/_deps/nlohmann_json-src
       - uses: actions/upload-artifact@v4
         with:
           name: zenbridge-offline-windows-x64

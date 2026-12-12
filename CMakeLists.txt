@@ -25,6 +25,11 @@ add_subdirectory("${ZENBRIDGE_ZENKIT_DIR}" "${CMAKE_BINARY_DIR}/zenkit" EXCLUDE_
 include(FetchContent)
 set(FETCHCONTENT_QUIET OFF)
 
+# Pakiet źródłowy (scripts/package-portable.py) zawiera nlohmann/json w third_party/json: budowanie bez dostępu do sieci.
+if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/json/CMakeLists.txt")
+  set(FETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON "${CMAKE_SOURCE_DIR}/third_party/json" CACHE PATH "" FORCE)
+endif()
+
 # nlohmann/json v3.11.3 (MIT) – parsowanie i serializacja JSON w interfejsie poleceń.
 FetchContent_Declare(nlohmann_json
   GIT_REPOSITORY https://github.com/nlohmann/json.git
