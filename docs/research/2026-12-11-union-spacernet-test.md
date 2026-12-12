@@ -176,3 +176,14 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Co to znaczy: polecenia wykonują się na wątku silnika. Wskaźnik świata jest niezerowy, ale `render_frames=0`, więc `RenderBlit` nie działa jeszcze w tym stanie. Czy świat jest faktycznie wczytany, nie jest jeszcze potwierdzone (wymagałoby sprawdzenia nazwy świata lub liczby VObów na wątku silnika).
 - Następne: priorytet 2 (dokładny odczyt stanu: nazwa świata, status wczytania), priorytet 3 (otwieranie i zamykanie świata z kolejki).
 - Procesy zamknięte; oryginalna gra i DevBridge nietknięte.
+
+## Krok 13: programowe otwieranie świata przez kolejkę (priorytet 3, test)
+
+- Dodano polecenie `open <plik>` wykonywane na wątku silnika: `zoptions->ChangeDir(DIR_WORLD)`, potem `ogame->LoadGame(-2, nazwa)`, tak jak `SpacerApp::LoadWorld` w `SpacerNET_Union/World.cpp` (linie 536–559). Dodano też ochronę przed ponownym wejściem (ładowanie świata wywołuje ponownie `RenderBlit`). Odczyt nazwy świata: `oCWorld::GetWorldName()`.
+- **Potwierdzone w czystym przebiegu** (kopia testowa, bez Spacer.NET i DevBridge):
+  - przed: `world_name=""`, wskaźnik świata `14475C90`, `render_frames=0`;
+  - `open OLDWORLD_TEST_IN.ZEN` → `{"ok":true,"loaded_world":"OLDWORLD_TEST_IN"}`;
+  - po: `world_name="OLDWORLD_TEST_IN"`, wskaźnik świata `14475C90` (ten sam obiekt; ładowanie użyło istniejącego obiektu `zCWorld`).
+- **Nie potwierdzone:** `render_frames` nadal `0` po otwarciu, czyli `oCGame::RenderBlit` nie jest wywoływane w tej fazie menu/ładowania. To blokuje zrzut renderera (priorytet 6) i wymaga osobnego wyjaśnienia (np. sprawdzenie, czy gra po wczytaniu świata przechodzi do pętli gry, czy zrzut z `RenderBlit` wymaga wejścia do gry).
+- Nie sprawdzono jeszcze, czy załadowany świat ma VObyy (lista VObów to priorytet 4).
+- Procesy zamknięte; oryginalna gra i DevBridge nietknięte. Plik testowy: kopia `OLDWORLD_TEST_IN.ZEN` w `sandbox/engine-test/game/_WORK/DATA/Worlds` (nie został zapisany ani zmieniony).

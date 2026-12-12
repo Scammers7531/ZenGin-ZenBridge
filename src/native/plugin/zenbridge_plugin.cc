@@ -77,6 +77,7 @@ HOOKSPACE(Gothic_II_Addon, GetGameVersion() == Engine_G2A);
 #include "ZenGin/Gothic_II_Addon/API/oGame.h"
 #include "ZenGin/Gothic_II_Addon/API/zMenu.h"
 #include "ZenGin/Gothic_II_Addon/API/oGameManager.h"
+#include "ZenGin/Gothic_II_Addon/API/oWorld.h"
 
 namespace GOTHIC_NAMESPACE {
 
@@ -95,9 +96,19 @@ unsigned long g_menuRenders = 0;
 // Engine-thread command queue. Called only from engine-thread hooks.
 DWORD g_lastCommandPoll = 0;
 bool g_commandsEnabled = true;
+bool g_inCommand = false;  // loading a world calls RenderBlit again; never re-enter
+
+std::string CurrentWorldName() {
+  oCGame* game = ogame;
+  if (!game) return {};
+  oCWorld* world = reinterpret_cast<oCWorld*>(game->GetGameWorld());
+  if (!world) return {};
+  zSTRING name = world->GetWorldName();
+  return name.ToChar() ? name.ToChar() : "";
+}
 
 void ProcessCommandOnEngineThread() {
-  if (!g_commandsEnabled) return;
+  if (!g_commandsEnabled || g_inCommand) return;
   const DWORD now = GetTickCount();
   if (static_cast<DWORD>(now - g_lastCommandPoll) < 200) return;
   g_lastCommandPoll = now;
@@ -121,12 +132,25 @@ void ProcessCommandOnEngineThread() {
   } else if (cmd == "state") {
     oCGame* game = ogame;
     const uintptr_t worldPtr = game ? reinterpret_cast<uintptr_t>(game->GetGameWorld()) : 0;
+    const std::string worldName = CurrentWorldName();
     wsprintfA(resp,
               "{\"ok\":true,\"command\":\"state\",\"engine_thread\":true,\"gameMan\":\"%08X\",\"ogame\":\"%08X\","
-              "\"world\":\"%08X\",\"menu_frames\":%u,\"render_frames\":%u}",
+              "\"world\":\"%08X\",\"world_name\":\"%s\",\"menu_frames\":%u,\"render_frames\":%u}",
               static_cast<unsigned>(reinterpret_cast<uintptr_t>(gameMan)),
               static_cast<unsigned>(reinterpret_cast<uintptr_t>(game)), static_cast<unsigned>(worldPtr),
-              static_cast<unsigned>(g_menuHandleFrames), static_cast<unsigned>(g_frames));
+              worldName.c_str(), static_cast<unsigned>(g_menuHandleFrames), static_cast<unsigned>(g_frames));
+  } else if (cmd.rfind("open ", 0) == 0) {
+    // Same sequence as SpacerNET_Union SpacerApp::LoadWorld: ChangeDir(DIR_WORLD), then
+    // ogame->LoadGame(-2, name). Runs on the engine thread from a hook.
+    const std::string name = cmd.substr(5);
+    g_inCommand = true;
+    zoptions->ChangeDir(DIR_WORLD);
+    zSTRING worldFile(name.c_str());
+    ogame->LoadGame(-2, worldFile);
+    g_inCommand = false;
+    const std::string loaded = CurrentWorldName();
+    wsprintfA(resp, "{\"ok\":true,\"command\":\"open\",\"requested\":\"%s\",\"loaded_world\":\"%s\"}",
+              name.c_str(), loaded.c_str());
   } else {
     wsprintfA(resp, "{\"ok\":false,\"error\":\"unknown_command\",\"command\":\"%s\"}", cmd.c_str());
   }

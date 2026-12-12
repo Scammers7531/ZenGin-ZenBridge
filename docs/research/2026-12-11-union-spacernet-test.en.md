@@ -129,3 +129,14 @@ See the Polish report for details and next steps.
 - Meaning: commands run on the engine thread. The world pointer is non-zero, but `render_frames=0`, so `RenderBlit` is not running in this state. Whether a world is actually loaded is not yet confirmed (would need the world name or VOb count read on the engine thread).
 - Next: priority 2 (exact state: world name, load status), priority 3 (open and close worlds through the queue).
 - Processes stopped; original game and DevBridge untouched.
+
+## Step 13: programmatic world open through the queue (priority 3, test)
+
+- Added the `open <file>` command, run on the engine thread: `zoptions->ChangeDir(DIR_WORLD)`, then `ogame->LoadGame(-2, name)`, the same sequence as `SpacerApp::LoadWorld` in `SpacerNET_Union/World.cpp` (lines 536–559). A re-entry guard was added, since loading a world calls `RenderBlit` again. The world name is read with `oCWorld::GetWorldName()`.
+- **Confirmed in a clean run** (test copy, no Spacer.NET, no DevBridge):
+  - before: `world_name=""`, world pointer `14475C90`, `render_frames=0`;
+  - `open OLDWORLD_TEST_IN.ZEN` → `{"ok":true,"loaded_world":"OLDWORLD_TEST_IN"}`;
+  - after: `world_name="OLDWORLD_TEST_IN"`, world pointer `14475C90` (the same object; the load reused the existing `zCWorld`).
+- **Not confirmed:** `render_frames` stays `0` after the open, so `oCGame::RenderBlit` is not called in this menu/load phase. This blocks the render capture (priority 6) and needs its own investigation (for example, whether the game enters its game loop after the world load, and whether a render capture needs that).
+- Not yet checked whether the loaded world has VObs (the VOb list is priority 4).
+- Processes stopped; original game and DevBridge untouched. Test file: the copy `OLDWORLD_TEST_IN.ZEN` in `sandbox/engine-test/game/_WORK/DATA/Worlds`, not saved or changed.
