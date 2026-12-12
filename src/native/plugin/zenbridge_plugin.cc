@@ -155,6 +155,22 @@ std::string CurrentWorldName() {
   return name.ToChar() ? name.ToChar() : "";
 }
 
+// Number of VOBs in the world's global tree (same walk as list_vobs). Engine thread only.
+int CountWorldVobs(oCWorld* world) {
+  int n = 0;
+  std::vector<zCTree<zCVob>*> stack;
+  if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+  while (!stack.empty()) {
+    zCTree<zCVob>* node = stack.back();
+    stack.pop_back();
+    for (zCTree<zCVob>* m = node; m; m = m->next) {
+      if (m->data) ++n;
+      if (m->firstChild) stack.push_back(m->firstChild);
+    }
+  }
+  return n;
+}
+
 void ProcessCommandOnEngineThread() {
   if (!g_commandsEnabled || g_inCommand) return;
   const DWORD now = GetTickCount();
@@ -472,13 +488,17 @@ void ProcessCommandOnEngineThread() {
         if (!vob) {
           wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_in_front\",\"error\":\"create_failed\"}");
         } else {
+          // Counts in the same engine tick as the insert, so the delta is exactly this VOb
+          // (list_vobs taken in separate ticks also sees VOBs spawned by the world meanwhile).
+          const int totalBefore = CountWorldVobs(world);
           world->AddVob(vob);
           vob->SetPositionWorld(p);
           if (visual) vob->SetVisual(visual);
           g_addedVob = vob;
+          const int totalAfter = CountWorldVobs(world);
           std::snprintf(resp, sizeof(resp),
-                        "{\"ok\":true,\"command\":\"vob_in_front\",\"at\":[%.3f,%.3f,%.3f],\"pos\":[%.1f,%.1f,%.1f],\"visual_set\":%s}",
-                        at[0], at[1], at[2], p[0], p[1], p[2], visual ? "true" : "false");
+                        "{\"ok\":true,\"command\":\"vob_in_front\",\"at\":[%.3f,%.3f,%.3f],\"pos\":[%.1f,%.1f,%.1f],\"visual_set\":%s,\"total_before\":%d,\"total_after\":%d}",
+                        at[0], at[1], at[2], p[0], p[1], p[2], visual ? "true" : "false", totalBefore, totalAfter);
         }
       }
     }

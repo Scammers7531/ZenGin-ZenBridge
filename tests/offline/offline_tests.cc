@@ -2627,7 +2627,7 @@ TEST_CASE("stage 8: fingerprint detects changes outside the property registry, i
 
 TEST_CASE("stage 8: acceptance script has a CLI timeout and unique output names") {
 	std::string py = ZENBRIDGE_PYTHON;
-	if (py.empty()) { MESSAGE("python3 niedostępny: pominięto"); return; }
+	if (py.empty()) { FAIL("python3 niedostępny: ustaw ZENBRIDGE_PYTHON (patrz scripts/tools/New-LocalPython.ps1)"); }
 	auto fixture = make_fixture("acceptance_fixture.zen");
 	auto res = zenbridge::offline::run_process(py, {ZENBRIDGE_ACCEPTANCE_TEST, ZENBRIDGE_ACCEPTANCE_SCRIPT, ZENBRIDGE_VERIFIER_EXE, fixture.string()},
 	                                           temp_dir() / "acceptance_py.out", 180000, 0);
@@ -2772,7 +2772,7 @@ TEST_CASE("stage 8: Daedalus symbol catalog from a .DAT file and world script re
 
 TEST_CASE("stage 8: AI agent examples run end to end on a synthetic world") {
 	std::string py = ZENBRIDGE_PYTHON;
-	if (py.empty()) { MESSAGE("python3 niedostępny: pominięto"); return; }
+	if (py.empty()) { FAIL("python3 niedostępny: ustaw ZENBRIDGE_PYTHON (patrz scripts/tools/New-LocalPython.ps1)"); }
 	auto fixture = make_fixture("examples_fixture.zen");
 	auto res = zenbridge::offline::run_process(py, {ZENBRIDGE_EXAMPLES_TEST, ZENBRIDGE_EXAMPLES_DIR, ZENBRIDGE_VERIFIER_EXE, fixture.string()},
 	                                           temp_dir() / "examples_py.out", 300000, 0);
@@ -3290,7 +3290,7 @@ TEST_CASE("stage 10: compare_backends reports identical behaviour for two offlin
 
 TEST_CASE("stage 10: the common client works over the offline process and a file transport (fake native server)") {
 	std::string py = ZENBRIDGE_PYTHON;
-	if (py.empty()) { MESSAGE("python3 niedostępny: pominięto"); return; }
+	if (py.empty()) { FAIL("python3 niedostępny: ustaw ZENBRIDGE_PYTHON (patrz scripts/tools/New-LocalPython.ps1)"); }
 	auto fixture = make_fixture("client10.zen");
 	auto res = zenbridge::offline::run_process(py, {ZENBRIDGE_CLIENT_TEST, ZENBRIDGE_EXAMPLES_DIR, ZENBRIDGE_VERIFIER_EXE, fixture.string()},
 	                                           temp_dir() / "client_py.out", 120000, 0);

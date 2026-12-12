@@ -6,6 +6,9 @@ find_package(Python3 QUIET COMPONENTS Interpreter)
 set(ZB_PYTHON "")
 if(Python3_Interpreter_FOUND)
   set(ZB_PYTHON "${Python3_EXECUTABLE}")
+else()
+  # Testy z Pythonem zglaszaja blad (nie pomijaja sie po cichu); patrz scripts/tools/New-LocalPython.ps1.
+  message(WARNING "Python 3 nie znaleziony: testy przykladow i klientow zakoncza sie bledem. Ustaw Python3_EXECUTABLE.")
 endif()
 target_compile_definitions(zenbridge_offline_tests PRIVATE
   ZENBRIDGE_VERIFIER_EXE="$<TARGET_FILE:zenbridge-offline>"
