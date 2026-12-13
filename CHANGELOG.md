@@ -6,6 +6,10 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — punkty 4–5: odczyt pól klas VObów (offline, bez zapisu)
+- Odczyt `build/light-probe/points45_probe.ps1` na NEWWORLD: `zCMover` (56) i `zCTrigger` (13), `oCTriggerScript` (19), `zCTriggerList` (19) mają pola w `list_properties` (m.in. `target`, `speed`, `fire_delay_sec`, `function`). `oCMobDoor` (190) i `oCMobContainer` (159) mają pola moba (`locked`, `key`, `contents`). `zCVobSound` (499), `zCPFXController` (16: `pfx_name`, `kill_when_done`, `initially_running`), `zCVobAnimate` (14: tylko `start_on`).
+- **Luka:** `zCCamTrj_KeyFrame` (23) zwraca pustą listę pól w `list_properties`. Klatki kamer są czytane przez archiwum (B4 potwierdzone), ale offline nie eksponuje ich pól. To brakująca możliwość do uzupełnienia w backendzie offline.
+
 ### 2026-12-13 — B6: brak NPC w świecie źródłowym (odczyt, bez zapisu)
 - Świat `NEWWORLD` (źródło, 23 288 VObów, `build/light-probe/npc_types_probe.ps1`): mobów jest dużo (`oCMobInter` 463, `oCMobSwitch` 21, `oCMobWheel` 1, `oCMobBed` 7), ale `find_vobs` z typem `oCNpc` zwraca 0 i klasy `oCNpc` nie ma wśród 25 najliczniejszych typów.
 - Wniosek: test B6 (użycie moba przez NPC) nie da się przeprowadzić na tym świecie bez wprowadzenia NPC. Potrzebna jest jedna z dróg: NPC dodany do zapisu (wymaga miejsca na dysku), albo natywne spawnowanie NPC w działającej grze (wymaga nowej komendy w pluginie).

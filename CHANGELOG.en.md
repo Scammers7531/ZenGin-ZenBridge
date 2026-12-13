@@ -6,6 +6,10 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — points 4–5: reading VOb class fields (offline, no writes)
+- Probe `build/light-probe/points45_probe.ps1` on NEWWORLD: `zCMover` (56), `zCTrigger` (13), `oCTriggerScript` (19), `zCTriggerList` (19) expose fields in `list_properties` (e.g. `target`, `speed`, `fire_delay_sec`, `function`). `oCMobDoor` (190) and `oCMobContainer` (159) expose mob fields (`locked`, `key`, `contents`). `zCVobSound` (499), `zCPFXController` (16: `pfx_name`, `kill_when_done`, `initially_running`), `zCVobAnimate` (14: only `start_on`).
+- **Gap:** `zCCamTrj_KeyFrame` (23) returns an empty field list in `list_properties`. Keyframes are read through the archive (B4 confirmed), but the offline backend does not expose their fields. This is a missing capability to add in the offline backend.
+
 ### 2026-12-13 — B6: no NPC in the source world (read-only check)
 - World `NEWWORLD` (source, 23,288 VObs, `build/light-probe/npc_types_probe.ps1`): there are many mobs (`oCMobInter` 463, `oCMobSwitch` 21, `oCMobWheel` 1, `oCMobBed` 7), but `find_vobs` with type `oCNpc` returns 0 and the `oCNpc` class is not among the 25 most common types.
 - Conclusion: the B6 test (a mob used by an NPC) cannot run on this world without adding an NPC. Two routes: an NPC added to a save (needs disk space), or native NPC spawning in the running game (needs a new command in the plugin).
