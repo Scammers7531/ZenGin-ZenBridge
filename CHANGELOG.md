@@ -6,6 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — aktywacja triggera w grze: sygnał do celu potwierdzony, licznik nie (etap 2, B2)
+- Wtyczka natywna: `trigger_state <nazwa>` (tylko odczyt: cel, `numCanBeActivated`, opóźnienia) i `trigger_fire <nazwa>` (wywołuje `OnTrigger` triggera; tylko kopia testowa).
+- Test `scripts/native/Invoke-TriggerFunctionalTest.ps1`, trigger `EVT_DOOR_PALSECRETCHAMBERTRIGGER` (cel: mover `EVT_DOOR_PALSECRETCHAMBER`, limit 1). Przebieg 20:52 (log `build/trigger-test/20261213-205218`).
+- Potwierdzone: po wywołaniu cel przechodzi ze stanu 2 (zamknięty) do 1 (otwieranie), potem 0 (otwarty). Log natywny bez błędów.
+- **Nie potwierdzone:** zmniejszenie licznika aktywacji — `numCanBeActivated` pozostało 1 po wywołaniu. Hipoteza: ścieżka `OnTrigger` nie zmniejsza licznika albo pole nie odpowiada `max_activation_count`. Do zbadania w kolejnym kroku (nagłówek `zVobMisc.h`, metoda aktywacji zCTrigger).
+
 ### 2026-12-13 — ruch movera w grze potwierdzony (etap 2, B3)
 - Wtyczka natywna: `mover_state <nazwa>` (tylko odczyt: `moverState`, `actKeyframe`, `nextKeyframe`, `actKeyframeF`, liczba klatek, `moveSpeed`, blokada) i `mover_trigger <nazwa>` (wywołuje `OnTrigger` movera; tylko kopia testowa). Pola według `zVobMisc.h` (`zCMover`).
 - Test `scripts/native/Invoke-MoverFunctionalTest.ps1` na kopii NEWWORLD (bez zapisu świata), mover `EVT_XARDAS_SECRET_01`: przed wywołaniem stan 2 (zamknięty), po wywołaniu stan 1 (otwieranie), `actKeyframeF` od 0,03 do 1,0 w ok. 11 s, następnie stan 0 (otwarty) przy 1,0. Przebieg 20:47 (log `build/mover-test/20261213-204707`). Log natywny bez błędów.

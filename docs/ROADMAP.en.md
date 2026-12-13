@@ -18,7 +18,7 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 
 ### B. Functional object tests (stage 2)
 - [ ] B1. Light: change of `on`/`range` visible in the image — script `scripts/native/Invoke-LightFunctionalTest.ps1` run twice, result inconclusive (screenshot noise ≥ effect); to do: stabilise screenshots and repeat.
-- [ ] B2. Trigger activation.
+- [ ] B2. Trigger activation — signal to target confirmed in the game (target goes 2→1→0); activation counter did not decrease (`numCanBeActivated` 1→1) — hypothesis to investigate; task open until the counter is explained.
 - [x] B3. Mover motion between keyframes — confirmed in the game (`mover_state`, `mover_trigger`; state 2→1→0, keyframe 0→1; CHANGELOG 2026-12-13).
 - [ ] B4. Cutscene camera playback.
 - [ ] B5. Sounds and particle effects (PFX).

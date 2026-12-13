@@ -900,6 +900,39 @@ void ProcessCommandOnEngineThread() {
                     "{\"ok\":true,\"command\":\"mover_trigger\",\"found\":true,\"name\":\"%s\",\"state_before\":%d,\"state_after\":%d}",
                     want.c_str(), before, static_cast<int>(mov->moverState));
     }
+  } else if (cmd.rfind("trigger_state ", 0) == 0) {
+    // trigger_state <name>: read-only. zCTrigger runtime counters and its target (engine fields).
+    const std::string want = cmd.substr(14);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCTrigger* trg = world ? dynamic_cast<zCTrigger*>(FindVobByName(world, want)) : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"trigger_state\",\"error\":\"no_world\"}");
+    } else if (!trg) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"trigger_state\",\"found\":false,\"name\":\"%s\"}", want.c_str());
+    } else {
+      const char* tg = trg->triggerTarget.ToChar();
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"trigger_state\",\"found\":true,\"name\":\"%s\",\"target\":\"%s\","
+                    "\"num_can_be_activated\":%d,\"retrigger_wait_sec\":%.4f,\"fire_delay_sec\":%.4f}",
+                    want.c_str(), tg ? tg : "", static_cast<int>(trg->numCanBeActivated),
+                    trg->retriggerWaitSec, trg->fireDelaySec);
+    }
+  } else if (cmd.rfind("trigger_fire ", 0) == 0) {
+    // trigger_fire <name>: calls the trigger's own OnTrigger (engine then fires its target). Test copy only.
+    const std::string want = cmd.substr(13);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCTrigger* trg = world ? dynamic_cast<zCTrigger*>(FindVobByName(world, want)) : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"trigger_fire\",\"error\":\"no_world\"}");
+    } else if (!trg) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"trigger_fire\",\"found\":false,\"name\":\"%s\"}", want.c_str());
+    } else {
+      const int before = static_cast<int>(trg->numCanBeActivated);
+      trg->OnTrigger(nullptr, nullptr);
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"trigger_fire\",\"found\":true,\"name\":\"%s\",\"count_before\":%d,\"count_after\":%d}",
+                    want.c_str(), before, static_cast<int>(trg->numCanBeActivated));
+    }
   } else if (cmd.rfind("vob_info ", 0) == 0) {
     // vob_info <name>: read-only. First VOb (depth-first over the global tree) whose engine object name
     // equals <name>. Reports the engine's own view of the fields the offline backend writes.

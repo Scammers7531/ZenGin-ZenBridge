@@ -6,6 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — trigger activation in the game: signal to target confirmed, counter not (stage 2, B2)
+- Native plugin: `trigger_state <name>` (read-only: target, `numCanBeActivated`, delays) and `trigger_fire <name>` (calls the trigger's `OnTrigger`; test copy only).
+- Test `scripts/native/Invoke-TriggerFunctionalTest.ps1`, trigger `EVT_DOOR_PALSECRETCHAMBERTRIGGER` (target: mover `EVT_DOOR_PALSECRETCHAMBER`, limit 1). Run 20:52 (log `build/trigger-test/20261213-205218`).
+- Confirmed: after the call the target goes from state 2 (closed) to 1 (opening), then 0 (open). Native log without errors.
+- **Not confirmed:** decrease of the activation counter — `numCanBeActivated` stayed at 1. Hypothesis: the `OnTrigger` path does not decrement the counter, or the field does not correspond to `max_activation_count`. To investigate in the next step (`zVobMisc.h`, the zCTrigger activation method).
+
 ### 2026-12-13 — mover motion confirmed in the game (stage 2, B3)
 - Native plugin: `mover_state <name>` (read-only: `moverState`, `actKeyframe`, `nextKeyframe`, `actKeyframeF`, keyframe count, `moveSpeed`, lock) and `mover_trigger <name>` (calls the mover's `OnTrigger`; test copy only). Fields from `zVobMisc.h` (`zCMover`).
 - Test `scripts/native/Invoke-MoverFunctionalTest.ps1` on a NEWWORLD copy (no world save), mover `EVT_XARDAS_SECRET_01`: before the call state 2 (closed); after it state 1 (opening), `actKeyframeF` from 0.03 to 1.0 in about 11 s, then state 0 (open) at 1.0. Run 20:47 (log `build/mover-test/20261213-204707`). Native log without errors.
