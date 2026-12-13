@@ -18,6 +18,7 @@
 
 #include <windows.h>
 #include <cstdio>
+#include <cstdlib>
 #include <cmath>
 #include <cstdint>
 #include <map>
@@ -1512,6 +1513,129 @@ void ProcessCommandOnEngineThread() {
         wsprintfA(resp, "{\"ok\":true,\"command\":\"shot\",\"file\":\"zenbridge-shots\\\\%s\"}", file.c_str());
       else
         wsprintfA(resp, "{\"ok\":false,\"command\":\"shot\",\"error\":\"%s\"}", err.c_str());
+    }
+  } else if (cmd.rfind("preview ", 0) == 0) {
+    // preview <file.tga> [max]: jedna klatka (jak shot) oraz lista VObow z rzutem ekranowym srodka
+    // i prostokatem bounding boxa. Lista trafia do System\zenbridge-preview.json.
+    // Uwaga: w pliku jest rzut (projekcja), a nie potwierdzona widocznosc w renderze (to zadanie A3).
+    // tree_index to kolejnosc przejscia po globalVobTree - NIE jest stabilnym identyfikatorem (A2).
+    std::string rest = cmd.substr(8);
+    std::string file = rest;
+    int maxCount = 500;
+    const size_t sp = rest.find(' ');
+    if (sp != std::string::npos) {
+      file = rest.substr(0, sp);
+      const int m = std::atoi(rest.c_str() + sp + 1);
+      if (m > 0) maxCount = m;
+    }
+    oCGame* game = ogame;
+    oCWorld* world = (game && game->GetGameWorld()) ? dynamic_cast<oCWorld*>(game->GetGameWorld()) : nullptr;
+    zCCamera* cam = game ? game->GetCamera() : nullptr;
+    if (!world || !cam || file.empty()) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"preview\",\"error\":\"no_world_camera_or_file\"}");
+    } else {
+      g_inCommand = true;
+      game->Render();
+      game->RenderBlit();
+      game->Render();
+      game->RenderBlit();
+      const std::string err = CaptureFrontBufferTga(file);
+      g_inCommand = false;
+      if (!err.empty()) {
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"preview\",\"error\":\"%s\"}", err.c_str());
+      } else {
+        cam->Activate();
+        const float vx = (float)cam->vpData.xmin, vy = (float)cam->vpData.ymin;
+        const float vw = (float)cam->vpData.xdim, vh = (float)cam->vpData.ydim;
+        auto esc = [](const std::string& s) {
+          std::string o;
+          for (char c : s) {
+            if (c == '"' || c == '\\') { o += '\\'; o += c; }
+            else if (static_cast<unsigned char>(c) < 0x20) o += ' ';
+            else o += c;
+          }
+          return o;
+        };
+        char head[640];
+        std::snprintf(head, sizeof(head),
+                      "{\"ok\":true,\"command\":\"preview\",\"viewport\":[%.0f,%.0f,%.0f,%.0f],\"image\":\"zenbridge-shots\\\\%s\",\"objects\":[",
+                      vx, vy, vw, vh, esc(file).c_str());
+        std::string json = head;
+        int count = 0, inView = 0, index = -1;
+        std::vector<zCTree<zCVob>*> stack;
+        if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+        while (!stack.empty()) {
+          zCTree<zCVob>* node = stack.back();
+          stack.pop_back();
+          for (zCTree<zCVob>* n = node; n; n = n->next) {
+            ++index;
+            zCVob* v = n->data;
+            if (v) {
+              zVEC3 origin;
+              v->GetPositionWorld(origin[0], origin[1], origin[2]);
+              zVEC3 oc = cam->camMatrix * origin;
+              const bool centerFront = oc[2] > 0;
+              float cx = 0, cy = 0;
+              if (centerFront) cam->Project(&oc, cx, cy);
+              zTBBox3D bb = v->GetBBox3DLocal();
+              zVEC3 rx = v->GetRightVectorWorld(), ry = v->GetUpVectorWorld(), rz = v->GetAtVectorWorld();
+              float minx = 1e9f, miny = 1e9f, maxx = -1e9f, maxy = -1e9f;
+              int front = 0;
+              for (int c = 0; c < 8; ++c) {
+                const float lx = (c & 1) ? bb.maxs[0] : bb.mins[0];
+                const float ly = (c & 2) ? bb.maxs[1] : bb.mins[1];
+                const float lz = (c & 4) ? bb.maxs[2] : bb.mins[2];
+                zVEC3 w(origin[0] + rx[0] * lx + ry[0] * ly + rz[0] * lz,
+                        origin[1] + rx[1] * lx + ry[1] * ly + rz[1] * lz,
+                        origin[2] + rx[2] * lx + ry[2] * ly + rz[2] * lz);
+                zVEC3 wc = cam->camMatrix * w;
+                if (wc[2] <= 0) continue;
+                float px = 0, py = 0;
+                cam->Project(&wc, px, py);
+                ++front;
+                if (px < minx) minx = px;
+                if (py < miny) miny = py;
+                if (px > maxx) maxx = px;
+                if (py > maxy) maxy = py;
+              }
+              // Prostokat boxa liczymy tylko, gdy caly box jest przed kamera (inaczej rzut jest niepelny).
+              const bool boxWhole = front == 8;
+              const bool centerIn = centerFront && cx >= vx && cx < vx + vw && cy >= vy && cy < vy + vh;
+              const bool boxIn = boxWhole && maxx >= vx && minx < vx + vw && maxy >= vy && miny < vy + vh;
+              if (centerIn || boxIn) {
+                ++inView;
+                if (count < maxCount) {
+                  const char* cls = (v->_GetClassDef() && v->_GetClassDef()->className.ToChar())
+                                        ? v->_GetClassDef()->className.ToChar() : "";
+                  const char* nm = v->GetObjectName().ToChar();
+                  const bool hasVisual = v->GetVisual() != nullptr;
+                  char bboxText[160];
+                  if (boxWhole) std::snprintf(bboxText, sizeof(bboxText), "[%.2f,%.2f,%.2f,%.2f]", minx, miny, maxx, maxy);
+                  else std::snprintf(bboxText, sizeof(bboxText), "null");
+                  char entry[1280];
+                  std::snprintf(entry, sizeof(entry),
+                                "%s{\"tree_index\":%d,\"name\":\"%s\",\"class\":\"%s\",\"has_visual\":%s,\"pos\":[%.2f,%.2f,%.2f],"
+                                "\"center_front\":%s,\"center\":[%.2f,%.2f],\"depth\":%.2f,\"bbox\":%s,\"bbox_front_corners\":%d}",
+                                count ? "," : "", index, esc(nm ? nm : "").c_str(), esc(cls).c_str(),
+                                hasVisual ? "true" : "false", origin[0], origin[1], origin[2],
+                                centerFront ? "true" : "false", cx, cy, oc[2], bboxText, front);
+                  json += entry;
+                  ++count;
+                }
+              }
+            }
+            if (n->firstChild) stack.push_back(n->firstChild);
+          }
+        }
+        json += "]}";
+        if (FILE* f = std::fopen(PluginFolderFile("zenbridge-preview.json").c_str(), "wb")) {
+          std::fwrite(json.data(), 1, json.size(), f);
+          std::fclose(f);
+        }
+        std::snprintf(resp, sizeof(resp),
+                      "{\"ok\":true,\"command\":\"preview\",\"file\":\"zenbridge-shots\\\\%s\",\"json\":\"zenbridge-preview.json\",\"listed\":%d,\"in_view\":%d}",
+                      esc(file).c_str(), count, inView);
+      }
     }
   } else {
     wsprintfA(resp, "{\"ok\":false,\"error\":\"unknown_command\",\"command\":\"%s\"}", cmd.c_str());

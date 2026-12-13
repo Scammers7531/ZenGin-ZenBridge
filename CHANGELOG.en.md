@@ -6,6 +6,15 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-14 — stage 3, A1: the `preview` command (first increment)
+- New plugin command `preview <file.tga> [max]` (`src/native/plugin/zenbridge_plugin.cc`): one frame (as `shot`) and a list of VObs walked through `globalVobTree` with the projected centre on screen, world position (`pos`), depth, `has_visual` and the bounding box rectangle, computed only when the whole box is in front of the camera. The list goes to `System\zenbridge-preview.json`.
+- Test `scripts/native/Invoke-PreviewFunctionalTest.ps1` (one session, two poses, result `build/preview-test/20261214-001233`):
+  - P1 (the original pose): of 12 probed objects, all 12 are occluded by geometry (the ray hits at about 4100 units while the objects are at 6000–9000). Conclusion: projection is not visibility; an explicit visibility field is needed (A3).
+  - P2 (camera 250 units from `ITPL_MUSHROOM_02`): the object is at the screen centre (800,450), `depth` 250, and `pick` returns the same VOb at 242.5 units — mapping consistent at one point. The other 11 probed objects are behind terrain.
+- The frames are real (10,502 and 15,467 colours), but **the resolution does not match**: the plugin viewport is 1600×900, the TGA is 1440×900. It is not yet known whether screen coordinates must be scaled. Open in A6.
+- Limits: mapping checked at one point of one pose; visibility on the image not confirmed by eye (the small object is not recognisable in the frame). tree_index is not a stable identifier (A2).
+- Housekeeping: interim `preview-test` runs moved to `DO_USUNIECIA` (manifest `build/cleanup/manifest-preview-20261214.txt`); the latest run with results is kept. The working copy `S3_PREVIEW.ZEN` (75 MB) stays as one copy with a fixed name.
+
 ### 2026-12-14 — cleanup of test saves, disk rules and a cleanup script
 - Owner consent (2026-12-13) carried out: removed test saves `sandbox/save-test/{light,rotation,hierarchy,mob-noscript,subtree-zone,prefab}` (1.5 GB in total) and the work copies `S3_*.ZEN` in `_work`. Manifest of files: `build/cleanup/manifest-20261213.txt`. Results (`result.json`, logs, screenshots in `build/`) were kept. Free space on C: rose from 1.92 to 3.89 GB.
 - Process note: the removal was done directly (`rm`), not through `DO_USUNIECIA` as AGENTS.md item 10 requires. Further removals go only through that route.

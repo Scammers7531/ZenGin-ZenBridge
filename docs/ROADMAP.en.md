@@ -9,12 +9,12 @@
 Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GOAL.en.md](../GOAL.en.md) section 6. Each task ends with a [CHANGELOG.en.md](../CHANGELOG.en.md) entry, an update to [PROJECT_STATUS.md](PROJECT_STATUS.md) and evidence per [AGENTS.en.md](../AGENTS.en.md). After a task is finished, the agent moves on to the next one.
 
 ### A. World preview for AI agents (stage 3) — completion
-- [ ] A1. One command returning an image, camera parameters, image size, a list of objects with identifiers, screen coordinates and bounding boxes.
+- [~] A1. The `preview` command returns a frame and a list of VObs with projected screen position, world position and bounding box (CHANGELOG 2026-12-14). Mapping consistent at one point (`pick`). Open: resolution scale 1600×900 vs 1440×900 (A6), no visibility field (A3), stable IDs (A2).
 - [ ] A2. Stable object identifiers independent of names.
 - [ ] A3. Separate real visibility (render) from raycast hits (`pick_grid` measures pick visibility, not render).
 - [ ] A4. Automatic camera placement near a chosen object.
 - [ ] A5. Model preview before placement.
-- [ ] A6. Verification of image mapping at several camera poses and resolutions (today: one pose, 1600×900).
+- [ ] A6. Verification of image mapping at several camera poses and resolutions (today: one pose, 1600×900). New: viewport 1600×900 vs TGA 1440×900 — to establish whether screen coordinates must be scaled (CHANGELOG 2026-12-14).
 
 ### B. Functional object tests (stage 2)
 - [ ] B1. Light: the `on` flag reaches the engine (archive of `vob:15741`). No effect on the image detected in three poses (difference 0.05–0.10 against noise ±0.3–0.4; CHANGELOG 2026-12-13). Hypothesis: dynamic lights do not change the lighting of world geometry. To check: a dynamic object in the frame (needs a save, so disk space).

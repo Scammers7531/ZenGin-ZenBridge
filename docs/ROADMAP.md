@@ -9,12 +9,12 @@
 Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg [GOAL.md](../GOAL.md) sekcja 6. Każde zadanie kończy się wpisem w [CHANGELOG.md](../CHANGELOG.md), aktualizacją [PROJECT_STATUS.md](PROJECT_STATUS.md) i dowodem zgodnym z [AGENTS.md](../AGENTS.md). Po zakończeniu zadania agent przechodzi do następnego.
 
 ### A. Podgląd świata dla agentów AI (etap 3) — dokończenie
-- [ ] A1. Jedno polecenie zwracające obraz, parametry kamery, rozmiar obrazu, listę obiektów z identyfikatorami, współrzędnymi ekranowymi i bounding boxami.
+- [~] A1. Polecenie `preview` zwraca klatkę i listę VObów z rzutem ekranowym, pozycją i bounding boxem (CHANGELOG 2026-12-14). Mapowanie zgodne w jednym punkcie (`pick`). Otwarte: skala rozdzielczości 1600×900 vs 1440×900 (A6), brak pola widoczności (A3), stabilne ID (A2).
 - [ ] A2. Stabilne identyfikatory obiektów niezależne od nazw.
 - [ ] A3. Rozróżnienie rzeczywistej widoczności (render) od trafień raycastu (`pick_grid` mierzy widoczność wyboru, nie render).
 - [ ] A4. Automatyczne ustawianie kamery w pobliżu wskazanego obiektu.
 - [ ] A5. Podgląd modelu przed umieszczeniem.
-- [ ] A6. Weryfikacja mapowania obrazu na kilku pozycjach kamery i rozdzielczościach (dziś: jedna poza, 1600×900).
+- [ ] A6. Weryfikacja mapowania obrazu na kilku pozycjach kamery i rozdzielczościach (dziś: jedna poza, 1600×900). Nowe: viewport 1600×900 vs zrzut TGA 1440×900 — do ustalenia, czy współrzędne ekranowe skalować (CHANGELOG 2026-12-14).
 
 ### B. Testy funkcjonalne obiektów (etap 2)
 - [ ] B1. Światło: flaga `on` dociera do silnika (archiwum `vob:15741`). Efekt na obraz NIE WYKRYTY w trzech pozach (różnica 0,05–0,10 przy szumie ±0,3–0,4; CHANGELOG 2026-12-13). Hipoteza: światła dynamiczne nie zmieniają oświetlenia geometrii świata. Do sprawdzenia: obiekt dynamiczny w kadrze (wymaga zapisu, czyli miejsca na dysku).

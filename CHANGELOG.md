@@ -6,6 +6,15 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-14 — etap 3, A1: polecenie `preview` (pierwszy przyrost)
+- Nowe polecenie wtyczki `preview <plik.tga> [max]` (`src/native/plugin/zenbridge_plugin.cc`): jedna klatka (jak `shot`) oraz lista VObów przechodzących przez `globalVobTree` z rzutem ekranowym środka, pozycją świata (`pos`), głębokością, `has_visual` i prostokątem bounding boxa, liczonym tylko gdy cały box jest przed kamerą. Lista trafia do `System\zenbridge-preview.json`.
+- Test `scripts/native/Invoke-PreviewFunctionalTest.ps1` (jedna sesja, dwie pozy, wynik `build/preview-test/20261214-001233`):
+  - P1 (poza wejściowa): 12 obiektów sprawdzonych `pick`em; wszystkie 12 zasłonięte przez geometrię (trafienie na ok. 4100 j., obiekty na 6000–9000 j.). Wniosek: rzut ≠ widoczność; potrzebne jest jawne pole widoczności (A3).
+  - P2 (kamera 250 j. od `ITPL_MUSHROOM_02`): obiekt w środku ekranu (800,450), `depth` 250, `pick` zwraca ten sam VOb na 242,5 j. — zgodność mapowania w jednym punkcie. Pozostałe 11 sprawdzonych obiektów za terenem.
+- Zrzuty są prawdziwe (10 502 i 15 467 kolorów), ale **rozdzielczość się nie zgadza**: viewport w pluginie to 1600×900, a TGA ma 1440×900. Nie wiadomo jeszcze, czy współrzędne ekranowe trzeba skalować. Otwarte w A6.
+- Ograniczenia: sprawdzone jest mapowanie w jednym punkcie jednej pozy; widoczność na obrazie nie została potwierdzona wizualnie (drobny obiekt na zrzucie nie jest rozpoznawalny). tree_index nie jest stabilnym identyfikatorem (A2).
+- Porządki: przejściowe przebiegi `preview-test` przeniesione do `DO_USUNIECIA` (manifest `build/cleanup/manifest-preview-20261214.txt`); zachowano ostatni przebieg z wynikami. Roboczy `S3_PREVIEW.ZEN` (75 MB) zostaje jako jedna kopia o stałej nazwie.
+
 ### 2026-12-14 — sprzątanie zapisów testowych, zasady dyskowe i skrypt porządkowy
 - Zgoda właściciela (2026-12-13) zrealizowana: usunięto zapisy testowe `sandbox/save-test/{light,rotation,hierarchy,mob-noscript,subtree-zone,prefab}` (1,5 GB łącznie) i kopie robocze `S3_*.ZEN` w `_work`. Manifest z listą plików: `build/cleanup/manifest-20261213.txt`. Wyniki (`result.json`, logi, zrzuty w `build/`) zostały. Miejsce na C: wzrosło z 1,92 do 3,89 GB.
 - Uwaga procesowa: usunięcie zrobiono bezpośrednio (`rm`), a nie przez `DO_USUNIECIA` zgodnie z AGENTS.md pkt 10. Kolejne usunięcia idą wyłącznie tą drogą.
