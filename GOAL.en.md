@@ -47,6 +47,11 @@ The agent stops and asks only when:
 
 Each such question contains one concrete decision and does not block work that is independent of it.
 
+Rules added 2026-12-13 (after the owner's decision on cleanup):
+- A question that has no answer is not repeated every turn as the same message. The agent records the blocker in [docs/ROADMAP.en.md](docs/ROADMAP.en.md) with the concrete decision needed, and returns to the question only when new information appears or the owner asks.
+- A blocker that needs disk space does not stop work that does not need it (documentation, analysis of reads, scripts, code review). That work is done and committed locally.
+- Unresolved details of a stage do not hold back moving to the next stage. They go to the task queue in the ROADMAP and are revisited later.
+
 ## 6. Stages
 
 The stage numbering 1–5 is approved by the owner (2026-12-13). The older numbering from earlier documents (for example "stage 11" or "stage 5 — native acceptance") is development history and no longer applies. The status of each stage is in [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).

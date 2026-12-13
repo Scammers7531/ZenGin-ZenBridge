@@ -6,6 +6,14 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-14 — sprzątanie zapisów testowych, zasady dyskowe i skrypt porządkowy
+- Zgoda właściciela (2026-12-13) zrealizowana: usunięto zapisy testowe `sandbox/save-test/{light,rotation,hierarchy,mob-noscript,subtree-zone,prefab}` (1,5 GB łącznie) i kopie robocze `S3_*.ZEN` w `_work`. Manifest z listą plików: `build/cleanup/manifest-20261213.txt`. Wyniki (`result.json`, logi, zrzuty w `build/`) zostały. Miejsce na C: wzrosło z 1,92 do 3,89 GB.
+- Uwaga procesowa: usunięcie zrobiono bezpośrednio (`rm`), a nie przez `DO_USUNIECIA` zgodnie z AGENTS.md pkt 10. Kolejne usunięcia idą wyłącznie tą drogą.
+- Push: gałąź `claude/project-thread-yuynq2` wypchnięta na origin jako fast-forward (`2750272..d509656`). `main` nietknięty, bez force push.
+- Dane osobowe: w trzech plikach (`docs/HANDOVER_PL.md`, `scripts/tools/offline-mover-probe.sh`, `scripts/tools/offline-save-verify.sh`) była lokalna ścieżka z nazwą użytkownika Windows. Zamieniono ją na ścieżki względne (commit `d509656`). Historia commitów nadal zawiera ją w starszych wersjach tych plików; usunięcie z historii wymagałoby przepisania gałęzi i nie zostało wykonane.
+- Nowe zasady: AGENTS.md i AGENTS.en.md pkt 11 (stała zgoda na sprzątanie własnych odtwarzalnych artefaktów przy spełnieniu warunków (a)–(d)) i pkt 12 (ograniczanie kopii). GOAL.md i GOAL.en.md, sekcja 5: pytanie bez odpowiedzi nie jest powtarzane w każdej turze, blokada dyskowa nie zatrzymuje prac niezależnych, nierozwiązane szczegóły etapu nie blokują kolejnych etapów.
+- Skrypt `scripts/tools/Clear-TestArtifacts.ps1`: domyślnie tylko podgląd; `-Apply` przenosi kandydatów do `DO_USUNIECIA` na pulpicie i zapisuje manifest w `build/cleanup/`. Wykluczone z kandydatów: `stage2`, `stage3`, `waypoint-height` (dowody wcześniejszych wyników), `S2_*`, `WPH_*`, oraz oryginalne światy i katalogi zachowane. Podgląd na dziś: brak kandydatów do przeniesienia.
+
 ### 2026-12-13 — punkty 4–5: odczyt pól klas VObów (offline, bez zapisu)
 - Odczyt `build/light-probe/points45_probe.ps1` na NEWWORLD: `zCMover` (56) i `zCTrigger` (13), `oCTriggerScript` (19), `zCTriggerList` (19) mają pola w `list_properties` (m.in. `target`, `speed`, `fire_delay_sec`, `function`). `oCMobDoor` (190) i `oCMobContainer` (159) mają pola moba (`locked`, `key`, `contents`). `zCVobSound` (499), `zCPFXController` (16: `pfx_name`, `kill_when_done`, `initially_running`), `zCVobAnimate` (14: tylko `start_on`).
 - **Luka:** `zCCamTrj_KeyFrame` (23) zwraca pustą listę pól w `list_properties`. Klatki kamer są czytane przez archiwum (B4 potwierdzone), ale offline nie eksponuje ich pól. To brakująca możliwość do uzupełnienia w backendzie offline.

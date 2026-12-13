@@ -6,6 +6,14 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-14 — cleanup of test saves, disk rules and a cleanup script
+- Owner consent (2026-12-13) carried out: removed test saves `sandbox/save-test/{light,rotation,hierarchy,mob-noscript,subtree-zone,prefab}` (1.5 GB in total) and the work copies `S3_*.ZEN` in `_work`. Manifest of files: `build/cleanup/manifest-20261213.txt`. Results (`result.json`, logs, screenshots in `build/`) were kept. Free space on C: rose from 1.92 to 3.89 GB.
+- Process note: the removal was done directly (`rm`), not through `DO_USUNIECIA` as AGENTS.md item 10 requires. Further removals go only through that route.
+- Push: branch `claude/project-thread-yuynq2` pushed to origin as a fast-forward (`2750272..d509656`). `main` untouched, no force push.
+- Personal data: three files (`docs/HANDOVER_PL.md`, `scripts/tools/offline-mover-probe.sh`, `scripts/tools/offline-save-verify.sh`) contained a local Windows path with the user name. It is replaced with relative paths (commit `d509656`). Older versions of these files in the history still contain it; removing it from history would require rewriting the branch, which was not done.
+- New rules: AGENTS.md and AGENTS.en.md item 11 (standing consent to clean up the agent's own reproducible artefacts when conditions (a)–(d) are met) and item 12 (limiting copies). GOAL.md and GOAL.en.md, section 5: an unanswered question is not repeated every turn, a disk blocker does not stop independent work, unresolved stage details do not block later stages.
+- Script `scripts/tools/Clear-TestArtifacts.ps1`: preview by default; `-Apply` moves candidates to `DO_USUNIECIA` on the Desktop and writes a manifest in `build/cleanup/`. Excluded from candidates: `stage2`, `stage3`, `waypoint-height` (evidence for earlier results), `S2_*`, `WPH_*`, original worlds and kept directories. Preview today: no candidates to move.
+
 ### 2026-12-13 — points 4–5: reading VOb class fields (offline, no writes)
 - Probe `build/light-probe/points45_probe.ps1` on NEWWORLD: `zCMover` (56), `zCTrigger` (13), `oCTriggerScript` (19), `zCTriggerList` (19) expose fields in `list_properties` (e.g. `target`, `speed`, `fire_delay_sec`, `function`). `oCMobDoor` (190) and `oCMobContainer` (159) expose mob fields (`locked`, `key`, `contents`). `zCVobSound` (499), `zCPFXController` (16: `pfx_name`, `kill_when_done`, `initially_running`), `zCVobAnimate` (14: only `start_on`).
 - **Gap:** `zCCamTrj_KeyFrame` (23) returns an empty field list in `list_properties`. Keyframes are read through the archive (B4 confirmed), but the offline backend does not expose their fields. This is a missing capability to add in the offline backend.

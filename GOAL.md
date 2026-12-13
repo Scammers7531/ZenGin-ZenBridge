@@ -47,6 +47,11 @@ Agent zatrzymuje się i pyta wyłącznie wtedy, gdy:
 
 Każde takie pytanie zawiera jedną konkretną decyzję do podjęcia i nie blokuje prac niezależnych od niej.
 
+Zasady dodane 2026-12-13 (po decyzji właściciela o sprzątaniu):
+- Pytanie, na które nie ma odpowiedzi, nie jest powtarzane w każdej turze identycznym komunikatem. Agent zapisuje blokadę w [docs/ROADMAP.md](docs/ROADMAP.md) z konkretną decyzją i wraca do pytania dopiero, gdy pojawi się nowa informacja albo właściciel o to poprosi.
+- Blokada wymagająca miejsca na dysku nie zatrzymuje prac, które go nie wymagają (dokumentacja, analiza odczytów, skrypty, przegląd kodu). Te prace są wykonywane i commitowane lokalnie.
+- Nierozwiązane szczegóły etapu nie wstrzymują przejścia do kolejnego etapu. Trafiają do kolejki zadań w ROADMAP i są wracane później.
+
 ## 6. Etapy realizacji
 
 Numeracja etapów 1–5 jest zatwierdzona przez właściciela (2026-12-13). Starsza numeracja z wcześniejszych dokumentów (np. „etap 11”, „etap 5 — akceptacja natywna”) jest historią rozwoju i nie obowiązuje. Stan każdego etapu: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
