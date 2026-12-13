@@ -20,7 +20,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 - [ ] B1. Światło: zmiana `on`/`range` widoczna w obrazie — skrypt `scripts/native/Invoke-LightFunctionalTest.ps1` uruchomiony dwa razy, wynik nierozstrzygnięty (szum zrzutów ≥ efektu); do zrobienia: ustabilizować zrzuty i powtórzyć.
 - [x] B2. Aktywacja triggerów — potwierdzone w grze: licznik roboczy `countCanBeActivated` 1→0, blokada ponownej aktywacji (`next_time_triggerable` 2600), sygnał do celu (mover 2→1→0). Odczyt maksimum (`numCanBeActivated`) nie jest licznikiem (CHANGELOG 2026-12-13).
 - [x] B3. Ruch moverów między klatkami — potwierdzone w grze (`mover_state`, `mover_trigger`; stan 2→1→0, klatka 0→1; CHANGELOG 2026-12-13).
-- [ ] B4. Odtwarzanie kamer fabularnych — start i postęp czasu potwierdzone w grze (`cscam_state`, `cscam_trigger`; `TIMEDEMO`: started 0→1, csTime 0,2→10,9 s); do zrobienia: zgodność pozycji kamery z klatkami i odtworzenie do końca (CHANGELOG 2026-12-13).
+- [ ] B4. Odtwarzanie kamer fabularnych — start i postęp czasu potwierdzone w grze (`cscam_state`, `cscam_trigger`; `TIMEDEMO`: started 0→1, csTime 0,2→10,9 s); pozycja kamery idzie trasą klatek, ale z opóźnieniem czasowym (hipoteza: inny zegar odtwarzania); do zrobienia: wyjaśnić zegar i odtworzyć do końca (CHANGELOG 2026-12-13).
 - [ ] B5. Dźwięki i efekty cząsteczkowe (PFX).
 - [ ] B6. Interakcje z obiektami.
 - [ ] B7. Ogólny odczyt właściwości przez mechanizm archiwizacji silnika (bez ręcznie wpisywanych offsetów pamięci).

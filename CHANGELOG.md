@@ -10,7 +10,7 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Wtyczka natywna: `cscam_state <nazwa>` (tylko odczyt: `started`, `paused`, `csTime`, `totalTime`, liczba klatek pozycji i celu) i `cscam_trigger <nazwa>` (wywołuje `OnTrigger`; tylko kopia testowa). Pola według `zCsCamera.h`.
 - Test `scripts/native/Invoke-CutsceneFunctionalTest.ps1`, kamera `TIMEDEMO` (NEWWORLD, kopia, bez zapisu świata). Przebieg 21:00 (log `build/cutscene-test/20261213-210015`).
 - Potwierdzone: po wywołaniu `started` 0→1, `csTime` rośnie monotonicznie od 0,2 do 10,94 s w oknie 12 s przy `totalTime` 30 s. Log natywny bez błędów.
-- **Nie potwierdzone:** zgodność pozycji kamery z klatkami (odczyt pozycji kamery w czasie) i odtworzenie do końca sceny.
+- Pozycja kamery silnika (`cam_info`, przebieg 21:04, `build/cutscene-test/20261213-210441`) porównana z klatkami (`build/cutscene-test/keyframes-TIMEDEMO.json`, 19 klatek, 0–30 s), interpolacja liniowa: kamera idzie tą samą trasą i w tej samej kolejności, ale w czasie jest opóźniona. Przy `csTime` 1,83 s kamera jest przy klatce ok. 0,6 s, przy 3,71 s ok. 1,6 s, przy 5,62 s ok. 3,1 s (odległość do interpolacji do 4480 jedn.). Przy 0,03 s zgodność dobra (102 jedn.). **Hipoteza:** czas odtwarzania kamery nie jest tym samym zegarem co `csTime` (skalowanie lub wygładzanie). **Nie potwierdzone:** zgodność czasowa pozycji i odtworzenie do końca sceny.
 
 ### 2026-12-13 — aktywacja triggera w grze potwierdzona: licznik roboczy i cel (etap 2, B2)
 - Wtyczka natywna: `trigger_state <nazwa>` (tylko odczyt: cel, `numCanBeActivated`, opóźnienia) i `trigger_fire <nazwa>` (wywołuje `OnTrigger` triggera; tylko kopia testowa).

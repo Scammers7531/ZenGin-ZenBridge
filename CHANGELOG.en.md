@@ -10,7 +10,7 @@ No release has been published yet.
 - Native plugin: `cscam_state <name>` (read-only: `started`, `paused`, `csTime`, `totalTime`, keyframe counts of position and target) and `cscam_trigger <name>` (calls `OnTrigger`; test copy only). Fields from `zCsCamera.h`.
 - Test `scripts/native/Invoke-CutsceneFunctionalTest.ps1`, camera `TIMEDEMO` (NEWWORLD copy, no world save). Run 21:00 (log `build/cutscene-test/20261213-210015`).
 - Confirmed: after the call `started` 0→1; `csTime` rises monotonically from 0.2 to 10.94 s in a 12 s window, `totalTime` 30 s. Native log without errors.
-- **Not confirmed:** whether the camera position follows the keyframes (camera position over time) and playback to the end of the scene.
+- The engine camera position (`cam_info`, run 21:04, `build/cutscene-test/20261213-210441`) compared with the keyframes (`build/cutscene-test/keyframes-TIMEDEMO.json`, 19 keyframes, 0–30 s), linear interpolation: the camera follows the same path in the same order, but lags in time. At `csTime` 1.83 s it is near keyframe time ~0.6 s; at 3.71 s near ~1.6 s; at 5.62 s near ~3.1 s (distance up to 4480 units). At 0.03 s the match is good (102 units). **Hypothesis:** the camera playback clock is not the same as `csTime` (scaling or smoothing). **Not confirmed:** timing agreement of the position and playback to the end of the scene.
 
 ### 2026-12-13 — trigger activation in the game confirmed: runtime counter and target (stage 2, B2)
 - Native plugin: `trigger_state <name>` (read-only: target, `numCanBeActivated`, delays) and `trigger_fire <name>` (calls the trigger's `OnTrigger`; test copy only).
