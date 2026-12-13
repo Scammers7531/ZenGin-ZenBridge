@@ -17,7 +17,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 - [ ] A6. Weryfikacja mapowania obrazu na kilku pozycjach kamery i rozdzielczościach (dziś: jedna poza, 1600×900).
 
 ### B. Testy funkcjonalne obiektów (etap 2)
-- [ ] B1. Światło: flaga `on` dociera do silnika (archiwum `vob:15741`). Efekt na obraz w tej pozie NIE WYKRYTY: 8 zrzutów na zapis, różnica jasności 0,16 ± 0,37 (CHANGELOG 2026-12-13). Do zrobienia: ujęcie, w którym światło jest wyraźnym źródłem.
+- [ ] B1. Światło: flaga `on` dociera do silnika (archiwum `vob:15741`). Efekt na obraz NIE WYKRYTY w trzech pozach (różnica 0,05–0,10 przy szumie ±0,3–0,4; CHANGELOG 2026-12-13). Hipoteza: światła dynamiczne nie zmieniają oświetlenia geometrii świata. Do sprawdzenia: obiekt dynamiczny w kadrze (wymaga zapisu, czyli miejsca na dysku).
 - [x] B2. Aktywacja triggerów — potwierdzone w grze: licznik roboczy `countCanBeActivated` 1→0, blokada ponownej aktywacji (`next_time_triggerable` 2600), sygnał do celu (mover 2→1→0). Odczyt maksimum (`numCanBeActivated`) nie jest licznikiem (CHANGELOG 2026-12-13).
 - [x] B3. Ruch moverów między klatkami — potwierdzone w grze (`mover_state`, `mover_trigger`; stan 2→1→0, klatka 0→1; CHANGELOG 2026-12-13).
 - [x] B4. Odtwarzanie kamer fabularnych — start i odtwarzanie do końca potwierdzone (`TIMEDEMO`, 0–30 s): pozycja kamery to splajn Hermite przez klatki kluczowe w zegarze `act_time_cam`, błąd średni 0,04 j., maks. 0,11 j. (CHANGELOG 2026-12-13).

@@ -6,6 +6,11 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — B1 attempts without new saves: light on world geometry
+- **Light `vob:15741` (dynamic), camera 20 units from the light, wall 70 units away** (`build/fog-test/20261213-233335`): on 25.13 (shots 24.8–25.7), off 25.08 (24.5–25.8). Difference 0.05, noise ±0.4. No detectable effect.
+- **MYLIGHT `vob:233`, pose of the first light test (camera 400 units before the light)** (`build/fog-test/20261213-233549`, saves `sandbox/save-test/light/20261213-203502`): on 26.39, off 26.29. Difference 0.10, noise ±0.3. No detectable effect.
+- **Hypothesis to check (not confirmed):** dynamic lights may light only dynamic objects (NPCs, items), while world geometry has lighting baked in at compile time. A test would need a dynamic object in the frame (a save with a new object, which needs disk space).
+
 ### 2026-12-13 — child position and zone effect on the image (stage 2, points 2–3)
 - **Child of the copy in the engine (point 2):** the copied light's child `vob:1432` is at (32588.633; 4018.857; −19097.594) in the engine, matching offline within 0.001 units, and its range is 600 as in the original (`Invoke-ArchiveFunctionalTest.ps1` on `build/archive-test/20261213-232859`, save `sandbox/save-test/subtree-zone/20261213-231552`). Confirmed for one child.
 - **Effect of zone `zCZoneZFog` `vob:1237` on the image (point 3, confirmed, direction not settled):** `Invoke-FogFunctionalTest.ps1` (`build/fog-test/20261213-233056`): camera at the zone centre looking along +X. Original (range_center 4500): frame luminance 20.32 (shots 20.30–20.33). Changed to 3000: 25.05 (all shots 25.05). Difference 4.7 levels, noise negligible. The modified save also contains a duplicate light several thousand units from the camera; it should not be visible, but an influence is not excluded. The direction of the change is opposite to the naive expectation (smaller range → brighter frame); the meaning of `range_center` in the engine needs checking.

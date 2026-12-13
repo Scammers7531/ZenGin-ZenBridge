@@ -6,6 +6,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — próby B1 bez nowych zapisów: światło na geometrii świata
+- **Światło `vob:15741` (dynamiczne), kamera 20 j. od światła, ściana 70 j. dalej** (`build/fog-test/20261213-233335`): włączone 25,13 (klatki 24,8–25,7), wyłączone 25,08 (24,5–25,8). Różnica 0,05, szum ±0,4. Brak wykrywalnego efektu.
+- **MYLIGHT `vob:233`, poza pierwszego testu (kamera 400 j. przed światłem)** (`build/fog-test/20261213-233549`, zapisy `sandbox/save-test/light/20261213-203502`): włączone 26,39, wyłączone 26,29. Różnica 0,10, szum ±0,3. Brak wykrywalnego efektu.
+- **Hipoteza do sprawdzenia (nie potwierdzona):** światła dynamiczne mogą oświetlać tylko obiekty dynamiczne (NPC, przedmioty), a geometria świata ma oświetlenie zapieczone przy kompilacji. Test wymagałby obiektu dynamicznego w kadrze (zapis z nowym obiektem, co wymaga miejsca na dysku).
+
 ### 2026-12-13 — pozycja dziecka i wpływ strefy na obraz (etap 2, punkty 2–3)
 - **Dziecko kopii w silniku (punkt 2):** dziecko skopiowanego światła `vob:1432` ma w silniku pozycję (32588,633; 4018,857; −19097,594), zgodną z offline co do 0,001 j., i zasięg 600 jak w oryginale (`Invoke-ArchiveFunctionalTest.ps1` na `build/archive-test/20261213-232859`, zapis `sandbox/save-test/subtree-zone/20261213-231552`). Potwierdzone dla jednego dziecka.
 - **Wpływ strefy `zCZoneZFog` `vob:1237` na obraz (punkt 3, potwierdzone, kierunek nieustalony):** `Invoke-FogFunctionalTest.ps1` (`build/fog-test/20261213-233056`): kamera w środku strefy, patrzy wzdłuż +X. Oryginał (range_center 4500): jasność kadru 20,32 (zrzuty 20,30–20,33). Zapis ze zmianą na 3000: 25,05 (wszystkie zrzuty 25,05). Różnica 4,7 poziomu, szum pomijalny. Zapis zmodyfikowany zawiera też duplikat światła w odległości kilku tysięcy jednostek od kamery; nie powinien być widoczny, ale nie wykluczono wpływu. Kierunek zmiany jest odwrotny do naiwnego oczekiwania (mniejszy zasięg → jaśniejszy kadr); interpretacja wymaga sprawdzenia semantyki `range_center` w silniku.
