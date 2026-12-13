@@ -18,7 +18,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 
 ### B. Testy funkcjonalne obiektów (etap 2)
 - [ ] B1. Światło: zmiana `on`/`range` widoczna w obrazie — skrypt `scripts/native/Invoke-LightFunctionalTest.ps1` uruchomiony dwa razy, wynik nierozstrzygnięty (szum zrzutów ≥ efektu); do zrobienia: ustabilizować zrzuty i powtórzyć.
-- [ ] B2. Aktywacja triggerów — sygnał do celu potwierdzony w grze (cel przechodzi 2→1→0); licznik aktywacji nie zmalał (`numCanBeActivated` 1→1) — hipoteza do zbadania; zadanie otwarte do wyjaśnienia licznika.
+- [x] B2. Aktywacja triggerów — potwierdzone w grze: licznik roboczy `countCanBeActivated` 1→0, blokada ponownej aktywacji (`next_time_triggerable` 2600), sygnał do celu (mover 2→1→0). Odczyt maksimum (`numCanBeActivated`) nie jest licznikiem (CHANGELOG 2026-12-13).
 - [x] B3. Ruch moverów między klatkami — potwierdzone w grze (`mover_state`, `mover_trigger`; stan 2→1→0, klatka 0→1; CHANGELOG 2026-12-13).
 - [ ] B4. Odtwarzanie kamer fabularnych.
 - [ ] B5. Dźwięki i efekty cząsteczkowe (PFX).

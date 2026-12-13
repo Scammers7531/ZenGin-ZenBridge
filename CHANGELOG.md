@@ -6,11 +6,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
-### 2026-12-13 — aktywacja triggera w grze: sygnał do celu potwierdzony, licznik nie (etap 2, B2)
+### 2026-12-13 — aktywacja triggera w grze potwierdzona: licznik roboczy i cel (etap 2, B2)
 - Wtyczka natywna: `trigger_state <nazwa>` (tylko odczyt: cel, `numCanBeActivated`, opóźnienia) i `trigger_fire <nazwa>` (wywołuje `OnTrigger` triggera; tylko kopia testowa).
 - Test `scripts/native/Invoke-TriggerFunctionalTest.ps1`, trigger `EVT_DOOR_PALSECRETCHAMBERTRIGGER` (cel: mover `EVT_DOOR_PALSECRETCHAMBER`, limit 1). Przebieg 20:52 (log `build/trigger-test/20261213-205218`).
 - Potwierdzone: po wywołaniu cel przechodzi ze stanu 2 (zamknięty) do 1 (otwieranie), potem 0 (otwarty). Log natywny bez błędów.
-- **Nie potwierdzone:** zmniejszenie licznika aktywacji — `numCanBeActivated` pozostało 1 po wywołaniu. Hipoteza: ścieżka `OnTrigger` nie zmniejsza licznika albo pole nie odpowiada `max_activation_count`. Do zbadania w kolejnym kroku (nagłówek `zVobMisc.h`, metoda aktywacji zCTrigger).
+- Licznik roboczy `countCanBeActivated` (offset 0x164 w `zCTrigger`) spada 1→0 po wywołaniu; `next_time_triggerable` ustawia się na 2600 (blokada ponownej aktywacji). Poprzedni odczyt czytał `numCanBeActivated` (0x14C), czyli maksimum; stąd 1→1. Hipoteza rozstrzygnięta. Przebieg 20:55: `build/trigger-test/20261213-205511`.
 
 ### 2026-12-13 — ruch movera w grze potwierdzony (etap 2, B3)
 - Wtyczka natywna: `mover_state <nazwa>` (tylko odczyt: `moverState`, `actKeyframe`, `nextKeyframe`, `actKeyframeF`, liczba klatek, `moveSpeed`, blokada) i `mover_trigger <nazwa>` (wywołuje `OnTrigger` movera; tylko kopia testowa). Pola według `zVobMisc.h` (`zCMover`).

@@ -111,7 +111,8 @@ finally {
 
 $states = @($res.samples | Where-Object { $_.found } | ForEach-Object { $_.state } | Select-Object -Unique)
 $res.verdict = [ordered]@{
-    count_decreased = ([int]$res.trigger_after.num_can_be_activated -lt [int]$res.trigger_before.num_can_be_activated)
+    # countCanBeActivated (licznik roboczy, offset 0x164) — nie numCanBeActivated (maksimum, offset 0x14C)
+    count_decreased = ([int]$res.trigger_after.count_can_be_activated -lt [int]$res.trigger_before.count_can_be_activated)
     target_is_mover = [bool]$res.target_before.found
     target_states_seen = $states
     target_moved = ($states -contains 1) -or ($states -contains 0 -and [bool]$res.target_before.found -and [int]$res.target_before.state -ne 0)

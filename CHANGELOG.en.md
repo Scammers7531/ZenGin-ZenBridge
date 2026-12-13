@@ -10,7 +10,7 @@ No release has been published yet.
 - Native plugin: `trigger_state <name>` (read-only: target, `numCanBeActivated`, delays) and `trigger_fire <name>` (calls the trigger's `OnTrigger`; test copy only).
 - Test `scripts/native/Invoke-TriggerFunctionalTest.ps1`, trigger `EVT_DOOR_PALSECRETCHAMBERTRIGGER` (target: mover `EVT_DOOR_PALSECRETCHAMBER`, limit 1). Run 20:52 (log `build/trigger-test/20261213-205218`).
 - Confirmed: after the call the target goes from state 2 (closed) to 1 (opening), then 0 (open). Native log without errors.
-- **Not confirmed:** decrease of the activation counter — `numCanBeActivated` stayed at 1. Hypothesis: the `OnTrigger` path does not decrement the counter, or the field does not correspond to `max_activation_count`. To investigate in the next step (`zVobMisc.h`, the zCTrigger activation method).
+- The runtime counter `countCanBeActivated` (offset 0x164 in `zCTrigger`) drops 1→0 after the call; `next_time_triggerable` is set to 2600 (re-activation lock). The earlier read used `numCanBeActivated` (0x14C), the maximum, hence 1→1. Hypothesis resolved. Run 20:55: `build/trigger-test/20261213-205511`.
 
 ### 2026-12-13 — mover motion confirmed in the game (stage 2, B3)
 - Native plugin: `mover_state <name>` (read-only: `moverState`, `actKeyframe`, `nextKeyframe`, `actKeyframeF`, keyframe count, `moveSpeed`, lock) and `mover_trigger <name>` (calls the mover's `OnTrigger`; test copy only). Fields from `zVobMisc.h` (`zCMover`).
