@@ -78,6 +78,19 @@ class StdioTransport:
             self.p.kill()
 
 
+def replace_file(src, dst, attempts=100, delay=0.02):
+    """os.replace z ponowieniem: w Windows zwraca WinError 5, gdy inny proces ma `dst` otwarty do odczytu.
+    Ponawiamy krótko; po wyczerpaniu prób błąd jest zgłaszany bez zmian."""
+    for i in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if i == attempts - 1:
+                raise
+            time.sleep(delay)
+
+
 class FileTransport:
     """Transport plikowy: zadanie zapisywane atomowo (rename), odpowiedz czytana, gdy ma to samo `id`."""
 
@@ -90,7 +103,7 @@ class FileTransport:
         tmp = self.cmd + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(req, f)
-        os.replace(tmp, self.cmd)
+        replace_file(tmp, self.cmd)
         deadline = time.time() + self.timeout
         while time.time() < deadline:
             try:

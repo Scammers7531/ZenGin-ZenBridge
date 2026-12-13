@@ -5,7 +5,7 @@ import json, os, sys, tempfile, shutil, threading, time
 
 examples, exe, fixture = sys.argv[1], sys.argv[2], sys.argv[3]
 sys.path.insert(0, examples)
-from zenbridge_client import connect, ZenBridgeError, BackendUnavailable
+from zenbridge_client import connect, ZenBridgeError, BackendUnavailable, replace_file
 
 # 1) Offline przez wspolny klient.
 with connect("offline:" + exe) as zb:
@@ -48,7 +48,7 @@ def fake_server():
         tmp = resp + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(out, f)
-        os.replace(tmp, resp)
+        replace_file(tmp, resp)
 th = threading.Thread(target=fake_server, daemon=True); th.start()
 try:
     with connect("native:" + d, timeout=10) as nb:
