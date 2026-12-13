@@ -1,0 +1,80 @@
+﻿{
+    "description":  "Zachowanie silnika Gothic II NK wobec wysokosci waypointow (NEWWORLD). Zapis: Invoke-WaypointHeightExperiment.ps1 -WriteBaseline.",
+    "points":  [
+                   {
+                       "name":  "ZB_HT_M50",
+                       "offset":  -50,
+                       "floor":  5436.6449,
+                       "set_y":  5386.6449,
+                       "engine_y":  5386.645,
+                       "engine_delta":  0.0001
+                   },
+                   {
+                       "name":  "ZB_HT_M10",
+                       "offset":  -10,
+                       "floor":  -65.9896,
+                       "set_y":  -75.9896,
+                       "engine_y":  -63.051,
+                       "engine_delta":  12.9386
+                   },
+                   {
+                       "name":  "ZB_HT_P0",
+                       "offset":  0,
+                       "floor":  3362.4021,
+                       "set_y":  3362.4021,
+                       "engine_y":  3362.402,
+                       "engine_delta":  -0.0001
+                   },
+                   {
+                       "name":  "ZB_HT_P10",
+                       "offset":  10,
+                       "floor":  3385.3407,
+                       "set_y":  3395.3407,
+                       "engine_y":  3435.341,
+                       "engine_delta":  40.0003
+                   },
+                   {
+                       "name":  "ZB_HT_P50",
+                       "offset":  50,
+                       "floor":  2880.5672,
+                       "set_y":  2930.5672,
+                       "engine_y":  2930.566,
+                       "engine_delta":  -0.0012
+                   },
+                   {
+                       "name":  "ZB_HT_P100",
+                       "offset":  100,
+                       "floor":  3014.9896,
+                       "set_y":  3114.9896,
+                       "engine_y":  3064.99,
+                       "engine_delta":  -49.9996
+                   }
+               ],
+    "anchors":  [
+                    {
+                        "name":  "TOT",
+                        "engine_delta":  -0.0001
+                    },
+                    {
+                        "name":  "SHIP_CONNECT_LAND_02",
+                        "engine_delta":  -0.0001
+                    },
+                    {
+                        "name":  "NW_TAVERNE_LARES_CONNECT",
+                        "engine_delta":  -0.0004
+                    },
+                    {
+                        "name":  "NW_FOREST_CONNECT_MONSTER2",
+                        "engine_delta":  0.0002
+                    },
+                    {
+                        "name":  "NW_GREATPEASENT_TO_PASS",
+                        "engine_delta":  -0.0023
+                    },
+                    {
+                        "name":  "NW_TO_PASS_01",
+                        "engine_delta":  0.0006
+                    }
+                ],
+    "known_deviation":  "ZB_HT_M10: silnik ustawil wysokosc wzgledem powierzchni -113,05 (nie -65,99 jak raycast); zob. HANDOVER_PL 16."
+}

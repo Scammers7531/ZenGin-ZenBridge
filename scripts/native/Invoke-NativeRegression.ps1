@@ -161,6 +161,13 @@ function Assert-Check([string]$name, [bool]$ok, [string]$detail) {
     Write-Log ("CHECK {0}: {1} ({2})" -f $name, $(if ($ok) { 'PASS' } else { 'FAIL' }), $detail)
 }
 
+# Metryki obrazu sa DIAGNOSTYCZNE: nie wplywaja na werdykt (progi bez zmian, patrz docs\NATIVE_REGRESSION.md).
+# Werdykt opiera sie wylacznie na Assert-Check (stan silnika, odczyt wlasciwosci, liczba VObow).
+function Add-Diagnostic([string]$name, [bool]$met, [string]$detail) {
+    $script:diagnostics += [pscustomobject]@{ metric = $name; met = $met; detail = $detail }
+    Write-Log ("DIAG {0}: {1} ({2})" -f $name, $(if ($met) { 'OK' } else { 'NIE' }), $detail)
+}
+
 function Get-VobCount([object]$listResp) {
     if (-not $listResp.ok) { throw "list_vobs nie powiodl sie" }
     return [int]$listResp.total
@@ -169,6 +176,7 @@ function Get-VobCount([object]$listResp) {
 $allResults = @()
 foreach ($world in $Worlds) {
     $script:checks = @()
+    $script:diagnostics = @()
     $worldTag = [IO.Path]::GetFileNameWithoutExtension($world)
     $runDir = Join-Path $outRoot $worldTag
     New-Item -ItemType Directory -Force -Path $runDir | Out-Null
@@ -282,24 +290,26 @@ foreach ($world in $Worlds) {
         $fAD = $dAD[0] / [double]($w * $h)
         $cx = if ($dAC[0] -gt 0) { ($dAC[1] + $dAC[3]) / 2.0 } else { -1 }
         $cy = if ($dAC[0] -gt 0) { ($dAC[2] + $dAC[4]) / 2.0 } else { -1 }
-        Assert-Check 'world_image_not_white' ($sA[0] -lt 0.5 -and $sA[1] -gt 30) ("white=$([math]::Round($sA[0],3)) mean=$([math]::Round($sA[1],1)) size=${w}x${h}")
-        Assert-Check 'world_image_structured' ($sA[2] -gt 15) ("luma_sd=$([math]::Round($sA[2],1))")
+        Add-Diagnostic 'world_image_not_white' ($sA[0] -lt 0.5 -and $sA[1] -gt 30) ("white=$([math]::Round($sA[0],3)) mean=$([math]::Round($sA[1],1)) size=${w}x${h}")
+        Add-Diagnostic 'world_image_structured' ($sA[2] -gt 15) ("luma_sd=$([math]::Round($sA[2],1))")
         # Prog 0,5 % pikseli: zamrozona scena powinna byc powtarzalna.
-        Assert-Check 'control_repeatable' ($fAB -le 0.005) ("changed_px=$([math]::Round($fAB*100,3))%")
+        Add-Diagnostic 'control_repeatable' ($fAB -le 0.005) ("changed_px=$([math]::Round($fAB*100,3))%")
         # Prog 0,5 %: kontrola po usunieciu VOb nie moze roznic sie od kontroli A.
-        Assert-Check 'control_without_object_matches_baseline' ($fAD -le 0.005) ("changed_px=$([math]::Round($fAD*100,3))%")
+        Add-Diagnostic 'control_without_object_matches_baseline' ($fAD -le 0.005) ("changed_px=$([math]::Round($fAD*100,3))%")
         # Widocznosc: co najmniej 1 % pikseli zmienionych, srodek zmiany w centralnej czesci kadru
         # (obiekt stoi na osi kamery, 400 jednostek przed nia).
         $centred = ($cx -ge 0.25 * $w) -and ($cx -le 0.75 * $w) -and ($cy -ge 0.2 * $h) -and ($cy -le 0.8 * $h)
-        Assert-Check 'added_vob_visible' (($fAC -ge 0.01) -and $centred) ("changed_px=$([math]::Round($fAC*100,2))% centroid=($([math]::Round($cx)),$([math]::Round($cy))) bbox=[$($dAC[1]),$($dAC[2])]-[$($dAC[3]),$($dAC[4])]")
-        Assert-Check 'added_image_not_white' ($sC[0] -lt 0.5) ("white=$([math]::Round($sC[0],3))")
+        Add-Diagnostic 'added_vob_visible' (($fAC -ge 0.01) -and $centred) ("changed_px=$([math]::Round($fAC*100,2))% centroid=($([math]::Round($cx)),$([math]::Round($cy))) bbox=[$($dAC[1]),$($dAC[2])]-[$($dAC[3]),$($dAC[4])]")
+        Add-Diagnostic 'added_image_not_white' ($sC[0] -lt 0.5) ("white=$([math]::Round($sC[0],3))")
         $result.checks = $script:checks
+        $result.diagnostics = $script:diagnostics
         $result.passed = -not ($script:checks | Where-Object { -not $_.passed })
     }
     catch {
         Write-Log ("BLAD: {0}" -f $_.Exception.Message)
         $result.error = $_.Exception.Message
         $result.checks = $script:checks
+        $result.diagnostics = $script:diagnostics
         $result.passed = $false
     }
     finally {

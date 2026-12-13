@@ -67,6 +67,18 @@ Skrypt: `scripts/native/Invoke-NativeRegression.ps1 -Worlds <NAZWA>.ZEN` (przed 
 
 Wszystkie sprawdzenia strukturalne (ping, otwarcie, dodanie, przyrost liczby VObów, usunięcie, zrzuty, stan silnika) przeszły w obu przebiegach.
 
+## Podział kryteriów (od 2026-12-13)
+
+Werdykt przebiegu (`passed`) opiera się wyłącznie na sprawdzeniach stanu silnika: `Assert-Check` (otwarcie świata,
+odczyt właściwości VOba i waypointu, liczba VObów, brak okien modalnych). Metryki obrazu są **diagnostyczne**
+(`Add-Diagnostic`, pole `diagnostics` w `result.json`, linie `DIAG` w logu). Nie wpływają na werdykt.
+
+Diagnostyczne są: `world_image_not_white`, `world_image_structured`, `control_repeatable`,
+`control_without_object_matches_baseline`, `added_vob_visible`, `added_image_not_white`.
+
+Progi (0,5 %, 1 %, luma) pozostają bez zmian i nie są dostrajane po przebiegu. Wiarygodny test wizualny wymaga
+kontrolowanej kamery i danych geometrycznych (bbox VOba, rzutowanie na ekran); do tego czasu obraz nie jest dowodem.
+
 ## Co dalej
 
 - Zdecydować, czy metryka obrazu ma być oparta na obszarze przewidywanym z pozycji i wymiaru obiektu (wymaga rzutowania na ekran i bbox z wtyczki), czy pozostać przy weryfikacji strukturalnej i ocenie ręcznej.

@@ -67,6 +67,18 @@ Script: `scripts/native/Invoke-NativeRegression.ps1 -Worlds <NAME>.ZEN`. Before 
 
 All structural checks (ping, open, add, VOb count change, removal, shots, engine state) passed in both runs.
 
+## Split of criteria (from 2026-12-13)
+
+The run verdict (`passed`) depends only on engine-state checks: `Assert-Check` (world opened, VOb and waypoint
+properties read back, VOb count, no modal dialogs). Image metrics are **diagnostic** (`Add-Diagnostic`, the
+`diagnostics` field in `result.json`, `DIAG` lines in the log). They do not affect the verdict.
+
+Diagnostic: `world_image_not_white`, `world_image_structured`, `control_repeatable`,
+`control_without_object_matches_baseline`, `added_vob_visible`, `added_image_not_white`.
+
+Thresholds (0.5 %, 1 %, luma) are unchanged and are not tuned after a run. A reliable visual test needs a
+controlled camera and geometry data (VOb bbox, projection to screen); until then the image is not evidence.
+
 ## Next steps
 
 - Decide whether the image metric should use a region predicted from the object's position and size (needs projection to screen and a bbox from the plugin), or stay with structural checks and manual review.
