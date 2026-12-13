@@ -17,7 +17,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 - [ ] A6. Weryfikacja mapowania obrazu na kilku pozycjach kamery i rozdzielczościach (dziś: jedna poza, 1600×900).
 
 ### B. Testy funkcjonalne obiektów (etap 2)
-- [ ] B1. Światło: zmiana `on`/`range` widoczna w obrazie — skrypt `scripts/native/Invoke-LightFunctionalTest.ps1` napisany, do uruchomienia.
+- [ ] B1. Światło: zmiana `on`/`range` widoczna w obrazie — skrypt `scripts/native/Invoke-LightFunctionalTest.ps1` uruchomiony dwa razy, wynik nierozstrzygnięty (szum zrzutów ≥ efektu); do zrobienia: ustabilizować zrzuty i powtórzyć.
 - [ ] B2. Aktywacja triggerów.
 - [ ] B3. Ruch moverów między klatkami.
 - [ ] B4. Odtwarzanie kamer fabularnych.

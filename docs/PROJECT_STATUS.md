@@ -15,7 +15,8 @@ Oznaczenia dowodów zgodnie z [AGENTS.md](../AGENTS.md): **potwierdzone** (dzia�
 **Etap 2 — obiekty (w toku)**
 - **Potwierdzone w grze** (kopia testowa, eksperyment `Invoke-Stage2Experiment.ps1`, 74 sprawdzenia PASS): konwencja orientacji, hierarchia, kopiowanie poddrzewa, odczyt zasięgu światła, dźwięku, triggera, `stay_open_time` moverów, kamery fabularnej i pól obiektu interaktywnego. To jest **odczyt** właściwości, nie test działania.
 - **Potwierdzone w grze** (`Invoke-EditCycle.ps1`): pełny cykl edycji dla NEWWORLD, OLDWORLD i ADDONWORLD — przesunięcie, zmiana nazwy i pozycji, dodanie VOba z istniejącą wizualizacją, `show_visual`, dodanie i usunięcie obiektu, WayNet; zapis BIN_SAFE i odczyt w oryginalnym silniku. Otwarte: przesunięcie Y punktu WayNet (hipoteza: punkt pod podłożem).
-- **Nie wykonano** testów działania w grze: aktywacja triggerów, ruch moverów między klatkami, odtwarzanie kamer fabularnych, zachowanie światła i dźwięku, efekty cząsteczkowe, interakcje. Skrypt testu światła `scripts/native/Invoke-LightFunctionalTest.ps1` został napisany, jeszcze nie uruchomiony.
+- Test działania światła (`scripts/native/Invoke-LightFunctionalTest.ps1`, `on=false` na VObie `MYLIGHT`): zapis potwierdzony w pliku, ale **wynik w obrazie nierozstrzygnięty** — szum między zrzutami bazowymi przewyższa różnicę po wyłączeniu światła (dwa przebiegi, zob. [CHANGELOG.md](../CHANGELOG.md), 2026-12-13). Do zbadania: stabilność zrzutów.
+- **Nie wykonano** pozostałych testów działania w grze: aktywacja triggerów, ruch moverów między klatkami, odtwarzanie kamer fabularnych, dźwięk, efekty cząsteczkowe, interakcje.
 - Brakujące deklaracje (fog, kontroler cząsteczek, kontroler moverów, klatki kamer, flagi statyczne światła): patrz [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 **Etap 3 — podgląd świata dla agentów AI (częściowo)**

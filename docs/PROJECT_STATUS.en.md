@@ -17,7 +17,8 @@ Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running e
 **Stage 2 — objects (in progress)**
 - **Confirmed in the game** (test copy; `Invoke-Stage2Experiment.ps1`, 74 checks PASS): orientation convention, hierarchy, subtree copy, read of light range, sound, trigger, mover `stay_open_time`, cutscene camera and interactive object fields. This is **reading** of properties, not a functional test of behaviour.
 - **Confirmed in the game** (`Invoke-EditCycle.ps1`): a full edit cycle for NEWWORLD, OLDWORLD and ADDONWORLD — move, rename and reposition, add a VOb with an existing visual, `show_visual`, add and remove an object, WayNet; BIN_SAFE save and read in the original engine. Open: Y offset of a WayNet point (hypothesis: point below the floor).
-- **Not done:** functional in-game tests of trigger activation, mover motion between keyframes, cutscene camera playback, light and sound behaviour, particle effects, interactions. The light test script `scripts/native/Invoke-LightFunctionalTest.ps1` has been written but not yet run.
+- **Light behaviour test** (`scripts/native/Invoke-LightFunctionalTest.ps1`, `on=false` on `MYLIGHT`): the change is confirmed in the save file, but the **image result is inconclusive** — the noise between base screenshots exceeds the difference after switching the light off (two runs, see [CHANGELOG.en.md](../CHANGELOG.en.md), 2026-12-13). To investigate: screenshot stability.
+- **Not done:** the other functional in-game tests: trigger activation, mover motion between keyframes, cutscene camera playback, sound, particle effects, interactions.
 - Missing declarations (fog, particle controller, mover controller, camera keyframes, light static flags): see [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) (Polish only; English mirror pending).
 
 **Stage 3 — world preview for AI agents (partial)**

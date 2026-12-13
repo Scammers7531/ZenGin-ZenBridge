@@ -17,7 +17,7 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 - [ ] A6. Verification of image mapping at several camera poses and resolutions (today: one pose, 1600×900).
 
 ### B. Functional object tests (stage 2)
-- [ ] B1. Light: change of `on`/`range` visible in the image — script `scripts/native/Invoke-LightFunctionalTest.ps1` written, to be run.
+- [ ] B1. Light: change of `on`/`range` visible in the image — script `scripts/native/Invoke-LightFunctionalTest.ps1` run twice, result inconclusive (screenshot noise ≥ effect); to do: stabilise screenshots and repeat.
 - [ ] B2. Trigger activation.
 - [ ] B3. Mover motion between keyframes.
 - [ ] B4. Cutscene camera playback.
