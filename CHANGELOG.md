@@ -6,6 +6,15 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — etap 1: stabilizacja (historia zmian siatki, testy, walidator BIN_SAFE, wysokość waypointów)
+- Flaga zmian siatki (`mesh_dirty_`) jest teraz wyliczana z historii operacji (`push_mesh_op`, flaga `mesh` w `Op`): undo, redo i rollback_edit ją odwracają. Nieudana walidacja nie zmienia flagi. Przerwana w połowie mutacja ustawia `mesh_uncertain_` (`MeshMutationGuard`) i blokuje zapis z zachowaniem MeshAndBsp. `set_material` edytuje kopię roboczą, więc błąd walidacji nie zostawia częściowej zmiany koloru.
+- Test `mesh guard follows the operation history` (5 podprzypadków) i poprawka oczekiwania „oczekująca edycja” (kod `edit_active`).
+- Testy offline: 98 przypadków; trzy kolejne pełne przebiegi: 98/98 PASS. Wcześniejsze niestabilne przypadki miały dwie przyczyny: `os.replace` zwracał WinError 5 (klient i serwer testowy ponawiają teraz `replace_file`) oraz limit czasu weryfikatora (nie wystąpił w trzech przebiegach).
+- Niezależny walidator struktury BIN_SAFE: `scripts/validate/binsafe_validate.py` (bez ZenKit; sekcja MeshAndBsp jako surowy blok z chunkami do 0xB060). 15 testów w `tests/tools/test_binsafe_validator.py`, cztery prawdziwe zapisy gry (OLDWORLD, NEWWORLD, ADDONWORLD z zachowanym MeshAndBsp i zapis cyklu edycji) są poprawne.
+- Wysokość waypointów (NEWWORLD, kopia testowa; `scripts/native/Invoke-WaypointHeightExperiment.ps1`, wynik `build/waypoint-height/20261213-153004`): odczyt zwrotny po zapisie zgadza się z zadanymi pozycjami (≤ 0,00013). Silnik nie zmienia 6 istniejących waypointów (≤ 0,0023). Dla punktów testowych: powyżej podłoża silnik ustawia wysokość na podłoże + 50 (P10, P100); na podłożu i poniżej zostawia pozycję (P0, P50, M50); M10 nie pasuje do prostej reguły (patrz HANDOVER §17). Wzorzec regresyjny: `tests/native/waypoint-height-baseline.json`.
+- Harness natywny: metryki obrazu przeniesione do listy diagnostycznej (`Add-Diagnostic`, pole `diagnostics`); werdykt liczy tylko sprawdzenia stanu silnika. Progi bez zmian.
+- Ustalenie otwarte: ZenKit zgłasza „Mesh: 1 bytes overflowed in section b020” (sekcja MATERIAL) w czasie zapisu; testy tego nie wykrywają. Do Etapu 4.
+
 ### 2026-12-13 — cykl edycji w grze i blokada zapisu siatki
 - Pełny cykl edycji (`scripts/native/Invoke-EditCycle.ps1`): przesunięcie, zmiana nazwy i pozycji, dodanie VOb z istniejącą wizualizacją, zmiana `show_visual`, dodanie i usunięcie obiektu testowego, WayNet (punkty i krawędź), zapis BIN_SAFE, odczyt w oryginalnym silniku dla NEWWORLD, OLDWORLD i ADDONWORLD. Wszystkie kontrole VObów przechodzą; liczba VObów w silniku rośnie o 1.
 - Otwarte: przesunięcie Y punktu WayNet w NEWWORLD i OLDWORLD (hipoteza: punkt pod podłożem).

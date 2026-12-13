@@ -6,6 +6,15 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — stage 1: stabilisation (mesh-change history, tests, BIN_SAFE validator, waypoint height)
+- The mesh-change flag (`mesh_dirty_`) is now derived from the operation history (`push_mesh_op`, flag `mesh` in `Op`): undo, redo and rollback_edit revert it. A failed validation does not change it. A mutation interrupted midway sets `mesh_uncertain_` (`MeshMutationGuard`), which blocks a save that would keep MeshAndBsp. `set_material` edits a working copy, so a validation error leaves no partial colour change.
+- Test `mesh guard follows the operation history` (5 subcases) and a corrected expectation for a pending edit (`edit_active`).
+- Offline tests: 98 cases; three consecutive full runs: 98/98 PASS. The earlier unstable cases had two causes: `os.replace` returned WinError 5 (client and test server now retry via `replace_file`), and a verifier time limit (not seen in three runs).
+- Independent BIN_SAFE structure validator: `scripts/validate/binsafe_validate.py` (no ZenKit; the MeshAndBsp section is a raw block with chunks up to 0xB060). 15 tests in `tests/tools/test_binsafe_validator.py`; four real game saves (OLDWORLD, NEWWORLD, ADDONWORLD with preserved MeshAndBsp, and an edit-cycle save) are valid.
+- Waypoint height (NEWWORLD test copy; `scripts/native/Invoke-WaypointHeightExperiment.ps1`, result `build/waypoint-height/20261213-153004`): the readback after save matches the set positions (≤ 0.00013). The engine does not change the 6 existing waypoints (≤ 0.0023). For the test points: above the floor the engine sets height to floor + 50 (P10, P100); on the floor and below it keeps the position (P0, P50, M50); M10 does not fit the simple rule (see HANDOVER §17). Regression pattern: `tests/native/waypoint-height-baseline.json`.
+- Native harness: image metrics moved to a diagnostic list (`Add-Diagnostic`, field `diagnostics`); the verdict uses engine-state checks only. Thresholds unchanged.
+- Open finding: ZenKit reports "Mesh: 1 bytes overflowed in section b020" (MATERIAL) while writing; the tests do not detect it. For stage 4.
+
 ### 2026-12-13 — full edit cycle in the game and mesh write guard
 - Full edit cycle (`scripts/native/Invoke-EditCycle.ps1`): move, rename and reposition a VOb, add a VOb with an existing visual, change `show_visual`, add and remove a test object, WayNet (points and an edge), BIN_SAFE save, and load in the original engine for NEWWORLD, OLDWORLD and ADDONWORLD. All VOb checks pass; the engine VOb count rises by 1.
 - Open: the Y offset of the WayNet point in NEWWORLD and OLDWORLD (hypothesis: point under the floor).

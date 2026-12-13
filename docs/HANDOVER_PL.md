@@ -243,3 +243,35 @@ bash scripts/tools/offline-save-verify.sh sandbox/worlds/extracted-gothicvdfs/Wo
 - Diagnostyczne metryki obrazu: zachowane, bez zmiany progów, nadal nie przechodzą także na oryginale (§8.14). Brak wiarygodnego testu wizualnego z kontrolowaną kamerą.
 - Wyjaśnienie przesunięcia Y waypointu (patrz wyżej).
 - Dokumentacja HANDOVER_EN nie jest zsynchronizowana z PL.
+
+## 17. Etap 1 (stabilizacja), stan na 2026-12-13
+
+**Potwierdzone (test w grze lub test jednostkowy z wynikiem):**
+- **Flaga siatki z historii.** `mesh_dirty_` jest wyliczana z historii (`push_mesh_op`, flaga `mesh` w `Op`); undo, redo i rollback_edit ją odwracają. Nieudana walidacja nie zmienia flagi. Przerwana w połowie mutacja ustawia `mesh_uncertain_` i blokuje zapis z MeshAndBsp. Test `mesh guard follows the operation history` (5 podprzypadków) przechodzi.
+- **Stabilność testów.** Trzy kolejne pełne przebiegi `zenbridge_offline_tests`: 98/98 PASS (42562 asercje). Przyczyny wcześniejszych awarii: `os.replace` zwracał WinError 5 (klient i serwer testowy ponawiają `replace_file` w `examples/agent/zenbridge_client.py`) oraz limit czasu weryfikatora (nie wystąpił w trzech przebiegach).
+- **Walidator BIN_SAFE.** `scripts/validate/binsafe_validate.py`, niezależny od ZenKit. Sprawdza nagłówek, `bs_version`, tabelę skrótów (zakresy, duplikaty, skrót klucza), granice i długości ładunków, sekwencję indeksów obiektów, zgodność liczby obiektów, bloki MeshAndBsp (chunki do 0xB060, wersja BSP). 15 testów w `tests/tools/test_binsafe_validator.py` (w tym mutacje: obcięcie, zła liczba obiektów, nieznany klucz, zły skrót, nieznany typ, brak zamknięcia, dane po tabeli, przepełnienie bloku, brak END). Cztery prawdziwe zapisy gry przechodzą.
+- **Harness natywny.** Metryki obrazu są diagnostyczne (`Add-Diagnostic`, pole `diagnostics`); werdykt opiera się wyłącznie na `Assert-Check`. Progi bez zmian.
+
+**Wysokość waypointów (NEWWORLD, kopia testowa; `build/waypoint-height/20261213-153004`):**
+- Odczyt zwrotny po zapisie zgadza się z zadanymi pozycjami do 0,00013 (zapis BIN_SAFE, weryfikacja `differences=0`, `mesh_preserved=true`).
+- Silnik nie zmienia sześciu istniejących waypointów (różnice do 0,0023). Naturalna wysokość waypointów NEWWORLD względem podłoża wynosi 50,0.
+- Podłoże: pierwsze trafienie promienia pionowego w dół od wysokości kotwicy +10, z pominięciem materiałów `TREE` i `ALPHA` (przezroczyste powierzchnie silnik ignoruje w kolizji; to hipoteza wyprowadzona z jednego przypadku). Normalna zwracana przez `raycast` ma nieustalony znak, więc porównywana jest wartość bezwzględna.
+
+| punkt | offset | set_y | silnik y | Δ silnika | zachowanie |
+|---|---|---|---|---|---|
+| ZB_HT_M50 | −50 | 5386,645 | 5386,645 | 0,000 | bez zmian (poniżej podłoża) |
+| ZB_HT_M10 | −10 (wg raycastu) | −75,990 | −63,051 | +12,939 | patrz niżej |
+| ZB_HT_P0 | 0 | 3362,402 | 3362,402 | 0,000 | bez zmian (na podłożu) |
+| ZB_HT_P10 | +10 | 3395,341 | 3435,341 | +40,000 | podłoże + 50 |
+| ZB_HT_P50 | +50 | 2930,567 | 2930,566 | 0,000 | bez zmian (już na podłoże + 50) |
+| ZB_HT_P100 | +100 | 3114,990 | 3064,990 | −50,000 | podłoże + 50 |
+
+**Wniosek (reguła, potwierdzona na pięciu z sześciu punktów):** silnik ustawia waypoint powyżej podłoża na wysokość podłoże + 50 (dla P10 i P100 Δ = +40 i −50); waypoint na podłożu lub poniżej pozostaje bez zmian. Dopasowanie jest do zmierzonego podłoża, a nie do wyniku przewidzianego przed pomiarem.
+
+**Przypadek M10 (nie wyjaśniony):** pod punktem są kolejno powierzchnie −44,12 (`NW_MISC_FULLALPHA_01`), −65,99 (`NW_CITY_WOODBEAM_02`, normalna −1), −76,35 (ta sama belka, normalna +1), −113,05 (`NW_CITY_INSIDEFLOOR_11`), −792,0 (`NW_SHIP_HULL_01`). Silnik przyjął podłoże −113,05 (−63,05 = −113,05 + 50). Przyczyna pominięcia dwóch wyższych powierzchni nie jest ustalona. Materiały mają `disable_collision=false`, więc przyczyna nie leży w tej fladze. Hipotezy (niepotwierdzone): flagi poligonów spoza materiału albo różnica w orientacji trójkątów. Test rozstrzygający wymaga sprawdzenia flag poligonów w ZenKit.
+
+**Wzorzec regresyjny:** `tests/native/waypoint-height-baseline.json` (Δ silnika dla każdego punktu i kotwicy). Ponowny przebieg porównuje Δ z wzorcem (`baseline_*`).
+
+**Ustalenie otwarte (Etap 4):** ZenKit zgłasza `Mesh: 1 bytes overflowed in section b020` (sekcja MATERIAL) przy zapisie. Testy tego nie wykrywają; trzeba znaleźć miejsce zapisu.
+
+**Nie zrobione z Etapu 1 i kolejnych:** etapy 2–5 nie są zaczęte (rotacja, hierarchia, dźwięki, strefy, triggery, movery, kamery, efekty; podgląd 3D; geometria/BSP; praktyczne środowisko). Wizualny test z kontrolowaną kamerą nie istnieje. Dokumentacja EN (`HANDOVER_EN.md`) jest nieaktualna względem PL.
