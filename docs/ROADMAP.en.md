@@ -22,7 +22,7 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 - [x] B3. Mover motion between keyframes — confirmed in the game (`mover_state`, `mover_trigger`; state 2→1→0, keyframe 0→1; CHANGELOG 2026-12-13).
 - [ ] B4. Cutscene camera playback — start and time progress confirmed in the game (`cscam_state`, `cscam_trigger`; `TIMEDEMO`: started 0→1, csTime 0.2→10.9 s); the camera follows the keyframe path but lags in time (hypothesis: a different playback clock); to do: explain the clock and play to the end (CHANGELOG 2026-12-13).
 - [ ] B5. Sounds and particle effects (PFX) — the trigger starts PFX emission in the game (`pfx_trigger`: 35→545 particles in 6 s); ambient sound not confirmed (`soundIsRunning` 0 with `start_on` 1; radius and volume differ between offline and engine); to do: sound with the player near the source, stopping the effect (CHANGELOG 2026-12-13).
-- [ ] B6. Object interactions.
+- [ ] B6. Object interactions — engine state change of wheel `oCMobWheel` confirmed (`mob_set_state_at`: state 0→1 held; mover 2→1→0); to do: separate the effect of the `on_state_change` script and test NPC use (`in_use`, animation) (CHANGELOG 2026-12-13).
 - [ ] B7. General property read through the engine's archive mechanism (no manually written memory offsets).
 
 ### C. Practical agent interface (stage 5)

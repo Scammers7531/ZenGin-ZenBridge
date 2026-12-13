@@ -22,7 +22,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 - [x] B3. Ruch moverów między klatkami — potwierdzone w grze (`mover_state`, `mover_trigger`; stan 2→1→0, klatka 0→1; CHANGELOG 2026-12-13).
 - [ ] B4. Odtwarzanie kamer fabularnych — start i postęp czasu potwierdzone w grze (`cscam_state`, `cscam_trigger`; `TIMEDEMO`: started 0→1, csTime 0,2→10,9 s); pozycja kamery idzie trasą klatek, ale z opóźnieniem czasowym (hipoteza: inny zegar odtwarzania); do zrobienia: wyjaśnić zegar i odtworzyć do końca (CHANGELOG 2026-12-13).
 - [ ] B5. Dźwięki i efekty cząsteczkowe (PFX) — emisja PFX po wyzwalaczu potwierdzona w grze (`pfx_trigger`: 35→545 cząsteczek w 6 s); dźwięk otoczenia nie potwierdzony (`soundIsRunning` 0 przy `start_on` 1; rozbieżność promienia i głośności offline vs silnik); do zrobienia: dźwięk przy zbliżeniu gracza, zatrzymanie efektu (CHANGELOG 2026-12-13).
-- [ ] B6. Interakcje z obiektami.
+- [ ] B6. Interakcje z obiektami — zmiana stanu koła `oCMobWheel` przez silnik potwierdzona (`mob_set_state_at`: stan 0→1 utrzymany; mover 2→1→0); do zrobienia: rozdzielić wpływ skryptu `on_state_change` i testować użycie przez NPC (`in_use`, animacja) (CHANGELOG 2026-12-13).
 - [ ] B7. Ogólny odczyt właściwości przez mechanizm archiwizacji silnika (bez ręcznie wpisywanych offsetów pamięci).
 
 ### C. Praktyczny interfejs dla agentów (etap 5)

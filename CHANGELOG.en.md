@@ -6,6 +6,14 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — interactive object state in the game: wheel `oCMobWheel` (stage 2, B6, partial)
+- Native plugin: `mob_state_at <x> <y> <z>` (read-only: nearest `oCMobInter` within 150 units, fields `state`, `state_num`, `state_target`, `tmp_state`, `npcs_current`, `in_use`, `timer_end`; when nothing is found: `mobs_seen`, `nearest_any_pos`, `wheels_seen`, `wheel_pos`) and `mob_set_state_at <x> <y> <z> <n>` (`SetTempState` + `SetStateToTempState`; test copy only).
+- Object: `vob:15685` (`MOBNAME_WHEEL`, `state_count` 16, target `EVT_VINOKELLEREI_MOVER`, parent `LEVEL-VOB` at (0,0,0)). Test `scripts/native/Invoke-MobFunctionalTest.ps1`, NEWWORLD copy, run 21:28 (`build/mob-test/20261213-212843`).
+- **Confirmed:** state 0 before; after `mob_set_state_at ... 1` the state is 1 and holds over the 6 s window. Mover `EVT_VINOKELLEREI_MOVER` changed state 2→1→0. Native log without errors.
+- **Not confirmed / limits:** the change was applied directly by the engine, not by an NPC. It is not separated whether the mover motion comes from the `on_state_change` function (Daedalus script) or from the state change itself. NPC use (`in_use`, animation) not tested.
+- **Tooling note:** `get_object`/`find_vobs` return positions in a locale with decimal commas. An early run misread `29163,564453125` as three coordinates; the correct position is `29163.56 3129.70 28784.27` (matches the engine).
+- Field `state_num` is the number of states (`state_count`), not the current state; the test verdict uses `state`.
+
 ### 2026-12-13 — particle effects and ambient sound in the game (stage 2, B5, partial)
 - Native plugin: `pfx_state` and `pfx_trigger` (zCPFXControler; particle count from the `firstPart` list), `sound_state` (zCVobSound, read-only: `soundIsRunning`, `soundVolume`, `soundRadius`).
 - **Particles:** test `scripts/native/Invoke-PfxFunctionalTest.ps1`, controller `EVT_ADDON_TROLLPORTAL_PFX_CONTROLLER_EDGES_01` (file `STARGATE_EDGES.PFX`), NEWWORLD copy, run 21:13 (`build/pfx-test/20261213-211332`). Before the call the instance exists, 0 particles, `start_on` 0. After `pfx_trigger` the particle count rises 35→545 in 6 s. Native log without errors. **Confirmed:** the trigger starts the effect's emission.

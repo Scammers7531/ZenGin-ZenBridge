@@ -18,6 +18,7 @@
 
 #include <windows.h>
 #include <cstdio>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -987,6 +988,68 @@ void ProcessCommandOnEngineThread() {
     } else {
       pfx->OnTrigger(nullptr, nullptr);
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"pfx_trigger\",\"found\":true,\"name\":\"%s\"}", want.c_str());
+    }
+  } else if (cmd.rfind("mob_state_at ", 0) == 0 || cmd.rfind("mob_set_state_at ", 0) == 0) {
+    // mob_state_at <x> <y> <z>: read-only. Nearest oCMobInter (within 150 units) and its runtime state fields.
+    // mob_set_state_at <x> <y> <z> <n>: sets temp state to n and applies it (SetTempState/SetStateToTempState). Test copy only.
+    const bool setter = cmd.rfind("mob_set_state_at ", 0) == 0;
+    const char* cname = setter ? "mob_set_state_at" : "mob_state_at";
+    float tx = 0, ty = 0, tz = 0; int target_n = -1;
+    int parsed = setter ? std::sscanf(cmd.c_str() + 17, "%f %f %f %d", &tx, &ty, &tz, &target_n)
+                        : std::sscanf(cmd.c_str() + 13, "%f %f %f", &tx, &ty, &tz);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"%s\",\"error\":\"no_world\"}", cname);
+    } else if (parsed < 3 || (setter && parsed < 4)) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"%s\",\"error\":\"bad_args\"}", cname);
+    } else {
+      oCMobInter* best = nullptr; float bestD = 150.0f * 150.0f;
+      int mobs_seen = 0; float nearestAnyD = -1.0f, nearestAnyX = 0, nearestAnyY = 0, nearestAnyZ = 0;
+      int wheels_seen = 0; float wheel_x = 0, wheel_y = 0, wheel_z = 0;
+      std::vector<zCTree<zCVob>*> stack;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      while (!stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n; n = n->next) {
+          if (n->data) {
+            if (auto* mob = dynamic_cast<oCMobInter*>(n->data)) {
+              float px = 0, py = 0, pz = 0;
+              mob->GetPositionWorld(px, py, pz);
+              const float d = (px - tx) * (px - tx) + (py - ty) * (py - ty) + (pz - tz) * (pz - tz);
+              ++mobs_seen;
+              if (dynamic_cast<oCMobWheel*>(mob)) {
+                ++wheels_seen;
+                if (wheels_seen == 1) { wheel_x = px; wheel_y = py; wheel_z = pz; }
+              }
+              if (nearestAnyD < 0.0f || d < nearestAnyD) { nearestAnyD = d; nearestAnyX = px; nearestAnyY = py; nearestAnyZ = pz; }
+              if (d < bestD) { bestD = d; best = mob; }
+            }
+          }
+          if (n->firstChild) stack.push_back(n->firstChild);
+        }
+      }
+      if (!best) {
+        std::snprintf(resp, sizeof(resp),
+                      "{\"ok\":true,\"command\":\"%s\",\"found\":false,\"mobs_seen\":%d,\"nearest_any_dist\":%.2f,"
+                      "\"nearest_any_pos\":[%.2f,%.2f,%.2f],\"wheels_seen\":%d,\"wheel_pos\":[%.2f,%.2f,%.2f]}",
+                      cname, mobs_seen, nearestAnyD < 0.0f ? -1.0 : std::sqrt(nearestAnyD),
+                      nearestAnyX, nearestAnyY, nearestAnyZ, wheels_seen, wheel_x, wheel_y, wheel_z);
+      } else {
+        const int before_state = best->state, before_num = best->state_num;
+        if (setter) {
+          best->SetTempState(target_n);
+          best->SetStateToTempState();
+        }
+        std::snprintf(resp, sizeof(resp),
+                      "{\"ok\":true,\"command\":\"%s\",\"found\":true,\"name\":\"%s\",\"dist\":%.2f,"
+                      "\"state_before\":%d,\"state_num_before\":%d,\"state\":%d,\"state_num\":%d,\"state_target\":%d,"
+                      "\"tmp_state\":%d,\"npcs_current\":%d,\"in_use\":%d,\"timer_end\":%.3f}",
+                      cname, best->GetObjectName().ToChar(), std::sqrt(bestD),
+                      before_state, before_num, best->state, best->state_num, best->state_target,
+                      static_cast<int>(best->tmpState), static_cast<int>(best->npcsCurrent),
+                      best->inUseVob ? 1 : 0, best->timerEnd);
+      }
     }
   } else if (cmd.rfind("cscam_state ", 0) == 0) {
     // cscam_state <name>: read-only. Playback state of a zCCSCamera (cutscene camera) as the engine holds it.

@@ -6,6 +6,14 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — stan obiektu interaktywnego w grze: koło `oCMobWheel` (etap 2, B6, częściowo)
+- Wtyczka natywna: `mob_state_at <x> <y> <z>` (tylko odczyt: najbliższy `oCMobInter` w promieniu 150 j., pola `state`, `state_num`, `state_target`, `tmp_state`, `npcs_current`, `in_use`, `timer_end`; przy braku trafienia: `mobs_seen`, `nearest_any_pos`, `wheels_seen`, `wheel_pos`) i `mob_set_state_at <x> <y> <z> <n>` (`SetTempState` + `SetStateToTempState`; tylko kopia testowa).
+- Obiekt: `vob:15685` (`MOBNAME_WHEEL`, `state_count` 16, cel `EVT_VINOKELLEREI_MOVER`, rodzic `LEVEL-VOB` w (0,0,0)). Test `scripts/native/Invoke-MobFunctionalTest.ps1`, kopia NEWWORLD, przebieg 21:28 (`build/mob-test/20261213-212843`).
+- **Potwierdzone:** stan przed 0, po `mob_set_state_at ... 1` stan 1, utrzymany w całym oknie 6 s. Mover `EVT_VINOKELLEREI_MOVER` zmienił stan 2→1→0. Log natywny bez błędów.
+- **Nie potwierdzone / ograniczenia:** zmiana wykonana bezpośrednio przez silnik, nie przez NPC. Nie rozdzielono, czy ruch movera wynika z funkcji `on_state_change` (skrypt Daedalus), czy z samej zmiany stanu. Nie testowano użycia przez NPC (zajęcie `in_use`, animacja).
+- **Uwaga narzędziowa:** `get_object`/`find_vobs` zwracają pozycje w formacie z przecinkiem dziesiętnym (locale). Wcześniej błędnie odczytano `29163,564453125` jako trzy współrzędne; poprawna pozycja to `29163.56 3129.70 28784.27` (zgodna z silnikiem).
+- Pole `state_num` to liczba stanów (`state_count`), nie bieżący stan; werdykt testu używa `state`.
+
 ### 2026-12-13 — efekty cząsteczkowe i dźwięk otoczenia w grze (etap 2, B5, częściowo)
 - Wtyczka natywna: `pfx_state` i `pfx_trigger` (zCPFXControler; liczba cząsteczek z listy `firstPart`), `sound_state` (zCVobSound, tylko odczyt: `soundIsRunning`, `soundVolume`, `soundRadius`).
 - **Cząsteczki:** test `scripts/native/Invoke-PfxFunctionalTest.ps1`, kontroler `EVT_ADDON_TROLLPORTAL_PFX_CONTROLLER_EDGES_01` (plik `STARGATE_EDGES.PFX`), kopia NEWWORLD, przebieg 21:13 (`build/pfx-test/20261213-211332`). Przed wywołaniem instancja istnieje, cząsteczek 0, `start_on` 0. Po `pfx_trigger` liczba cząsteczek rośnie 35→545 w 6 s. Log natywny bez błędów. **Potwierdzone:** wyzwalacz uruchamia emisję efektu.
