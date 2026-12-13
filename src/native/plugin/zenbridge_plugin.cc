@@ -80,6 +80,10 @@ HOOKSPACE(Gothic_II_Addon, GetGameVersion() == Engine_G2A);
 #include "ZenGin/Gothic_II_Addon/API/zMenu.h"
 #include "ZenGin/Gothic_II_Addon/API/oGameManager.h"
 #include "ZenGin/Gothic_II_Addon/API/oWorld.h"
+#include "ZenGin/Gothic_II_Addon/API/zZone.h"
+#include "ZenGin/Gothic_II_Addon/API/zVobMisc.h"
+#include "ZenGin/Gothic_II_Addon/API/zCsCamera.h"
+#include "ZenGin/Gothic_II_Addon/API/oMobInter.h"
 #include "ZenGin/Gothic_II_Addon/API/zRenderer.h"
 #include "ZenGin/Gothic_II_Addon/API/zTexConvert.h"
 
@@ -635,13 +639,69 @@ void ProcessCommandOnEngineThread() {
           const char* vn = vis->GetVisualName().ToChar();
           if (vn) visName = vn;
         }
+        // Orientacja (wektory swiata: prawy, gorny, przedni) i rodzic w drzewie VObow. Dla swiatel i dzwiekow
+        // dodatkowo pola klasy, zeby test mogl porownac je z zapisem offline.
+        zVEC3 rightV = hit->GetRightVectorWorld();
+        zVEC3 upV = hit->GetUpVectorWorld();
+        zVEC3 atV = hit->GetAtVectorWorld();
+        std::string parentName;
+        if (hit->globalVobTreeNode && hit->globalVobTreeNode->parent && hit->globalVobTreeNode->parent->data) {
+          const char* pn = hit->globalVobTreeNode->parent->data->GetObjectName().ToChar();
+          if (pn) parentName = pn;
+        }
+        std::string extra;
+        char extraBuf[384];
+        if (auto* light = dynamic_cast<zCVobLight*>(hit)) {
+          std::snprintf(extraBuf, sizeof(extraBuf),
+                        ",\"light\":{\"range\":%.3f,\"color\":[%d,%d,%d],\"on\":%s,\"is_static\":%s}",
+                        light->lightData.range, static_cast<int>(light->lightData.lightColor.r),
+                        static_cast<int>(light->lightData.lightColor.g), static_cast<int>(light->lightData.lightColor.b),
+                        light->lightData.isTurnedOn ? "true" : "false", light->lightData.isStatic ? "true" : "false");
+          extra += extraBuf;
+        }
+        if (auto* snd = dynamic_cast<zCVobSound*>(hit)) {
+          const char* sn = snd->soundName.ToChar();
+          std::snprintf(extraBuf, sizeof(extraBuf), ",\"sound\":{\"name\":\"%s\",\"radius\":%.3f,\"mode\":%d}",
+                        sn ? sn : "", snd->soundRadius, static_cast<int>(snd->soundMode));
+          extra += extraBuf;
+        }
+        if (auto* trg = dynamic_cast<zCTrigger*>(hit)) {
+          const char* tg = trg->triggerTarget.ToChar();
+          std::snprintf(extraBuf, sizeof(extraBuf),
+                        ",\"trigger\":{\"target\":\"%s\",\"max_activation_count\":%d,\"retrigger_delay_sec\":%.3f,\"fire_delay_sec\":%.3f}",
+                        tg ? tg : "", static_cast<int>(trg->numCanBeActivated), trg->retriggerWaitSec, trg->fireDelaySec);
+          extra += extraBuf;
+        }
+        if (auto* mov = dynamic_cast<zCMover*>(hit)) {
+          std::snprintf(extraBuf, sizeof(extraBuf), ",\"mover\":{\"stay_open_time_sec\":%.3f}", mov->stayOpenTimeSec);
+          extra += extraBuf;
+        }
+        if (auto* cam = dynamic_cast<zCCSCamera*>(hit)) {
+          const char* fv = cam->autoCamFocusVobName.ToChar();
+          std::snprintf(extraBuf, sizeof(extraBuf), ",\"cutscene_camera\":{\"total_duration\":%.3f,\"auto_focus_vob\":\"%s\"}",
+                        cam->totalTime, fv ? fv : "");
+          extra += extraBuf;
+        }
+        if (auto* mob = dynamic_cast<oCMobInter*>(hit)) {
+          const char* cf = mob->conditionFunc.ToChar();
+          const char* sf = mob->onStateFuncName.ToChar();
+          const char* ui = mob->useWithItem.ToChar();
+          std::snprintf(extraBuf, sizeof(extraBuf),
+                        ",\"interactive\":{\"condition_function\":\"%s\",\"on_state_change_function\":\"%s\",\"item\":\"%s\"}",
+                        cf ? cf : "", sf ? sf : "", ui ? ui : "");
+          extra += extraBuf;
+        }
         std::snprintf(resp, sizeof(resp),
                       "{\"ok\":true,\"command\":\"vob_info\",\"found\":true,\"name\":\"%s\",\"class\":\"%s\",\"preset\":\"%s\","
                       "\"pos\":[%.3f,%.3f,%.3f],\"visual\":\"%s\",\"show_visual\":%s,\"vob_static\":%s,"
-                      "\"cd_static\":%s,\"cd_dynamic\":%s}",
+                      "\"cd_static\":%s,\"cd_dynamic\":%s,\"parent\":\"%s\","
+                      "\"right\":[%.5f,%.5f,%.5f],\"up\":[%.5f,%.5f,%.5f],\"at\":[%.5f,%.5f,%.5f]%s}",
                       want.c_str(), cls, preset ? preset : "", px, py, pz, visName.c_str(),
                       hit->showVisual ? "true" : "false", hit->staticVob ? "true" : "false",
-                      hit->collDetectionStatic ? "true" : "false", hit->collDetectionDynamic ? "true" : "false");
+                      hit->collDetectionStatic ? "true" : "false", hit->collDetectionDynamic ? "true" : "false",
+                      parentName.c_str(),
+                      rightV[0], rightV[1], rightV[2], upV[0], upV[1], upV[2], atV[0], atV[1], atV[2],
+                      extra.c_str());
       }
     }
   } else if (cmd.rfind("waypoint_info ", 0) == 0) {
