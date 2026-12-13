@@ -77,5 +77,18 @@ Sam udany build nie potwierdza działania funkcji. Nie deklaruj gotowości edyto
 - Nie publikuj zmian (push, tagi, wydania, PR, zmiany na GitHubie) bez wyraźnej zgody właściciela w bieżącym zadaniu.
 - Przed publikacją sprawdź, czy w zmianach nie ma ścieżek prywatnych, danych gry, logów ani sekretów.
 
+## Gospodarowanie przestrzenią dyskową (obowiązuje od 2026-12-13)
+
+1. Przed kompilacją, dużymi testami, ekstrakcją zasobów i tworzeniem kopii sprawdź wolne miejsce na woluminie (`Get-PSDrive C`) i oszacuj maksymalne zapotrzebowanie tej operacji.
+2. Wykorzystuj istniejące katalogi kompilacji, zależności i środowiska testowe. Nie twórz nowych kopii, jeśli działająca już istnieje.
+3. Nie powielaj całych instalacji Gothica bez rzeczywistej potrzeby. Jedna instalacja źródłowa (`game/`, tylko do odczytu) i jedna kopia testowa (`sandbox/native-regression/game`) są wystarczające; kolejne kopie wymagają uzasadnienia w dokumentacji.
+4. Usuwaj własne zbędne pliki tymczasowe i odtwarzalne wyniki nieudanych eksperymentów. Przed usunięciem sprawdź, czy wynik nie jest unikalny (dowód w dokumentacji albo w innym pliku).
+5. Ogranicz nadmiarowe kopie zapasowe, zachowując unikalne kopie oryginałów i zapisów potrzebnych do dowodów.
+6. Przy wolnym miejscu poniżej 5 GB ostrzeż właściciela w raporcie i w wiadomości końcowej.
+7. Przy wolnym miejscu poniżej 2 GB wstrzymaj operacje wymagające dużej przestrzeni (zapisy światów, kompilacje, ekstrakcje, kopie) do czasu zwolnienia miejsca.
+8. Przed rozpoczęciem dużej operacji oszacuj jej maksymalne zapotrzebowanie i porównaj z wolnym miejscem.
+9. Nie dopuść, by na dysku pozostało 0 MB. Jeżeli wolne miejsce spadnie do tego poziomu, najpierw zwolnij miejsce wyłącznie z pozycji zweryfikowanych jako zbędne, a dopiero potem wykonuj dalsze prace.
+10. Usuwanie wykonuj przez przeniesienie do `DO_USUNIECIA` na pulpicie i dopiero po sprawdzeniu zawartości trwałe usunięcie. Nie usuwaj plików systemowych, pliku stronicowania ani hibernacji bez zgody właściciela; nie używaj `ResetBase` w DISM.
+
 ## Raportowanie
 Raport końcowy zawiera: wykonane prace, faktycznie zweryfikowany stan (z dowodami), pozostałe problemy i ograniczenia oraz następny proponowany krok.

@@ -1189,7 +1189,7 @@ std::vector<CommandSpec> build_commands() {
 	    {req("session", S, "Identyfikator sesji"), req("output", S, "Nowa ścieżka pliku .ZEN"),
 	     req("enabled", B, "Musi być true, aby zapis został wykonany"),
 	     opt("backup_dir", S, "Katalog kopii zapasowej pliku źródłowego (kopia obowiązkowa; domyślnie zenbridge_backups obok pliku wynikowego)"),
-	     opt("format", S, "binary (domyślnie) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)"),
+	     opt("format", S, "binary (domyślnie), binsafe (BIN_SAFE jak oryginalne światy; wartości zastane zachowane) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)"),
 	     opt("allow_class_loss", B, "Zezwól na zapis mimo pominiętych nieznanych klas obiektów (utrata danych; domyślnie false)"),
 	     opt("keep_failed", B, "Przy niezgodnym odczycie zachowaj plik jako <output>.verification_failed do diagnozy (domyślnie false; błąd zawiera differences_by_field i listę różnic z typem/nazwą obiektu)")},
 	    false, true, [](CommandApi& api, const Params& p) {
@@ -1200,8 +1200,8 @@ std::vector<CommandSpec> build_commands() {
 		    std::filesystem::path bd;
 		    if (p.has("backup_dir")) bd = p.str("backup_dir");
 		    auto fmt = p.opt_str("format").value_or("binary");
-		    if (fmt != "binary" && fmt != "ascii") throw OfflineError("invalid_params", "format: binary albo ascii");
-		    return api.session(p).save_experimental(p.str("output"), bd, fmt == "ascii", p.boolean("keep_failed", false));
+		    if (fmt != "binary" && fmt != "binsafe" && fmt != "ascii") throw OfflineError("invalid_params", "format: binary, binsafe albo ascii");
+		    return api.session(p).save_experimental(p.str("output"), bd, fmt == "ascii", p.boolean("keep_failed", false), fmt == "binsafe");
 	    });
 
 	add("script_load", "Wczytuje symbole skryptów Daedalus z jednego lub wielu plików .DAT (path albo paths; GOTHIC.DAT, PARTICLEFX.DAT, ...); pliki są dodawane do już wczytanych (ta sama ścieżka zastępuje). Tylko odczyt.",

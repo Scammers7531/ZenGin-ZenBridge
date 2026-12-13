@@ -67,5 +67,18 @@ A successful build does not prove a feature works. Do not claim editor readiness
 - Do not publish (push, tags, releases, PRs, GitHub changes) without the owner's explicit approval in the current task.
 - Before publishing, check changes for private paths, game data, logs and secrets.
 
+## Disk space management (in force from 2026-12-13)
+
+1. Before compiling, running large tests, extracting resources or making copies, check free space on the volume (`Get-PSDrive C`) and estimate the operation's maximum requirement.
+2. Reuse existing build directories, dependencies and test environments. Do not create a new copy when a working one already exists.
+3. Do not duplicate whole Gothic installations without a real need. One source installation (`game/`, read-only) and one test copy (`sandbox/native-regression/game`) are enough; any further copy needs a justification in the documentation.
+4. Remove your own unnecessary temporary files and reproducible output of failed experiments. Before removing, check that the output is not unique (evidence in the documentation or another file).
+5. Limit redundant backups, keeping unique copies of originals and saves needed as evidence.
+6. Below 5 GB free, warn the owner in the report and in the final message.
+7. Below 2 GB free, suspend operations that need a lot of space (world saves, builds, extractions, copies) until space is freed.
+8. Before starting a large operation, estimate its maximum requirement and compare it with free space.
+9. Never let the disk reach 0 MB. If free space drops to that level, first free space only from items verified as unnecessary, and only then continue.
+10. Remove items by moving them to `DO_USUNIECIA` on the Desktop, and only after checking their contents permanently delete them. Do not remove system files, the pagefile or hibernation without the owner's consent; do not use `ResetBase` in DISM.
+
 ## Reporting
 The final report lists: work done, actually verified state (with evidence), remaining problems and limitations, and the proposed next step.

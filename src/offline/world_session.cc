@@ -2531,7 +2531,7 @@ bool fnv1a64_file(const std::filesystem::path& path, std::uint64_t& out, std::ui
 }
 } // namespace
 
-json WorldSession::save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir, bool ascii, bool keep_failed) {
+json WorldSession::save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir, bool ascii, bool keep_failed, bool binsafe) {
 	if (edit_active_) {
 		throw OfflineError("edit_active", "zapis wymaga zatwierdzenia lub wycofania sesji edycji (commit_edit / rollback_edit)");
 	}
@@ -2598,10 +2598,13 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 			~PackGuard() { if (restore) zenkit::VirtualObject::enable_packed_save(true); }
 		} pack_guard(ascii);
 		auto out = zenkit::Write::to(work);
-		auto ar = zenkit::WriteArchive::to(out.get(), ascii ? zenkit::ArchiveFormat::ASCII : zenkit::ArchiveFormat::BINARY);
+		auto ar = zenkit::WriteArchive::to(out.get(), ascii ? zenkit::ArchiveFormat::ASCII : (binsafe ? zenkit::ArchiveFormat::BINSAFE : zenkit::ArchiveFormat::BINARY));
 		// Nie-właścicielski shared_ptr: świat pozostaje własnością sesji.
 		std::shared_ptr<zenkit::Object> root(world_.get(), [](zenkit::Object*) {});
 		ar->write_object(root, version_);
+		// BIN_SAFE: tabela skrótów i liczba obiektów są zapisywane dopiero w write_header() (jak w zkprobe);
+		// bez tego plik kończy się przed tabelą i nie daje się odczytać.
+		if (binsafe) ar->write_header();
 	} catch (std::exception const& e) {
 		std::filesystem::remove(work, ec);
 		throw OfflineError("write_failed", std::string("zapis nie powiódł się: ") + e.what());
@@ -2632,6 +2635,13 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 		     {{"signal", proc.signal}, {"exit_code", proc.exit_code}});
 	}
 	if (proc.exit_code != 0) {
+		if (keep_failed) { // diagnoza: zachowaj nieczytelny plik zamiast go usuwać
+			auto kept = std::filesystem::path(output.string() + ".verification_failed.unreadable");
+			std::filesystem::rename(work, kept, ec);
+			cleanup();
+			throw OfflineError("verification_failed", "weryfikator nie odczytał zapisanego pliku; plik zachowano do diagnozy",
+			                   {{"exit_code", proc.exit_code}, {"kept_file", kept.string()}});
+		}
 		fail("verification_failed", "weryfikator nie odczytał zapisanego pliku; plik usunięto",
 		     {{"exit_code", proc.exit_code}});
 	}
@@ -2687,7 +2697,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	return json {
 	    {"output", output.string()},
 	    {"experimental", true},
-	    {"format", ascii ? "ascii" : "binary"},
+	    {"format", ascii ? "ascii" : (binsafe ? "binsafe" : "binary")},
 	    {"integrity",
 	     "po ponownym odczycie (osobny proces) zgodne: każdy VOb (typ, nazwa, transformacja, wizualizacja, flagi, "
 	     "właściwości klas), WayNet, siatka (w tym materiały) i BSP. NIE sprawdzono: dataRaw, zgodność bajtowa, odczyt w grze."},
