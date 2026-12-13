@@ -88,6 +88,8 @@ HOOKSPACE(Gothic_II_Addon, GetGameVersion() == Engine_G2A);
 #include "ZenGin/Gothic_II_Addon/API/oMobInter.h"
 #include "ZenGin/Gothic_II_Addon/API/zRenderer.h"
 #include "ZenGin/Gothic_II_Addon/API/zTexConvert.h"
+#include "ZenGin/Gothic_II_Addon/API/zBuffer.h"
+#include "ZenGin/Gothic_II_Addon/API/zArchiverGeneric.h"
 
 namespace GOTHIC_NAMESPACE {
 
@@ -953,6 +955,149 @@ void ProcessCommandOnEngineThread() {
                     want.c_str(), snd->soundName.ToChar(), snd->soundRadius, snd->soundVolume,
                     static_cast<int>(snd->soundStartOn), static_cast<int>(snd->soundIsRunning),
                     static_cast<int>(snd->soundIsAmbient3D), static_cast<int>(snd->soundHasObstruction));
+    }
+  } else if (cmd.rfind("vob_archive ", 0) == 0) {
+    // vob_archive <name>: read-only. Writes the VOb through the engine's own archiver (zCArchiverGeneric,
+    // ASCII props mode) into a buffer and saves the text to System\zenbridge-vob-archive.txt.
+    // Returns the byte count; the property values come from the engine's archive, not from manual offsets.
+    const std::string want = cmd.substr(12);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCVob* vob = world ? FindVobByName(world, want) : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_archive\",\"error\":\"no_world\"}");
+    } else if (!vob) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"vob_archive\",\"found\":false,\"name\":\"%s\"}", want.c_str());
+    } else {
+      AppendLog("zenbridge-native: vob_archive step 1 (before buffer)");
+      zCBuffer* buf = new zCBuffer(static_cast<unsigned long>(262144));
+      AppendLog("zenbridge-native: vob_archive step 2 (buffer ok)");
+      zCArchiverGeneric* arc = new zCArchiverGeneric();
+      AppendLog("zenbridge-native: vob_archive step 3 (archiver ok)");
+      arc->OpenWriteBuffer(buf, zARC_MODE_ASCII_PROPS, 0, 0, 0);
+      AppendLog("zenbridge-native: vob_archive step 4 (open ok)");
+      arc->WriteObject(vob);
+      AppendLog("zenbridge-native: vob_archive step 5 (write ok)");
+      arc->Close();
+      AppendLog("zenbridge-native: vob_archive step 6 (close ok)");
+      const unsigned long len = buf->size_byte ? buf->size_byte : buf->pos_byte;
+      const unsigned char* data = buf->buffer;
+      const char* outName = "zenbridge-vob-archive.txt";
+      if (FILE* f = std::fopen(outName, "wb")) {
+        if (data && len) std::fwrite(data, 1, len, f);
+        std::fclose(f);
+      }
+      AppendLog("zenbridge-native: vob_archive step 7 (file written)");
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"vob_archive\",\"found\":true,\"name\":\"%s\",\"bytes\":%lu,\"file\":\"%s\"}",
+                    want.c_str(), len, outName);
+      // arc i buf celowo nie sa zwalniane: destruktor archiwizatora po Close() zglaszal blad w sesji testowej.
+      // Wyciek kilkuset KB na wywolanie jest akceptowany wylacznie w kopii testowej.
+    }
+  } else if (cmd == "hero_pos" || cmd.rfind("hero_move ", 0) == 0) {
+    // hero_pos: read-only. hero_move <x> <y> <z>: sets the player NPC position (test copy only).
+    zCVob* hero = oCNpc::player;
+    if (!hero) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"%s\",\"error\":\"no_hero\"}", cmd == "hero_pos" ? "hero_pos" : "hero_move");
+    } else if (cmd == "hero_pos") {
+      float px = 0, py = 0, pz = 0;
+      hero->GetPositionWorld(px, py, pz);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"hero_pos\",\"pos\":[%.3f,%.3f,%.3f]}", px, py, pz);
+    } else {
+      float tx = 0, ty = 0, tz = 0;
+      if (std::sscanf(cmd.c_str() + 10, "%f %f %f", &tx, &ty, &tz) < 3) {
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"hero_move\",\"error\":\"bad_args\"}");
+      } else {
+        hero->SetPositionWorld(zVEC3(tx, ty, tz));
+        float px = 0, py = 0, pz = 0;
+        hero->GetPositionWorld(px, py, pz);
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"hero_move\",\"pos\":[%.3f,%.3f,%.3f]}", px, py, pz);
+      }
+    }
+  } else if (cmd.rfind("sound_state_at ", 0) == 0) {
+    // sound_state_at <x> <y> <z>: read-only. Nearest zCVobSound within 5 units (position, not name:
+    // names are not unique, e.g. 3 VObs named OW_CROW in NEWWORLD). Same fields as sound_state.
+    float tx = 0, ty = 0, tz = 0;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"sound_state_at\",\"error\":\"no_world\"}");
+    } else if (std::sscanf(cmd.c_str() + 15, "%f %f %f", &tx, &ty, &tz) < 3) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"sound_state_at\",\"error\":\"bad_args\"}");
+    } else {
+      zCVobSound* best = nullptr; float bestD = 5.0f * 5.0f;
+      std::vector<zCTree<zCVob>*> stack;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      while (!stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n; n = n->next) {
+          if (n->data) {
+            if (auto* snd = dynamic_cast<zCVobSound*>(n->data)) {
+              float px = 0, py = 0, pz = 0;
+              snd->GetPositionWorld(px, py, pz);
+              const float d = (px - tx) * (px - tx) + (py - ty) * (py - ty) + (pz - tz) * (pz - tz);
+              if (d < bestD) { bestD = d; best = snd; }
+            }
+          }
+          if (n->firstChild) stack.push_back(n->firstChild);
+        }
+      }
+      if (!best) {
+        wsprintfA(resp, "{\"ok\":true,\"command\":\"sound_state_at\",\"found\":false}");
+      } else {
+        std::snprintf(resp, sizeof(resp),
+                      "{\"ok\":true,\"command\":\"sound_state_at\",\"found\":true,\"name\":\"%s\",\"dist\":%.3f,"
+                      "\"sound_name\":\"%s\",\"radius\":%.2f,\"volume\":%.4f,\"start_on\":%d,\"is_running\":%d,"
+                      "\"ambient3d\":%d,\"obstruction\":%d}",
+                      best->GetObjectName().ToChar(), std::sqrt(bestD), best->soundName.ToChar(), best->soundRadius,
+                      best->soundVolume, static_cast<int>(best->soundStartOn), static_cast<int>(best->soundIsRunning),
+                      static_cast<int>(best->soundIsAmbient3D), static_cast<int>(best->soundHasObstruction));
+      }
+    }
+  } else if (cmd.rfind("vob_archive_at ", 0) == 0) {
+    // vob_archive_at <x> <y> <z>: as vob_archive, but picks the nearest VOb (any class) within 5 units.
+    // Use it when names are not unique (e.g. 172 VObs named MYLIGHT in NEWWORLD).
+    float tx = 0, ty = 0, tz = 0;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_archive_at\",\"error\":\"no_world\"}");
+    } else if (std::sscanf(cmd.c_str() + 14, "%f %f %f", &tx, &ty, &tz) < 3) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_archive_at\",\"error\":\"bad_args\"}");
+    } else {
+      zCVob* best = nullptr; float bestD = 5.0f * 5.0f;
+      std::vector<zCTree<zCVob>*> stack;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      while (!stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n; n = n->next) {
+          if (n->data) {
+            float px = 0, py = 0, pz = 0;
+            n->data->GetPositionWorld(px, py, pz);
+            const float d = (px - tx) * (px - tx) + (py - ty) * (py - ty) + (pz - tz) * (pz - tz);
+            if (d < bestD) { bestD = d; best = n->data; }
+          }
+          if (n->firstChild) stack.push_back(n->firstChild);
+        }
+      }
+      if (!best) {
+        wsprintfA(resp, "{\"ok\":true,\"command\":\"vob_archive_at\",\"found\":false}");
+      } else {
+        zCBuffer* buf = new zCBuffer(static_cast<unsigned long>(262144));
+        zCArchiverGeneric* arc = new zCArchiverGeneric();
+        arc->OpenWriteBuffer(buf, zARC_MODE_ASCII_PROPS, 0, 0, 0);
+        arc->WriteObject(best);
+        arc->Close();
+        const unsigned long len = buf->size_byte ? buf->size_byte : buf->pos_byte;
+        const char* outName = "zenbridge-vob-archive.txt";
+        if (FILE* f = std::fopen(outName, "wb")) {
+          if (buf->buffer && len) std::fwrite(buf->buffer, 1, len, f);
+          std::fclose(f);
+        }
+        std::snprintf(resp, sizeof(resp),
+                      "{\"ok\":true,\"command\":\"vob_archive_at\",\"found\":true,\"name\":\"%s\",\"dist\":%.3f,\"bytes\":%lu,\"file\":\"%s\"}",
+                      best->GetObjectName().ToChar(), std::sqrt(bestD), len, outName);
+        // arc i buf celowo nie sa zwalniane (patrz vob_archive).
+      }
     }
   } else if (cmd.rfind("pfx_state ", 0) == 0) {
     // pfx_state <name>: read-only. Particle controller (zCPFXControler) state: archived flags and the

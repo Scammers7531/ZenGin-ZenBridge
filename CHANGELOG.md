@@ -6,6 +6,17 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — archiwum silnika (B7), dźwięk w zasięgu (B5), zegar kamery (B4), wybór obiektu po pozycji
+- **Wybór obiektu:** nazwy VObów nie są unikalne (np. 172 obiekty zawierające `MYLIGHT`, 3 o nazwie `OW_CROW` w NEWWORLD). Wtyczka wyszukuje po nazwie pierwszy pasujący obiekt, więc może wskazać inny obiekt. Nowe polecenia wybierają po pozycji: `sound_state_at`, `vob_archive_at`, `mob_state_at`.
+- **Korekta B5 (dźwięk):** wcześniejsze `is_running` 0 dotyczyło `OW_CROW` wybranego po nazwie (`sound_state`), a nie `vob:38`. Rozwiązanie po pozycji (`sound_state_at`, przebieg 21:46, `build/sound-test/20261213-214627`) daje promień 3000 i głośność 80, zgodnie z offline i archiwum. Ten sam dźwięk jest poza zasięgiem gracza (ok. 9300 j.) i nie gra.
+- **Dźwięk w zasięgu:** `OW_WINDCAVE3` (`vob:1359`, promień 2500, głośność 50) — gracz w zasięgu (odległość 1869 j.). Przebieg 21:50 (`build/sound-test/20261213-215040`): `is_running` 1 we wszystkich 8 próbkach. **Potwierdzone:** dźwięk otoczenia gra w zasięgu gracza.
+- **Teleportacja gracza:** `hero_move` (`SetPositionWorld` na `oCNpc::player`) nie przesunął gracza w oczekiwane miejsce; użyto dźwięku w zasięgu zamiast teleportacji.
+- **Archiwum silnika (B7):** `vob_archive_at` (zCArchiverGeneric, ASCII_PROPS, plik `System\zenbridge-vob-archive.txt`, tylko odczyt). Porównanie z offline (przebieg 21:39, `build/archive-test/20261213-213929`): światło `vob:233` zasięg 250, pozycja różni się o 4·10⁻⁵ j.; `vob:222` zasięg 350, pozycja 3,8·10⁻⁵ j. Przebieg 21:43 (`build/archive-test/20261213-214310`): dźwięk `vob:38` pozycja 4,8·10⁻⁵ j., `sndRadius` 3000, `sndVolume` 80; kamera `vob:21964` pozycja 8,6·10⁻⁷ j., `totalTime` 30. **Potwierdzone:** archiwum silnika podaje właściwości zgodne z offline dla trzech klas. Pokrycie wszystkich klas: etap 5.
+- **Awaria przy zwalnianiu archiwizatora:** pierwsza wersja `vob_archive` powodowała zawieszenie gry po zapisie (destruktor po `Close()`). Pliki są zapisywane poprawnie; obiekty archiwizatora i bufora nie są zwalniane (wyciek kilkuset KB na wywołanie, tylko kopia testowa).
+- **Zegar kamery (B4):** przebieg 21:52 (`build/cutscene-test/20261213-215232`). Dystans pozycji kamery do klatek: przy `act_time_cam` 78–1744 j., przy `csTime` 303–4761 j. Zegar odtwarzania to więc prawdopodobnie `act_time_cam`. Interpolacja Hermite z kartezjańskimi stycznymi nie zmienia wyniku (średnio 956 j. w obu wariantach). **Nie wyjaśnione:** pozostałe 78–1744 j. (kandydaci: macierz `trafoCStoWS` kamery fabularnej, typy ruchu klatek).
+- **Światło (B1):** test wybiera obiekt po `vob:233` i pozycji, więc niejednoznaczność nazw go nie dotyczy. Wynik nadal nierozstrzygnięty.
+- Logi natywne bez błędów we wszystkich przebiegach tej części.
+
 ### 2026-12-13 — stan obiektu interaktywnego w grze: koło `oCMobWheel` (etap 2, B6, częściowo)
 - Wtyczka natywna: `mob_state_at <x> <y> <z>` (tylko odczyt: najbliższy `oCMobInter` w promieniu 150 j., pola `state`, `state_num`, `state_target`, `tmp_state`, `npcs_current`, `in_use`, `timer_end`; przy braku trafienia: `mobs_seen`, `nearest_any_pos`, `wheels_seen`, `wheel_pos`) i `mob_set_state_at <x> <y> <z> <n>` (`SetTempState` + `SetStateToTempState`; tylko kopia testowa).
 - Obiekt: `vob:15685` (`MOBNAME_WHEEL`, `state_count` 16, cel `EVT_VINOKELLEREI_MOVER`, rodzic `LEVEL-VOB` w (0,0,0)). Test `scripts/native/Invoke-MobFunctionalTest.ps1`, kopia NEWWORLD, przebieg 21:28 (`build/mob-test/20261213-212843`).

@@ -6,7 +6,9 @@
 [CmdletBinding()]
 param(
     [string]$Source = 'sandbox\worlds\extracted-gothicvdfs\Worlds_Addon\_WORK\DATA\WORLDS\NEWWORLD\NEWWORLD.ZEN',
-    [string[]]$SoundNames = @('OW_CROW'),
+    # Domyslnie OW_WINDCAVE3 (vob:1359), w zasiegu gracza (dystans 1869 j., promien 2500). OW_CROW (vob:38) lezy poza zasiegiem.
+    [string[]]$SoundPos = @('29574.000 6326.000 -14223.000'),
+    [switch]$MoveHero,
     [int]$StartTimeoutSec = 900,
     [int]$CommandTimeoutSec = 180,
     [double]$SampleSec = 8,
@@ -81,13 +83,20 @@ try {
     Send-Engine $gameProc 'screen_views' | Out-Null
     Send-Engine $gameProc 'screen_clear' | Out-Null
 
-    foreach ($name in $SoundNames) {
-        $entry = [ordered]@{ name = $name; before = $null; samples = @() }
-        $entry.before = Send-Engine $gameProc "sound_state $name"
+    # Dzwiek otoczenia gra zwykle tylko wewnatrz zasiegu gracza: przesuwamy gracza w pozycje zrodla (kopia testowa).
+    $res.hero_before = Send-Engine $gameProc 'hero_pos'
+    if ($MoveHero) {
+        $res.hero_move = Send-Engine $gameProc ("hero_move " + $SoundPos[0])
+        Start-Sleep -Milliseconds 1500
+    }
+
+    foreach ($name in $SoundPos) {
+        $entry = [ordered]@{ position = $name; before = $null; samples = @() }
+        $entry.before = Send-Engine $gameProc "sound_state_at $name"
         if (-not $entry.before.found) { $entry.error = 'nie znaleziono w silniku'; $res.sounds += $entry; continue }
         $t0 = Get-Date
         while (((Get-Date) - $t0).TotalSeconds -lt $SampleSec) {
-            $s = Send-Engine $gameProc "sound_state $name"
+            $s = Send-Engine $gameProc "sound_state_at $name"
             $entry.samples += [ordered]@{ t = [math]::Round(((Get-Date) - $t0).TotalSeconds, 2); is_running = $s.is_running }
             Start-Sleep -Milliseconds ([int]($SampleStepSec * 1000))
         }

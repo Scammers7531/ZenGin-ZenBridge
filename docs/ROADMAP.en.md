@@ -17,13 +17,13 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 - [ ] A6. Verification of image mapping at several camera poses and resolutions (today: one pose, 1600×900).
 
 ### B. Functional object tests (stage 2)
-- [ ] B1. Light: change of `on`/`range` visible in the image — script `scripts/native/Invoke-LightFunctionalTest.ps1` run twice, result inconclusive (screenshot noise ≥ effect); to do: stabilise screenshots and repeat.
+- [ ] B1. Light: the test (`Invoke-LightFunctionalTest.ps1`) selects the object by id `vob:233` and position, not by name (`MYLIGHT` is not unique: 172 objects). Result still inconclusive (flame flicker).
 - [x] B2. Trigger activation — confirmed in the game: runtime counter `countCanBeActivated` 1→0, re-activation lock (`next_time_triggerable` 2600), signal to target (mover 2→1→0). Reading the maximum (`numCanBeActivated`) is not the counter (CHANGELOG 2026-12-13).
 - [x] B3. Mover motion between keyframes — confirmed in the game (`mover_state`, `mover_trigger`; state 2→1→0, keyframe 0→1; CHANGELOG 2026-12-13).
-- [ ] B4. Cutscene camera playback — start and time progress confirmed in the game (`cscam_state`, `cscam_trigger`; `TIMEDEMO`: started 0→1, csTime 0.2→10.9 s); the camera follows the keyframe path but lags in time (hypothesis: a different playback clock); to do: explain the clock and play to the end (CHANGELOG 2026-12-13).
-- [ ] B5. Sounds and particle effects (PFX) — the trigger starts PFX emission in the game (`pfx_trigger`: 35→545 particles in 6 s); ambient sound not confirmed (`soundIsRunning` 0 with `start_on` 1; radius and volume differ between offline and engine); to do: sound with the player near the source, stopping the effect (CHANGELOG 2026-12-13).
+- [ ] B4. Cutscene camera playback — start confirmed; the playback clock is `act_time_cam` (distance to keyframes 78–1744 units; `csTime` gave 300–4761 units); still 78–1744 units unexplained (Hermite interpolation does not change the result); to do: source of the residual (`trafoCStoWS`, keyframe motion types) and playback to the end (CHANGELOG 2026-12-13).
+- [x] B5. Sounds and particle effects (PFX) — PFX emission after a trigger (35→545 particles in 6 s); ambient sound plays within the player's range (`OW_WINDCAVE3`: `is_running` 1 in 8 samples); not playing outside the range. Stopping the effect (`kill_when_done`) not tested (CHANGELOG 2026-12-13).
 - [ ] B6. Object interactions — engine state change of wheel `oCMobWheel` confirmed (`mob_set_state_at`: state 0→1 held; mover 2→1→0); to do: separate the effect of the `on_state_change` script and test NPC use (`in_use`, animation) (CHANGELOG 2026-12-13).
-- [ ] B7. General property read through the engine's archive mechanism (no manually written memory offsets).
+- [x] B7. General property read through the engine's archive mechanism — `vob_archive_at` (zCArchiverGeneric, ASCII_PROPS) returns properties matching offline for a light (range 250 and 350, position within 4·10⁻⁵ units), a sound (radius 3000, volume 80) and a cutscene camera (totalTime 30). Coverage of all classes: stage 5 (CHANGELOG 2026-12-13).
 
 ### C. Practical agent interface (stage 5)
 - [ ] C1. One interface unifying the offline and native backends.

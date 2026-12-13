@@ -92,7 +92,7 @@ try {
     while (((Get-Date) - $t0).TotalSeconds -lt $SampleSec) {
         $s = Send-Engine $gameProc "cscam_state $CamName"
         $c = Send-Engine $gameProc 'cam_info'
-        $res.samples += [ordered]@{ t = [math]::Round(((Get-Date) - $t0).TotalSeconds, 2); started = $s.started; paused = $s.paused; cs_time = $s.cs_time; cam_pos = $c.pos }
+        $res.samples += [ordered]@{ t = [math]::Round(((Get-Date) - $t0).TotalSeconds, 2); started = $s.started; paused = $s.paused; cs_time = $s.cs_time; act_time_cam = $s.act_time_cam; cam_pos = $c.pos }
         Start-Sleep -Milliseconds ([int]($SampleStepSec * 1000))
     }
 }

@@ -6,6 +6,17 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — engine archive (B7), in-range sound (B5), camera clock (B4), selection by position
+- **Object selection:** VOb names are not unique (e.g. 172 objects containing `MYLIGHT`, 3 named `OW_CROW` in NEWWORLD). The plugin finds the first match by name, which can be another object. New commands select by position: `sound_state_at`, `vob_archive_at`, `mob_state_at`.
+- **B5 correction (sound):** the earlier `is_running` 0 was for `OW_CROW` selected by name (`sound_state`), not `vob:38`. Selecting by position (`sound_state_at`, run 21:46, `build/sound-test/20261213-214627`) gives radius 3000 and volume 80, matching offline and the archive. That sound is outside the player's range (about 9300 units) and does not play.
+- **In-range sound:** `OW_WINDCAVE3` (`vob:1359`, radius 2500, volume 50), player inside its range (distance 1869). Run 21:50 (`build/sound-test/20261213-215040`): `is_running` 1 in all 8 samples. **Confirmed:** ambient sound plays within the player's range.
+- **Player teleport:** `hero_move` (`SetPositionWorld` on `oCNpc::player`) did not move the player to the requested position; the in-range sound was used instead.
+- **Engine archive (B7):** `vob_archive_at` (zCArchiverGeneric, ASCII_PROPS, file `System\zenbridge-vob-archive.txt`, read-only). Comparison with offline (run 21:39, `build/archive-test/20261213-213929`): light `vob:233` range 250, position difference 4·10⁻⁵ units; `vob:222` range 350, position difference 3.8·10⁻⁵ units. Run 21:43 (`build/archive-test/20261213-214310`): sound `vob:38` position difference 4.8·10⁻⁵ units, `sndRadius` 3000, `sndVolume` 80; camera `vob:21964` position difference 8.6·10⁻⁷ units, `totalTime` 30. **Confirmed:** the engine archive gives properties matching offline for three classes. Coverage of all classes: stage 5.
+- **Archiver crash:** the first `vob_archive` version hung the game after the write (destructor after `Close()`). The files are written correctly; archiver and buffer objects are not freed (a few hundred KB leaked per call, test copy only).
+- **Camera clock (B4):** run 21:52 (`build/cutscene-test/20261213-215232`). Distance of the camera position to the keyframe path: with `act_time_cam` 78–1744 units, with `csTime` 303–4761 units. The playback clock is therefore probably `act_time_cam`. Hermite interpolation with Cartesian tangents does not change the result (mean 956 units in both). **Not explained:** the remaining 78–1744 units (candidates: the `trafoCStoWS` matrix of the cutscene camera, keyframe motion types).
+- **Light (B1):** the test selects the object by `vob:233` and its position, so the name ambiguity does not affect it. Result still inconclusive.
+- Native logs without errors in all runs of this part.
+
 ### 2026-12-13 — interactive object state in the game: wheel `oCMobWheel` (stage 2, B6, partial)
 - Native plugin: `mob_state_at <x> <y> <z>` (read-only: nearest `oCMobInter` within 150 units, fields `state`, `state_num`, `state_target`, `tmp_state`, `npcs_current`, `in_use`, `timer_end`; when nothing is found: `mobs_seen`, `nearest_any_pos`, `wheels_seen`, `wheel_pos`) and `mob_set_state_at <x> <y> <z> <n>` (`SetTempState` + `SetStateToTempState`; test copy only).
 - Object: `vob:15685` (`MOBNAME_WHEEL`, `state_count` 16, target `EVT_VINOKELLEREI_MOVER`, parent `LEVEL-VOB` at (0,0,0)). Test `scripts/native/Invoke-MobFunctionalTest.ps1`, NEWWORLD copy, run 21:28 (`build/mob-test/20261213-212843`).
