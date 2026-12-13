@@ -6,6 +6,11 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — child position and zone effect on the image (stage 2, points 2–3)
+- **Child of the copy in the engine (point 2):** the copied light's child `vob:1432` is at (32588.633; 4018.857; −19097.594) in the engine, matching offline within 0.001 units, and its range is 600 as in the original (`Invoke-ArchiveFunctionalTest.ps1` on `build/archive-test/20261213-232859`, save `sandbox/save-test/subtree-zone/20261213-231552`). Confirmed for one child.
+- **Effect of zone `zCZoneZFog` `vob:1237` on the image (point 3, confirmed, direction not settled):** `Invoke-FogFunctionalTest.ps1` (`build/fog-test/20261213-233056`): camera at the zone centre looking along +X. Original (range_center 4500): frame luminance 20.32 (shots 20.30–20.33). Changed to 3000: 25.05 (all shots 25.05). Difference 4.7 levels, noise negligible. The modified save also contains a duplicate light several thousand units from the camera; it should not be visible, but an influence is not excluded. The direction of the change is opposite to the naive expectation (smaller range → brighter frame); the meaning of `range_center` in the engine needs checking.
+- **Open in stage 2:** NPC use (B6), B1 in a view with clear lighting, zones `oCZoneMusic` and `zCZoneVobFarPlane`, the meaning of the fog range.
+
 ### 2026-12-13 — prefabs, subtree copy, zone, averaged B1 (stage 2, points 2–3)
 - **Prefab (point 2, confirmed for the root):** `export_prefab` of the light `vob:417` (with one child) to a ZEN file, then `import_prefab` at a position 600 units further along Z. Binsafe save with no differences. The engine (archive): root at the import position (30914.623; 4126.786; −19869.5), range 300 as in the original; offline: one child in both the prefab and the import. The child position in the engine was not checked. `scripts/native/Invoke-PrefabFunctionalTest.ps1`, `build/prefab-test/20261213-232003`.
 - **Subtree copy (point 2, confirmed for the root):** `duplicate_object` of the same light with offset (0, 0, 300). In the engine the copy is at the original position plus the offset, range 300; offline the copy has one child. `scripts/native/Invoke-SubtreeZoneFunctionalTest.ps1`, `build/subtree-zone-test/20261213-231552`, archive `build/archive-test/20261213-231757`.

@@ -26,7 +26,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 - [x] B7. Ogólny odczyt właściwości przez mechanizm archiwizacji silnika — `vob_archive_at` (zCArchiverGeneric, ASCII_PROPS) zwraca właściwości zgodne z offline dla światła (zasięg 250 i 350, pozycja do 4·10⁻⁵ j.), dźwięku (promień 3000, głośność 80) i kamery fabularnej (totalTime 30). Pokrycie wszystkich klas: etap 5 (CHANGELOG 2026-12-13).
 - [x] B8. Obracanie obiektu i orientacja w silniku (etap 2, punkt 1) — `rotate_object` offline (90° wokół Y) zgodne z `trafoOSToWSRot` z archiwum silnika (różnica 0; `Invoke-RotationFunctionalTest.ps1`; CHANGELOG 2026-12-13).
 - [~] B9. Hierarchia VObów (etap 2, punkt 2) — w silniku potwierdzone: przepięcie jednego dziecka (rodzic i pozycja), kopia poddrzewa (korzeń), prefabrykat (korzeń i zasięg). Otwarte: pozycja dzieci w silniku, poddrzewa z wieloma dziećmi.
-- [~] B10. Strefy (etap 2, punkt 3) — `zCZoneZFog` `range_center` zapisany offline i odczytany w silniku (`fogRangeCenter`). Otwarte: wpływ mgły na obraz, `oCZoneMusic`, `zCZoneVobFarPlane`.
+- [~] B10. Strefy (etap 2, punkt 3) — `zCZoneZFog` `range_center`: zapis offline i odczyt w silniku (`fogRangeCenter`); zmiana zasięgu zmienia jasność kadru o 4,7 poziomu (szum pomijalny), kierunek do wyjaśnienia. Otwarte: `oCZoneMusic`, `zCZoneVobFarPlane`, semantyka zasięgu.
 
 ### C. Praktyczny interfejs dla agentów (etap 5)
 - [ ] C1. Ujednolicenie obsługi backendu offline i natywnego za jednym interfejsem.

@@ -6,6 +6,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — pozycja dziecka i wpływ strefy na obraz (etap 2, punkty 2–3)
+- **Dziecko kopii w silniku (punkt 2):** dziecko skopiowanego światła `vob:1432` ma w silniku pozycję (32588,633; 4018,857; −19097,594), zgodną z offline co do 0,001 j., i zasięg 600 jak w oryginale (`Invoke-ArchiveFunctionalTest.ps1` na `build/archive-test/20261213-232859`, zapis `sandbox/save-test/subtree-zone/20261213-231552`). Potwierdzone dla jednego dziecka.
+- **Wpływ strefy `zCZoneZFog` `vob:1237` na obraz (punkt 3, potwierdzone, kierunek nieustalony):** `Invoke-FogFunctionalTest.ps1` (`build/fog-test/20261213-233056`): kamera w środku strefy, patrzy wzdłuż +X. Oryginał (range_center 4500): jasność kadru 20,32 (zrzuty 20,30–20,33). Zapis ze zmianą na 3000: 25,05 (wszystkie zrzuty 25,05). Różnica 4,7 poziomu, szum pomijalny. Zapis zmodyfikowany zawiera też duplikat światła w odległości kilku tysięcy jednostek od kamery; nie powinien być widoczny, ale nie wykluczono wpływu. Kierunek zmiany jest odwrotny do naiwnego oczekiwania (mniejszy zasięg → jaśniejszy kadr); interpretacja wymaga sprawdzenia semantyki `range_center` w silniku.
+- **Otwarte w etapie 2:** użycie obiektów przez NPC (B6), B1 w ujęciu z wyraźnym oświetleniem, strefy `oCZoneMusic` i `zCZoneVobFarPlane`, semantyka zasięgu mgły.
+
 ### 2026-12-13 — prefabrykaty, kopia poddrzewa, strefa, uśrednienie B1 (etap 2, punkty 2–3)
 - **Prefabrykat (punkt 2, potwierdzony dla korzenia):** `export_prefab` światła `vob:417` (z jednym dzieckiem) do pliku ZEN, potem `import_prefab` w pozycji o 600 j. dalej na osi Z. Zapis binsafe bez różnic. Silnik (archiwum): korzeń w pozycji importu (30914,623; 4126,786; −19869,5), zasięg 300 zgodny z oryginałem; offline: jedno dziecko w prefabie i w imporcie. Pozycji dziecka w silniku nie sprawdzono. `scripts/native/Invoke-PrefabFunctionalTest.ps1`, `build/prefab-test/20261213-232003`.
 - **Kopia poddrzewa (punkt 2, potwierdzona dla korzenia):** `duplicate_object` tego samego światła z przesunięciem (0, 0, 300). Kopia w silniku ma pozycję oryginału plus przesunięcie i zasięg 300; offline kopia ma jedno dziecko. `scripts/native/Invoke-SubtreeZoneFunctionalTest.ps1`, `build/subtree-zone-test/20261213-231552`, archiwum `build/archive-test/20261213-231757`.
