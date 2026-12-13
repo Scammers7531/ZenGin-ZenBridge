@@ -1,0 +1,90 @@
+From 6e271cb52f3e7453d72d904dc0db92317523be6e Mon Sep 17 00:00:00 2001
+From: Scammers7531 <41554147+Scammers7531@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 07:56:40 +0100
+Subject: [PATCH] fix(write): optionally keep the original MeshAndBsp section
+ bytes
+
+World::load now keeps the bytes of the MeshAndBsp section (bsp version, size
+field and all chunks) when they agree with the parsed stream positions.
+World::save writes them unchanged when preserve_raw_mesh_and_bsp is set,
+instead of re-serializing mesh and BSP. Default is false (unchanged behavior).
+
+Re-serialized mesh sections are not byte-identical to the source (float text
+and chunk lengths differ); the original game engine rejects such worlds
+(assertion in zCArchiverBinSafe::SkipChunk). Preserving the original bytes
+for unedited meshes avoids this.
+---
+ include/zenkit/World.hh |  9 +++++++++
+ src/World.cc            | 21 +++++++++++++++++++--
+ 2 files changed, 28 insertions(+), 2 deletions(-)
+
+diff --git a/include/zenkit/World.hh b/include/zenkit/World.hh
+index 785bef5..84b3cd6 100644
+--- a/include/zenkit/World.hh
++++ b/include/zenkit/World.hh
+@@ -82,6 +82,15 @@ namespace zenkit {
+ 		/// \brief The BSP-tree of this world.
+ 		BspTree world_bsp_tree;
+ 
++		/// \brief The original bytes of the `MeshAndBsp` section as read from the archive
++		/// (bsp version, size field and all chunks). Filled by load(); empty for new worlds.
++		std::vector<std::byte> raw_mesh_and_bsp {};
++
++		/// \brief When true and raw_mesh_and_bsp is not empty, save() writes those original bytes
++		/// unchanged instead of re-serializing world_mesh and world_bsp_tree. Only valid if the mesh
++		/// and BSP were not modified after loading. Default false (existing behavior).
++		bool preserve_raw_mesh_and_bsp = false;
++
+ 		/// \brief The way-net of this world.
+ 		std::shared_ptr<WayNet> way_net;
+ 
+diff --git a/src/World.cc b/src/World.cc
+index bbb97c9..7474a46 100644
+--- a/src/World.cc
++++ b/src/World.cc
+@@ -89,8 +89,9 @@ namespace zenkit {
+ 			if (hdr.object_name == "MeshAndBsp") {
+ 				auto* raw = r.get_stream();
+ 
++				auto blob_start = raw->tell();
+ 				auto bsp_version = raw->read_uint();
+-				(void) /* size = */ raw->read_uint();
++				auto blob_size = raw->read_uint();
+ 
+ 				std::uint16_t chunk_type;
+ 				auto mesh_offset = raw->tell();
+@@ -111,6 +112,17 @@ namespace zenkit {
+ 				raw->seek(static_cast<ssize_t>(mesh_offset), Whence::BEG);
+ 				this->world_mesh.load(raw, this->world_bsp_tree.leaf_polygons, is_xzen);
+ 
++				// Keep the original section bytes for save() (see preserve_raw_mesh_and_bsp). The section is
++				// header (bsp version + size field) followed by `size` bytes; only keep it if this agrees with
++				// the stream positions actually consumed by the parser.
++				if (static_cast<std::uint64_t>(end - blob_start) == 8u + blob_size) {
++					raw->seek(static_cast<ssize_t>(blob_start), Whence::BEG);
++					this->raw_mesh_and_bsp.resize(8u + blob_size);
++					raw->read(this->raw_mesh_and_bsp.data(), this->raw_mesh_and_bsp.size());
++				} else {
++					this->raw_mesh_and_bsp.clear();
++				}
++
+ 				raw->seek(static_cast<ssize_t>(end), Whence::BEG);
+ 			} else if (hdr.object_name == "VobTree") {
+ 				auto count = r.read_int(); // childs0
+@@ -174,7 +186,12 @@ namespace zenkit {
+ 	}
+ 
+ 	void World::save(WriteArchive& w, GameVersion version) const {
+-		if (!w.is_save_game()) {
++		if (!w.is_save_game() && this->preserve_raw_mesh_and_bsp && !this->raw_mesh_and_bsp.empty()) {
++			// Original section bytes: no re-serialization, so every chunk length and offset stays as read.
++			w.write_object_begin("MeshAndBsp", "", 0);
++			w.get_stream()->write(this->raw_mesh_and_bsp.data(), this->raw_mesh_and_bsp.size());
++			w.write_object_end();
++		} else if (!w.is_save_game()) {
+ 			w.write_object_begin("MeshAndBsp", "", 0);
+ 
+ 			Write* raw = w.get_stream();
+-- 
+2.56.1.windows.2
+

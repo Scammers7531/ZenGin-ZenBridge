@@ -2597,6 +2597,17 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 			explicit PackGuard(bool unpack) : restore(unpack) { if (restore) zenkit::VirtualObject::enable_packed_save(false); }
 			~PackGuard() { if (restore) zenkit::VirtualObject::enable_packed_save(true); }
 		} pack_guard(ascii);
+		// Eksperyment (zapis BIN_SAFE zachowujący blok MeshAndBsp): oryginalne bajty sekcji MeshAndBsp są
+		// przepisywane tylko wtedy, gdy siatka i BSP w pamięci są identyczne jak w pliku źródłowym
+		// (odcisk mesh/bsp). Przy edycji siatki sekcja jest serializowana ponownie, jak dotąd.
+		mesh_preserved_ = false;
+		if (!source_.empty()) {
+			const json src_fp = fingerprint_file(source_);
+			const json now_fp = world_fingerprint(*world_);
+			mesh_preserved_ = src_fp.contains("mesh") && src_fp.contains("bsp") && src_fp["mesh"] == now_fp["mesh"] &&
+			                  src_fp["bsp"] == now_fp["bsp"];
+		}
+		world_->preserve_raw_mesh_and_bsp = mesh_preserved_;
 		auto out = zenkit::Write::to(work);
 		auto ar = zenkit::WriteArchive::to(out.get(), ascii ? zenkit::ArchiveFormat::ASCII : (binsafe ? zenkit::ArchiveFormat::BINSAFE : zenkit::ArchiveFormat::BINARY));
 		// Nie-właścicielski shared_ptr: świat pozostaje własnością sesji.
@@ -2698,6 +2709,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	    {"output", output.string()},
 	    {"experimental", true},
 	    {"format", ascii ? "ascii" : (binsafe ? "binsafe" : "binary")},
+	    {"mesh_preserved", mesh_preserved_},
 	    {"integrity",
 	     "po ponownym odczycie (osobny proces) zgodne: każdy VOb (typ, nazwa, transformacja, wizualizacja, flagi, "
 	     "właściwości klas), WayNet, siatka (w tym materiały) i BSP. NIE sprawdzono: dataRaw, zgodność bajtowa, odczyt w grze."},

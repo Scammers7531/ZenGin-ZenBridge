@@ -377,6 +377,8 @@ private:
 	unsigned child_memory_mb_ = 0;
 	std::vector<std::string> verifier_args_ = {"--fingerprint"};
 	bool edit_active_ = false;
+	// Ostatni zapis: czy sekcja MeshAndBsp została przepisana z oryginalnych bajtów (siatka nieedytowana).
+	bool mesh_preserved_ = false;
 	// Operacje odwrotne bieżącej sesji edycji (wykonywane od końca przy rollback_edit).
 	/// Operacje bieżącej sesji edycji; [0, cursor_) są zastosowane, reszta czeka na redo.
 	struct Op {
