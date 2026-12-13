@@ -196,7 +196,8 @@ void ProcessCommandOnEngineThread() {
 
   char resp[512];
   if (cmd == "ping") {
-    wsprintfA(resp, "{\"ok\":true,\"command\":\"ping\",\"engine_thread\":true}");
+    wsprintfA(resp, "{\"ok\":true,\"command\":\"ping\",\"engine_thread\":true,\"pid\":%lu}",
+              static_cast<unsigned long>(GetCurrentProcessId()));
   } else if (cmd == "state") {
     oCGame* game = ogame;
     const uintptr_t worldPtr = game ? reinterpret_cast<uintptr_t>(game->GetGameWorld()) : 0;
@@ -213,14 +214,27 @@ void ProcessCommandOnEngineThread() {
     // Same sequence as SpacerNET_Union SpacerApp::LoadWorld: ChangeDir(DIR_WORLD), then
     // ogame->LoadGame(-2, name). Runs on the engine thread from a hook.
     const std::string name = cmd.substr(5);
-    g_inCommand = true;
-    zoptions->ChangeDir(DIR_WORLD);
-    zSTRING worldFile(name.c_str());
-    ogame->LoadGame(-2, worldFile);
-    g_inCommand = false;
-    const std::string loaded = CurrentWorldName();
-    wsprintfA(resp, "{\"ok\":true,\"command\":\"open\",\"requested\":\"%s\",\"loaded_world\":\"%s\"}",
-              name.c_str(), loaded.c_str());
+    char logBuf[320];
+    wsprintfA(logBuf, "zenbridge-native: open received pid=%lu name=%s ogame=%08X gameMan=%08X",
+              static_cast<unsigned long>(GetCurrentProcessId()), name.c_str(),
+              static_cast<unsigned>(reinterpret_cast<uintptr_t>(ogame)),
+              static_cast<unsigned>(reinterpret_cast<uintptr_t>(gameMan)));
+    AppendLog(logBuf);
+    if (!ogame) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"open\",\"error\":\"no_game_session\"}");
+    } else {
+      g_inCommand = true;
+      zoptions->ChangeDir(DIR_WORLD);
+      AppendLog("zenbridge-native: open ChangeDir(DIR_WORLD) returned");
+      zSTRING worldFile(name.c_str());
+      AppendLog("zenbridge-native: open LoadGame enter");
+      ogame->LoadGame(-2, worldFile);
+      AppendLog("zenbridge-native: open LoadGame exit");
+      g_inCommand = false;
+      const std::string loaded = CurrentWorldName();
+      wsprintfA(resp, "{\"ok\":true,\"command\":\"open\",\"requested\":\"%s\",\"loaded_world\":\"%s\"}",
+                name.c_str(), loaded.c_str());
+    }
   } else if (cmd == "render") {
     // Same guard as SpacerNET_Union Spacer_Loop.cpp: a game session, a world and a camera
     // are needed before Render() and RenderBlit() are called.

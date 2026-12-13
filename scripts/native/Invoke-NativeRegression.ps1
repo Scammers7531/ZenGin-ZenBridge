@@ -44,6 +44,10 @@ $outRoot = Join-Path $root "build\native-regression\$stamp"
 New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
 $transcript = Join-Path $outRoot 'transcript.log'
 
+# Zabezpieczenia (walidacja listy, okna modalne, tryb wideo): patrz NativeHarnessGuards.ps1.
+. (Join-Path $PSScriptRoot 'NativeHarnessGuards.ps1')
+Test-WorldList -Worlds $Worlds | Out-Null
+
 # ---------- C#: odczyt TGA (BGRA, nieskompresowany, poczatek lewy gorny) ----------
 Add-Type -TypeDefinition @"
 using System;
@@ -137,6 +141,16 @@ function Send-Native {
             }
         }
         if ($gameProc -and $gameProc.HasExited) { throw "Gra zakonczyla dzialanie podczas: $Cmd" }
+        # Okno modalne (np. D3DXERR_INVALIDMODE, asercja silnika) blokuje watek silnika: nie czekamy do konca limitu.
+        if ($gameProc -and -not $gameProc.HasExited) {
+            $modal = @(Get-GameModalDialogs -ProcessId $gameProc.Id)
+            if ($modal.Count -gt 0) {
+                $shot = Join-Path $script:runDir 'modal_dialog.png'
+                Save-ScreenPng -Path $shot
+                $txt = ($modal | ForEach-Object { $_.Title + ' :: ' + (($_.Texts) -join ' | ') }) -join ' ;; '
+                throw "Okno modalne blokuje gre podczas '$Cmd' ($txt). Zrzut: $shot"
+            }
+        }
         Start-Sleep -Milliseconds 300
     }
     throw "Brak odpowiedzi na '$Cmd' w $TimeoutSec s."
@@ -160,6 +174,12 @@ foreach ($world in $Worlds) {
     New-Item -ItemType Directory -Force -Path $runDir | Out-Null
     $transcript = Join-Path $runDir 'transcript.log'
     Write-Log "=== Swiat: $world ==="
+    $script:runDir = $runDir
+    $mode = Get-GothicVideoMode -IniPath (Join-Path $system 'Gothic.ini')
+    $modeNote = if (Test-VideoModeKnownGood -Mode $mode) { '' } else { ' (nieznany dobry tryb - ryzyko okna D3DXERR_INVALIDMODE)' }
+    Write-Log ("tryb wideo Gothic.ini: {0}x{1}x{2}{3}" -f $mode.Width, $mode.Height, $mode.Bpp, $modeNote)
+    # Log wtyczki jest dopisywany przy kazdym starcie: czyscimy go, zeby zawieral tylko ten przebieg.
+    if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force }
 
     # Czysta sesja: stare pliki wyniku i polecen wyrzucamy z kopii testowej.
     foreach ($f in @($cmdFile, $cmdTmp, $respFile, $vobsFile)) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force } }
@@ -173,7 +193,7 @@ foreach ($world in $Worlds) {
         $deadline = (Get-Date).AddSeconds($StartTimeoutSec)
         $ready = $false
         while (-not $ready -and (Get-Date) -lt $deadline) {
-            try { $p = Send-Native 'ping' 20; $ready = [bool]$p.ok } catch { Start-Sleep -Seconds 3 }
+            try { $p = Send-Native 'ping' 20; $ready = [bool]$p.ok } catch { if ($_.Exception.Message -like 'Okno modalne*') { throw }; Start-Sleep -Seconds 3 }
         }
         Assert-Check 'plugin_ping' $ready "timeout $StartTimeoutSec s"
         if (-not $ready) { throw 'Wtyczka nie odpowiedziala.' }
