@@ -1612,13 +1612,38 @@ void ProcessCommandOnEngineThread() {
                   char bboxText[160];
                   if (boxWhole) std::snprintf(bboxText, sizeof(bboxText), "[%.2f,%.2f,%.2f,%.2f]", minx, miny, maxx, maxy);
                   else std::snprintf(bboxText, sizeof(bboxText), "null");
-                  char entry[1280];
+                  // A3: widocznosc = promien kamera -> srodek obiektu (z zapasem 10%) nie trafia geometrii ani innego VOba blizej.
+                  // visible: true / false / null (srodek poza przodem kamery). occluder: nazwa zaslaniajacego VOba lub "geometry".
+                  const char* visText = "null";
+                  std::string occluder;
+                  if (centerFront) {
+                    zVEC3 camPos;
+                    cam->GetCamPos(camPos);
+                    const zVEC3 toObj(origin[0] - camPos[0], origin[1] - camPos[1], origin[2] - camPos[2]);
+                    const float objDist = std::sqrt(toObj[0] * toObj[0] + toObj[1] * toObj[1] + toObj[2] * toObj[2]);
+                    world->TraceRayNearestHit(camPos, zVEC3(toObj[0] * 1.1f, toObj[1] * 1.1f, toObj[2] * 1.1f),
+                                              static_cast<zCArray<zCVob*> const*>(nullptr), 0);
+                    const zTTraceRayReport& rep = world->traceRayReport;
+                    visText = "true";
+                    if (rep.foundHit && rep.foundVob != v) {
+                      const zVEC3& hp = rep.foundIntersection;
+                      const float hd = std::sqrt((hp[0] - camPos[0]) * (hp[0] - camPos[0]) + (hp[1] - camPos[1]) * (hp[1] - camPos[1]) +
+                                                 (hp[2] - camPos[2]) * (hp[2] - camPos[2]));
+                      if (hd < objDist - 2.0f) {
+                        visText = "false";
+                        const char* on = rep.foundVob ? rep.foundVob->GetObjectName().ToChar() : nullptr;
+                        occluder = (rep.foundVob && on && *on) ? on : "geometry";
+                      }
+                    }
+                  }
+                  char entry[1536];
                   std::snprintf(entry, sizeof(entry),
                                 "%s{\"tree_index\":%d,\"name\":\"%s\",\"class\":\"%s\",\"has_visual\":%s,\"pos\":[%.2f,%.2f,%.2f],"
-                                "\"center_front\":%s,\"center\":[%.2f,%.2f],\"depth\":%.2f,\"bbox\":%s,\"bbox_front_corners\":%d}",
+                                "\"center_front\":%s,\"center\":[%.2f,%.2f],\"depth\":%.2f,\"bbox\":%s,\"bbox_front_corners\":%d,"
+                                "\"visible\":%s,\"occluder\":\"%s\"}",
                                 count ? "," : "", index, esc(nm ? nm : "").c_str(), esc(cls).c_str(),
                                 hasVisual ? "true" : "false", origin[0], origin[1], origin[2],
-                                centerFront ? "true" : "false", cx, cy, oc[2], bboxText, front);
+                                centerFront ? "true" : "false", cx, cy, oc[2], bboxText, front, visText, esc(occluder).c_str());
                   json += entry;
                   ++count;
                 }

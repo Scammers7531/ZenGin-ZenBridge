@@ -11,7 +11,7 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 ### A. World preview for AI agents (stage 3) — completion
 - [~] A1. The `preview` command returns a frame and a list of VObs with projected screen position, world position and bounding box (CHANGELOG 2026-12-14). Mapping consistent at one point (`pick`). Open: resolution scale 1600×900 vs 1440×900 (A6), no visibility field (A3), stable IDs (A2).
 - [ ] A2. Stable object identifiers independent of names. `vobID` is a runtime counter (does not survive a save); a persisted field is needed: `presetName` (risk of changing behaviour) or a helper table. Design decision (CHANGELOG 2026-12-14).
-- [ ] A3. Separate real visibility (render) from raycast hits (`pick_grid` measures pick visibility, not render).
+- [~] A3. Distinguishing visibility from raycast hits: `preview` reports `visible`/`occluder` (camera → object ray); agrees with `pick` in 24/24 (CHANGELOG 2026-12-14). Open: comparison with rendered pixels.
 - [ ] A4. Automatic camera placement near a chosen object.
 - [ ] A5. Model preview before placement.
 - [ ] A6. Verification of image mapping at several camera poses and resolutions (today: one pose, 1600×900). New: viewport 1600×900 vs TGA 1440×900 — to establish whether screen coordinates must be scaled (CHANGELOG 2026-12-14).

@@ -81,7 +81,7 @@ function Invoke-Pose {
         $hit = [string]$pk.vob
         $rayDist = [double]$pk.distance
         $status = if ($hit -eq [string]$o.name) { 'match' } elseif ($rayDist -lt ([double]$o.depth - 1)) { 'occluded' } else { 'other' }
-        $rows += [ordered]@{ name = [string]$o.name; class = [string]$o.class; pos = $o.pos; screen = @($px, $py); depth = $o.depth; pick_hit = $hit; pick_distance = $rayDist; status = $status }
+        $rows += [ordered]@{ name = [string]$o.name; class = [string]$o.class; pos = $o.pos; screen = @($px, $py); depth = $o.depth; pick_hit = $hit; pick_distance = $rayDist; status = $status; visible_trace = [string]$o.visible; occluder_trace = [string]$o.occluder; agree = (([string]$o.visible -eq 'true') -eq ($status -eq 'match')) }
     }
     $m = @($rows | Where-Object { $_.status -eq 'match' }).Count
     $oc = @($rows | Where-Object { $_.status -eq 'occluded' }).Count

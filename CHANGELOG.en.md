@@ -21,6 +21,12 @@ No release has been published yet.
 - For the owner to decide (not done): (a) Windows Update `SoftwareDistribution` 1.21 GB and disabling hibernation (1.52 GB) are system configuration changes; (b) `ProgramData\Package Cache` 0.53 GB is the Visual Studio installer cache (removing it breaks component repair); (c) `AppData\Local\OpenAI` 0.67 GB, `AppData\Local\Claude-Data` 0.46 GB, `.cache\codex-runtimes` 1.14 GB and `.codex` 0.50 GB are other applications’ data, not classified as surplus; (d) `sandbox/native-regression/_archive_engine-test` 0.23 GB, not classified.
 - Free space is enough for further ZenBridge work (a world-save test needs about 0.1–0.3 GB per run), but at the current rate of saves the 2 GB threshold in AGENTS.md will return within a few runs. Limiting work copies (AGENTS.md item 12) is recommended.
 
+### 2026-12-14 — A3: visibility in `preview` (camera → object ray)
+- `preview` gains `visible` (true/false/null) and `occluder` (name of the occluding VOb or "geometry"). Computed with `TraceRayNearestHit` from the camera to the object centre, with a 10% margin; occluded = a geometry or other VOb hit more than 2 units nearer.
+- Test (`build/preview-test/20261214-005056`): 24 objects checked by two methods (`visible` from `preview` and `pick` at the screen centre). Agreement 24/24. Pose 1: 12 occluded. Pose 2: `ITPL_MUSHROOM_02` visible (both methods), the other 11 occluded by terrain.
+- Limits: agreement shows the ray is not blocked, not that the object was drawn (small items are not recognisable in the frame). Render state has not been compared with pixels yet. A3 stays partial.
+
+
 ### 2026-12-14 — stage 3, A1: the `preview` command (first increment)
 - New plugin command `preview <file.tga> [max]` (`src/native/plugin/zenbridge_plugin.cc`): one frame (as `shot`) and a list of VObs walked through `globalVobTree` with the projected centre on screen, world position (`pos`), depth, `has_visual` and the bounding box rectangle, computed only when the whole box is in front of the camera. The list goes to `System\zenbridge-preview.json`.
 - Test `scripts/native/Invoke-PreviewFunctionalTest.ps1` (one session, two poses, result `build/preview-test/20261214-001233`):

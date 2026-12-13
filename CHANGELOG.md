@@ -21,6 +21,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Do decyzji właściciela (nie wykonano): (a) `SoftwareDistribution` Windows Update 1,21 GB i ewentualne wyłączenie hibernacji (1,52 GB) to zmiany konfiguracji systemu; (b) `ProgramData\Package Cache` 0,53 GB to cache instalatora Visual Studio (usunięcie uniemożliwi naprawę komponentów); (c) `AppData\Local\OpenAI` 0,67 GB, `AppData\Local\Claude-Data` 0,46 GB, `.cache\codex-runtimes` 1,14 GB i `.codex` 0,50 GB to dane innych aplikacji, których nie klasyfikuję jako zbędne; (d) `sandbox/native-regression/_archive_engine-test` 0,23 GB, niesklasyfikowany.
 - Wolne miejsce wystarcza do dalszego rozwoju ZenBridge (testy zapisu światów wymagają ok. 0,1–0,3 GB na przebieg), ale przy obecnym tempie zapisów próg 2 GB z AGENTS.md wróci w ciągu kilku przebiegów. Zalecam ograniczanie kopii roboczych (pkt 12 AGENTS.md).
 
+### 2026-12-14 — A3: widoczność w `preview` (promień kamera → obiekt)
+- `preview` dostaje pole `visible` (true/false/null) i `occluder` (nazwa zasłaniającego VOba lub „geometry”). Liczone promieniem `TraceRayNearestHit` od kamery do środka obiektu, z zapasem 10%; zasłonięcie = trafienie geometrii lub innego VOba bliżej o więcej niż 2 j.
+- Test (`build/preview-test/20261214-005056`): 24 obiekty sprawdzone dwiema metodami (`visible` z `preview` i `pick` pod ekranowym środkiem). Zgodność 24/24. Poza 1: 12 zasłoniętych. Poza 2: obiekt `ITPL_MUSHROOM_02` widoczny (oba sposoby), pozostałe 11 zasłoniętych przez teren.
+- Ograniczenia: zgodność potwierdza, że promień nie trafia przeszkody, a nie że obiekt został narysowany (drobne przedmioty nie są rozpoznawalne na zrzucie). Stan renderu nie został jeszcze porównany z pikselami. A3 zostaje częściowe.
+
+
 ### 2026-12-14 — etap 3, A1: polecenie `preview` (pierwszy przyrost)
 - Nowe polecenie wtyczki `preview <plik.tga> [max]` (`src/native/plugin/zenbridge_plugin.cc`): jedna klatka (jak `shot`) oraz lista VObów przechodzących przez `globalVobTree` z rzutem ekranowym środka, pozycją świata (`pos`), głębokością, `has_visual` i prostokątem bounding boxa, liczonym tylko gdy cały box jest przed kamerą. Lista trafia do `System\zenbridge-preview.json`.
 - Test `scripts/native/Invoke-PreviewFunctionalTest.ps1` (jedna sesja, dwie pozy, wynik `build/preview-test/20261214-001233`):
