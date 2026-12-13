@@ -1209,10 +1209,19 @@ void ProcessCommandOnEngineThread() {
       std::snprintf(resp, sizeof(resp),
                     "{\"ok\":true,\"command\":\"cscam_state\",\"found\":true,\"name\":\"%s\",\"started\":%d,\"paused\":%d,"
                     "\"has_been_triggered\":%d,\"cs_time\":%.4f,\"act_time_cam\":%.4f,\"total_time\":%.4f,"
-                    "\"pos_keys\":%d,\"target_keys\":%d,\"loop_mode\":%d}",
+                    "\"pos_keys\":%d,\"target_keys\":%d,\"loop_mode\":%d,\"trafo_cs_ws_pos\":[%.3f,%.3f,%.3f],"
+                    "\"vob_pos\":[%.3f,%.3f,%.3f],\"cam_pos\":[%.3f,%.3f,%.3f]}",
                     want.c_str(), cam->started, cam->paused, cam->hasBeenTriggered, cam->csTime, cam->actTimeCam,
                     cam->totalTime, cam->posKeys.GetNumInList(), cam->targetKeys.GetNumInList(),
-                    static_cast<int>(cam->loopMode));
+                    static_cast<int>(cam->loopMode),
+                    reinterpret_cast<const float*>(&cam->trafoCStoWS)[12], reinterpret_cast<const float*>(&cam->trafoCStoWS)[13],
+                    reinterpret_cast<const float*>(&cam->trafoCStoWS)[14],
+                    [&]{ float x=0,y=0,z=0; cam->GetPositionWorld(x,y,z); return x; }(),
+                    [&]{ float x=0,y=0,z=0; cam->GetPositionWorld(x,y,z); return y; }(),
+                    [&]{ float x=0,y=0,z=0; cam->GetPositionWorld(x,y,z); return z; }(),
+                    [&]{ zVEC3 gp(0,0,0); zCCamera* gc = ogame ? ogame->GetCamera() : nullptr; if (gc) gc->GetCamPos(gp); return gp[0]; }(),
+                    [&]{ zVEC3 gp(0,0,0); zCCamera* gc = ogame ? ogame->GetCamera() : nullptr; if (gc) gc->GetCamPos(gp); return gp[1]; }(),
+                    [&]{ zVEC3 gp(0,0,0); zCCamera* gc = ogame ? ogame->GetCamera() : nullptr; if (gc) gc->GetCamPos(gp); return gp[2]; }());
     }
   } else if (cmd.rfind("cscam_trigger ", 0) == 0) {
     // cscam_trigger <name>: calls the cutscene camera's own OnTrigger (starts playback). Test copy only.
