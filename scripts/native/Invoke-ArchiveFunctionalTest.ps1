@@ -8,6 +8,7 @@
 param(
     [string]$Source = 'sandbox\worlds\extracted-gothicvdfs\Worlds_Addon\_WORK\DATA\WORLDS\NEWWORLD\NEWWORLD.ZEN',
     [string[]]$VobIds = @('vob:233', 'vob:222'),
+    [string]$EngineWorld = 'S3_ARC.ZEN',   # nazwa kopii w _work (istniejaca nazwe mozna nadpisac bez przyrostu miejsca)
     [int]$StartTimeoutSec = 900,
     [int]$CommandTimeoutSec = 180
 )
@@ -78,7 +79,7 @@ function Send-Engine {
     throw "Brak odpowiedzi na '$Cmd' w ciagu $TimeoutSec s"
 }
 
-$engineWorld = 'S3_ARC.ZEN'
+$engineWorld = $EngineWorld
 $workWorld = Join-Path $gameRoot "_work\Data\Worlds\$engineWorld"
 Copy-Item -LiteralPath $sourcePath -Destination $workWorld -Force
 Copy-Item -LiteralPath $pluginBuilt -Destination $pluginInstalled -Force

@@ -6,6 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — music zone and far-plane zone: read in the engine (stage 2, point 3)
+- **`oCZoneMusic` `vob:46`** (original, `build/archive-test/20261213-233958`): the engine matches offline — position (20063.709; 3288.251; −21110.752), `enabled`=1, `priority`=1, `reverbLevel`=−3.219, `volumeLevel`=1.0, `loop`=1.
+- **`zCZoneVobFarPlane` `vob:1687`** (same run): `vobFarPlaneZ`=6500 and `innerRangePerc`=0.7 match offline; position matches.
+- This is a comparison of stored values only, with no field change and no image effect assessed. The meaning of `range_center` (fog range) is still open; `reference/apis/gothic-api/ZenGin/Gothic_II_Addon/API/zZone.h` names the field `fogRangeCenter` but does not describe its meaning.
+- The archive script `Invoke-ArchiveFunctionalTest.ps1` gained an `-EngineWorld` parameter (default `S3_ARC.ZEN`) so an existing work copy in `_work` can be overwritten instead of creating a new one (saves about 72 MB per run).
+
 ### 2026-12-13 — B1 attempts without new saves: light on world geometry
 - **Light `vob:15741` (dynamic), camera 20 units from the light, wall 70 units away** (`build/fog-test/20261213-233335`): on 25.13 (shots 24.8–25.7), off 25.08 (24.5–25.8). Difference 0.05, noise ±0.4. No detectable effect.
 - **MYLIGHT `vob:233`, pose of the first light test (camera 400 units before the light)** (`build/fog-test/20261213-233549`, saves `sandbox/save-test/light/20261213-203502`): on 26.39, off 26.29. Difference 0.10, noise ±0.3. No detectable effect.

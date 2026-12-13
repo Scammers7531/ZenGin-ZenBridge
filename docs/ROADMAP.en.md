@@ -26,7 +26,7 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 - [x] B7. General property read through the engine's archive mechanism — `vob_archive_at` (zCArchiverGeneric, ASCII_PROPS) returns properties matching offline for a light (range 250 and 350, position within 4·10⁻⁵ units), a sound (radius 3000, volume 80) and a cutscene camera (totalTime 30). Coverage of all classes: stage 5 (CHANGELOG 2026-12-13).
 - [x] B8. Object rotation and orientation in the engine (stage 2, point 1) — offline `rotate_object` (90° around Y) matches the `trafoOSToWSRot` read from the engine archive (difference 0; `Invoke-RotationFunctionalTest.ps1`; CHANGELOG 2026-12-13).
 - [~] B9. VOb hierarchy (stage 2, point 2) — confirmed in the engine: reparenting of one child (parent and position), subtree copy (root), prefab (root and range). Open: child positions in the engine, subtrees with several children.
-- [~] B10. Zones (stage 2, point 3) — `zCZoneZFog` `range_center`: written offline and read in the engine (`fogRangeCenter`); changing the range changes the frame luminance by 4.7 levels (noise negligible), direction to be explained. Open: `oCZoneMusic`, `zCZoneVobFarPlane`, the meaning of the range.
+- [~] B10. Zones (stage 2, point 3) — `zCZoneZFog` `range_center`: written offline and read in the engine (`fogRangeCenter`); changing the range changes the frame luminance by 4.7 levels (noise negligible), direction to be explained. `oCZoneMusic` (vob:46) and `zCZoneVobFarPlane` (vob:1687): values match offline and in the engine; image effect not assessed. Open: the meaning of `range_center`.
 
 ### C. Practical agent interface (stage 5)
 - [ ] C1. One interface unifying the offline and native backends.

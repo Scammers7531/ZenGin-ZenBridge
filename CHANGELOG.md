@@ -6,6 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — strefy muzyczna i dalsza płaszczyzna: odczyt w silniku (etap 2, punkt 3)
+- **`oCZoneMusic` `vob:46`** (oryginał, `build/archive-test/20261213-233958`): silnik zgadza się z offline — pozycja (20063,709; 3288,251; −21110,752), `enabled`=1, `priority`=1, `reverbLevel`=−3,219, `volumeLevel`=1,0, `loop`=1.
+- **`zCZoneVobFarPlane` `vob:1687`** (ten sam przebieg): `vobFarPlaneZ`=6500 i `innerRangePerc`=0,7 zgodnie z offline; pozycja zgodna.
+- Odczyt jest tylko porównaniem wartości, bez zmiany pola i bez oceny efektu na obraz. Semantyka `range_center` (zasięg mgły) nadal otwarta; `reference/apis/gothic-api/ZenGin/Gothic_II_Addon/API/zZone.h` nazywa pole `fogRangeCenter`, ale nie opisuje jego znaczenia.
+- Skrypt archiwum `Invoke-ArchiveFunctionalTest.ps1` dostał parametr `-EngineWorld` (domyślnie `S3_ARC.ZEN`), żeby nadpisywać istniejącą kopię w `_work` zamiast tworzyć nową (oszczędność ok. 72 MB na przebieg).
+
 ### 2026-12-13 — próby B1 bez nowych zapisów: światło na geometrii świata
 - **Światło `vob:15741` (dynamiczne), kamera 20 j. od światła, ściana 70 j. dalej** (`build/fog-test/20261213-233335`): włączone 25,13 (klatki 24,8–25,7), wyłączone 25,08 (24,5–25,8). Różnica 0,05, szum ±0,4. Brak wykrywalnego efektu.
 - **MYLIGHT `vob:233`, poza pierwszego testu (kamera 400 j. przed światłem)** (`build/fog-test/20261213-233549`, zapisy `sandbox/save-test/light/20261213-203502`): włączone 26,39, wyłączone 26,29. Różnica 0,10, szum ±0,3. Brak wykrywalnego efektu.
