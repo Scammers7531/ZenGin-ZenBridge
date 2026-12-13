@@ -6,7 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
-### 2026-12-13 — overarching goal ZenBridge 1.0, stage numbering, default BIN_SAFE format
+### 2026-12-13 — mover motion confirmed in the game (stage 2, B3)
+- Native plugin: `mover_state <name>` (read-only: `moverState`, `actKeyframe`, `nextKeyframe`, `actKeyframeF`, keyframe count, `moveSpeed`, lock) and `mover_trigger <name>` (calls the mover's `OnTrigger`; test copy only). Fields from `zVobMisc.h` (`zCMover`).
+- Test `scripts/native/Invoke-MoverFunctionalTest.ps1` on a NEWWORLD copy (no world save), mover `EVT_XARDAS_SECRET_01`: before the call state 2 (closed); after it state 1 (opening), `actKeyframeF` from 0.03 to 1.0 in about 11 s, then state 0 (open) at 1.0. Run 20:47 (log `build/mover-test/20261213-204707`). Native log without errors.
+- Confirmed: the mover moves between keyframes and completes its cycle in the engine. Not checked: trigger behaviour (B2).
+
+### 2026-12-13 — overarching goal ZenBridge 1.0, stage numbering, default BIN_SAFE
 - Added [GOAL.en.md](GOAL.en.md) (Polish authoritative: [GOAL.md](GOAL.md)): the overarching goal of completing ZenBridge 1.0, working principles and release criteria. `CLAUDE.md` points to AGENTS and GOAL.
 - Updated AGENTS, PROJECT, DECISIONS, PROJECT_STATUS and ROADMAP. Removed the instruction to stop and ask the owner for tasks outside a stage; historical entries kept.
 - Stage numbering 1–5 approved by the owner (GOAL.en.md section 6). The older numbering is development history.

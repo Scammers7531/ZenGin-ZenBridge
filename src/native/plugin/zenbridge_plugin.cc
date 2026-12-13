@@ -866,6 +866,40 @@ void ProcessCommandOnEngineThread() {
                       index, ax, ay, az);
       }
     }
+  } else if (cmd.rfind("mover_state ", 0) == 0) {
+    // mover_state <name>: read-only. Runtime state of a zCMover as the engine holds it (moverState, keyframes).
+    const std::string want = cmd.substr(12);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCMover* mov = world ? dynamic_cast<zCMover*>(FindVobByName(world, want)) : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"mover_state\",\"error\":\"no_world\"}");
+    } else if (!mov) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"mover_state\",\"found\":false,\"name\":\"%s\"}", want.c_str());
+    } else {
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"mover_state\",\"found\":true,\"name\":\"%s\",\"state\":%d,"
+                    "\"act_keyframe\":%d,\"next_keyframe\":%d,\"act_keyframe_f\":%.4f,\"keyframes\":%d,"
+                    "\"move_speed\":%.4f,\"locked\":%d,\"num_trigger_events\":%d}",
+                    want.c_str(), static_cast<int>(mov->moverState), mov->actKeyframe, mov->nextKeyframe,
+                    mov->actKeyframeF, mov->keyframeList.GetNumInList(), mov->moveSpeed,
+                    mov->moverLocked ? 1 : 0, mov->numTriggerEvents);
+    }
+  } else if (cmd.rfind("mover_trigger ", 0) == 0) {
+    // mover_trigger <name>: calls the mover's own OnTrigger (what a trigger chain does). Test copy only.
+    const std::string want = cmd.substr(14);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCMover* mov = world ? dynamic_cast<zCMover*>(FindVobByName(world, want)) : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"mover_trigger\",\"error\":\"no_world\"}");
+    } else if (!mov) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"mover_trigger\",\"found\":false,\"name\":\"%s\"}", want.c_str());
+    } else {
+      const int before = static_cast<int>(mov->moverState);
+      mov->OnTrigger(nullptr, nullptr);
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"mover_trigger\",\"found\":true,\"name\":\"%s\",\"state_before\":%d,\"state_after\":%d}",
+                    want.c_str(), before, static_cast<int>(mov->moverState));
+    }
   } else if (cmd.rfind("vob_info ", 0) == 0) {
     // vob_info <name>: read-only. First VOb (depth-first over the global tree) whose engine object name
     // equals <name>. Reports the engine's own view of the fields the offline backend writes.

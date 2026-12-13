@@ -6,6 +6,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — ruch movera w grze potwierdzony (etap 2, B3)
+- Wtyczka natywna: `mover_state <nazwa>` (tylko odczyt: `moverState`, `actKeyframe`, `nextKeyframe`, `actKeyframeF`, liczba klatek, `moveSpeed`, blokada) i `mover_trigger <nazwa>` (wywołuje `OnTrigger` movera; tylko kopia testowa). Pola według `zVobMisc.h` (`zCMover`).
+- Test `scripts/native/Invoke-MoverFunctionalTest.ps1` na kopii NEWWORLD (bez zapisu świata), mover `EVT_XARDAS_SECRET_01`: przed wywołaniem stan 2 (zamknięty), po wywołaniu stan 1 (otwieranie), `actKeyframeF` od 0,03 do 1,0 w ok. 11 s, następnie stan 0 (otwarty) przy 1,0. Przebieg 20:47 (log `build/mover-test/20261213-204707`). Log natywny bez błędów.
+- Potwierdzone: mover przechodzi między klatkami i kończy cykl w silniku. Nie sprawdzono: zachowania triggera (B2), zależności od kolejnych wywołań.
+
 ### 2026-12-13 — cel nadrzędny ZenBridge 1.0, numeracja etapów, domyślny format BIN_SAFE
 - Dodano [GOAL.md](GOAL.md) (wersja angielska: [GOAL.en.md](GOAL.en.md)): nadrzędny cel — ukończenie ZenBridge 1.0; zasady pracy; kryteria wydania. Plik `CLAUDE.md` odsyła do AGENTS.md i GOAL.md.
 - Zaktualizowano AGENTS, PROJECT, DECISIONS, PROJECT_STATUS i ROADMAP. Usunięto nakaz zatrzymywania się i pytania właściciela przy zadaniach spoza etapu; wpisy historyczne zachowano.
