@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — efekty cząsteczkowe i dźwięk otoczenia w grze (etap 2, B5, częściowo)
+- Wtyczka natywna: `pfx_state` i `pfx_trigger` (zCPFXControler; liczba cząsteczek z listy `firstPart`), `sound_state` (zCVobSound, tylko odczyt: `soundIsRunning`, `soundVolume`, `soundRadius`).
+- **Cząsteczki:** test `scripts/native/Invoke-PfxFunctionalTest.ps1`, kontroler `EVT_ADDON_TROLLPORTAL_PFX_CONTROLLER_EDGES_01` (plik `STARGATE_EDGES.PFX`), kopia NEWWORLD, przebieg 21:13 (`build/pfx-test/20261213-211332`). Przed wywołaniem instancja istnieje, cząsteczek 0, `start_on` 0. Po `pfx_trigger` liczba cząsteczek rośnie 35→545 w 6 s. Log natywny bez błędów. **Potwierdzone:** wyzwalacz uruchamia emisję efektu.
+- **Dźwięk:** test `scripts/native/Invoke-SoundFunctionalTest.ps1`, `OW_CROW`, przebieg 21:09 (`build/sound-test/20261213-210927`). `start_on` 1, ale `soundIsRunning` 0 we wszystkich 8 s próbkach. **Nie potwierdzone.** Do sprawdzenia: zasięg (gracz poza promieniem), urządzenie audio w środowisku testowym, plik dźwięku.
+- **Rozbieżność:** dla tego samego wpisu offline (`ZB_P(VSound, radius)` w `src/offline/class_properties.cc`) podaje promień 3000 i głośność 80, silnik 2500 i 100. Nie wyjaśnione: czy offline czyta właściwe pole pliku, czy silnik zmienia wartość przy wczytaniu.
+- Nie wykonano: zatrzymanie efektu (`kill_when_done`), kontrola wizualna cząsteczek, test dźwięku przy zbliżeniu gracza.
+
 ### 2026-12-13 — odtwarzanie kamery fabularnej w grze (etap 2, B4, częściowo)
 - Wtyczka natywna: `cscam_state <nazwa>` (tylko odczyt: `started`, `paused`, `csTime`, `totalTime`, liczba klatek pozycji i celu) i `cscam_trigger <nazwa>` (wywołuje `OnTrigger`; tylko kopia testowa). Pola według `zCsCamera.h`.
 - Test `scripts/native/Invoke-CutsceneFunctionalTest.ps1`, kamera `TIMEDEMO` (NEWWORLD, kopia, bez zapisu świata). Przebieg 21:00 (log `build/cutscene-test/20261213-210015`).

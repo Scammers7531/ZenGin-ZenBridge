@@ -935,6 +935,59 @@ void ProcessCommandOnEngineThread() {
                     "{\"ok\":true,\"command\":\"trigger_fire\",\"found\":true,\"name\":\"%s\",\"count_before\":%d,\"count_after\":%d}",
                     want.c_str(), before, static_cast<int>(trg->countCanBeActivated));
     }
+  } else if (cmd.rfind("sound_state ", 0) == 0) {
+    // sound_state <name>: read-only. Runtime state of a zCVobSound as the engine holds it
+    // (soundIsRunning is the engine's own flag; sound_name/radius/volume are the archived values).
+    const std::string want = cmd.substr(12);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCVobSound* snd = world ? dynamic_cast<zCVobSound*>(FindVobByName(world, want)) : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"sound_state\",\"error\":\"no_world\"}");
+    } else if (!snd) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"sound_state\",\"found\":false,\"name\":\"%s\"}", want.c_str());
+    } else {
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"sound_state\",\"found\":true,\"name\":\"%s\",\"sound_name\":\"%s\","
+                    "\"radius\":%.2f,\"volume\":%.4f,\"start_on\":%d,\"is_running\":%d,\"ambient3d\":%d,\"obstruction\":%d}",
+                    want.c_str(), snd->soundName.ToChar(), snd->soundRadius, snd->soundVolume,
+                    static_cast<int>(snd->soundStartOn), static_cast<int>(snd->soundIsRunning),
+                    static_cast<int>(snd->soundIsAmbient3D), static_cast<int>(snd->soundHasObstruction));
+    }
+  } else if (cmd.rfind("pfx_state ", 0) == 0) {
+    // pfx_state <name>: read-only. Particle controller (zCPFXControler) state: archived flags and the
+    // live particle system instance, with the number of particles in its list (cap 100000).
+    const std::string want = cmd.substr(10);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCPFXControler* pfx = world ? dynamic_cast<zCPFXControler*>(FindVobByName(world, want)) : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"pfx_state\",\"error\":\"no_world\"}");
+    } else if (!pfx) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"pfx_state\",\"found\":false,\"name\":\"%s\"}", want.c_str());
+    } else {
+      zCParticleFX* fx = pfx->GetPFX();
+      int parts = 0;
+      if (fx) {
+        for (zTParticle* p = fx->firstPart; p && parts < 100000; p = p->next) ++parts;
+      }
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"pfx_state\",\"found\":true,\"name\":\"%s\",\"pfx_name\":\"%s\","
+                    "\"start_on\":%d,\"kill_when_done\":%d,\"instance\":%d,\"particles\":%d}",
+                    want.c_str(), pfx->pfxName.ToChar(), static_cast<int>(pfx->pfxStartOn),
+                    static_cast<int>(pfx->killVobWhenDone), fx ? 1 : 0, parts);
+    }
+  } else if (cmd.rfind("pfx_trigger ", 0) == 0) {
+    // pfx_trigger <name>: calls the controller's OnTrigger (starts the effect). Test copy only.
+    const std::string want = cmd.substr(12);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCPFXControler* pfx = world ? dynamic_cast<zCPFXControler*>(FindVobByName(world, want)) : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"pfx_trigger\",\"error\":\"no_world\"}");
+    } else if (!pfx) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"pfx_trigger\",\"found\":false,\"name\":\"%s\"}", want.c_str());
+    } else {
+      pfx->OnTrigger(nullptr, nullptr);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"pfx_trigger\",\"found\":true,\"name\":\"%s\"}", want.c_str());
+    }
   } else if (cmd.rfind("cscam_state ", 0) == 0) {
     // cscam_state <name>: read-only. Playback state of a zCCSCamera (cutscene camera) as the engine holds it.
     const std::string want = cmd.substr(12);

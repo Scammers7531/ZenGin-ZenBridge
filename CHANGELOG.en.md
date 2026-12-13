@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — particle effects and ambient sound in the game (stage 2, B5, partial)
+- Native plugin: `pfx_state` and `pfx_trigger` (zCPFXControler; particle count from the `firstPart` list), `sound_state` (zCVobSound, read-only: `soundIsRunning`, `soundVolume`, `soundRadius`).
+- **Particles:** test `scripts/native/Invoke-PfxFunctionalTest.ps1`, controller `EVT_ADDON_TROLLPORTAL_PFX_CONTROLLER_EDGES_01` (file `STARGATE_EDGES.PFX`), NEWWORLD copy, run 21:13 (`build/pfx-test/20261213-211332`). Before the call the instance exists, 0 particles, `start_on` 0. After `pfx_trigger` the particle count rises 35→545 in 6 s. Native log without errors. **Confirmed:** the trigger starts the effect's emission.
+- **Sound:** test `scripts/native/Invoke-SoundFunctionalTest.ps1`, `OW_CROW`, run 21:09 (`build/sound-test/20261213-210927`). `start_on` 1, but `soundIsRunning` 0 in all 8 s samples. **Not confirmed.** To check: range (player outside the radius), an audio device in the test environment, the sound file.
+- **Discrepancy:** for the same entry, offline (`ZB_P(VSound, radius)` in `src/offline/class_properties.cc`) gives radius 3000 and volume 80; the engine gives 2500 and 100. Not explained: whether offline reads the right file field, or the engine changes the value on load.
+- Not done: stopping the effect (`kill_when_done`), visual check of particles, sound test with the player near the source.
+
 ### 2026-12-13 — cutscene camera playback in the game (stage 2, B4, partial)
 - Native plugin: `cscam_state <name>` (read-only: `started`, `paused`, `csTime`, `totalTime`, keyframe counts of position and target) and `cscam_trigger <name>` (calls `OnTrigger`; test copy only). Fields from `zCsCamera.h`.
 - Test `scripts/native/Invoke-CutsceneFunctionalTest.ps1`, camera `TIMEDEMO` (NEWWORLD copy, no world save). Run 21:00 (log `build/cutscene-test/20261213-210015`).
