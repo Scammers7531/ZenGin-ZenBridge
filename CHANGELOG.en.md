@@ -10,6 +10,17 @@ No release has been published yet.
 - `zCVob::vobID` is a runtime counter: `ResetIDCtr()` and `GetNextFreeVobID()` (`reference/.../zVob.h`). It is not part of the world save, so it cannot be a stable ID across save and reopen (consistent with the ID changes between saves in CHANGELOG 2026-12-13).
 - Conclusion: a stable ID needs a persisted field. Candidates: `presetName` (saved in the .ZEN, but it has meaning to the engine, so behaviour may change) or a helper table tied to the object. A design decision is needed before implementation; without it A2 stays open.
 
+### 2026-12-14 — disk audit of C: and cleanup (owner consent)
+- Before: 3.77 GB free of 58.08 GB. After: **6.38 GB** free (51.70 GB used). Recovered 2.6 GB; the 10–15 GB target is not reachable without touching the system, installed programs or unclassified data (see below).
+- Moved to `DO_USUNIECIA` and permanently deleted after checking (manifest `build/cleanup/manifest-audit-20261214-004343.tsv`, 240 items, 2334 MB):
+  - byte-identical duplicates (SHA-256, `build/cleanup/plan-duplicates.json`): 14 backup copies `.bak` (661 MB) and 10 work copies in `_work` (489 MB). Each has a kept counterpart (the original in `sandbox/worlds` or a save in `save-test`); the manifest gives the kept path;
+  - screenshots and logs (`.tga`, `.png`, `.log`) in `build/light-test`, `build/fog-test`, `build/light-avg`, `build/native-regression` (683 MB); the results (`result.json`/`summary.json`) stayed in those folders;
+  - compile output of the `sandbox/eq9gdp-test` worktree (`build`, `build2`, 502 MB), not tracked by git, reproducible from source (the worktree and its changes were left untouched).
+- Interim `preview-test` runs (5 items, 28 MB) permanently deleted; the latest run with results is kept in `build/preview-test/20261214-001233`.
+- Not touched: Windows (21.7 GB), pagefile and hiberfil (4.9 GB), installed programs and Visual Studio (`Program Files (x86)` 9.4 GB, `ProgramData` 2.06 GB), original worlds and the Gothic installation (`game/`, `sandbox/worlds`), the Gothic test copy (4.57 GB), research results (`build/research`, `build/stage3-control`), toolchains and dependencies of active builds.
+- For the owner to decide (not done): (a) Windows Update `SoftwareDistribution` 1.21 GB and disabling hibernation (1.52 GB) are system configuration changes; (b) `ProgramData\Package Cache` 0.53 GB is the Visual Studio installer cache (removing it breaks component repair); (c) `AppData\Local\OpenAI` 0.67 GB, `AppData\Local\Claude-Data` 0.46 GB, `.cache\codex-runtimes` 1.14 GB and `.codex` 0.50 GB are other applications’ data, not classified as surplus; (d) `sandbox/native-regression/_archive_engine-test` 0.23 GB, not classified.
+- Free space is enough for further ZenBridge work (a world-save test needs about 0.1–0.3 GB per run), but at the current rate of saves the 2 GB threshold in AGENTS.md will return within a few runs. Limiting work copies (AGENTS.md item 12) is recommended.
+
 ### 2026-12-14 — stage 3, A1: the `preview` command (first increment)
 - New plugin command `preview <file.tga> [max]` (`src/native/plugin/zenbridge_plugin.cc`): one frame (as `shot`) and a list of VObs walked through `globalVobTree` with the projected centre on screen, world position (`pos`), depth, `has_visual` and the bounding box rectangle, computed only when the whole box is in front of the camera. The list goes to `System\zenbridge-preview.json`.
 - Test `scripts/native/Invoke-PreviewFunctionalTest.ps1` (one session, two poses, result `build/preview-test/20261214-001233`):
