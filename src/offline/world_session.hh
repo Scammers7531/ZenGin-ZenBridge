@@ -342,6 +342,10 @@ private:
 	void push_field_op(const std::shared_ptr<zenkit::VirtualObject>& obj, const FieldSnapshot& before);
 	Slot slot_of(const std::shared_ptr<zenkit::VirtualObject>& obj) const;
 	void push_op(std::function<void()> undo, std::function<void()> redo);
+	// Operacja zmieniająca siatkę lub materiały: oznacza wpis w historii, dzięki czemu undo/redo/rollback odwracają stan flagi.
+	void push_mesh_op(std::function<void()> undo, std::function<void()> redo);
+	// Czy bieżący stan (po wszystkich zastosowanych operacjach) różni się od pliku źródłowego w części siatki/BSP.
+	bool mesh_changed() const;
 	void undo_all();
 	[[nodiscard]] nlohmann::json changes_report(size_t* count = nullptr) const;
 	/// Wykonuje `fn` atomowo: przy wyjątku cofa wszystkie operacje wykonane w ramach wywołania.
@@ -380,8 +384,10 @@ private:
 	bool edit_active_ = false;
 	// Ostatni zapis: czy sekcja MeshAndBsp została przepisana z oryginalnych bajtów (siatka nieedytowana).
 	bool mesh_preserved_ = false;
-	// Czy operacja sesji mogła zmienić siatkę/BSP (ustawiane przez operacje mutujące siatkę).
-	bool mesh_dirty_ = false;
+	// Stan siatki dla zapisu MeshAndBsp: trwałe zatwierdzone zmiany siatki i mutacja przerwana w połowie.
+	bool mesh_committed_ = false;
+	bool mesh_uncertain_ = false;
+	friend class MeshMutationGuard;
 	// Operacje odwrotne bieżącej sesji edycji (wykonywane od końca przy rollback_edit).
 	/// Operacje bieżącej sesji edycji; [0, cursor_) są zastosowane, reszta czeka na redo.
 	struct Op {
@@ -389,12 +395,30 @@ private:
 		std::function<void()> redo;
 		std::optional<ChangeRecord> change;
 		unsigned group = 0;
+		bool mesh = false; // operacja zmienia siatkę lub materiały
 	};
 	std::vector<Op> ops_;
 	size_t cursor_ = 0;
 	unsigned group_counter_ = 0;
 	unsigned active_group_ = 0;
 	std::map<std::string, std::vector<std::string>> selections_;
+};
+
+// Gdy mutacja siatki przerwie się przed zarejestrowaniem w historii, stan siatki jest nieznany:
+// flaga mesh_uncertain_ wymusza zablokowanie zapisu z zachowaniem oryginalnego MeshAndBsp.
+class MeshMutationGuard {
+public:
+	explicit MeshMutationGuard(WorldSession& session) : session_(session) {}
+	MeshMutationGuard(const MeshMutationGuard&) = delete;
+	MeshMutationGuard& operator=(const MeshMutationGuard&) = delete;
+	~MeshMutationGuard() {
+		if (!released_) session_.mesh_uncertain_ = true;
+	}
+	void release() { released_ = true; }
+
+private:
+	WorldSession& session_;
+	bool released_ = false;
 };
 
 } // namespace zenbridge::offline

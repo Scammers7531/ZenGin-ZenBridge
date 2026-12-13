@@ -3775,3 +3775,91 @@ TEST_CASE("stage 11: performance on a large world (50000 objects): queries, vali
 #endif
 	for (auto const& [k, v] : t) CHECK_MESSAGE(v < limit, k);
 }
+
+TEST_CASE("mesh guard follows the operation history: failed ops, undo, redo, rollback and commit") {
+	// Źródło z podłogi: zapis z jawną reserializacją (sesja bez pliku źródłowego).
+	auto make_src = [](std::string const& name) {
+		auto builder = WorldSession::from_world("mf_fixture", make_floor_world());
+		builder->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		auto p = temp_dir() / name;
+		fs::remove(p);
+		builder->save_experimental(p, {}, false, false, false, true);
+		return p;
+	};
+	auto error_code = [](std::function<void()> fn) -> std::string {
+		try {
+			fn();
+		} catch (OfflineError const& e) {
+			return e.code();
+		}
+		return "";
+	};
+	auto src = make_src("mflag_src.zen");
+	const std::vector<std::array<float, 2>> uvs {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+
+	SUBCASE("failed operations change nothing and keep the original MeshAndBsp") {
+		auto s = WorldSession::open("mf_a", src);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		auto fp0 = s->fingerprint();
+		s->begin_edit();
+		CHECK(error_code([&] { s->set_polygon_uv(0, {{0, 0}}); }) == "invalid_params");
+		CHECK(error_code([&] { s->set_material(0, "color", json::array({1, 2, 999, 4})); }) == "invalid_params");
+		CHECK(error_code([&] { s->set_material(0, "nie_ma_takiego", 1); }) == "unknown_field");
+		s->commit_edit();
+		CHECK(s->fingerprint() == fp0);
+		auto out = temp_dir() / "mf_a_out.zen";
+		fs::remove(out);
+		CHECK(s->save_experimental(out)["mesh_preserved"] == true);
+	}
+
+	SUBCASE("undo restores the flag: an undone mesh edit does not block the save") {
+		auto s = WorldSession::open("mf_b", src);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		s->begin_edit();
+		s->set_polygon_uv(0, uvs);
+		s->undo();
+		s->commit_edit();
+		auto out = temp_dir() / "mf_b_out.zen";
+		fs::remove(out);
+		CHECK(s->save_experimental(out)["mesh_preserved"] == true);
+	}
+
+	SUBCASE("redo after a commit keeps the mesh marked as changed") {
+		auto s = WorldSession::open("mf_c", src);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		s->begin_edit();
+		s->set_polygon_uv(0, uvs);
+		s->undo();
+		s->redo();
+		s->commit_edit();
+		auto out = temp_dir() / "mf_c_out.zen";
+		fs::remove(out);
+		CHECK(error_code([&] { s->save_experimental(out); }) == "mesh_reserialization_blocked");
+		CHECK(s->save_experimental(out, {}, false, false, false, true)["mesh_preserved"] == false);
+	}
+
+	SUBCASE("rollback_edit restores the flag") {
+		auto s = WorldSession::open("mf_d", src);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		auto fp0 = s->fingerprint();
+		s->begin_edit();
+		s->set_polygon_uv(0, uvs);
+		s->rollback_edit();
+		CHECK(s->fingerprint() == fp0);
+		auto out = temp_dir() / "mf_d_out.zen";
+		fs::remove(out);
+		CHECK(s->save_experimental(out)["mesh_preserved"] == true);
+	}
+
+	SUBCASE("a pending mesh edit: save is refused during the edit, and blocked by default after commit") {
+		auto s = WorldSession::open("mf_e", src);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		s->begin_edit();
+		s->set_polygon_uv(0, uvs);
+		auto out = temp_dir() / "mf_e_out.zen";
+		fs::remove(out);
+		CHECK(error_code([&] { s->save_experimental(out); }) == "edit_active");
+		s->commit_edit();
+		CHECK(error_code([&] { s->save_experimental(out); }) == "mesh_reserialization_blocked");
+	}
+}

@@ -375,6 +375,20 @@ void WorldSession::record(ChangeRecord change) {
 	if (cursor_ > 0) ops_[cursor_ - 1].change = std::move(change);
 }
 
+
+void WorldSession::push_mesh_op(std::function<void()> undo, std::function<void()> redo) {
+	push_op(std::move(undo), std::move(redo));
+	ops_.back().mesh = true;
+}
+
+bool WorldSession::mesh_changed() const {
+	if (mesh_committed_ || mesh_uncertain_) return true;
+	for (size_t i = 0; i < cursor_; ++i) {
+		if (ops_[i].mesh) return true;
+	}
+	return false;
+}
+
 void WorldSession::push_op(std::function<void()> undo, std::function<void()> redo) {
 	ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(cursor_), ops_.end()); // nowa operacja unieważnia redo
 	unsigned group = active_group_ ? active_group_ : ++group_counter_;
@@ -840,7 +854,6 @@ json WorldSession::get_polygon(size_t polygon) const {
 }
 
 json WorldSession::apply_uv_edits(const UvEdits& edits) {
-	mesh_dirty_ = true; // operacja może zmienić siatkę lub materiały (zachowanie MeshAndBsp)
 	auto& mesh = world_->world_mesh;
 	struct Saved {
 		size_t polygon;
@@ -874,14 +887,15 @@ json WorldSession::apply_uv_edits(const UvEdits& edits) {
 			for (size_t i = 0; i < idx.size(); ++i) m.polygon_feature_indices[p.index_offset + i] = idx[i];
 		}
 	};
+	MeshMutationGuard guard(*this);
 	apply(added, saved, true);
-	push_op([apply, added, saved]() { apply(added, saved, false); }, [apply, added, saved]() { apply(added, saved, true); });
+	push_mesh_op([apply, added, saved]() { apply(added, saved, false); }, [apply, added, saved]() { apply(added, saved, true); });
+	guard.release();
 	record({"set_polygon_uv", "poly", "uv", json(saved.size()), json(added.size())});
 	return json {{"polygons", saved.size()}, {"features_added", added.size()}};
 }
 
 json WorldSession::set_polygon_uv(size_t polygon, const std::vector<std::array<float, 2>>& uvs) {
-	mesh_dirty_ = true; // operacja może zmienić siatkę lub materiały (zachowanie MeshAndBsp)
 	require_edit("set_polygon_uv");
 	auto& mesh = world_->world_mesh;
 	if (polygon >= mesh.geometry.size()) throw OfflineError("unknown_polygon", "brak wielokąta", {{"polygon", polygon}});
@@ -900,7 +914,6 @@ json WorldSession::set_polygon_uv(size_t polygon, const std::vector<std::array<f
 
 json WorldSession::transform_uv(const std::vector<size_t>& polygons, const std::array<float, 2>& offset, const std::array<float, 2>& scale,
                                 float rotate_degrees, const std::array<float, 2>& pivot) {
-	mesh_dirty_ = true; // operacja może zmienić siatkę lub materiały (zachowanie MeshAndBsp)
 	require_edit("transform_uv");
 	auto& mesh = world_->world_mesh;
 	if (polygons.empty() || polygons.size() > 200000) throw OfflineError("invalid_params", "polygons: od 1 do 200000 pozycji");
@@ -955,7 +968,6 @@ json WorldSession::find_polygons(std::optional<size_t> material, const std::stri
 }
 
 json WorldSession::set_polygon_material(const std::vector<size_t>& polygons, size_t material) {
-	mesh_dirty_ = true; // operacja może zmienić siatkę lub materiały (zachowanie MeshAndBsp)
 	require_edit("set_polygon_material");
 	auto& mesh = world_->world_mesh;
 	if (material >= mesh.materials.size()) {
@@ -967,14 +979,16 @@ json WorldSession::set_polygon_material(const std::vector<size_t>& polygons, siz
 		if (i >= mesh.geometry.size()) throw OfflineError("unknown_polygon", "brak wielokąta", {{"polygon", i}});
 		before.emplace_back(i, mesh.geometry[i].material);
 	}
+	MeshMutationGuard guard(*this);
 	for (size_t i : polygons) mesh.geometry[i].material = static_cast<std::uint32_t>(material);
-	push_op(
+	push_mesh_op(
 	    [this, before]() {
 		    for (auto const& [i, m] : before) world_->world_mesh.geometry[i].material = m;
 	    },
 	    [this, polygons, material]() {
 		    for (size_t i : polygons) world_->world_mesh.geometry[i].material = static_cast<std::uint32_t>(material);
 	    });
+	guard.release();
 	record({"set_polygon_material", "poly", "material", json(before.front().second), json(material)});
 	return json {{"changed", polygons.size()}, {"material", material}};
 }
@@ -1195,13 +1209,14 @@ json WorldSession::light_presets_import(const json& data, bool overwrite) {
 }
 
 json WorldSession::set_material(size_t index, const std::string& field, const json& value) {
-	mesh_dirty_ = true; // operacja może zmienić siatkę lub materiały (zachowanie MeshAndBsp)
 	require_edit("set_material");
 	auto& mats = world_->world_mesh.materials;
 	if (index >= mats.size()) {
 		throw OfflineError("unknown_material", "brak materiału o tym indeksie", {{"index", index}, {"count", mats.size()}});
 	}
-	auto& m = mats[index];
+	// Edycja na kopii roboczej: błąd walidacji nie zostawia materiału w stanie częściowym.
+	zenkit::Material work = mats[index];
+	auto& m = work;
 	zenkit::Material before_copy = m;
 	json before = material_json(index, m);
 	auto str = [&](std::string& dst, bool allow_empty) {
@@ -1246,8 +1261,11 @@ json WorldSession::set_material(size_t index, const std::string& field, const js
 		                   {{"field", field}, {"supported", json::array({"name", "texture", "detail_object", "color", "smooth_angle", "texture_anim_fps", "disable_collision", "disable_lightmap", "dont_collapse", "force_occluder", "ignore_sun"})}});
 	}
 	zenkit::Material after_copy = m;
-	push_op([this, index, before_copy]() { world_->world_mesh.materials[index] = before_copy; },
+	MeshMutationGuard guard(*this);
+	world_->world_mesh.materials[index] = after_copy;
+	push_mesh_op([this, index, before_copy]() { world_->world_mesh.materials[index] = before_copy; },
 	        [this, index, after_copy]() { world_->world_mesh.materials[index] = after_copy; });
+	guard.release();
 	json after = material_json(index, m);
 	record({"set_material", "mat:" + std::to_string(index), field, before, after});
 	return json {{"index", index}, {"before", before}, {"after", after}};
@@ -1410,6 +1428,9 @@ json WorldSession::begin_edit() {
 
 json WorldSession::commit_edit() {
 	require_edit("commit_edit");
+	for (size_t i = 0; i < cursor_; ++i) {
+		if (ops_[i].mesh) mesh_committed_ = true;
+	}
 	size_t count = 0;
 	json report = changes_report(&count);
 	edit_active_ = false;
@@ -2599,7 +2620,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	// sesji (flaga mesh_dirty_ ustawiana przez każdą operację mutującą siatkę) i bufor oryginału jest dostępny.
 	// Porównanie serializacji ZenKit nie jest podstawą decyzji: serializacja po odczycie nie jest deterministyczna
 	// (dane niezainicjalizowane; dwa odczyty tego samego pliku dają różne bajty).
-	const bool mesh_unchanged = !mesh_dirty_ && !source_.empty();
+	const bool mesh_unchanged = !mesh_changed() && !source_.empty();
 	const bool raw_available = !world_->raw_mesh_and_bsp.empty();
 	mesh_preserved_ = mesh_unchanged && raw_available;
 	// Zmieniona siatka/BSP: ponowna serializacja nie jest zgodna z silnikiem (asercja sSize w BIN_SAFE),
@@ -2607,7 +2628,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	if (!mesh_preserved_ && !allow_mesh_reserialization) {
 		throw OfflineError("mesh_reserialization_blocked",
 		                   "siatka lub BSP zostałyby zserializowane ponownie (niezgodne z silnikiem); zapis zablokowany domyślnie",
-		                   {{"mesh_dirty", mesh_dirty_}, {"raw_available", raw_available}});
+		                   {{"mesh_changed", mesh_changed()}, {"raw_available", raw_available}});
 	}
 	world_->preserve_raw_mesh_and_bsp = mesh_preserved_;
 	auto work = std::filesystem::path(output.string() + ".zbtmp"); // zapis i weryfikacja na pliku tymczasowym
