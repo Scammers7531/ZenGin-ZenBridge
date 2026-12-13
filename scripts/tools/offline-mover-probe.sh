@@ -1,7 +1,7 @@
 #!/bin/bash
 set -u
 # Stage 6 helper: open a world and list the find/properties of one mover VOb. Args: SRC OUT_JSON.
-cd /c/Users/Zengine/Desktop/ZenBridge
+cd "$(dirname "$0")/../.." || exit 1
 B=build/integration-x64/src/offline/Release/zenbridge-offline.exe
 SRC="$1"; OUT="$2"
 coproc OFF { "$B"; }

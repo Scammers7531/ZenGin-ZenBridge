@@ -188,7 +188,7 @@ Pełna: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md) (25 obszarów; lista 
 
 1. Gałąź i stan:
 ```powershell
-cd C:\Users\Zengine\Desktop\ZenBridge
+cd <katalog-projektu-ZenBridge>
 git fetch origin
 git checkout claude/project-thread-yuynq2
 git status

@@ -2,7 +2,7 @@
 # Stage 6 diagnostics: open an original copy and save with keep_failed=true (one process, one session).
 # Stage 6 helper: one offline process, open + save_experimental(keep_failed=true). Args: SRC OUT BACKUP_DIR RESULT_JSON (repo-relative).
 set -u
-cd /c/Users/Zengine/Desktop/ZenBridge
+cd "$(dirname "$0")/../.." || exit 1
 B=build/integration-x64/src/offline/Release/zenbridge-offline.exe
 SRC="$1"; OUT="$2"; BK="$3"; RES="$4"
 coproc OFF { "$B"; }
