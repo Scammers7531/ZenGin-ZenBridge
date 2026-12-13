@@ -6,7 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
-### 2026-12-13 — trigger activation in the game: signal to target confirmed, counter not (stage 2, B2)
+### 2026-12-13 — cutscene camera playback in the game (stage 2, B4, partial)
+- Native plugin: `cscam_state <name>` (read-only: `started`, `paused`, `csTime`, `totalTime`, keyframe counts of position and target) and `cscam_trigger <name>` (calls `OnTrigger`; test copy only). Fields from `zCsCamera.h`.
+- Test `scripts/native/Invoke-CutsceneFunctionalTest.ps1`, camera `TIMEDEMO` (NEWWORLD copy, no world save). Run 21:00 (log `build/cutscene-test/20261213-210015`).
+- Confirmed: after the call `started` 0→1; `csTime` rises monotonically from 0.2 to 10.94 s in a 12 s window, `totalTime` 30 s. Native log without errors.
+- **Not confirmed:** whether the camera position follows the keyframes (camera position over time) and playback to the end of the scene.
+
+### 2026-12-13 — trigger activation in the game confirmed: runtime counter and target (stage 2, B2)
 - Native plugin: `trigger_state <name>` (read-only: target, `numCanBeActivated`, delays) and `trigger_fire <name>` (calls the trigger's `OnTrigger`; test copy only).
 - Test `scripts/native/Invoke-TriggerFunctionalTest.ps1`, trigger `EVT_DOOR_PALSECRETCHAMBERTRIGGER` (target: mover `EVT_DOOR_PALSECRETCHAMBER`, limit 1). Run 20:52 (log `build/trigger-test/20261213-205218`).
 - Confirmed: after the call the target goes from state 2 (closed) to 1 (opening), then 0 (open). Native log without errors.

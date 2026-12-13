@@ -935,6 +935,37 @@ void ProcessCommandOnEngineThread() {
                     "{\"ok\":true,\"command\":\"trigger_fire\",\"found\":true,\"name\":\"%s\",\"count_before\":%d,\"count_after\":%d}",
                     want.c_str(), before, static_cast<int>(trg->countCanBeActivated));
     }
+  } else if (cmd.rfind("cscam_state ", 0) == 0) {
+    // cscam_state <name>: read-only. Playback state of a zCCSCamera (cutscene camera) as the engine holds it.
+    const std::string want = cmd.substr(12);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCCSCamera* cam = world ? dynamic_cast<zCCSCamera*>(FindVobByName(world, want)) : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"cscam_state\",\"error\":\"no_world\"}");
+    } else if (!cam) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"cscam_state\",\"found\":false,\"name\":\"%s\"}", want.c_str());
+    } else {
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"cscam_state\",\"found\":true,\"name\":\"%s\",\"started\":%d,\"paused\":%d,"
+                    "\"has_been_triggered\":%d,\"cs_time\":%.4f,\"act_time_cam\":%.4f,\"total_time\":%.4f,"
+                    "\"pos_keys\":%d,\"target_keys\":%d,\"loop_mode\":%d}",
+                    want.c_str(), cam->started, cam->paused, cam->hasBeenTriggered, cam->csTime, cam->actTimeCam,
+                    cam->totalTime, cam->posKeys.GetNumInList(), cam->targetKeys.GetNumInList(),
+                    static_cast<int>(cam->loopMode));
+    }
+  } else if (cmd.rfind("cscam_trigger ", 0) == 0) {
+    // cscam_trigger <name>: calls the cutscene camera's own OnTrigger (starts playback). Test copy only.
+    const std::string want = cmd.substr(14);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCCSCamera* cam = world ? dynamic_cast<zCCSCamera*>(FindVobByName(world, want)) : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"cscam_trigger\",\"error\":\"no_world\"}");
+    } else if (!cam) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"cscam_trigger\",\"found\":false,\"name\":\"%s\"}", want.c_str());
+    } else {
+      cam->OnTrigger(nullptr, nullptr);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"cscam_trigger\",\"found\":true,\"name\":\"%s\"}", want.c_str());
+    }
   } else if (cmd.rfind("vob_info ", 0) == 0) {
     // vob_info <name>: read-only. First VOb (depth-first over the global tree) whose engine object name
     // equals <name>. Reports the engine's own view of the fields the offline backend writes.

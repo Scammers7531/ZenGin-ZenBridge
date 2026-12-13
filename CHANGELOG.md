@@ -6,6 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — odtwarzanie kamery fabularnej w grze (etap 2, B4, częściowo)
+- Wtyczka natywna: `cscam_state <nazwa>` (tylko odczyt: `started`, `paused`, `csTime`, `totalTime`, liczba klatek pozycji i celu) i `cscam_trigger <nazwa>` (wywołuje `OnTrigger`; tylko kopia testowa). Pola według `zCsCamera.h`.
+- Test `scripts/native/Invoke-CutsceneFunctionalTest.ps1`, kamera `TIMEDEMO` (NEWWORLD, kopia, bez zapisu świata). Przebieg 21:00 (log `build/cutscene-test/20261213-210015`).
+- Potwierdzone: po wywołaniu `started` 0→1, `csTime` rośnie monotonicznie od 0,2 do 10,94 s w oknie 12 s przy `totalTime` 30 s. Log natywny bez błędów.
+- **Nie potwierdzone:** zgodność pozycji kamery z klatkami (odczyt pozycji kamery w czasie) i odtworzenie do końca sceny.
+
 ### 2026-12-13 — aktywacja triggera w grze potwierdzona: licznik roboczy i cel (etap 2, B2)
 - Wtyczka natywna: `trigger_state <nazwa>` (tylko odczyt: cel, `numCanBeActivated`, opóźnienia) i `trigger_fire <nazwa>` (wywołuje `OnTrigger` triggera; tylko kopia testowa).
 - Test `scripts/native/Invoke-TriggerFunctionalTest.ps1`, trigger `EVT_DOOR_PALSECRETCHAMBERTRIGGER` (cel: mover `EVT_DOOR_PALSECRETCHAMBER`, limit 1). Przebieg 20:52 (log `build/trigger-test/20261213-205218`).
