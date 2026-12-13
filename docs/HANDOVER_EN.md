@@ -162,3 +162,21 @@ The Polish document [HANDOVER_PL.md](HANDOVER_PL.md) §8, §9 and §14 is bindin
 - Native backend (stage 5): the procedure runs on OLDWORLD and NEWWORLD; object presence was judged by hand on screenshots. The image metric is unconfirmed (the no-object control does not match on NEWWORLD). `freeze_world` pauses only `oCWorldTimer::Timer`, not a full freeze. The plugin does not report the VOb bounding box.
 - Unresolved: the BINSAFE variant of the `alphaFunc` round-trip test throws `bad_alloc` (cause not investigated; the test covers BINARY only).
 - Resume in a local Claude Code session: follow the steps in HANDOVER_PL.md §14 (checkout the branch, run `New-LocalPython.ps1`, rebuild and run `ctest`, then the save and regression scripts on local copies only).
+
+## 18. Stage 2 (batches 1 and 2), status 2026-12-13
+
+Mirror of HANDOVER_PL.md §18 (the Polish text is authoritative).
+
+**Confirmed in the engine** (Gothic II NK, test copy, one NEWWORLD save with test objects, BIN_SAFE, re-read and `vob_info`; result `build/stage2/20261213-165056/result.json`, 74 checks PASS; script `scripts/native/Invoke-Stage2Experiment.ps1`):
+- Rotation (`rotate_object`, two composed rotations): the engine's `Right`, `Up`, `At` vectors match columns 0, 1, 2 of the 3x3 matrix the backend writes (column j = `rotation[j]`, `rotation[3+j]`, `rotation[6+j]`). The row convention gives 7 mismatches; the column convention none.
+- Hierarchy (`add_object` with `parent_id`): engine parent matches; the stored position is the engine's world position (difference <= 0.0005, from the engine's 3-decimal output).
+- Reparent (`reparent_object`): world position unchanged, engine parent = new parent.
+- Subtree copy (`duplicate_object`): the child copy has the copied parent; the whole subtree shifts by the offset; the original is unchanged.
+- Light (`zCVobLight`): range 777 read back. Sound (`zCVobSound`): name and radius.
+- Trigger (`zCTrigger`), mover (`zCMover`), cutscene camera (`zCCSCamera`), interactive object (`oCMobInter`): fields read back and matched.
+
+**Finding:** `duplicate_object` keeps the source name (confirmed offline). The test renames copies after duplication because `vob_info` finds the first VOb with a given name. Decision pending: unique names for copies.
+
+**Not confirmed in the engine** (no declarations in the Gothic API Addon headers): fog zone and far-plane zone, particle effect controller (`zCPFController`), mover controller (`VMoverController`), camera trajectory frames (list not read), static/dynamic light flags, `VSoundDaytime`, zone music (partly). Offline save and re-read work for these, but that is not engine confirmation.
+
+**Next step:** owner decision on reading classes without declarations (manual offsets from binary analysis, or extended headers). Stage 3 (agent world preview) not started.

@@ -275,3 +275,34 @@ bash scripts/tools/offline-save-verify.sh sandbox/worlds/extracted-gothicvdfs/Wo
 **Ustalenie otwarte (Etap 4):** ZenKit zgłasza `Mesh: 1 bytes overflowed in section b020` (sekcja MATERIAL) przy zapisie. Testy tego nie wykrywają; trzeba znaleźć miejsce zapisu.
 
 **Nie zrobione z Etapu 1 i kolejnych:** etapy 2–5 nie są zaczęte (rotacja, hierarchia, dźwięki, strefy, triggery, movery, kamery, efekty; podgląd 3D; geometria/BSP; praktyczne środowisko). Wizualny test z kontrolowaną kamerą nie istnieje. Dokumentacja EN (`HANDOVER_EN.md`) jest nieaktualna względem PL.
+
+## 18. Etap 2 (partie 1 i 2), stan na 2026-12-13
+
+**Potwierdzone w silniku** (Gothic II NK, kopia testowa, jeden zapis NEWWORLD z 16 obiektami testowymi, BIN_SAFE, ponowny odczyt i `vob_info`; wynik `build/stage2/20261213-165056/result.json`, 74 sprawdzenia PASS; skrypt `scripts/native/Invoke-Stage2Experiment.ps1`):
+- **Obrót** (`rotate_object`, złożenie dwóch obrotów): wektory silnika `Right`, `Up`, `At` odpowiadają kolumnom 0, 1, 2 macierzy 3×3 zapisanej przez backend (kolumna j = `rotation[j]`, `rotation[3+j]`, `rotation[6+j]`). Konwencja „wiersze” daje 7 niezgodności, „kolumny” żadnej. Obiekt `ZB_S2_ROT_Y90` sprawdzony ręcznie: kolumna 0 = (0,0,−1), silnik = (0,0,−1).
+- **Hierarchia** (`add_object` z `parent_id`): rodzic w silniku zgodny; pozycja w zapisie to pozycja świata w silniku (różnica ≤ 0,0005, to zaokrąglenie wyjścia silnika do 3 miejsc).
+- **Przepięcie** (`reparent_object`): pozycja świata po przepięciu bez zmian, rodzic w silniku = nowy rodzic.
+- **Kopia poddrzewa** (`duplicate_object`): dziecko kopii ma rodzica-kopię; całe poddrzewo przesunięte o offset; oryginał (pozycja i rodzic) bez zmian.
+- **Światło** (`zCVobLight`): zasięg 777 odczytany w silniku.
+- **Dźwięk** (`zCVobSound`): nazwa i promień.
+- **Wyzwalacz** (`zCTrigger`): cel, liczba aktywacji, opóźnienia retrigger i fire.
+- **Mover** (`zCMover`): czas otwarcia (`stay_open_time_sec`).
+- **Kamera sekwencyjna** (`zCCSCamera`): czas całkowity i obiekt auto-ostrości.
+- **Obiekt interaktywny** (`oCMobInter`): funkcja warunku, funkcja zmiany stanu, przedmiot.
+
+**Ustalenie:** `duplicate_object` zachowuje nazwę źródła (potwierdzone offline: `find_vobs` dla dziecka zwraca oryginał i kopię). Test zmienia nazwy kopii po duplikacji, bo `vob_info` znajduje pierwszy VOb o danej nazwie. Do decyzji: czy backend ma nadawać unikalne nazwy kopiom.
+
+**Nie potwierdzone w silniku** (brak deklaracji w nagłówkach Gothic API Addon, więc wtyczka nie może ich odczytać bez ręcznie ustalonych przesunięć):
+- strefa mgły (`VZoneFog`) i strefa dalekiej płaszczyzny: brak deklaracji;
+- kontroler cząsteczek (`VParticleEffectController`, klasa silnika `zCPFController`) i kontroler moverów (`VMoverController`): brak deklaracji;
+- klatki kamery (`VCameraTrajectoryFrame`): pola klatki są w nagłówkach, odczyt listy klatek nie jest zaimplementowany;
+- światło statyczne i dynamiczne (flagi `is_static`, `can_move`): wtyczka czyta `on` i `is_static`, test ich jeszcze nie ustawia;
+- `VSoundDaytime`, `VZoneMusic` (pola częściowo w nagłówkach).
+
+Dla klas z listy nieobjętych odczytem zapis i ponowny odczyt offline działają (testy jednostkowe), ale to nie jest potwierdzenie w silniku.
+
+**Zmiany w wtyczce:** `vob_info` zwraca dodatkowo `parent`, `right`, `up`, `at` oraz pola klas: `light`, `sound`, `trigger`, `mover`, `cutscene_camera`, `interactive`. Przebudowa: `cmake --build build\integration-native-x86 --config Release --target zenbridge_plugin`.
+
+**Gospodarka dyskiem:** wolne miejsce na C: 4,9 GB; usunięto dwa pośrednie zapisy (przez `DO_USUNIECIA`, po weryfikacji, że są odtwarzalne).
+
+**Następny krok:** decyzja właściciela o sposobie odczytu klas bez deklaracji (ręczne przesunięcia z analizy binarnej Gothica albo rozszerzenie nagłówków). Etap 3 (podgląd świata dla agentów) nie został rozpoczęty.

@@ -6,6 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — stage 2: rotation, hierarchy, subtree copy, VOb classes (in the engine)
+- Native plugin: `vob_info` returns orientation vectors (`right`, `up`, `at`), the parent, and fields for lights, sounds, triggers, movers, cutscene cameras and interactive objects.
+- Experiment `scripts/native/Invoke-Stage2Experiment.ps1` (NEWWORLD, test copy): 74 checks PASS in one run. Confirmed the orientation convention (engine vectors = columns of the matrix written offline), world positions under hierarchy and reparent, subtree copy with offset, and class field values.
+- Finding: `duplicate_object` keeps the source name (decision pending).
+- Limitation: fog zones, particle controller, mover controller, camera trajectory frames and light flags are not read in the engine (no declarations in the Addon headers). Details: HANDOVER_PL.md §18.
+
 ### 2026-12-13 — stage 1: stabilisation (mesh-change history, tests, BIN_SAFE validator, waypoint height)
 - The mesh-change flag (`mesh_dirty_`) is now derived from the operation history (`push_mesh_op`, flag `mesh` in `Op`): undo, redo and rollback_edit revert it. A failed validation does not change it. A mutation interrupted midway sets `mesh_uncertain_` (`MeshMutationGuard`), which blocks a save that would keep MeshAndBsp. `set_material` edits a working copy, so a validation error leaves no partial colour change.
 - Test `mesh guard follows the operation history` (5 subcases) and a corrected expectation for a pending edit (`edit_active`).

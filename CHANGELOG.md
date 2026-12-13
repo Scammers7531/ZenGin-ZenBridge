@@ -6,6 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — etap 2: obrót, hierarchia, kopia poddrzewa, klasy VObów (w silniku)
+- Wtyczka natywna: `vob_info` zwraca wektory orientacji (`right`, `up`, `at`), rodzica oraz pola świateł, dźwięków, wyzwalaczy, moverów, kamer sekwencyjnych i obiektów interaktywnych.
+- Eksperyment `scripts/native/Invoke-Stage2Experiment.ps1` (NEWWORLD, kopia testowa): 74 sprawdzenia PASS w jednym przebiegu. Potwierdzono konwencję orientacji (wektory silnika = kolumny macierzy zapisanej offline), pozycje świata przy hierarchii i przepięciu, kopię poddrzewa z przesunięciem oraz wartości klas.
+- Ustalenie: `duplicate_object` zachowuje nazwę źródła (do decyzji).
+- Ograniczenie: strefy mgły, kontroler cząsteczek, kontroler moverów, klatki kamery i flagi świateł nie są odczytywane w silniku (brak deklaracji w nagłówkach Addon). Szczegóły: HANDOVER_PL.md §18.
+
 ### 2026-12-13 — etap 1: stabilizacja (historia zmian siatki, testy, walidator BIN_SAFE, wysokość waypointów)
 - Flaga zmian siatki (`mesh_dirty_`) jest teraz wyliczana z historii operacji (`push_mesh_op`, flaga `mesh` w `Op`): undo, redo i rollback_edit ją odwracają. Nieudana walidacja nie zmienia flagi. Przerwana w połowie mutacja ustawia `mesh_uncertain_` (`MeshMutationGuard`) i blokuje zapis z zachowaniem MeshAndBsp. `set_material` edytuje kopię roboczą, więc błąd walidacji nie zostawia częściowej zmiany koloru.
 - Test `mesh guard follows the operation history` (5 podprzypadków) i poprawka oczekiwania „oczekująca edycja” (kod `edit_active`).

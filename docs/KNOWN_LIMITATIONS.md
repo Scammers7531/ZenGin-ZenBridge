@@ -27,3 +27,10 @@ Stan na 2026-12-12 (koniec etapu chmurowego). Najważniejsze i aktualne: [HANDOV
 - Systemowy Windows SDK to 10.0.22621; DevBridge budował wcześniej z 10.0.26100 — bez znaczenia, dopóki ZenBridge nie wybierze toolchainu.
 - Brak mechanizmów dystrybucji, instalacji, autodetekcji gry, aktualizacji, kopii zapasowych i cofania zmian.
 - Licencja projektu nie jest wybrana; publiczna widoczność repozytorium nie daje prawa do ponownego użycia kodu.
+
+## Etap 2: klasy bez odczytu w silniku (2026-12-13)
+
+- Strefa mgły (`VZoneFog`), strefa dalekiej płaszczyzny, kontroler cząsteczek (`VParticleEffectController`) i kontroler moverów (`VMoverController`) nie mają deklaracji w nagłówkach Gothic API Addon. Wtyczka ich nie odczytuje; zapis offline działa, potwierdzenia w silniku brak.
+- Klatki kamery (`VCameraTrajectoryFrame`): pola istnieją, odczyt listy klatek nie jest zaimplementowany.
+- Flagi świateł statycznego i dynamicznego nie są jeszcze sprawdzane w silniku.
+- `duplicate_object` zachowuje nazwę źródła; kopie wymagają ręcznej zmiany nazwy.
