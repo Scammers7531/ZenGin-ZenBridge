@@ -1864,7 +1864,7 @@ TEST_CASE("repeated save and reload cycles are stable and leave no temporary fil
 			s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
 			json r;
 			try {
-				r = s->save_experimental(out);
+				r = s->save_experimental(out, {}, false, false, false, true); // roundtrip ZenKit: swiadome zachowanie serializacji siatki (nie zgodne z silnikiem)
 			} catch (OfflineError const& e) {
 				FAIL(tag << ": " << e.code() << " " << e.details().dump());
 			}
@@ -2106,7 +2106,7 @@ TEST_CASE("polygon material assignment survives a verified save") {
 	s->begin_edit();
 	s->set_polygon_material({0}, 1);
 	s->commit_edit();
-	auto saved = s->save_experimental(out);
+	auto saved = s->save_experimental(out, {}, false, false, false, true); // roundtrip: swiadoma reserializacja
 	CHECK(saved["verification"]["differences"] == 0);
 	auto re = WorldSession::open("r", out);
 	CHECK(re->find_polygons(1, "", 5, 0)["total"] == 1);
@@ -2341,7 +2341,7 @@ TEST_CASE("ASCII ZEN variant round-trips (with ZenKit patch 0004) and is verifie
 		fs::remove(out);
 		json r;
 		try {
-			r = s->save_experimental(out, {}, true);
+			r = s->save_experimental(out, {}, true, false, false, true); // ASCII: swiadoma reserializacja
 		} catch (OfflineError const& e) {
 			MESSAGE(tag << ": " << e.details().dump(1).substr(0, 1200));
 			throw;
@@ -2416,7 +2416,7 @@ TEST_CASE("light presets: library, apply to users, undo, export/import and verif
 	// Zapis z weryfikacją: wszystkie nowe pola światła przeżywają round trip.
 	auto out = temp_dir() / "light_presets_out.zen";
 	fs::remove(out);
-	auto saved = s->save_experimental(out);
+	auto saved = s->save_experimental(out, {}, false, false, false, true); // edycja UV: swiadoma reserializacja (test roundtrip)
 	CHECK(saved["verification"]["differences"] == 0);
 	auto re = WorldSession::open("r", out);
 	auto rb = re->find_vobs(std::string("L_B"), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
@@ -2457,7 +2457,7 @@ TEST_CASE("UV editing: set, transform, undo and verified save") {
 	s->commit_edit();
 	auto out = temp_dir() / "uv_out.zen";
 	fs::remove(out);
-	auto saved = s->save_experimental(out);
+	auto saved = s->save_experimental(out, {}, false, false, false, true); // UV: swiadoma reserializacja (test roundtrip)
 	CHECK(saved["verification"]["differences"] == 0);
 	auto re = WorldSession::open("r", out);
 	CHECK(re->fingerprint()["mesh"]["uv_hash"] == s->fingerprint()["mesh"]["uv_hash"]);

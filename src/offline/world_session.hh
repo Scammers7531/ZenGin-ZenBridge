@@ -274,7 +274,8 @@ public:
 	/// `ascii`=true: zapis w wariancie ASCII (VObe niespakowane jak w plikach Spacera; liczby zaokrąglone do 6 miejsc,
 	/// weryfikacja z tolerancją 1e-5). Wymaga poprawki ZenKit 0004.
 	nlohmann::json save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir = {},
-	                                 bool ascii = false, bool keep_failed = false, bool binsafe = false);
+	                                 bool ascii = false, bool keep_failed = false, bool binsafe = false,
+	                                 bool allow_mesh_reserialization = false);
 
 	/// `binsafe`=true: zapis w wariancie BIN_SAFE (format oryginalnych światów; enumy 32-bitowe, wartości zastane
 	/// zachowane bez zmian). Nie łączy się z `ascii`.
@@ -379,6 +380,8 @@ private:
 	bool edit_active_ = false;
 	// Ostatni zapis: czy sekcja MeshAndBsp została przepisana z oryginalnych bajtów (siatka nieedytowana).
 	bool mesh_preserved_ = false;
+	// Czy operacja sesji mogła zmienić siatkę/BSP (ustawiane przez operacje mutujące siatkę).
+	bool mesh_dirty_ = false;
 	// Operacje odwrotne bieżącej sesji edycji (wykonywane od końca przy rollback_edit).
 	/// Operacje bieżącej sesji edycji; [0, cursor_) są zastosowane, reszta czeka na redo.
 	struct Op {

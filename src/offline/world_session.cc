@@ -840,6 +840,7 @@ json WorldSession::get_polygon(size_t polygon) const {
 }
 
 json WorldSession::apply_uv_edits(const UvEdits& edits) {
+	mesh_dirty_ = true; // operacja może zmienić siatkę lub materiały (zachowanie MeshAndBsp)
 	auto& mesh = world_->world_mesh;
 	struct Saved {
 		size_t polygon;
@@ -880,6 +881,7 @@ json WorldSession::apply_uv_edits(const UvEdits& edits) {
 }
 
 json WorldSession::set_polygon_uv(size_t polygon, const std::vector<std::array<float, 2>>& uvs) {
+	mesh_dirty_ = true; // operacja może zmienić siatkę lub materiały (zachowanie MeshAndBsp)
 	require_edit("set_polygon_uv");
 	auto& mesh = world_->world_mesh;
 	if (polygon >= mesh.geometry.size()) throw OfflineError("unknown_polygon", "brak wielokąta", {{"polygon", polygon}});
@@ -898,6 +900,7 @@ json WorldSession::set_polygon_uv(size_t polygon, const std::vector<std::array<f
 
 json WorldSession::transform_uv(const std::vector<size_t>& polygons, const std::array<float, 2>& offset, const std::array<float, 2>& scale,
                                 float rotate_degrees, const std::array<float, 2>& pivot) {
+	mesh_dirty_ = true; // operacja może zmienić siatkę lub materiały (zachowanie MeshAndBsp)
 	require_edit("transform_uv");
 	auto& mesh = world_->world_mesh;
 	if (polygons.empty() || polygons.size() > 200000) throw OfflineError("invalid_params", "polygons: od 1 do 200000 pozycji");
@@ -952,6 +955,7 @@ json WorldSession::find_polygons(std::optional<size_t> material, const std::stri
 }
 
 json WorldSession::set_polygon_material(const std::vector<size_t>& polygons, size_t material) {
+	mesh_dirty_ = true; // operacja może zmienić siatkę lub materiały (zachowanie MeshAndBsp)
 	require_edit("set_polygon_material");
 	auto& mesh = world_->world_mesh;
 	if (material >= mesh.materials.size()) {
@@ -1191,6 +1195,7 @@ json WorldSession::light_presets_import(const json& data, bool overwrite) {
 }
 
 json WorldSession::set_material(size_t index, const std::string& field, const json& value) {
+	mesh_dirty_ = true; // operacja może zmienić siatkę lub materiały (zachowanie MeshAndBsp)
 	require_edit("set_material");
 	auto& mats = world_->world_mesh.materials;
 	if (index >= mats.size()) {
@@ -2531,7 +2536,9 @@ bool fnv1a64_file(const std::filesystem::path& path, std::uint64_t& out, std::ui
 }
 } // namespace
 
-json WorldSession::save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir, bool ascii, bool keep_failed, bool binsafe) {
+
+json WorldSession::save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir, bool ascii, bool keep_failed, bool binsafe,
+                                     bool allow_mesh_reserialization) {
 	if (edit_active_) {
 		throw OfflineError("edit_active", "zapis wymaga zatwierdzenia lub wycofania sesji edycji (commit_edit / rollback_edit)");
 	}
@@ -2588,6 +2595,21 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 		backup_info = {{"path", bak.string()}, {"bytes", sz1}, {"fnv1a64", hex}};
 	}
 
+	// Zachowanie oryginalnych bajtów MeshAndBsp (eksperyment): tylko gdy siatka i BSP nie były zmieniane w tej
+	// sesji (flaga mesh_dirty_ ustawiana przez każdą operację mutującą siatkę) i bufor oryginału jest dostępny.
+	// Porównanie serializacji ZenKit nie jest podstawą decyzji: serializacja po odczycie nie jest deterministyczna
+	// (dane niezainicjalizowane; dwa odczyty tego samego pliku dają różne bajty).
+	const bool mesh_unchanged = !mesh_dirty_ && !source_.empty();
+	const bool raw_available = !world_->raw_mesh_and_bsp.empty();
+	mesh_preserved_ = mesh_unchanged && raw_available;
+	// Zmieniona siatka/BSP: ponowna serializacja nie jest zgodna z silnikiem (asercja sSize w BIN_SAFE),
+	// więc zapis jest domyślnie blokowany. Świadome nadpisanie wymaga allow_mesh_reserialization=true.
+	if (!mesh_preserved_ && !allow_mesh_reserialization) {
+		throw OfflineError("mesh_reserialization_blocked",
+		                   "siatka lub BSP zostałyby zserializowane ponownie (niezgodne z silnikiem); zapis zablokowany domyślnie",
+		                   {{"mesh_dirty", mesh_dirty_}, {"raw_available", raw_available}});
+	}
+	world_->preserve_raw_mesh_and_bsp = mesh_preserved_;
 	auto work = std::filesystem::path(output.string() + ".zbtmp"); // zapis i weryfikacja na pliku tymczasowym
 	std::filesystem::remove(work, ec);
 	try {
@@ -2597,17 +2619,6 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 			explicit PackGuard(bool unpack) : restore(unpack) { if (restore) zenkit::VirtualObject::enable_packed_save(false); }
 			~PackGuard() { if (restore) zenkit::VirtualObject::enable_packed_save(true); }
 		} pack_guard(ascii);
-		// Eksperyment (zapis BIN_SAFE zachowujący blok MeshAndBsp): oryginalne bajty sekcji MeshAndBsp są
-		// przepisywane tylko wtedy, gdy siatka i BSP w pamięci są identyczne jak w pliku źródłowym
-		// (odcisk mesh/bsp). Przy edycji siatki sekcja jest serializowana ponownie, jak dotąd.
-		mesh_preserved_ = false;
-		if (!source_.empty()) {
-			const json src_fp = fingerprint_file(source_);
-			const json now_fp = world_fingerprint(*world_);
-			mesh_preserved_ = src_fp.contains("mesh") && src_fp.contains("bsp") && src_fp["mesh"] == now_fp["mesh"] &&
-			                  src_fp["bsp"] == now_fp["bsp"];
-		}
-		world_->preserve_raw_mesh_and_bsp = mesh_preserved_;
 		auto out = zenkit::Write::to(work);
 		auto ar = zenkit::WriteArchive::to(out.get(), ascii ? zenkit::ArchiveFormat::ASCII : (binsafe ? zenkit::ArchiveFormat::BINSAFE : zenkit::ArchiveFormat::BINARY));
 		// Nie-właścicielski shared_ptr: świat pozostaje własnością sesji.
