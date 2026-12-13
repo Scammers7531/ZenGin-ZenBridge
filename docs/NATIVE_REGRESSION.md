@@ -117,3 +117,23 @@ Czego NIE potwierdzono:
 Ograniczenia znalezione przy okazji:
 - Zapisana pozycja VOba po `vob_place` nie zawsze odpowiada żądanej (w przebiegach z fizyką różnica do kilkudziesięciu jednostek). Test używa odczytu `vob_info`, nie wartości żądanej.
 - Ciemna bryła w środku kadru (przebieg 175339): sondy `pick` w pikselach, które ją pokrywają, zwróciły geometrię statyczną bez nazwy VOba (odległości 567 i 1218 jedn.). Nie ustalono, czy to ta bryła, ani czy jest to geometria wizualna bez kolizji.
+
+## Kontrola renderowania VObów etapu 3 (2026-12-13)
+
+Skrypt: `scripts/native/Invoke-Stage3RenderControl.ps1` (kopia testowa, jedno uruchomienie Gothica na przebieg). Każda faza: zrzut OFF, zrzut OFF2 (szum), `vob_in_front` lub `vob_add_named`, zrzut ON, `vob_remove_added` lub przesunięcie VOba poza kadr. Liczenie zmian: okno ±120 px wokół rzutu obiektu.
+
+| Przebieg | Faza | Pozycja kamery | Dodanie | Zmiana w oknie (szum) |
+|---|---|---|---|---|
+| 192838 | A | kamera gry (start gracza) | `vob_in_front` 400, wizualizacja oCMobDoor | 16302 (94) |
+| 192838 | B | własny VOb (`cam_own` + `cam_look` w pozę kamery gry) | `vob_in_front` 400, oCMobDoor | 37038 (281) |
+| 193117 | C | własny VOb, poza B | `vob_add_named` 400 z `ZB_S3_A` (torch) | 1807 (73–159) |
+| 193336 | C | poza etapu 3 (37896, 6039, 32778) | `vob_add_named` 400 z `ZB_S3_A` | 43 (136 w całym kadrze) |
+| 193533 | C | poza etapu 3 | `vob_add_named` 150 z `ZB_S3_A` | 2 (2 w całym kadrze) |
+
+Przebieg 192616 jest nieważny: `cam_own` tworzy VOb w punkcie (0,0,0), a bez `cam_look` kamera patrzyła na nieustabilizowaną scenę (szum OFF/OFF2 25672 px). Nie używać jako dowodu.
+
+Wnioski (test kontrolny, potwierdzone na zrzutach):
+- Kamera własna nie blokuje renderowania: obiekt dodany przez `vob_in_front` jest widoczny w pozie B (zrzut `ctrl_B_on.png` pokazuje blok skrzyń w środku kadru, którego nie ma na `ctrl_B_off.png`).
+- Ścieżka `vob_add_named` z wizualizacją torcha rysuje obiekt (przebieg 193117).
+- W pozie etapu 3 obiekt nie pojawia się ani w 400, ani w 150 jednostkach. Na zrzucie odniesienia (`ctrl_C_off.png`, przebieg 193336) w centrum kadru jest duża ciemna bryła, która zasłania punkt rzutu. Przy 150 jednostkach obiekt nadal nie jest widoczny, więc bryła musi być bliżej niż 150 jednostek. Tożsamość bryły nieustalona (nie zweryfikowano, czy to VOB z pliku, czy geometria wizualna).
+- Wniosek: przyczyną braku obiektów w etapie 3 jest najpewniej zasłonięcie przez bliską bryłę, a nie działanie kamery ani ścieżki dodawania. Hipoteza sektora (VOB poza sektorem kamery) nie jest potrzebna do wyjaśnienia tych danych, ale nie została wykluczona. Do sprawdzenia: rzut z wyższym przesunięciem (ponad bryłą) lub identyfikacja bryły przez `pick` z poziomu bezpośrednio przed nią.

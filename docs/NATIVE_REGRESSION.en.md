@@ -117,3 +117,23 @@ Not confirmed:
 Other limitations found:
 - The stored position after `vob_place` does not always equal the requested one (differences of tens of units in runs with physics). The test uses the `vob_info` read-back, not the requested value.
 - A dark mass in the centre of one frame (run 175339): `pick` probes at pixels it covers returned static geometry without a VOb name (distances 567 and 1218 units). Not established whether that is this mass, or whether it is visual-only geometry without collision.
+
+## Render control for stage 3 VObs (2026-12-13)
+
+Script: `scripts/native/Invoke-Stage3RenderControl.ps1` (test copy, one Gothic launch per run). Each phase: OFF shot, OFF2 shot (noise), `vob_in_front` or `vob_add_named`, ON shot, then `vob_remove_added` or moving the VOb out of frame. Changes are counted in a ±120 px window around the object's projection.
+
+| Run | Phase | Camera | Addition | Change in window (noise) |
+|---|---|---|---|---|
+| 192838 | A | game camera (player start) | `vob_in_front` 400, oCMobDoor visual | 16302 (94) |
+| 192838 | B | own VOb (`cam_own` + `cam_look` to the game camera pose) | `vob_in_front` 400, oCMobDoor | 37038 (281) |
+| 193117 | C | own VOb, same pose as B | `vob_add_named` 400 from `ZB_S3_A` (torch) | 1807 (73–159) |
+| 193336 | C | stage 3 pose (37896, 6039, 32778) | `vob_add_named` 400 from `ZB_S3_A` | 43 (136 whole frame) |
+| 193533 | C | stage 3 pose | `vob_add_named` 150 from `ZB_S3_A` | 2 (2 whole frame) |
+
+Run 192616 is invalid: `cam_own` creates its VOb at (0,0,0), and without `cam_look` the camera looked at an unstable scene (OFF/OFF2 noise 25672 px). Do not use it as evidence.
+
+Conclusions (control results, checked on the screenshots):
+- The own camera does not block rendering: the object added by `vob_in_front` is visible in pose B (`ctrl_B_on.png` shows a block of crates in the centre that is absent from `ctrl_B_off.png`).
+- The `vob_add_named` path with the torch visual draws the object (run 193117).
+- In the stage 3 pose the object does not appear at 400 or 150 units. The reference shot (`ctrl_C_off.png`, run 193336) shows a large dark mass in the centre that covers the projection point. At 150 units the object is still not visible, so the mass must be closer than 150 units. The identity of the mass is not established (it is not verified whether it is a VOb from the file or visual-only world geometry).
+- Conclusion: the stage 3 objects are most likely occluded by a near mass, not affected by the camera or the add path. The sector hypothesis is not needed to explain this data, but it is not excluded. To check: a projection above the mass, or identifying the mass with `pick` directly in front of it.

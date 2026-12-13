@@ -37,7 +37,7 @@ Stan na 2026-12-12 (koniec etapu chmurowego). Najważniejsze i aktualne: [HANDOV
 
 ## Etap 3: widok, rzut, wybór i obraz (2026-12-13)
 
-- **Obiekty z wizualizacją nie są rysowane na zrzucie** (`OW_MISC_WALL_TORCH_01.3DS`, nowe VOby z `vob_add_named`): różnica ON−OFF = 0 px. Wybór i raycast je trafiają. Przyczyna nieustalona (hipotezy w `docs/HANDOVER_PL.md` §19). Obraz nie może jeszcze służyć jako potwierdzenie rzutu.
+- **Obiekty etapu 3 nie są widoczne na zrzucie w pozie testu** (`ZB_S3_*`, `vob_add_named`, 400 i 150 jednostek): różnica ON−OFF ≈ 0 px. Kontrola (`scripts/native/Invoke-Stage3RenderControl.ps1`, `docs/NATIVE_REGRESSION.md`) pokazuje, że te same ścieżki dodawania rysują obiekt w innej pozie. Najpewniejsza przyczyna: bliska ciemna bryła zasłaniająca punkt rzutu w pozie etapu 3. Nie zidentyfikowano bryły. Obraz nie może jeszcze służyć jako potwierdzenie rzutu.
 - **Bufor zrzutu 1440×900** przy viewporcie 1600×900 (`Gothic.ini`: `zVidResFullscreenX=1600`). Rozbieżność nieudokumentowana; mapowanie piksel-w-piksel nie jest potwierdzone.
 - **`pick_grid` nie jest widocznością w renderze**: liczy VObjy trafiane w siatce, także nierysowane.
 - **Gra przesuwa kamerę między poleceniami** bez `cam_own`; kamery nie da się ustawić w kontroli z kamerą gry.

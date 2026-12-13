@@ -194,7 +194,7 @@ Mirror of HANDOVER_PL.md §18 (the Polish text is authoritative).
 - **Visibility by picking** (`pick_grid`, 57600 samples): counts VObs hit by the grid. This is not render visibility (see below).
 
 **Not confirmed (FAIL):**
-- **Image to projection mapping** (`image_projection_mapping`): the new VObs with the `OW_MISC_WALL_TORCH_01.3DS` visual do not change the screenshot (ON−OFF difference inside the object windows = 0 px), although picking and raycast hit them. Cause not established. Hypotheses: (a) the own camera VOb is not registered in the BSP sector; (b) the visual is not drawn from this camera; (c) the screenshot buffer is 1440×900 while the viewport is 1600×900. A control run with the game camera is impossible because the game moves the camera. This is the first point to resolve in Stage 3 before further image tests.
+- **Image to projection mapping** (`image_projection_mapping`): in the test pose the stage 3 objects do not change the screenshot (ON−OFF ≈ 0 px), although picking and raycast hit them. The render control (`docs/NATIVE_REGRESSION.en.md`, section “Render control”): the same own camera VOb and the same add paths draw objects in another pose (door 37038 px, torch 1807 px against noise up to 281 px). In the stage 3 pose a large dark mass covers the projection point in the centre, even at 150 units. Most likely cause: occlusion. The mass is not identified. The sector hypothesis is not needed to explain the data but is not excluded.
 
 **Technical findings** (to keep):
 - `zCCamera::Project` takes a point in camera space; the output is viewport pixel coordinates.
@@ -212,4 +212,4 @@ Mirror of HANDOVER_PL.md §18 (the Polish text is authoritative).
 - Functional tests of triggers, movers and cameras (field values alone are not enough).
 - Stage 4 (geometry, materials, compilation, ZenKit warning `Mesh: 1 bytes overflowed in section b020`) and Stage 5 — not started.
 
-**Next step:** find out why new VObs with a visual are not drawn (a test with the game camera through another mechanism, or `vob_in_front` with the oCMobDoor visual from the regression, and a sector comparison). Until the image mapping is confirmed, state only "projection and picking confirmed in the engine".
+**Next step:** identify the dark mass in the stage 3 pose (pick directly in front of it, or move the object above it) and confirm occlusion; then repeat the mapping test. Earlier wording: find out why new VObs with a visual are not drawn (a test with the game camera through another mechanism, or `vob_in_front` with the oCMobDoor visual from the regression, and a sector comparison). Until the image mapping is confirmed, state only "projection and picking confirmed in the engine".

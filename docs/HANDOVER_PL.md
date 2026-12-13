@@ -320,7 +320,7 @@ Dla klas z listy nieobjętych odczytem zapis i ponowny odczyt offline działają
 - **Widoczność w wyborze** (`pick_grid`, 57600 próbek): liczy VObjy trafiane w siatce. To nie jest widoczność w renderze (patrz niżej).
 
 **Nie potwierdzone (FAIL):**
-- **Mapowanie obrazu na rzut** (`image_projection_mapping`): nowe VOby z wizualizacją `OW_MISC_WALL_TORCH_01.3DS` nie zmieniają zrzutu (różnica ON−OFF w oknach obiektów = 0 px), choć wybór i raycast je trafiają. Przyczyna nieustalona. Hipotezy: (a) własny VOb kamery nie jest zarejestrowany w sektorze BSP; (b) wizualizacja nie jest rysowana z tej kamery; (c) bufor zrzutu 1440×900 przy viewporcie 1600×900. Kontroli z kamerą gry nie da się wykonać, bo gra przesuwa kamerę. To jest pierwszy punkt do wyjaśnienia w Etapie 3 przed dalszymi testami obrazu.
+- **Mapowanie obrazu na rzut** (`image_projection_mapping`): w pozie testu obiekty etapu 3 nie zmieniają zrzutu (ON−OFF ≈ 0 px), choć wybór i raycast je trafiają. Kontrola renderowania (`docs/NATIVE_REGRESSION.md`, sekcja „Kontrola renderowania”): ten sam własny VOb kamery i te same ścieżki dodawania rysują obiekty w innej pozie (drzwi 37038 px, torch 1807 px przy szumie do 281 px). W pozie etapu 3 w centrum kadru leży duża ciemna bryła zasłaniająca punkt rzutu, także przy 150 jednostkach. Najpewniejsza przyczyna: zasłonięcie. Tożsamość bryły nieustalona. Hipoteza sektora nie jest potrzebna do wyjaśnienia danych, ale nie jest wykluczona.
 
 **Ustalenia techniczne** (do zapamiętania):
 - `zCCamera::Project` przyjmuje punkt w przestrzeni kamery; wynik to współrzędne pikselowe viewportu.
@@ -338,4 +338,4 @@ Dla klas z listy nieobjętych odczytem zapis i ponowny odczyt offline działają
 - Testy funkcjonalne triggerów, moverów, kamer (sama zawartość pól nie wystarcza).
 - Etap 4 (geometria, materiały, kompilacja, ostrzeżenie ZenKit `Mesh: 1 bytes overflowed in section b020`) i Etap 5 — nie rozpoczęte.
 
-**Następny krok:** zbadać, dlaczego nowe VOby z wizualizacją nie są rysowane (test z kamerą gry przez inny mechanizm lub próbą `vob_in_front` z wizualizacją oCMobDoor z regresji; porównanie sektorów). Dopóki mapowanie obrazu nie jest potwierdzone, ograniczać się do deklaracji „rzut i wybór potwierdzone w silniku”.
+**Następny krok:** zidentyfikować ciemną bryłę w pozie etapu 3 (pick bezpośrednio przed nią, albo przesunięcie obiektu ponad nią) i potwierdzić zasłonięcie; następnie powtórzyć test mapowania. Poprzedni opis: zbadać, dlaczego nowe VOby z wizualizacją nie są rysowane (test z kamerą gry przez inny mechanizm lub próbą `vob_in_front` z wizualizacją oCMobDoor z regresji; porównanie sektorów). Dopóki mapowanie obrazu nie jest potwierdzone, ograniczać się do deklaracji „rzut i wybór potwierdzone w silniku”.
