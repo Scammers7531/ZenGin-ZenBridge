@@ -194,7 +194,7 @@ void ProcessCommandOnEngineThread() {
   std::string cmd(text, got);
   while (!cmd.empty() && (cmd.back() == '\r' || cmd.back() == '\n' || cmd.back() == ' ')) cmd.pop_back();
 
-  char resp[512];
+  char resp[4096];
   if (cmd == "ping") {
     wsprintfA(resp, "{\"ok\":true,\"command\":\"ping\",\"engine_thread\":true,\"pid\":%lu}",
               static_cast<unsigned long>(GetCurrentProcessId()));
@@ -598,6 +598,82 @@ void ProcessCommandOnEngineThread() {
         std::snprintf(resp, sizeof(resp),
                       "{\"ok\":true,\"command\":\"vob_move\",\"index\":%d,\"after\":[%.1f,%.1f,%.1f]}",
                       index, ax, ay, az);
+      }
+    }
+  } else if (cmd.rfind("vob_info ", 0) == 0) {
+    // vob_info <name>: read-only. First VOb (depth-first over the global tree) whose engine object name
+    // equals <name>. Reports the engine's own view of the fields the offline backend writes.
+    const std::string want = cmd.substr(9);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_info\",\"error\":\"no_world\"}");
+    } else {
+      zCVob* hit = nullptr;
+      std::vector<zCTree<zCVob>*> stack;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      while (!hit && !stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n && !hit; n = n->next) {
+          if (n->data) {
+            const char* nm = n->data->GetObjectName().ToChar();
+            if (nm && want == nm) hit = n->data;
+          }
+          if (n->firstChild) stack.push_back(n->firstChild);
+        }
+      }
+      if (!hit) {
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"vob_info\",\"found\":false,\"name\":\"%s\"}", want.c_str());
+      } else {
+        float px = 0, py = 0, pz = 0;
+        hit->GetPositionWorld(px, py, pz);
+        const char* preset = hit->GetVobPresetName().ToChar();
+        zCClassDef* def = hit->_GetClassDef();
+        const char* cls = (def && def->className.ToChar()) ? def->className.ToChar() : "";
+        std::string visName;
+        if (zCVisual* vis = hit->GetVisual()) {
+          const char* vn = vis->GetVisualName().ToChar();
+          if (vn) visName = vn;
+        }
+        std::snprintf(resp, sizeof(resp),
+                      "{\"ok\":true,\"command\":\"vob_info\",\"found\":true,\"name\":\"%s\",\"class\":\"%s\",\"preset\":\"%s\","
+                      "\"pos\":[%.3f,%.3f,%.3f],\"visual\":\"%s\",\"show_visual\":%s,\"vob_static\":%s,"
+                      "\"cd_static\":%s,\"cd_dynamic\":%s}",
+                      want.c_str(), cls, preset ? preset : "", px, py, pz, visName.c_str(),
+                      hit->showVisual ? "true" : "false", hit->staticVob ? "true" : "false",
+                      hit->collDetectionStatic ? "true" : "false", hit->collDetectionDynamic ? "true" : "false");
+      }
+    }
+  } else if (cmd.rfind("waypoint_info ", 0) == 0) {
+    // waypoint_info <name>: read-only. Engine's WayNet waypoint with that name, its position and the names of
+    // all waypoints connected to it (walks wayList and the zCWay left/right pointers).
+    const std::string want = cmd.substr(14);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCWayNet* wn = world ? world->wayNet : nullptr;
+    if (!wn) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"waypoint_info\",\"error\":\"no_waynet\"}");
+    } else {
+      zCWaypoint* wp = wn->GetWaypoint(zSTRING(want.c_str()));
+      if (!wp) {
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"waypoint_info\",\"found\":false,\"name\":\"%s\"}", want.c_str());
+      } else {
+        std::string nbrs;
+        int count = 0;
+        for (zCList<zCWay>* l = &wp->wayList; l; l = l->next) {
+          zCWay* w = l->data;
+          if (!w) continue;
+          zCWaypoint* other = (w->left == wp) ? w->right : w->left;
+          const char* on = (other && other->name.ToChar()) ? other->name.ToChar() : "";
+          if (count > 0) nbrs += ",";
+          nbrs += "\"";
+          nbrs += on;
+          nbrs += "\"";
+          ++count;
+        }
+        std::snprintf(resp, sizeof(resp),
+                      "{\"ok\":true,\"command\":\"waypoint_info\",\"found\":true,\"name\":\"%s\",\"pos\":[%.3f,%.3f,%.3f],"
+                      "\"edge_count\":%d,\"neighbors\":[%s]}",
+                      want.c_str(), wp->pos.n[0], wp->pos.n[1], wp->pos.n[2], count, nbrs.c_str());
       }
     }
   } else if (cmd.rfind("list_vobs", 0) == 0) {
