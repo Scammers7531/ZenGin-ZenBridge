@@ -6,6 +6,10 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — B6: no NPC in the source world (read-only check)
+- World `NEWWORLD` (source, 23,288 VObs, `build/light-probe/npc_types_probe.ps1`): there are many mobs (`oCMobInter` 463, `oCMobSwitch` 21, `oCMobWheel` 1, `oCMobBed` 7), but `find_vobs` with type `oCNpc` returns 0 and the `oCNpc` class is not among the 25 most common types.
+- Conclusion: the B6 test (a mob used by an NPC) cannot run on this world without adding an NPC. Two routes: an NPC added to a save (needs disk space), or native NPC spawning in the running game (needs a new command in the plugin).
+
 ### 2026-12-13 — music zone and far-plane zone: read in the engine (stage 2, point 3)
 - **`oCZoneMusic` `vob:46`** (original, `build/archive-test/20261213-233958`): the engine matches offline — position (20063.709; 3288.251; −21110.752), `enabled`=1, `priority`=1, `reverbLevel`=−3.219, `volumeLevel`=1.0, `loop`=1.
 - **`zCZoneVobFarPlane` `vob:1687`** (same run): `vobFarPlaneZ`=6500 and `innerRangePerc`=0.7 match offline; position matches.

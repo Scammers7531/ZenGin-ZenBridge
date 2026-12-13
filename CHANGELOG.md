@@ -6,6 +6,10 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — B6: brak NPC w świecie źródłowym (odczyt, bez zapisu)
+- Świat `NEWWORLD` (źródło, 23 288 VObów, `build/light-probe/npc_types_probe.ps1`): mobów jest dużo (`oCMobInter` 463, `oCMobSwitch` 21, `oCMobWheel` 1, `oCMobBed` 7), ale `find_vobs` z typem `oCNpc` zwraca 0 i klasy `oCNpc` nie ma wśród 25 najliczniejszych typów.
+- Wniosek: test B6 (użycie moba przez NPC) nie da się przeprowadzić na tym świecie bez wprowadzenia NPC. Potrzebna jest jedna z dróg: NPC dodany do zapisu (wymaga miejsca na dysku), albo natywne spawnowanie NPC w działającej grze (wymaga nowej komendy w pluginie).
+
 ### 2026-12-13 — strefy muzyczna i dalsza płaszczyzna: odczyt w silniku (etap 2, punkt 3)
 - **`oCZoneMusic` `vob:46`** (oryginał, `build/archive-test/20261213-233958`): silnik zgadza się z offline — pozycja (20063,709; 3288,251; −21110,752), `enabled`=1, `priority`=1, `reverbLevel`=−3,219, `volumeLevel`=1,0, `loop`=1.
 - **`zCZoneVobFarPlane` `vob:1687`** (ten sam przebieg): `vobFarPlaneZ`=6500 i `innerRangePerc`=0,7 zgodnie z offline; pozycja zgodna.
