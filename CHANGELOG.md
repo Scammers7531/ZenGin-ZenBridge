@@ -6,6 +6,14 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — etap 3: widok, rzut, wybór, raycast, bounding box (w silniku; mapowanie obrazu nierozstrzygnięte)
+- `duplicate_object`: domyślne zachowanie nazw bez zmian (`name_mode: keep`); nowe opcjonalne tryby `unique` (`NAZWA_1`...), `prefix` (`name_prefix` + nazwa), `map` (jawne `name_map`); konflikty nazw zwracają `name_conflict` przed zmianą świata. `remap_references: true` przepisuje wewnętrzne odwołania tekstowe kopiowanego poddrzewa (np. `target` wyzwalacza). Test `duplicate_object naming modes and reference remapping inside the copied subtree`. Pełny zestaw offline: 99/99 PASS (43060 asercji).
+- Wtyczka natywna: `cam_own`, `cam_info`, `cam_look`, `project`, `pick`, `raycast`, `pick_grid`, `vob_bbox`, `vob_place`, `vob_add_named`. `project` przelicza punkt przez `camMatrix` przed `zCCamera::Project` (błąd wykryty w eksperymencie: wcześniej rzut podawał wartości bezsensowne).
+- Zrzut (`shot`): dwie klatki przed kopią bufora (stabilność); czysty obraz wymaga `screen_clear` (sama blokada menu nie wystarcza).
+- Eksperyment `scripts/native/Invoke-Stage3Experiment.ps1` (kopia testowa NEWWORLD): 39 sprawdzeń, 38 PASS. Jedno FAIL: `image_projection_mapping` — nowe VOby z wizualizacją nie zmieniają zrzutu (przyczyna nieustalona, szczegóły w `docs/NATIVE_REGRESSION.md`).
+- Gospodarka dyskiem: wolne miejsce na C: spadło poniżej 5 GB (4,38 GB po usunięciu zbędnych zapisów i zrzutów z przebiegów roboczych, przez `DO_USUNIECIA`).
+- Ustalenie otwarte: podgląd modeli (nie rozpoczęty); odczyt klas bez deklaracji (fog, kontroler cząsteczek, kontroler moverów) — patrz `docs/KNOWN_LIMITATIONS.md`.
+
 ### 2026-12-13 — etap 2: obrót, hierarchia, kopia poddrzewa, klasy VObów (w silniku)
 - Wtyczka natywna: `vob_info` zwraca wektory orientacji (`right`, `up`, `at`), rodzica oraz pola świateł, dźwięków, wyzwalaczy, moverów, kamer sekwencyjnych i obiektów interaktywnych.
 - Eksperyment `scripts/native/Invoke-Stage2Experiment.ps1` (NEWWORLD, kopia testowa): 74 sprawdzenia PASS w jednym przebiegu. Potwierdzono konwencję orientacji (wektory silnika = kolumny macierzy zapisanej offline), pozycje świata przy hierarchii i przepięciu, kopię poddrzewa z przesunięciem oraz wartości klas.

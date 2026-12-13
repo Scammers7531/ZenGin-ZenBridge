@@ -84,3 +84,36 @@ kontrolowanej kamery i danych geometrycznych (bbox VOba, rzutowanie na ekran); d
 - Zdecydować, czy metryka obrazu ma być oparta na obszarze przewidywanym z pozycji i wymiaru obiektu (wymaga rzutowania na ekran i bbox z wtyczki), czy pozostać przy weryfikacji strukturalnej i ocenie ręcznej.
 - Dodać do wtyczki bbox VOba.
 - Powtórzyć kopię testową od zera skryptem.
+
+## Etap 3: widok, rzut, wybór, raycast, bounding box (2026-12-13)
+
+Skrypt: `scripts/native/Invoke-Stage3Experiment.ps1` (kopia testowa, jeden zapis NEWWORLD z czterema VObami testowymi). Pomocniczo: `scripts/native/stage3_image_diff.py` (porównanie zrzutów ON/OFF z rzutem silnika). Wynik ostatniego przebiegu: `build/stage3/20261213-191107/result.json` — 39 sprawdzeń, 38 PASS, 1 FAIL (`image_projection_mapping`, patrz niżej).
+
+Nowe polecenia wtyczki (odczyt i sterowanie; wszystkie działają w wątku silnika):
+- `cam_own` — tworzy własny VOb kamery (uśpiony, bez AI, dodany do świata) i podpina go pod kamerę gry. Stary VOb gry nie jest usuwany. Wzór: AST-World-Editor `CEditCamera`.
+- `cam_info` — pozycja kamery (`GetCamPos`), wektor patrzenia obiektu kamery, FOV i viewport.
+- `cam_look px py pz tx ty tz` — ustawia VOb kamery w punkcie i kieruje patrzenie na cel, potem `Activate()`.
+- `project x y z` — rzut punktu świata na ekran: `camMatrix * p` (przestrzeń kamery), dopiero potem `zCCamera::Project`; zwraca `screen`, `depth`, `in_view`.
+- `pick px py maxdist` — wybór sceny pod pikselem (`PickScene`, raport `traceRayReport`).
+- `raycast ox oy oz dx dy dz flags` — promień `origin → origin+dir` (`TraceRayNearestHit`); długość `dir` to zasięg. Flagi z `zWorld.h` (domyślnie w skrypcie `164` = VOB_BBOX + STAT_POLY + POLY_NORMAL).
+- `pick_grid cols rows maxdist` — siatka pikseli po viewporcie; zlicza trafienia VObów (widoczność w sensie wyboru, nie renderowania).
+- `vob_bbox <nazwa>` — lokalny bounding box (`GetBBox3DLocal`) i osiem naroznikow w świecie.
+- `vob_place <nazwa> x y z` — ustawia pozycję VOba (test; wyłącza fizykę).
+- `vob_add_named x y z <źródło> <nazwa>` — nowy VOb z wizualizacją VOba o nazwie `<źródło>`, dodany do świata (rejestracja w bieżącym sektorze).
+- `shot` — od tej wersji renderuje dwie klatki przed kopią bufora przedniego (stabilność zrzutu: szum OFF/OFF2 = 0 px w przebiegu 191107).
+
+Co potwierdzono w silniku (`potwierdzone`, wynik 191107):
+- Kamera: `cam_look` + `cam_info` zgodne z zadaną pozycją (różnica 0,00004), po `cam_own`. Bez `cam_own` gra przesuwa kamerę między poleceniami (`camera_pose` FAIL, pozycja np. 30057, 4824, 5396 zamiast 37896, 6039, 32778).
+- Rzut: punkt na osi patrzenia kamery (C + 400·at) trafia w środek viewportu (800, 450). Punkty przed kamerą mają `depth > 0`.
+- Wybór po pikselu z rzutu zwraca właściwy VOb dla każdego z czterech obiektów testowych.
+- Raycast z kamery w kierunku VOba trafia ten VOb (cztery obiekty, dystans 362–380 jedn.).
+- Bounding box: osiem naroznikow w świecie zawiera środek VOba; rzut naroznikow daje ekranowy prostokąt, w którym leży rzut środka (cztery obiekty).
+- Zrzut bez menu i nakładek: `suppress_menu` nie wystarcza — menu i HUD są widokami ekranu. Potrzebne jest `screen_clear` (jak w regresji). Po nim zrzut pokazuje świat (plik `build/stage3/20261213-175339/shot.png`).
+
+Czego NIE potwierdzono:
+- **Mapowanie obrazu na rzut** (`image_projection_mapping`, FAIL). Nowe VOby z wizualizacją `OW_MISC_WALL_TORCH_01.3DS` nie zmieniają obrazu: różnica ON−OFF w oknach obiektów = 0 px. Wyniki pick i raycast są spójne, ale obiektów nie widać na zrzucie. Przyczyna nieustalona. Hipotezy (do zbadania): (a) własny VOb kamery nie jest zarejestrowany w sektorze BSP kamery; (b) wizualizacja torcha nie jest rysowana przy tej kamerze; (c) bufor zrzutu 1440×900 przy viewporcie 1600×900 (`Gothic.ini`), rozbieżność nieudokumentowana. Kontrola z kamerą gry (`-GameCamera`) nie była możliwa, bo gra przesuwa kamerę.
+- Zasłanianie: `pick_grid` liczy VOby, których nie widać na zrzucie (obiekty z pliku, przesunięte poza sektor, nadal są trafiane). Widoczność w sensie wyboru nie jest widocznością w renderze.
+
+Ograniczenia znalezione przy okazji:
+- Zapisana pozycja VOba po `vob_place` nie zawsze odpowiada żądanej (w przebiegach z fizyką różnica do kilkudziesięciu jednostek). Test używa odczytu `vob_info`, nie wartości żądanej.
+- Ciemna bryła w środku kadru (przebieg 175339): sondy `pick` w pikselach, które ją pokrywają, zwróciły geometrię statyczną bez nazwy VOba (odległości 567 i 1218 jedn.). Nie ustalono, czy to ta bryła, ani czy jest to geometria wizualna bez kolizji.

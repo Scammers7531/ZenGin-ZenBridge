@@ -19,6 +19,7 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -112,6 +113,9 @@ bool g_suppressMenu = false;
 // time-driven updates stop (same mechanism as SpacerNET_Union Spacer_Hooks.cpp
 // oCWorldTimer::Timer_Hook with theApp.holdTime). Used for deterministic screenshots.
 bool g_freezeWorldTimer = false;
+// Wlasny VOb kamery (uspiony, bez AI) i swiat, w ktorym zostal dodany. Wzor: AST-World-Editor CEditCamera.
+zCVob* g_ownCamVob = nullptr;
+oCWorld* g_ownCamWorld = nullptr;
 // VOb last created by vob_add (only this plugin's own test objects are ever removed).
 zCVob* g_addedVob = nullptr;
 
@@ -164,6 +168,43 @@ std::string CurrentWorldName() {
 }
 
 // Number of VOBs in the world's global tree (same walk as list_vobs). Engine thread only.
+// Pierwszy VOb o podanej nazwie silnika (przeszukiwanie drzewa globalVobTree jak w vob_info).
+zCVob* FindVobByName(oCWorld* world, const std::string& want) {
+  std::vector<zCTree<zCVob>*> stack;
+  if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+  while (!stack.empty()) {
+    zCTree<zCVob>* node = stack.back();
+    stack.pop_back();
+    for (zCTree<zCVob>* n = node; n; n = n->next) {
+      if (n->data) {
+        const char* nm = n->data->GetObjectName().ToChar();
+        if (nm && want == nm) return n->data;
+      }
+      if (n->firstChild) stack.push_back(n->firstChild);
+    }
+  }
+  return nullptr;
+}
+
+// Raport trafienia zCWorld (traceRayReport) jako fragment JSON: trafienie, VOb, punkt, normalna, odleglosc.
+std::string HitReportJson(oCWorld* world, const zVEC3& origin) {
+  const zTTraceRayReport& rep = world->traceRayReport;
+  std::string vobName;
+  if (rep.foundVob) {
+    const char* nm = rep.foundVob->GetObjectName().ToChar();
+    if (nm) vobName = nm;
+  }
+  const zVEC3& hp = rep.foundIntersection;
+  const zVEC3& hn = rep.foundPolyNormal;
+  const float dx = hp[0] - origin[0], dy = hp[1] - origin[1], dz = hp[2] - origin[2];
+  char buf[512];
+  std::snprintf(buf, sizeof(buf),
+                "\"hit\":%s,\"vob\":\"%s\",\"point\":[%.4f,%.4f,%.4f],\"normal\":[%.4f,%.4f,%.4f],\"distance\":%.4f",
+                rep.foundHit ? "true" : "false", vobName.c_str(), hp[0], hp[1], hp[2], hn[0], hn[1], hn[2],
+                std::sqrt(dx * dx + dy * dy + dz * dz));
+  return buf;
+}
+
 int CountWorldVobs(oCWorld* world) {
   int n = 0;
   std::vector<zCTree<zCVob>*> stack;
@@ -252,6 +293,31 @@ void ProcessCommandOnEngineThread() {
       g_inCommand = false;
       wsprintfA(resp, "{\"ok\":true,\"command\":\"render\",\"rendered\":true,\"render_frames\":%u}",
                 static_cast<unsigned>(g_frames));
+    }
+  } else if (cmd.rfind("vob_add_named ", 0) == 0) {
+    // vob_add_named <x> <y> <z> <zrodlo> <nowa_nazwa> : nowy VOb (dodany do swiata, czyli zarejestrowany w biezacym
+    // sektorze, jak vob_add_visual) z wizualizacja VOba o nazwie <zrodlo>. Bez fizyki, pozycja w swiecie.
+    float x = 0, y = 0, z = 0;
+    char srcBuf[256] = {};
+    char newBuf[256] = {};
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world || sscanf(cmd.c_str() + 14, "%f %f %f %255s %255s", &x, &y, &z, srcBuf, newBuf) != 5) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_add_named\",\"error\":\"no_world_or_bad_args\"}");
+    } else {
+      zCVob* src = FindVobByName(world, srcBuf);
+      zCVob* vob = dynamic_cast<zCVob*>(zCVob::_CreateNewInstance());
+      if (!src || !vob) {
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_add_named\",\"error\":\"source_or_create_failed\"}");
+      } else {
+        vob->SetVobName(newBuf);
+        world->AddVob(vob);
+        vob->SetPositionWorld(zVEC3(x, y, z));
+        zCVisual* visual = src->GetVisual();
+        if (visual) vob->SetVisual(visual);
+        vob->SetPhysicsEnabled(FALSE);
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"vob_add_named\",\"name\":\"%s\",\"visual_set\":%s}",
+                      newBuf, (visual && vob->GetVisual() == visual) ? "true" : "false");
+      }
     }
   } else if (cmd.rfind("vob_add_visual ", 0) == 0) {
     // vob_add_visual <x> <y> <z> <index> : new empty VOb at x y z that uses the visual of the VOb
@@ -433,6 +499,202 @@ void ProcessCommandOnEngineThread() {
                       "{\"ok\":true,\"command\":\"vob_rotate\",\"index\":%d,\"at_before\":[%.2f,%.2f,%.2f],\"at_after\":[%.2f,%.2f,%.2f]}",
                       index, at[0], at[1], at[2], after[0], after[1], after[2]);
       }
+    }
+  } else if (cmd == "cam_info") {
+    // Stan kamery gry: pozycja kamery, wektor patrzenia obiektu kamery, FOV i viewport (zCCamera, bez zmian).
+    zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
+    if (!cam) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"cam_info\",\"error\":\"no_camera\"}");
+    } else {
+      zVEC3 cp;
+      cam->GetCamPos(cp);
+      float fx = 0, fy = 0;
+      cam->GetFOV(fx, fy);
+      zVEC3 at(0, 0, 1);
+      if (cam->connectedVob) at = cam->connectedVob->GetAtVectorWorld();
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"cam_info\",\"pos\":[%.4f,%.4f,%.4f],\"at\":[%.5f,%.5f,%.5f],"
+                    "\"fov_x\":%.4f,\"fov_y\":%.4f,\"vp\":{\"xmin\":%d,\"ymin\":%d,\"xdim\":%d,\"ydim\":%d}}",
+                    cp[0], cp[1], cp[2], at[0], at[1], at[2], fx, fy,
+                    cam->vpData.xmin, cam->vpData.ymin, cam->vpData.xdim, cam->vpData.ydim);
+    }
+  } else if (cmd == "cam_own") {
+    // Tworzy wlasny VOb kamery (uspiony, bez AI, dodany do swiata) i podpina go pod kamere gry.
+    // Stary connectedVob gry nie jest usuwany. Bez tego gra nadpisuje pozycje kamery miedzy poleceniami.
+    zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!cam || !world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"cam_own\",\"error\":\"no_camera_or_world\"}");
+    } else {
+      if (!g_ownCamVob || g_ownCamWorld != world) {
+        zCVob* vob = new zCVob;
+        vob->SetVobName("ZB_CAMERA_VOB");
+        vob->SetSleeping(TRUE);
+        vob->SetAI(nullptr);
+        world->AddVob(vob);
+        g_ownCamVob = vob;
+        g_ownCamWorld = world;
+      }
+      cam->connectedVob = g_ownCamVob;
+      cam->Activate();
+      float px = 0, py = 0, pz = 0;
+      g_ownCamVob->GetPositionWorld(px, py, pz);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"cam_own\",\"pos\":[%.4f,%.4f,%.4f],\"active_is_game\":%s}",
+                    px, py, pz, (zCCamera::activeCam == cam) ? "true" : "false");
+    }
+  } else if (cmd.rfind("cam_look ", 0) == 0) {
+    // cam_look px py pz tx ty tz: ustawia obiekt kamery w punkcie (p) i kieruje wektor patrzenia na cel (t).
+    float px = 0, py = 0, pz = 0, tx = 0, ty = 0, tz = 0;
+    zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
+    if (!cam || !cam->connectedVob || sscanf(cmd.c_str() + 9, "%f %f %f %f %f %f", &px, &py, &pz, &tx, &ty, &tz) != 6) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"cam_look\",\"error\":\"no_camera_vob_or_bad_args\"}");
+    } else {
+      float dx = tx - px, dy = ty - py, dz = tz - pz;
+      const float len = std::sqrt(dx * dx + dy * dy + dz * dz);
+      if (len < 1e-6f) {
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"cam_look\",\"error\":\"target_equals_position\"}");
+      } else {
+        zCVob* cv = cam->connectedVob;
+        cv->SetPositionWorld(zVEC3(px, py, pz));
+        cv->SetHeadingAtWorld(zVEC3(dx / len, dy / len, dz / len));
+        cam->Activate();
+        zVEC3 at = cv->GetAtVectorWorld();
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"cam_look\",\"at\":[%.5f,%.5f,%.5f]}", at[0], at[1], at[2]);
+      }
+    }
+  } else if (cmd.rfind("project ", 0) == 0) {
+    // project x y z: rzut punktu swiata na ekran (zCCamera::Project) i glebokosc wzgledem kierunku kamery.
+    float x = 0, y = 0, z = 0;
+    zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
+    if (!cam || sscanf(cmd.c_str() + 8, "%f %f %f", &x, &y, &z) != 3) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"project\",\"error\":\"no_camera_or_bad_args\"}");
+    } else {
+      // Jak helper GetProjection z z3d.h: punkt swiata -> przestrzen kamery (camMatrix), dopiero potem Project.
+      // Project przyjmuje punkt w przestrzeni kamery, a nie w swiecie.
+      cam->Activate();
+      zVEC3 p(x, y, z);
+      zVEC3 vec = cam->camMatrix * p;
+      float sx = 0, sy = 0;
+      if (vec[2] > 0) cam->Project(&vec, sx, sy);
+      const float depth = vec[2];
+      const bool inView = depth > 0 && sx >= cam->vpData.xmin && sx < cam->vpData.xmin + cam->vpData.xdim &&
+                          sy >= cam->vpData.ymin && sy < cam->vpData.ymin + cam->vpData.ydim;
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"project\",\"screen\":[%.3f,%.3f],\"depth\":%.4f,\"in_view\":%s}",
+                    sx, sy, depth, inView ? "true" : "false");
+    }
+  } else if (cmd.rfind("pick ", 0) == 0) {
+    // pick px py maxdist: wybor sceny pod pikselem (zCWorld::PickScene: VOby z wizualizacja i geometria).
+    int px = 0, py = 0;
+    float maxd = 0;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
+    if (!world || !cam || sscanf(cmd.c_str() + 5, "%d %d %f", &px, &py, &maxd) != 3) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"pick\",\"error\":\"no_world_or_bad_args\"}");
+    } else {
+      world->PickScene(*cam, px, py, maxd);
+      zVEC3 cp;
+      cam->GetCamPos(cp);
+      std::string body = HitReportJson(world, cp);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"pick\",\"pixel\":[%d,%d],%s}", px, py, body.c_str());
+    }
+  } else if (cmd.rfind("raycast ", 0) == 0) {
+    // raycast ox oy oz dx dy dz flags: promien origin -> origin+dir (zCWorld::TraceRayNearestHit, bez listy ignorowanych).
+    // Dlugosc wektora dir jest zasiegiem promienia, dlatego dir nie jest normalizowany.
+    float ox = 0, oy = 0, oz = 0, dx = 0, dy = 0, dz = 0;
+    int flags = 0;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world || sscanf(cmd.c_str() + 8, "%f %f %f %f %f %f %d", &ox, &oy, &oz, &dx, &dy, &dz, &flags) != 7) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"raycast\",\"error\":\"no_world_or_bad_args\"}");
+    } else {
+      const float len = std::sqrt(dx * dx + dy * dy + dz * dz);
+      if (len < 1e-9f) {
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"raycast\",\"error\":\"zero_direction\"}");
+      } else {
+        zVEC3 origin(ox, oy, oz);
+        world->TraceRayNearestHit(origin, zVEC3(dx, dy, dz), static_cast<zCArray<zCVob*> const*>(nullptr), flags);
+        std::string body = HitReportJson(world, origin);
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"raycast\",%s}", body.c_str());
+      }
+    }
+  } else if (cmd.rfind("pick_grid ", 0) == 0) {
+    // pick_grid cols rows maxdist: siatka pikseli po viewporcie; zlicza, ile razy trafiono kazdy VOb (identyfikacja widocznych).
+    int cols = 0, rows = 0;
+    float maxd = 0;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
+    if (!world || !cam || sscanf(cmd.c_str() + 10, "%d %d %f", &cols, &rows, &maxd) != 3 || cols < 1 || rows < 1 || cols * rows > 65536) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"pick_grid\",\"error\":\"no_world_or_bad_args\"}");
+    } else {
+      std::map<std::string, int> counts;
+      int empty = 0;
+      for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c < cols; ++c) {
+          const int px = cam->vpData.xmin + (2 * c + 1) * cam->vpData.xdim / (2 * cols);
+          const int py = cam->vpData.ymin + (2 * r + 1) * cam->vpData.ydim / (2 * rows);
+          world->PickScene(*cam, px, py, maxd);
+          if (world->traceRayReport.foundVob) {
+            const char* nm = world->traceRayReport.foundVob->GetObjectName().ToChar();
+            counts[nm ? nm : ""] += 1;
+          } else {
+            empty += 1;
+          }
+        }
+      }
+      std::string list;
+      for (auto const& kv : counts) {
+        char item[256];
+        std::snprintf(item, sizeof(item), "%s{\"vob\":\"%s\",\"hits\":%d}", list.empty() ? "" : ",", kv.first.c_str(), kv.second);
+        list += item;
+      }
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"pick_grid\",\"samples\":%d,\"empty\":%d,\"vobs\":[%s]}",
+                    cols * rows, empty, list.c_str());
+    }
+  } else if (cmd.rfind("vob_place ", 0) == 0) {
+    // vob_place <nazwa> x y z : ustawia pozycje swiata VOba wskazanego nazwa (do testow widocznosci).
+    char nameBuf[256] = {};
+    float x = 0, y = 0, z = 0;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world || sscanf(cmd.c_str() + 10, "%255s %f %f %f", nameBuf, &x, &y, &z) != 4) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_place\",\"error\":\"no_world_or_bad_args\"}");
+    } else {
+      zCVob* vob = FindVobByName(world, nameBuf);
+      if (!vob) {
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_place\",\"error\":\"vob_not_found\"}");
+      } else {
+        vob->SetPhysicsEnabled(FALSE);  // bez fizyki VOb nie opada w trakcie testu (grawitacja zmieniala pozycje)
+        vob->SetPositionWorld(zVEC3(x, y, z));
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"vob_place\",\"name\":\"%s\"}", nameBuf);
+      }
+    }
+  } else if (cmd.rfind("vob_bbox ", 0) == 0) {
+    // vob_bbox <name>: lokalny bounding box VOba (GetBBox3DLocal) i jego osiem naroznikow w swiecie.
+    const std::string want = cmd.substr(9);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCVob* vob = world ? FindVobByName(world, want) : nullptr;
+    if (!vob) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"vob_bbox\",\"found\":false,\"name\":\"%s\"}", want.c_str());
+    } else {
+      zTBBox3D bb = vob->GetBBox3DLocal();
+      zVEC3 origin;
+      vob->GetPositionWorld(origin[0], origin[1], origin[2]);
+      zVEC3 rx = vob->GetRightVectorWorld(), ry = vob->GetUpVectorWorld(), rz = vob->GetAtVectorWorld();
+      std::string corners;
+      for (int i = 0; i < 8; ++i) {
+        const float lx = (i & 1) ? bb.maxs[0] : bb.mins[0];
+        const float ly = (i & 2) ? bb.maxs[1] : bb.mins[1];
+        const float lz = (i & 4) ? bb.maxs[2] : bb.mins[2];
+        char item[160];
+        std::snprintf(item, sizeof(item), "%s[%.4f,%.4f,%.4f]", i ? "," : "",
+                      origin[0] + rx[0] * lx + ry[0] * ly + rz[0] * lz,
+                      origin[1] + rx[1] * lx + ry[1] * ly + rz[1] * lz,
+                      origin[2] + rx[2] * lx + ry[2] * ly + rz[2] * lz);
+        corners += item;
+      }
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"vob_bbox\",\"found\":true,\"name\":\"%s\",\"pos\":[%.4f,%.4f,%.4f],"
+                    "\"local_mins\":[%.4f,%.4f,%.4f],\"local_maxs\":[%.4f,%.4f,%.4f],\"corners_world\":[%s]}",
+                    want.c_str(), origin[0], origin[1], origin[2], bb.mins[0], bb.mins[1], bb.mins[2],
+                    bb.maxs[0], bb.maxs[1], bb.maxs[2], corners.c_str());
     }
   } else if (cmd == "camera_matrix") {
     // Writes camMatrix of zCCamera::activeCam and of the game camera (ogame->GetCamera()) to
@@ -869,6 +1131,9 @@ void ProcessCommandOnEngineThread() {
       wsprintfA(resp, "{\"ok\":false,\"command\":\"shot\",\"error\":\"no_world_or_camera\"}");
     } else {
       g_inCommand = true;
+      // Dwie klatki przed kopia bufora przedniego: przy podwojnym buforowaniu pierwsza kopia moze byc poprzednia klatka.
+      game->Render();
+      game->RenderBlit();
       game->Render();
       game->RenderBlit();
       const std::string err = CaptureFrontBufferTga(file);

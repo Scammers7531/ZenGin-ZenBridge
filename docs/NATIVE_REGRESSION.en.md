@@ -84,3 +84,36 @@ controlled camera and geometry data (VOb bbox, projection to screen); until then
 - Decide whether the image metric should use a region predicted from the object's position and size (needs projection to screen and a bbox from the plugin), or stay with structural checks and manual review.
 - Add the VOb bounding box to the plugin response.
 - Rebuild the test copy from scratch with the script.
+
+## Stage 3: view, projection, picking, raycast, bounding box (2026-12-13)
+
+Script: `scripts/native/Invoke-Stage3Experiment.ps1` (test copy, one NEWWORLD save with four test VObs). Helper: `scripts/native/stage3_image_diff.py` (compares ON/OFF screenshots with the engine projection). Result of the last run: `build/stage3/20261213-191107/result.json` — 39 checks, 38 PASS, 1 FAIL (`image_projection_mapping`, see below).
+
+New plugin commands (all run on the engine thread):
+- `cam_own` — creates an own camera VOb (sleeping, no AI, added to the world) and connects the game camera to it. The old game VOb is not removed. Pattern: AST-World-Editor `CEditCamera`.
+- `cam_info` — camera position (`GetCamPos`), the camera VOb's at-vector, FOV and viewport.
+- `cam_look px py pz tx ty tz` — places the camera VOb and points it at the target, then `Activate()`.
+- `project x y z` — world point to screen: `camMatrix * p` (camera space) first, then `zCCamera::Project`; returns `screen`, `depth`, `in_view`.
+- `pick px py maxdist` — scene pick under a pixel (`PickScene`, `traceRayReport`).
+- `raycast ox oy oz dx dy dz flags` — ray `origin → origin+dir` (`TraceRayNearestHit`); the length of `dir` is the range. Flags from `zWorld.h` (the script uses `164` = VOB_BBOX + STAT_POLY + POLY_NORMAL).
+- `pick_grid cols rows maxdist` — pixel grid over the viewport; counts VOb picks (visibility in the picking sense, not in rendering).
+- `vob_bbox <name>` — local bounding box (`GetBBox3DLocal`) and its eight corners in the world.
+- `vob_place <name> x y z` — sets a VOb position (test helper; disables physics).
+- `vob_add_named x y z <source> <name>` — new VOb with the visual of the VOb named `<source>`, added to the world (registered in the current sector).
+- `shot` — now renders two frames before copying the front buffer (screenshot stability: OFF/OFF2 noise = 0 px in run 191107).
+
+Confirmed in the engine (`confirmed`, run 191107):
+- Camera: `cam_look` + `cam_info` match the requested position (difference 0.00004) after `cam_own`. Without `cam_own` the game moves the camera between commands (`camera_pose` FAIL, e.g. position 30057, 4824, 5396 instead of 37896, 6039, 32778).
+- Projection: a point on the camera's view axis (C + 400·at) lands at the viewport centre (800, 450). Points in front of the camera have `depth > 0`.
+- Picking a pixel from the projection returns the correct VOb for each of the four test objects.
+- Raycast from the camera towards a VOb hits that VOb (four objects, distance 362–380 units).
+- Bounding box: the eight corners in the world contain the VOb centre; projected corners give a screen rectangle that contains the projected centre (four objects).
+- Clean screenshot: `suppress_menu` alone is not enough — the menu and HUD are screen views. `screen_clear` is needed (as in the regression). After it the screenshot shows the world (`build/stage3/20261213-175339/shot.png`).
+
+Not confirmed:
+- **Image-to-projection mapping** (`image_projection_mapping`, FAIL). The new VObs with the `OW_MISC_WALL_TORCH_01.3DS` visual do not change the image: ON−OFF difference inside the object windows = 0 px. Picking and raycast results are consistent, but the objects are not visible in the screenshot. Cause not established. Hypotheses to test: (a) the own camera VOb is not registered in the camera's BSP sector; (b) the torch visual is not drawn from this camera; (c) the screenshot buffer is 1440×900 while the viewport is 1600×900 (`Gothic.ini`), a mismatch that is not documented. A control run with the game camera (`-GameCamera`) was not possible because the game moves the camera.
+- Occlusion: `pick_grid` counts VObs that are not visible in the screenshot (objects from the file, moved outside their sector, are still picked). Picking visibility is not render visibility.
+
+Other limitations found:
+- The stored position after `vob_place` does not always equal the requested one (differences of tens of units in runs with physics). The test uses the `vob_info` read-back, not the requested value.
+- A dark mass in the centre of one frame (run 175339): `pick` probes at pixels it covers returned static geometry without a VOb name (distances 567 and 1218 units). Not established whether that is this mass, or whether it is visual-only geometry without collision.

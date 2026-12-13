@@ -6,6 +6,14 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — stage 3: view, projection, picking, raycast, bounding box (in the engine; image mapping open)
+- `duplicate_object`: the default keeps the names unchanged (`name_mode: keep`); new optional modes `unique` (`NAME_1`...), `prefix` (`name_prefix` + name) and `map` (explicit `name_map`); name conflicts return `name_conflict` before the world changes. `remap_references: true` rewrites internal text references in the copied subtree (for example a trigger's `target`). Test `duplicate_object naming modes and reference remapping inside the copied subtree`. Full offline suite: 99/99 PASS (43060 assertions).
+- Native plugin: `cam_own`, `cam_info`, `cam_look`, `project`, `pick`, `raycast`, `pick_grid`, `vob_bbox`, `vob_place`, `vob_add_named`. `project` now transforms the point with `camMatrix` before `zCCamera::Project` (a bug found by the experiment: the earlier projection returned meaningless values).
+- Screenshot (`shot`): two frames are rendered before the front-buffer copy (stability); a clean image also needs `screen_clear` (blocking the menu alone is not enough).
+- Experiment `scripts/native/Invoke-Stage3Experiment.ps1` (test copy of NEWWORLD): 39 checks, 38 PASS. One FAIL: `image_projection_mapping` — the new VObs with a visual do not change the screenshot (cause not established; details in `docs/NATIVE_REGRESSION.en.md`).
+- Disk: free space on C: fell below 5 GB (4.38 GB after removing superseded saves and screenshots from working runs, through `DO_USUNIECIA`).
+- Open: model preview (not started); reading classes without declarations (fog, particle controller, mover controller) — see `docs/KNOWN_LIMITATIONS.md`.
+
 ### 2026-12-13 — stage 2: rotation, hierarchy, subtree copy, VOb classes (in the engine)
 - Native plugin: `vob_info` returns orientation vectors (`right`, `up`, `at`), the parent, and fields for lights, sounds, triggers, movers, cutscene cameras and interactive objects.
 - Experiment `scripts/native/Invoke-Stage2Experiment.ps1` (NEWWORLD, test copy): 74 checks PASS in one run. Confirmed the orientation convention (engine vectors = columns of the matrix written offline), world positions under hierarchy and reparent, subtree copy with offset, and class field values.

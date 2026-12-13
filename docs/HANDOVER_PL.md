@@ -306,3 +306,36 @@ Dla klas z listy nieobjętych odczytem zapis i ponowny odczyt offline działają
 **Gospodarka dyskiem:** wolne miejsce na C: 4,9 GB; usunięto dwa pośrednie zapisy (przez `DO_USUNIECIA`, po weryfikacji, że są odtwarzalne).
 
 **Następny krok:** decyzja właściciela o sposobie odczytu klas bez deklaracji (ręczne przesunięcia z analizy binarnej Gothica albo rozszerzenie nagłówków). Etap 3 (podgląd świata dla agentów) nie został rozpoczęty.
+
+## 19. Etap 3 (widok, rzut, wybór, raycast, bounding box), stan na 2026-12-13
+
+**Potwierdzone w silniku** (Gothic II NK, kopia testowa, jeden zapis NEWWORLD z czterema VObami testowymi; wynik `build/stage3/20261213-191107/result.json`, 39 sprawdzeń: 38 PASS, 1 FAIL; skrypt `scripts/native/Invoke-Stage3Experiment.ps1`):
+- **Kamera swobodna**: `cam_own` (własny VOb kamery, uśpiony, bez AI, wzór AST-World-Editor) + `cam_look` + `cam_info`; pozycja zgodna z zadaną (różnica 0,00004). Bez `cam_own` gra przesuwa kamerę między poleceniami.
+- **Rzutowanie świat → ekran**: `project` przelicza punkt przez `camMatrix` (przestrzeń kamery), dopiero potem `zCCamera::Project`. Punkt na osi widzenia wypada w środku viewportu (800, 450). Ustalenie z helpera `GetProjection` w `z3d.h`.
+- **Wybór po pikselu**: `pick` zwraca właściwy VOb dla każdego z czterech obiektów testowych (rzut → wybór, zgodne).
+- **Raycast z geometrią i VObami**: `raycast` z flagami `164` (VOB_BBOX, STAT_POLY, POLY_NORMAL) trafia właściwy VOb (dystans 362–380). Długość wektora kierunku to zasięg promienia.
+- **Bounding box**: `vob_bbox` daje osiem naroznikow w świecie; środek VOba w środku bboxa; rzut naroznikow daje prostokąt ekranowy zawierający rzut środka (4 obiekty).
+- **Czysty obraz**: `suppress_menu` nie wystarcza; menu i HUD są widokami ekranu, potrzebne `screen_clear`. Zrzut (`build/stage3/20261213-175339/shot.png`) pokazuje świat bez menu i nakładek.
+- **Stabilność zrzutu**: `shot` renderuje dwie klatki przed kopią bufora przedniego; szum między zrzutami bez zmian = 0 px.
+- **Widoczność w wyborze** (`pick_grid`, 57600 próbek): liczy VObjy trafiane w siatce. To nie jest widoczność w renderze (patrz niżej).
+
+**Nie potwierdzone (FAIL):**
+- **Mapowanie obrazu na rzut** (`image_projection_mapping`): nowe VOby z wizualizacją `OW_MISC_WALL_TORCH_01.3DS` nie zmieniają zrzutu (różnica ON−OFF w oknach obiektów = 0 px), choć wybór i raycast je trafiają. Przyczyna nieustalona. Hipotezy: (a) własny VOb kamery nie jest zarejestrowany w sektorze BSP; (b) wizualizacja nie jest rysowana z tej kamery; (c) bufor zrzutu 1440×900 przy viewporcie 1600×900. Kontroli z kamerą gry nie da się wykonać, bo gra przesuwa kamerę. To jest pierwszy punkt do wyjaśnienia w Etapie 3 przed dalszymi testami obrazu.
+
+**Ustalenia techniczne** (do zapamiętania):
+- `zCCamera::Project` przyjmuje punkt w przestrzeni kamery; wynik to współrzędne pikselowe viewportu.
+- `zCCamera::Project` i `PickScene` przy VObach przeniesionych przez `SetPositionWorld` nie zmieniają sektora rejestracji VOba: VOb wczytany z pliku przesunięty poza swój sektor nie był rysowany (hipoteza, nie potwierdzone).
+- `vob_add_named` (nowy VOb z wizualizacją źródła, dodany do świata) — tego samego rodzaju obiekty dodane przez `vob_in_front` w regresji były rysowane; różnicę przyczyny nie ustalono.
+- Zapisana pozycja VOba po `vob_place` nie zawsze jest żądaną (różnica do kilkudziesięciu jednostek przy fizyce); test korzysta z odczytu `vob_info`.
+
+**Duplicate_object (zamknięcie ustalenia z etapu 2):** domyślne zachowanie nazw bez zmian; tryby `unique`, `prefix`, `map` i `remap_references` zaimplementowane w `src/offline/world_session.cc` i `command_api.cc`, test `duplicate_object naming modes and reference remapping inside the copied subtree`, pełny zestaw offline 99/99 PASS (43060 asercji). Opis w `docs/COMMANDS_OFFLINE.md`.
+
+**Gospodarka dyskiem:** wolne miejsce na C: poniżej 5 GB (4,38 GB) po usunięciu 24 zapisów i 49 zrzutów z przebiegów roboczych (przez `DO_USUNIECIA`, po sprawdzeniu nazw). Zachowano dowody: `result.json` każdego przebiegu, zapis i zrzuty z przebiegu 191107 oraz zrzuty 174851 (menu) i 175339 (czysty świat).
+
+**Nie rozpoczęte / otwarte:**
+- Podgląd modeli (Etap 3, element priorytetu: podgląd modeli) — nie zrobiono.
+- Odczyt klas bez deklaracji w nagłówkach (mgła, kontroler cząsteczek, kontroler moverów, klatki kamery, flagi świateł) — patrz sekcja 18 i `docs/KNOWN_LIMITATIONS.md`.
+- Testy funkcjonalne triggerów, moverów, kamer (sama zawartość pól nie wystarcza).
+- Etap 4 (geometria, materiały, kompilacja, ostrzeżenie ZenKit `Mesh: 1 bytes overflowed in section b020`) i Etap 5 — nie rozpoczęte.
+
+**Następny krok:** zbadać, dlaczego nowe VOby z wizualizacją nie są rysowane (test z kamerą gry przez inny mechanizm lub próbą `vob_in_front` z wizualizacją oCMobDoor z regresji; porównanie sektorów). Dopóki mapowanie obrazu nie jest potwierdzone, ograniczać się do deklaracji „rzut i wybór potwierdzone w silniku”.

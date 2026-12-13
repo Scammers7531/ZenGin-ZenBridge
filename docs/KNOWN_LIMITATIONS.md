@@ -34,3 +34,14 @@ Stan na 2026-12-12 (koniec etapu chmurowego). Najważniejsze i aktualne: [HANDOV
 - Klatki kamery (`VCameraTrajectoryFrame`): pola istnieją, odczyt listy klatek nie jest zaimplementowany.
 - Flagi świateł statycznego i dynamicznego nie są jeszcze sprawdzane w silniku.
 - `duplicate_object` zachowuje nazwę źródła; kopie wymagają ręcznej zmiany nazwy.
+
+## Etap 3: widok, rzut, wybór i obraz (2026-12-13)
+
+- **Obiekty z wizualizacją nie są rysowane na zrzucie** (`OW_MISC_WALL_TORCH_01.3DS`, nowe VOby z `vob_add_named`): różnica ON−OFF = 0 px. Wybór i raycast je trafiają. Przyczyna nieustalona (hipotezy w `docs/HANDOVER_PL.md` §19). Obraz nie może jeszcze służyć jako potwierdzenie rzutu.
+- **Bufor zrzutu 1440×900** przy viewporcie 1600×900 (`Gothic.ini`: `zVidResFullscreenX=1600`). Rozbieżność nieudokumentowana; mapowanie piksel-w-piksel nie jest potwierdzone.
+- **`pick_grid` nie jest widocznością w renderze**: liczy VObjy trafiane w siatce, także nierysowane.
+- **Gra przesuwa kamerę między poleceniami** bez `cam_own`; kamery nie da się ustawić w kontroli z kamerą gry.
+- **Pozycja po `vob_place` może różnić się od żądanej** (do kilkudziesięciu jednostek w przebiegach z fizyką); test czyta pozycję przez `vob_info`.
+- **Geometria wizualna bez kolizji** w kadrze nie jest wykrywana przez `pick`/`raycast` (nie potwierdzone, czy dotyczy bryły w przebiegu 175339).
+- **Raycast**: długość wektora kierunku jest zasięgiem; wywołanie z wektorem jednostkowym daje trafienie tylko w odległości 1 jednostki.
+- **Odczyt klas bez deklaracji** w nagłówkach Addon (mgła, kontroler cząsteczek, kontroler moverów, klatki kamery) — bez zmian względem etapu 2.

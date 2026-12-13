@@ -180,3 +180,36 @@ Mirror of HANDOVER_PL.md §18 (the Polish text is authoritative).
 **Not confirmed in the engine** (no declarations in the Gothic API Addon headers): fog zone and far-plane zone, particle effect controller (`zCPFController`), mover controller (`VMoverController`), camera trajectory frames (list not read), static/dynamic light flags, `VSoundDaytime`, zone music (partly). Offline save and re-read work for these, but that is not engine confirmation.
 
 **Next step:** owner decision on reading classes without declarations (manual offsets from binary analysis, or extended headers). Stage 3 (agent world preview) not started.
+
+## 19. Stage 3 (view, projection, picking, raycast, bounding box), status 2026-12-13
+
+**Confirmed in the engine** (Gothic II NK, test copy, one NEWWORLD save with four test VObs; result `build/stage3/20261213-191107/result.json`, 39 checks: 38 PASS, 1 FAIL; script `scripts/native/Invoke-Stage3Experiment.ps1`):
+- **Free camera**: `cam_own` (own sleeping camera VOb without AI, pattern from AST-World-Editor) + `cam_look` + `cam_info`; the position matches the request (difference 0.00004). Without `cam_own` the game moves the camera between commands.
+- **World to screen projection**: `project` transforms the point with `camMatrix` (camera space) before `zCCamera::Project`. A point on the view axis lands at the viewport centre (800, 450). Source: the `GetProjection` helper in `z3d.h`.
+- **Picking a pixel**: `pick` returns the correct VOb for each of the four test objects (projection and picking agree).
+- **Raycast against geometry and VObs**: `raycast` with flags `164` (VOB_BBOX, STAT_POLY, POLY_NORMAL) hits the correct VOb (distance 362–380). The length of the direction vector is the ray range.
+- **Bounding box**: `vob_bbox` gives eight corners in the world; the VOb centre lies inside the box; the projected corners form a screen rectangle that contains the projected centre (4 objects).
+- **Clean image**: `suppress_menu` alone is not enough; the menu and HUD are screen views, so `screen_clear` is needed. The screenshot (`build/stage3/20261213-175339/shot.png`) shows the world without menu or overlays.
+- **Screenshot stability**: `shot` renders two frames before copying the front buffer; the noise between unchanged screenshots is 0 px.
+- **Visibility by picking** (`pick_grid`, 57600 samples): counts VObs hit by the grid. This is not render visibility (see below).
+
+**Not confirmed (FAIL):**
+- **Image to projection mapping** (`image_projection_mapping`): the new VObs with the `OW_MISC_WALL_TORCH_01.3DS` visual do not change the screenshot (ON−OFF difference inside the object windows = 0 px), although picking and raycast hit them. Cause not established. Hypotheses: (a) the own camera VOb is not registered in the BSP sector; (b) the visual is not drawn from this camera; (c) the screenshot buffer is 1440×900 while the viewport is 1600×900. A control run with the game camera is impossible because the game moves the camera. This is the first point to resolve in Stage 3 before further image tests.
+
+**Technical findings** (to keep):
+- `zCCamera::Project` takes a point in camera space; the output is viewport pixel coordinates.
+- A VOb loaded from the file and moved with `SetPositionWorld` stayed in its original sector; it was not drawn once moved outside it (hypothesis, not confirmed).
+- `vob_add_named` (new VOb with the source visual, added to the world): VObs added by `vob_in_front` in the regression were drawn; the reason for the difference is not established.
+- The stored position after `vob_place` does not always equal the requested one (differences of tens of units with physics); the test reads back with `vob_info`.
+
+**Duplicate_object (closing the Stage 2 finding):** the default keeps names unchanged; the `unique`, `prefix`, `map` and `remap_references` options are implemented in `src/offline/world_session.cc` and `command_api.cc`; test `duplicate_object naming modes and reference remapping inside the copied subtree`; full offline suite 99/99 PASS (43060 assertions). Described in `docs/COMMANDS_OFFLINE.md` (Polish only).
+
+**Disk:** free space on C: is below 5 GB (4.38 GB) after deleting 24 saves and 49 screenshots from working runs (through `DO_USUNIECIA`, after checking names). Evidence kept: `result.json` of each run, the save and screenshots of run 191107, and screenshots 174851 (menu) and 175339 (clean world).
+
+**Not started / open:**
+- Model preview (Stage 3 priority) — not done.
+- Reading classes without declarations (fog, particle controller, mover controller, camera keyframes, light flags) — see section 18 and `docs/KNOWN_LIMITATIONS.md`.
+- Functional tests of triggers, movers and cameras (field values alone are not enough).
+- Stage 4 (geometry, materials, compilation, ZenKit warning `Mesh: 1 bytes overflowed in section b020`) and Stage 5 — not started.
+
+**Next step:** find out why new VObs with a visual are not drawn (a test with the game camera through another mechanism, or `vob_in_front` with the oCMobDoor visual from the regression, and a sector comparison). Until the image mapping is confirmed, state only "projection and picking confirmed in the engine".
