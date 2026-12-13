@@ -17,13 +17,15 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 - [ ] A6. Weryfikacja mapowania obrazu na kilku pozycjach kamery i rozdzielczościach (dziś: jedna poza, 1600×900).
 
 ### B. Testy funkcjonalne obiektów (etap 2)
-- [ ] B1. Światło: flaga `on` dociera do silnika (archiwum `vob:15741`: `turnedOn` 1 w zapisie base, 0 w mod; zasięg 700). Efekt na obraz nierozstrzygnięty: zrzuty bardzo ciemne, kamera w nieoświetlonej geometrii, różnica base/mod zerowa. Do zrobienia: poza kamery patrząca na oświetlony fragment (CHANGELOG 2026-12-13).
+- [ ] B1. Światło: flaga `on` dociera do silnika (archiwum `vob:15741`). Efekt na obraz NIEROZSTRZYGNIĘTY i ZABLOKOWANY: wszystkie zrzuty są jednolite (CHANGELOG 2026-12-13, korekta). Potrzebny działający zrzut sceny, najlepiej ustalenie, dlaczego przedni bufor nie zawiera klatki.
 - [x] B2. Aktywacja triggerów — potwierdzone w grze: licznik roboczy `countCanBeActivated` 1→0, blokada ponownej aktywacji (`next_time_triggerable` 2600), sygnał do celu (mover 2→1→0). Odczyt maksimum (`numCanBeActivated`) nie jest licznikiem (CHANGELOG 2026-12-13).
 - [x] B3. Ruch moverów między klatkami — potwierdzone w grze (`mover_state`, `mover_trigger`; stan 2→1→0, klatka 0→1; CHANGELOG 2026-12-13).
 - [x] B4. Odtwarzanie kamer fabularnych — start i odtwarzanie do końca potwierdzone (`TIMEDEMO`, 0–30 s): pozycja kamery to splajn Hermite przez klatki kluczowe w zegarze `act_time_cam`, błąd średni 0,04 j., maks. 0,11 j. (CHANGELOG 2026-12-13).
 - [x] B5. Dźwięki i efekty cząsteczkowe (PFX) — emisja PFX po wyzwalaczu (35→545 cząsteczek w 6 s); dźwięk otoczenia gra w zasięgu gracza (`OW_WINDCAVE3`: `is_running` 1 w 8 próbkach); poza zasięgiem nie gra. Zatrzymanie efektu (`kill_when_done`) nie testowano (CHANGELOG 2026-12-13).
-- [ ] B6. Interakcje z obiektami — zmiana stanu koła `oCMobWheel` przez silnik potwierdzona (`mob_set_state_at`: stan 0→1 utrzymany; mover 2→1→0); do zrobienia: rozdzielić wpływ skryptu `on_state_change` i testować użycie przez NPC (`in_use`, animacja) (CHANGELOG 2026-12-13).
+- [ ] B6. Interakcje z obiektami — zmiana stanu koła przez silnik potwierdzona (stan 0→1; mover 2→1→0). Rozdzielenie skryptu: ruch movera NIE wymaga `on_state_change_function` (kopia z pustą funkcją, `Invoke-MobFunctionalTest.ps1 -NoOnStateScript`). Otwarte: użycie przez NPC (`in_use`, animacja).
 - [x] B7. Ogólny odczyt właściwości przez mechanizm archiwizacji silnika — `vob_archive_at` (zCArchiverGeneric, ASCII_PROPS) zwraca właściwości zgodne z offline dla światła (zasięg 250 i 350, pozycja do 4·10⁻⁵ j.), dźwięku (promień 3000, głośność 80) i kamery fabularnej (totalTime 30). Pokrycie wszystkich klas: etap 5 (CHANGELOG 2026-12-13).
+- [x] B8. Obracanie obiektu i orientacja w silniku (etap 2, punkt 1) — `rotate_object` offline (90° wokół Y) zgodne z `trafoOSToWSRot` z archiwum silnika (różnica 0; `Invoke-RotationFunctionalTest.ps1`; CHANGELOG 2026-12-13).
+- [~] B9. Hierarchia VObów (etap 2, punkt 2) — `reparent_object` jednego dziecka potwierdzone w silniku (rodzic i pozycja świata; `Invoke-HierarchyFunctionalTest.ps1`). Otwarte: kopiowanie całych poddrzew, prefabrykaty, strefy (zony).
 
 ### C. Praktyczny interfejs dla agentów (etap 5)
 - [ ] C1. Ujednolicenie obsługi backendu offline i natywnego za jednym interfejsem.

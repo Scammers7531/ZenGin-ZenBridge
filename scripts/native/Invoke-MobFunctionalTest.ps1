@@ -14,7 +14,11 @@ param(
     [int]$StartTimeoutSec = 900,
     [int]$CommandTimeoutSec = 180,
     [double]$SampleSec = 6,
-    [double]$SampleStepSec = 0.5
+    [double]$SampleStepSec = 0.5,
+    # Wariant bez skryptu zmiany stanu: w kopii zapisu (offline) on_state_change_function = '' dla MobId.
+    # Odroznia ruch movera wywolany przez skrypt od ruchu wynikajacego z samej zmiany stanu.
+    [switch]$NoOnStateScript,
+    [string]$MobId = 'vob:15685'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,6 +42,28 @@ New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
 if (-not (Test-Path -LiteralPath $exe)) { throw "Brak $exe" }
 if (-not (Test-Path -LiteralPath $pluginBuilt)) { throw "Brak wtyczki $pluginBuilt" }
 if (-not (Test-Path -LiteralPath $sourcePath)) { throw "Brak swiata $sourcePath" }
+
+if ($NoOnStateScript) {
+    . (Join-Path $root 'scripts\offline\OfflineClient.ps1')
+    $saveDir = Join-Path $root "sandbox\save-test\mob-noscript\$stamp"
+    New-Item -ItemType Directory -Force -Path $saveDir | Out-Null
+    $client = New-OfflineClient -Root $root
+    try {
+        $s = (Invoke-Offline $client 'open_world' @{ path = $sourcePath }).session
+        Invoke-Offline $client 'begin_edit' @{ session = $s } | Out-Null
+        Invoke-Offline $client 'set_property' @{ session = $s; id = $MobId; field = 'on_state_change_function'; value = '' } | Out-Null
+        Invoke-Offline $client 'commit_edit' @{ session = $s } | Out-Null
+        $out = Join-Path $saveDir 'NEWWORLD_MOB_NOSCRIPT.ZEN'
+        $save = Invoke-Offline $client 'save_experimental' @{
+            session = $s; output = $out; enabled = $true; backup_dir = (Join-Path $root 'sandbox\save-test\waypoint-height\backups'); keep_failed = $true; format = 'binsafe'
+        }
+        "noscript save: differences=$($save.verification.differences) path=$out"
+        $sourcePath = $out
+    }
+    finally {
+        if ($client.Process -and -not $client.Process.HasExited) { $client.Process.Kill() }
+    }
+}
 
 function Send-Engine {
     param($GameProc, [string]$Cmd, [int]$TimeoutSec = $CommandTimeoutSec)
@@ -67,7 +93,7 @@ $workWorld = Join-Path $gameRoot "_work\Data\Worlds\$engineWorld"
 Copy-Item -LiteralPath $sourcePath -Destination $workWorld -Force
 Copy-Item -LiteralPath $pluginBuilt -Destination $pluginInstalled -Force
 
-$res = [ordered]@{ position = $Pos; mover = $MoverName; target_state = $TargetState; samples = @() }
+$res = [ordered]@{ position = $Pos; mover = $MoverName; target_state = $TargetState; no_onstate_script = [bool]$NoOnStateScript; mob_id = $MobId; samples = @() }
 $gameProc = $null
 try {
     foreach ($f in @($respFile, $logFile)) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force } }

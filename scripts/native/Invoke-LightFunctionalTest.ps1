@@ -22,7 +22,16 @@ param(
     [int]$CommandTimeoutSec = 180,
     [int]$Window = 220,
     [int]$Threshold = 40,
-    [int]$MinChangePx = 2000
+    [int]$MinChangePx = 2000,
+    # Pozycja swiatla (x y z). Domyslnie vob:233 (MYLIGHT). Dla vob:15741: '30114.55 3193.16 29554.18'.
+    [string]$LightPos = '30162.423828125 5260.8935546875 -15503.236328125',
+    # Kamera na oswietlonej powierzchni: promienie z pozycji swiatla (zasieg 200..480 j.); kamera PoseOffset przed trafieniem w strone swiatla.
+    [switch]$RaycastPose,
+    [double]$PoseOffset = 100,
+    # Ktory kandydat raycastu (1 = najblizszy 300 j.) sluzy jako poza kamery.
+    [int]$PoseCandidate = 1,
+    # Przeglad: zrzuty dla kazdego kandydata i dwoch odleglosci kamery (przebieg base), do wyboru pozy.
+    [switch]$PoseSweep
 )
 
 $ErrorActionPreference = 'Stop'
@@ -101,6 +110,40 @@ finally {
 # ---------- jedno uruchomienie Gothica na zapis ----------
 Copy-Item -LiteralPath $pluginBuilt -Destination $pluginInstalled -Force
 $res = [ordered]@{ light = $LightId; field = $Field; value = $FieldValue; saves = $saves; runs = [ordered]@{} }
+
+# Wybor pozy kamery na oswietlonej powierzchni (raycast z pozycji swiatla w 26 kierunkach).
+# Warunki: trafienie w zakresie 200..480 j. (odcinek swiatlo-trafienie wolny, bo to pierwsze trafienie).
+function Find-LitPose($gp, [double]$lx, [double]$ly, [double]$lz) {
+    $cands = @()
+    foreach ($a in -1, 0, 1) { foreach ($b in -1, 0, 1) { foreach ($c in -1, 0, 1) {
+        if ($a -eq 0 -and $b -eq 0 -and $c -eq 0) { continue }
+        $n = [math]::Sqrt($a * $a + $b * $b + $c * $c)
+        $dx = $a / $n * 500; $dy = $b / $n * 500; $dz = $c / $n * 500
+        $r = Send-Engine $gp ("raycast {0} {1} {2} {3} {4} {5} 0" -f (F $lx), (F $ly), (F $lz), (F $dx), (F $dy), (F $dz), 0)
+        $script:rayLog += [pscustomobject]@{ dir = "$a,$b,$c"; hit = [bool]$r.hit; distance = $r.distance; vob = $r.vob; point = $r.point; normal = $r.normal }
+        if (-not $r.hit -or $r.distance -lt 200 -or $r.distance -gt 480) { continue }
+        $p = @([double]$r.point[0], [double]$r.point[1], [double]$r.point[2])
+        $tl = @(($lx - $p[0]), ($ly - $p[1]), ($lz - $p[2]))
+        $tln = [math]::Sqrt($tl[0] * $tl[0] + $tl[1] * $tl[1] + $tl[2] * $tl[2])
+        if ($tln -lt 1e-6) { continue }
+        $u = @(($tl[0] / $tln), ($tl[1] / $tln), ($tl[2] / $tln))
+        $cands += [pscustomobject]@{ point = $p; toward_light = $u; distance = [double]$r.distance; vob = $r.vob }
+    } } }
+    # Normalna z raycastu jest zerowa (silnik jej nie wypelnia dla flags 0), wiec nie jest uzywana.
+    # Kandydaci posortowani: najblizszy 300 j. jako pierwszy.
+    $cands | Sort-Object { [math]::Abs($_.distance - 300) }
+}
+# Kamera w odleglosci $off od punktu trafienia w strone swiatla (odcinek swiatlo-trafienie byl wolny).
+function Get-CamAt($c, [double]$off) {
+    return @(
+        ($c.point[0] + $c.toward_light[0] * $off),
+        ($c.point[1] + $c.toward_light[1] * $off),
+        ($c.point[2] + $c.toward_light[2] * $off)
+    )
+}
+$pose = $null
+$poseCands = $null
+$rayLog = @()
 foreach ($tag in @('base', 'mod')) {
     $engineWorld = "S3_LIGHT_$($tag.ToUpper()).ZEN"
     Copy-Item -LiteralPath $saves[$tag].path -Destination (Join-Path $gameRoot "_work\Data\Worlds\$engineWorld") -Force
@@ -124,10 +167,46 @@ foreach ($tag in @('base', 'mod')) {
         Send-Engine $gameProc 'freeze_world on' | Out-Null
 
         # Kamera wlasna ustawiona na 400 jedn. przed swiatlem: pozycja swiatla z listy (vob:233).
-        $lx = 30162.423828125; $ly = 5260.8935546875; $lz = -15503.236328125
-        $cam = @($lx, ($ly + 100), ($lz - $CamDistance))
+        $lxyz = @($LightPos -split '\s+' | ForEach-Object { [double]::Parse($_, $inv) })
+        $lx = $lxyz[0]; $ly = $lxyz[1]; $lz = $lxyz[2]
+        if ($RaycastPose) {
+            if (-not $poseCands) {
+                $poseCands = @(Find-LitPose $gameProc $lx $ly $lz)
+                $res.pose_rays = $rayLog
+                if ($poseCands.Count -eq 0) { throw 'brak trafienia na oswietlonej powierzchni w zasiegu swiatla (patrz pose_rays w result.json)' }
+                $res.pose_candidates = @($poseCands | ForEach-Object { [ordered]@{ point = $_.point; distance = $_.distance; vob = $_.vob } })
+            }
+            if ($PoseCandidate -lt 1 -or $PoseCandidate -gt $poseCands.Count) { throw "PoseCandidate poza zakresem 1..$($poseCands.Count)" }
+            $pc = $poseCands[$PoseCandidate - 1]
+            $ca = Get-CamAt $pc $PoseOffset
+            $pose = [ordered]@{ candidate = $PoseCandidate; point = $pc.point; distance = $pc.distance; vob = $pc.vob; offset = $PoseOffset; cam = $ca }
+            $res.pose = $pose
+            $cam = @($ca[0], $ca[1], $ca[2]); $tx = $pc.point[0]; $ty = $pc.point[1]; $tz = $pc.point[2]
+        } else {
+            $cam = @($lx, ($ly + 100), ($lz - $CamDistance)); $tx = $lx; $ty = $ly; $tz = $lz
+        }
+        if ($PoseSweep -and $RaycastPose -and $tag -eq 'base') {
+            $sweep = @()
+            for ($k = 1; $k -le $poseCands.Count; $k++) {
+                $c = $poseCands[$k - 1]
+                foreach ($off in @(100, 250)) {
+                    if ($off -ge ($c.distance - 60)) { continue }
+                    $ca2 = Get-CamAt $c $off
+                    $null = Send-Engine $gameProc ('cam_look ' + ((@($ca2[0], $ca2[1], $ca2[2], $c.point[0], $c.point[1], $c.point[2]) | ForEach-Object { F $_ }) -join ' '))
+                    $null = Send-Engine $gameProc 'render'
+                    $name = "light_sweep_${k}_${off}.tga"
+                    $null = Send-Engine $gameProc "shot $name"
+                    $sweep += [ordered]@{ name = $name; candidate = $k; offset = $off; distance = $c.distance; vob = $c.vob; cam = $ca2 }
+                }
+            }
+            $res.sweep = $sweep
+            foreach ($sw in $sweep) {
+                $src = Join-Path $shotDir $sw.name
+                if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $outRoot $sw.name) -Force }
+            }
+        }
         $own = Send-Engine $gameProc 'cam_own'
-        $look = Send-Engine $gameProc ('cam_look ' + ((@($cam[0], $cam[1], $cam[2], $lx, $ly, $lz) | ForEach-Object { F $_ }) -join ' '))
+        $look = Send-Engine $gameProc ('cam_look ' + ((@($cam[0], $cam[1], $cam[2], $tx, $ty, $tz) | ForEach-Object { F $_ }) -join ' '))
         $run.cam_look_ok = [bool]$look.ok
         Send-Engine $gameProc 'render' | Out-Null
         $pr = Send-Engine $gameProc ('project ' + ((@($lx, $ly, $lz) | ForEach-Object { F $_ }) -join ' '))

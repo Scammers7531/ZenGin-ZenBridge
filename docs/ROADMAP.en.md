@@ -17,13 +17,15 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 - [ ] A6. Verification of image mapping at several camera poses and resolutions (today: one pose, 1600×900).
 
 ### B. Functional object tests (stage 2)
-- [ ] B1. Light: the `on` flag reaches the engine (archive of `vob:15741`: `turnedOn` 1 in base, 0 in mod; range 700). Effect on the image not settled: screenshots very dark, camera inside unlit geometry, base/mod difference zero. To do: a pose looking at a lit surface (CHANGELOG 2026-12-13).
+- [ ] B1. Light: the `on` flag reaches the engine (archive of `vob:15741`). The effect on the image is NOT SETTLED and BLOCKED: every screenshot is flat (CHANGELOG 2026-12-13, correction). Needs a working scene capture, ideally the cause of the flat front buffer.
 - [x] B2. Trigger activation — confirmed in the game: runtime counter `countCanBeActivated` 1→0, re-activation lock (`next_time_triggerable` 2600), signal to target (mover 2→1→0). Reading the maximum (`numCanBeActivated`) is not the counter (CHANGELOG 2026-12-13).
 - [x] B3. Mover motion between keyframes — confirmed in the game (`mover_state`, `mover_trigger`; state 2→1→0, keyframe 0→1; CHANGELOG 2026-12-13).
 - [x] B4. Cutscene camera playback — start and full playback confirmed (`TIMEDEMO`, 0–30 s): the camera position is a Hermite spline through the keyframes on the `act_time_cam` clock, mean error 0.04 units, max 0.11 units (CHANGELOG 2026-12-13).
 - [x] B5. Sounds and particle effects (PFX) — PFX emission after a trigger (35→545 particles in 6 s); ambient sound plays within the player's range (`OW_WINDCAVE3`: `is_running` 1 in 8 samples); not playing outside the range. Stopping the effect (`kill_when_done`) not tested (CHANGELOG 2026-12-13).
-- [ ] B6. Object interactions — engine state change of wheel `oCMobWheel` confirmed (`mob_set_state_at`: state 0→1 held; mover 2→1→0); to do: separate the effect of the `on_state_change` script and test NPC use (`in_use`, animation) (CHANGELOG 2026-12-13).
+- [ ] B6. Object interactions — the engine state change of the wheel is confirmed (state 0→1; mover 2→1→0). Script separation: the mover movement does NOT require `on_state_change_function` (copy with an empty function, `Invoke-MobFunctionalTest.ps1 -NoOnStateScript`). Open: use by an NPC (`in_use`, animation).
 - [x] B7. General property read through the engine's archive mechanism — `vob_archive_at` (zCArchiverGeneric, ASCII_PROPS) returns properties matching offline for a light (range 250 and 350, position within 4·10⁻⁵ units), a sound (radius 3000, volume 80) and a cutscene camera (totalTime 30). Coverage of all classes: stage 5 (CHANGELOG 2026-12-13).
+- [x] B8. Object rotation and orientation in the engine (stage 2, point 1) — offline `rotate_object` (90° around Y) matches the `trafoOSToWSRot` read from the engine archive (difference 0; `Invoke-RotationFunctionalTest.ps1`; CHANGELOG 2026-12-13).
+- [~] B9. VOb hierarchy (stage 2, point 2) — `reparent_object` of one child confirmed in the engine (parent and world position; `Invoke-HierarchyFunctionalTest.ps1`). Open: subtree copy, prefabs, zones.
 
 ### C. Practical agent interface (stage 5)
 - [ ] C1. One interface unifying the offline and native backends.
