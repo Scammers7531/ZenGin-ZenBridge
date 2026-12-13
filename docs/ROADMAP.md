@@ -17,7 +17,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 - [ ] A6. Weryfikacja mapowania obrazu na kilku pozycjach kamery i rozdzielczościach (dziś: jedna poza, 1600×900).
 
 ### B. Testy funkcjonalne obiektów (etap 2)
-- [ ] B1. Światło: flaga `on` dociera do silnika (archiwum `vob:15741`). Efekt na obraz NIEROZSTRZYGNIĘTY i ZABLOKOWANY: wszystkie zrzuty są jednolite (CHANGELOG 2026-12-13, korekta). Potrzebny działający zrzut sceny, najlepiej ustalenie, dlaczego przedni bufor nie zawiera klatki.
+- [ ] B1. Światło: flaga `on` dociera do silnika (archiwum `vob:15741`). Efekt na obraz nierozstrzygnięty: włączenie światła w pozie z raycastu zmienia obraz mniej niż szum między kolejnymi zrzutami (CHANGELOG 2026-12-13, korekta analizy). Do zrobienia: silniejszy efekt lub uśrednienie wielu zrzutów.
 - [x] B2. Aktywacja triggerów — potwierdzone w grze: licznik roboczy `countCanBeActivated` 1→0, blokada ponownej aktywacji (`next_time_triggerable` 2600), sygnał do celu (mover 2→1→0). Odczyt maksimum (`numCanBeActivated`) nie jest licznikiem (CHANGELOG 2026-12-13).
 - [x] B3. Ruch moverów między klatkami — potwierdzone w grze (`mover_state`, `mover_trigger`; stan 2→1→0, klatka 0→1; CHANGELOG 2026-12-13).
 - [x] B4. Odtwarzanie kamer fabularnych — start i odtwarzanie do końca potwierdzone (`TIMEDEMO`, 0–30 s): pozycja kamery to splajn Hermite przez klatki kluczowe w zegarze `act_time_cam`, błąd średni 0,04 j., maks. 0,11 j. (CHANGELOG 2026-12-13).

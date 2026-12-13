@@ -17,7 +17,7 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 - [ ] A6. Verification of image mapping at several camera poses and resolutions (today: one pose, 1600×900).
 
 ### B. Functional object tests (stage 2)
-- [ ] B1. Light: the `on` flag reaches the engine (archive of `vob:15741`). The effect on the image is NOT SETTLED and BLOCKED: every screenshot is flat (CHANGELOG 2026-12-13, correction). Needs a working scene capture, ideally the cause of the flat front buffer.
+- [ ] B1. Light: the `on` flag reaches the engine (archive of `vob:15741`). The effect on the image is not settled: at the raycast pose, switching the light changes the image less than the noise between repeated shots (CHANGELOG 2026-12-13, analysis correction). To do: a stronger effect or averaging several shots.
 - [x] B2. Trigger activation — confirmed in the game: runtime counter `countCanBeActivated` 1→0, re-activation lock (`next_time_triggerable` 2600), signal to target (mover 2→1→0). Reading the maximum (`numCanBeActivated`) is not the counter (CHANGELOG 2026-12-13).
 - [x] B3. Mover motion between keyframes — confirmed in the game (`mover_state`, `mover_trigger`; state 2→1→0, keyframe 0→1; CHANGELOG 2026-12-13).
 - [x] B4. Cutscene camera playback — start and full playback confirmed (`TIMEDEMO`, 0–30 s): the camera position is a Hermite spline through the keyframes on the `act_time_cam` clock, mean error 0.04 units, max 0.11 units (CHANGELOG 2026-12-13).
