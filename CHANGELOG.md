@@ -6,6 +6,15 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — zachowanie bloku MeshAndBsp; odczyt zapisów w grze
+- ZenKit (łatka `patches/zenkit/0007`): `World::load` zachowuje oryginalne bajty sekcji MeshAndBsp; `World::save` przepisuje je bez zmian, gdy flaga `preserve_raw_mesh_and_bsp` jest ustawiona (domyślnie wyłączona).
+- `save_experimental` ustawia flagę tylko wtedy, gdy odciski `mesh` i `bsp` w pamięci są równe źródłu; odpowiedź zawiera `mesh_preserved`. Edycja siatki nadal powoduje ponowną serializację.
+- Test statyczny: bsdump pokazuje dla NEWWORLD ten sam rozmiar (69 146 243 B) i skrót (`B4CC770ACBC37A5D`) sekcji MeshAndBsp co źródło.
+- Potwierdzone w grze (kopia testowa): NK OLDWORLD, NEWWORLD i ADDONWORLD z zachowanym MeshAndBsp otwierają się w oryginalnym silniku; wcześniejsza asercja `sSize<READ_BUFFER_SIZE` w `zCArchiverBinSafe::SkipChunk` nie wystąpiła. Dodanie i usunięcie VOba działa.
+- Harness natywny: walidacja listy światów, wykrywanie okien modalnych podczas oczekiwania na odpowiedź, zapis trybu wideo, czyszczenie logu wtyczki przed przebiegiem. Przyczyna wcześniejszych zawieszeń: okno modalne `D3DXERR_INVALIDMODE` przy 1680x1050 (w kopii testowej ustawiono 1600x900).
+- Znane ograniczenie: metryki obrazu w harnessie (`control_without_object_matches_baseline`, `world_image_not_white`, `control_repeatable`) nie przechodzą także na oryginale bez zapisu; wymagają przeglądu.
+- Nie wykonano jeszcze: walidatora strukturalnego BIN_SAFE, zapisu i ponownego otwarcia po edycji VOba w grze.
+
 ### 2026-12-13 — czyszczenie dysku i zapis BIN_SAFE
 - Zasady gospodarowania przestrzenią dyskową w [AGENTS.md](AGENTS.md) (10 reguł, PL i EN).
 - Zapis `save_experimental` w formacie BIN_SAFE (`format: "binsafe"`) z poprawką `write_header()`; NK OLDWORLD, NEWWORLD i ADDONWORLD przechodzą weryfikację ZenBridge (`differences: 0`). Różnice bajtowe względem źródła (bool, `colorAniList`, wersja `zCCamTrj_KeyFrame`) są udokumentowane w [HANDOVER_PL.md](docs/HANDOVER_PL.md) §8.15; odczyt w grze nie został wykonany.

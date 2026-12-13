@@ -6,6 +6,15 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — preserving the MeshAndBsp block; in-game load of saves
+- ZenKit (patch `patches/zenkit/0007`): `World::load` keeps the original MeshAndBsp section bytes; `World::save` writes them unchanged when `preserve_raw_mesh_and_bsp` is set (default off).
+- `save_experimental` sets the flag only if the in-memory `mesh` and `bsp` fingerprints equal the source; the response contains `mesh_preserved`. Editing the mesh still re-serializes the section.
+- Static test: bsdump shows the same size (69 146 243 B) and hash (`B4CC770ACBC37A5D`) of the MeshAndBsp section as the source for NEWWORLD.
+- Confirmed in-game (test copy): NK OLDWORLD, NEWWORLD and ADDONWORLD saves with the preserved MeshAndBsp open in the original engine; the earlier `sSize<READ_BUFFER_SIZE` assertion in `zCArchiverBinSafe::SkipChunk` did not occur. Adding and removing a VOb works.
+- Native harness: world-list validation, modal-dialog detection while waiting for a response, video-mode logging, plugin-log reset before each run. Cause of earlier hangs: a modal `D3DXERR_INVALIDMODE` dialog at 1680x1050 (the test copy uses 1600x900).
+- Known limitation: the harness image metrics (`control_without_object_matches_baseline`, `world_image_not_white`, `control_repeatable`) also fail on the unmodified original without any save; they need review.
+- Not yet done: structural BIN_SAFE validator, save and reopen after a VOb edit in the game.
+
 ### 2026-12-13 — disk cleanup and BIN_SAFE save
 - Disk-space rules in [AGENTS.en.md](AGENTS.en.md) (10 rules, PL and EN).
 - `save_experimental` writes BIN_SAFE (`format: "binsafe"`) with the `write_header()` fix; NK OLDWORLD, NEWWORLD and ADDONWORLD pass ZenBridge verification (`differences: 0`). Byte-level differences from the source (bool, `colorAniList`, `zCCamTrj_KeyFrame` version) are documented in [HANDOVER_PL.md](docs/HANDOVER_PL.md) §8.15 (Polish, authoritative); the in-game load was not run.
