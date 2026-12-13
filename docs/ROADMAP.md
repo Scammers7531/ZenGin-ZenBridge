@@ -1,14 +1,55 @@
 # Backlog techniczny (ROADMAP)
 
-> Stan 2026-12-12: etapy backendu offline 4–11 zrealizowane w chmurze (zob. [QUEUE_PL.md](QUEUE_PL.md)); aktualna lista priorytetów do 1.0: [HANDOVER_PL.md](HANDOVER_PL.md) §11. Poniższy plan jest historyczny.
+> Stan 2026-12-13: kolejka zadań poniżej jest obowiązująca i zgodna z [GOAL.md](../GOAL.md) (etapy 1–5). Plan z 2026-12-11 zachowano w sekcji historycznej na końcu tego pliku. Wcześniejsze etapy backendu offline 4–11 (chmura, 2026-12-12): [QUEUE_PL.md](QUEUE_PL.md).
 
 [English version](ROADMAP.en.md)
+
+## Kolejka zadań (obowiązująca od 2026-12-13)
+
+Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg [GOAL.md](../GOAL.md) sekcja 6. Każde zadanie kończy się wpisem w [CHANGELOG.md](../CHANGELOG.md), aktualizacją [PROJECT_STATUS.md](PROJECT_STATUS.md) i dowodem zgodnym z [AGENTS.md](../AGENTS.md). Po zakończeniu zadania agent przechodzi do następnego.
+
+### A. Podgląd świata dla agentów AI (etap 3) — dokończenie
+- [ ] A1. Jedno polecenie zwracające obraz, parametry kamery, rozmiar obrazu, listę obiektów z identyfikatorami, współrzędnymi ekranowymi i bounding boxami.
+- [ ] A2. Stabilne identyfikatory obiektów niezależne od nazw.
+- [ ] A3. Rozróżnienie rzeczywistej widoczności (render) od trafień raycastu (`pick_grid` mierzy widoczność wyboru, nie render).
+- [ ] A4. Automatyczne ustawianie kamery w pobliżu wskazanego obiektu.
+- [ ] A5. Podgląd modelu przed umieszczeniem.
+- [ ] A6. Weryfikacja mapowania obrazu na kilku pozycjach kamery i rozdzielczościach (dziś: jedna poza, 1600×900).
+
+### B. Testy funkcjonalne obiektów (etap 2)
+- [ ] B1. Światło: zmiana `on`/`range` widoczna w obrazie — skrypt `scripts/native/Invoke-LightFunctionalTest.ps1` napisany, do uruchomienia.
+- [ ] B2. Aktywacja triggerów.
+- [ ] B3. Ruch moverów między klatkami.
+- [ ] B4. Odtwarzanie kamer fabularnych.
+- [ ] B5. Dźwięki i efekty cząsteczkowe (PFX).
+- [ ] B6. Interakcje z obiektami.
+- [ ] B7. Ogólny odczyt właściwości przez mechanizm archiwizacji silnika (bez ręcznie wpisywanych offsetów pamięci).
+
+### C. Praktyczny interfejs dla agentów (etap 5)
+- [ ] C1. Ujednolicenie obsługi backendu offline i natywnego za jednym interfejsem.
+- [ ] C2. Automatyczne uruchamianie, otwieranie świata i wykonywanie operacji.
+- [ ] C3. Przykładowy kompletny cykl edycji lokacji na podstawie obrazu i danych strukturalnych, z weryfikacją po zapisie.
+
+### D. Geometria i kompilacja (etap 4)
+- [ ] D1. Naprawa serializacji MeshAndBsp przy zmienionej siatce.
+- [ ] D2. Wyjaśnienie ostrzeżenia ZenKit `Mesh … b020` (chunk MATERIAL).
+- [ ] D3. Kompilacja świata, BSP i oświetlenia przez oryginalne funkcje ZenGin.
+
+### E. Domknięcie etapu 1 i przenośność (etap 1, 5)
+- [x] E1. Ponowny pełny przebieg testów offline po zmianie domyślnego formatu na BIN_SAFE — 99/99, 43 060/43 060 asercji (test statyczny; CHANGELOG 2026-12-13).
+- [ ] E2. Pakiet przenośny (`scripts/package-portable.py`) zbudowany i sprawdzony testem dymnym na czystym katalogu.
+- [ ] E3. Aktualizacja macierzy Spacer II (PL i EN) o wyniki z etapów 2–3.
+
+### Poza kolejką (wymaga decyzji właściciela)
+- Język, system budowania, licencja i instalator — patrz [DECISIONS.md](DECISIONS.md) (zgodnie z GOAL.md sekcja 5).
+
+## Historia: plan kierunkowy z 2026-12-11
 
 **Plan kierunkowy, nie harmonogram.** Kolejność i zakres wymagają zatwierdzenia przez właściciela i mogą się zmienić po badaniach. Kierunek nadrzędny: [PROJECT_VISION.md](PROJECT_VISION.md) (wizja z 2026-12-11) i [PROJECT.md](../PROJECT.md). Aktualny stan: [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 **Cel pierwszej głównej wersji (1.0):** pełnoprawny edytor świata dla agentów AI z graficznym podglądem 3D (ZenGin), jednolitym interfejsem poleceń i integracją możliwie szerokiej funkcjonalności istniejących narzędzi. Etapy poniżej prowadzą do tego celu; **wcześniejsze wersje rozwojowe nie są zakresem 1.0**, a sam odczyt i analiza ZEN nie realizują celu projektu.
 
-## Etap 0 — przygotowanie środowiska (zakończony)
+### Historia, etap 0 — przygotowanie środowiska (zakończony)
 
 - [x] Struktura projektu, repozytorium, polityka językowa PL/EN.
 - [x] Bajtowo zgodna kopia testowa Gothic II 2.6.
@@ -18,7 +59,7 @@
 - [x] Pełne światy ZEN w `sandbox/worlds/` (GothicVDFS 2.6; SHA-256 i pochodzenie).
 - [ ] ~~G2MDK w kopii testowej~~ — niepotrzebny do wypakowania światów; wróci przy testach w Spacerze.
 
-## Etap 1 — badania techniczne (w toku)
+### Historia, etap 1 — badania techniczne (plan z 2026-12-11)
 
 Zrealizowane:
 
@@ -40,26 +81,26 @@ Do wykonania (zgodnie z wizją z 2026-12-11):
 - [ ] Instalacja Union runtime w kopii testowej gry (wymaga zgody).
 - [ ] Zapis ZenKit w ASCII/BINARY i światy z modów (opcjonalnie).
 
-## Etap 2 — decyzja właściciela
+### Historia, etap 2 — decyzja właściciela (plan z 2026-12-11)
 
 - [ ] Podział odpowiedzialności komponentów, sposób uruchamiania środowiska natywnego, język, system budowania i licencja — zapis w [DECISIONS.md](DECISIONS.md).
 - [ ] Zatwierdzenie zależności i wpis do `THIRD_PARTY_NOTICES.md`.
 
-## Etap 3 — fundament programu i interfejsu (wewnętrzne wersje rozwojowe)
+### Historia, etap 3 — fundament programu i interfejsu (plan z 2026-12-11)
 
 - [ ] Szkielet głównego programu ZenBridge i jednolitego interfejsu poleceń (schemat, wyjście ustrukturyzowane).
 - [ ] Backend offline (ZenKit przypięty do rewizji): odczyt, zapytania, statystyki, walidacja, diff.
 - [ ] Backend natywny: uruchomienie silnika z pluginem, wczytanie świata, podstawowy podgląd 3D, kamera i zrzut ekranu.
 - [ ] Testy automatyczne na kopiach rzeczywistych światów.
 
-## Etap 4 — edycja i bezpieczny zapis
+### Historia, etap 4 — edycja i bezpieczny zapis (plan z 2026-12-11)
 
 - [ ] Wymagania z [SAFETY.md](SAFETY.md): kopia, zapis do osobnego pliku, raport, weryfikacja, wycofanie.
 - [ ] Operacje na VObach, dopasowanie do powierzchni, kolizje; podgląd zmian w 3D.
 - [ ] Zapis przez poprawiony ZenKit i/lub natywnie; własna bezstratna warstwa zapisu tylko, jeśli oba okażą się niewystarczające.
 - [ ] Sprawdzenie wyniku w Spacerze i w grze na kopii testowej (za zgodą).
 
-## Etap 5 — pełny zakres 1.0
+### Historia, etap 5 — pełny zakres 1.0 (plan z 2026-12-11)
 
 - [ ] WayNet i freepointy, klasy specjalne, kompilacja świata i światła, operacje masowe, import/eksport fragmentów.
 - [ ] Pełny zestaw wizualizacji (podświetlenia, granice, WayNet, podgląd modeli), historia operacji, stan edytora.

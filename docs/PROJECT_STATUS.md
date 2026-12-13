@@ -1,8 +1,38 @@
 # Status projektu
 
-**Etap: backend offline zaimplementowany i przekazany (koniec etapu chmurowego, 2026-12-12); wydanie 1.0 nie ogłoszone.** Aktualny stan, funkcje, znane błędy i plan: [HANDOVER_PL.md](HANDOVER_PL.md) (nadrzędny wobec poniższej listy z 2026-12-11, zachowanej jako historia przygotowania). Kolejka etapów: [QUEUE_PL.md](QUEUE_PL.md).
+**Cel nadrzędny: ukończenie ZenBridge 1.0 ([GOAL.md](../GOAL.md)). Wydanie 1.0 nie ogłoszone.** Etapy 1–5 wg GOAL.md; stan każdego poniżej. Znane błędy i plan: [HANDOVER_PL.md](HANDOVER_PL.md) oraz kolejka [ROADMAP.md](ROADMAP.md). Macierz zgodności: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
 
-## Stan po etapie chmurowym (2026-12-12)
+## Stan na 2026-12-13 (etapy GOAL.md)
+
+Oznaczenia dowodów zgodnie z [AGENTS.md](../AGENTS.md): **potwierdzone** (działający silnik lub prawdziwe dane, z procedurą), **test statyczny** (kod, build, walidator), **hipoteza**.
+
+**Etap 1 — stabilizacja backendu offline (w toku)**
+- Backend `zenbridge-offline`: 126 poleceń. Zestaw testów offline: 99 przypadków, 99/99 PASS, 43 060/43 060 asercji — ponowny przebieg po zmianie domyślnego formatu na BIN_SAFE (**test statyczny**; zob. [CHANGELOG.md](../CHANGELOG.md) z 2026-12-13).
+- Walidator BIN_SAFE `scripts/validate/binsafe_validate.py`: 15/15 testów (**test statyczny**).
+- Domyślny format `save_experimental` to **BIN_SAFE** (zmiana 2026-12-13, zob. [DECISIONS.md](DECISIONS.md)). Format `binary` i `ascii` dostępne jawnie.
+- Otwarte: ostrzeżenie ZenKit `Mesh: 1 bytes overflowed in section b020` (chunk MATERIAL) przy zapisie; różnice bajtowe BIN_SAFE względem oryginału (HANDOVER §8.16) — bool, `colorAniList`, wersja `zCCamTrj_KeyFrame`.
+
+**Etap 2 — obiekty (w toku)**
+- **Potwierdzone w grze** (kopia testowa, eksperyment `Invoke-Stage2Experiment.ps1`, 74 sprawdzenia PASS): konwencja orientacji, hierarchia, kopiowanie poddrzewa, odczyt zasięgu światła, dźwięku, triggera, `stay_open_time` moverów, kamery fabularnej i pól obiektu interaktywnego. To jest **odczyt** właściwości, nie test działania.
+- **Potwierdzone w grze** (`Invoke-EditCycle.ps1`): pełny cykl edycji dla NEWWORLD, OLDWORLD i ADDONWORLD — przesunięcie, zmiana nazwy i pozycji, dodanie VOba z istniejącą wizualizacją, `show_visual`, dodanie i usunięcie obiektu, WayNet; zapis BIN_SAFE i odczyt w oryginalnym silniku. Otwarte: przesunięcie Y punktu WayNet (hipoteza: punkt pod podłożem).
+- **Nie wykonano** testów działania w grze: aktywacja triggerów, ruch moverów między klatkami, odtwarzanie kamer fabularnych, zachowanie światła i dźwięku, efekty cząsteczkowe, interakcje. Skrypt testu światła `scripts/native/Invoke-LightFunctionalTest.ps1` został napisany, jeszcze nie uruchomiony.
+- Brakujące deklaracje (fog, kontroler cząsteczek, kontroler moverów, klatki kamer, flagi statyczne światła): patrz [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+
+**Etap 3 — podgląd świata dla agentów AI (częściowo)**
+- **Potwierdzone w grze** (kopia testowa, 1600×900; eksperyment etapu 3, 39/39 PASS, przebieg 194905): sterowanie kamerą własną, rzutowanie (`project`), wybór (`pick`), raycast, bounding box i jego rzut na ekran, widoczność w siatce `pick_grid`, czysty obraz po `screen_clear`. Mapowanie obrazu na rzut: skala poziomo 0,9 (bufor przechwytu 1440×900), błędy 3,36–5,95 px — **tylko w jednej pozie, bez zasłonięcia, przy jednej rozdzielczości**.
+- **Nie zrobione**: jedno polecenie zwracające obraz, parametry kamery, listę obiektów z identyfikatorami i bbox; stabilne identyfikatory niezależne od nazw; rozróżnienie widoczności od trafień raycastu w pełnym zakresie; automatyczne ustawianie kamery przy obiekcie; podgląd modeli przed umieszczeniem; weryfikacja mapowania na wielu pozach i rozdzielczościach.
+
+**Etap 4 — geometria i kompilacja (nierozpoczęty)**
+- Potwierdzone: bez zmian siatka i BSP zachowują bajty w zapisie (łatka ZenKit `0007`, `mesh_preserved`); edycja siatki jest blokowana domyślnie (`mesh_reserialization_blocked`).
+- Nie zrobione: naprawa serializacji MeshAndBsp przy zmianie siatki, wyjaśnienie `b020`, kompilacja BSP i oświetlenia przez funkcje ZenGin.
+
+**Etap 5 — praktyczne środowisko (nierozpoczęty, z elementami gotowymi)**
+- Gotowe: 126 poleceń offline i 38 poleceń wtyczki natywnej (`zenbridge-plugin`); harness `scripts/native/` z obsługą okien modalnych.
+- Nie zrobione: ujednolicony interfejs dla agentów nad backendem offline i natywnym, zasoby (TEX, MDS/MDL, MRM, PFX), mody i VDF, spawn i NPC, pakiet przenośny (`dist/` nie zbudowany), przykładowy cykl edycji lokacji z weryfikacją po zapisie.
+
+**Miejsce na dysku:** ostatni pomiar 3,97 GB wolnego miejsca na C: (poniżej progu 5 GB z AGENTS.md; powyżej progu wstrzymania 2 GB). Do ponownego pomiaru przed dużymi operacjami.
+
+## Historia: stan po etapie chmurowym (2026-12-12)
 - Backend offline `zenbridge-offline`: 126 poleceń, testy syntetyczne (Debug 96 przypadków, ASan/LSan, CI Linux/Windows), pakiet Windows ze źródłami do odtworzenia kompilacji bez sieci.
 - **Potwierdzone na prawdziwych światach (agent lokalny):** odczyt i walidacja OLDWORLD/ADDONWORLD/NEWWORLD, edycja 3 obiektów. **Niepotwierdzone:** zapis (`verification_failed` dla ADDONWORLD/NEWWORLD na buildzie `fc8ecbd`; diagnostyka dodana), otwarcie wyniku w Spacerze/Gothicu.
 - Backend natywny (podgląd 3D): prace agenta lokalnego na osobnych gałęziach; integracja: [INTEGRACJA_GALEZI.md](INTEGRACJA_GALEZI.md).

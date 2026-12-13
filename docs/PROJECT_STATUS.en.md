@@ -1,0 +1,39 @@
+# Project status (English mirror)
+
+[Wersja polska](PROJECT_STATUS.md) — the Polish version is authoritative. This mirror covers the current state of 2026-12-13 (stages from GOAL.md). The historical sections of the Polish file are not mirrored.
+
+**Overarching goal: completing ZenBridge 1.0 ([GOAL.en.md](../GOAL.en.md)). Release 1.0 not declared.** Known problems and plan: [HANDOVER_EN.md](HANDOVER_EN.md) and the queue [ROADMAP.en.md](ROADMAP.en.md). Parity matrix: [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md).
+
+Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running engine or real data, with procedure), **static check** (code, build, validator), **hypothesis**.
+
+## State as of 2026-12-13 (stages from GOAL.md)
+
+**Stage 1 — stabilisation of the offline backend (in progress)**
+- Backend `zenbridge-offline`: 126 commands. Offline test set: 99 cases, 99/99 PASS, 43,060/43,060 assertions, re-run after the default-format change to BIN_SAFE (**static check**; see [CHANGELOG.en.md](../CHANGELOG.en.md), 2026-12-13).
+- BIN_SAFE validator `scripts/validate/binsafe_validate.py`: 15/15 tests (**static check**).
+- The default format of `save_experimental` is **BIN_SAFE** (changed 2026-12-13, see [DECISIONS.en.md](DECISIONS.en.md)). `binary` and `ascii` remain available when requested.
+- Open: ZenKit warning `Mesh: 1 bytes overflowed in section b020` (MATERIAL chunk) on save; BIN_SAFE byte differences from the original (HANDOVER §8.16): bool, `colorAniList`, version of `zCCamTrj_KeyFrame`.
+
+**Stage 2 — objects (in progress)**
+- **Confirmed in the game** (test copy; `Invoke-Stage2Experiment.ps1`, 74 checks PASS): orientation convention, hierarchy, subtree copy, read of light range, sound, trigger, mover `stay_open_time`, cutscene camera and interactive object fields. This is **reading** of properties, not a functional test of behaviour.
+- **Confirmed in the game** (`Invoke-EditCycle.ps1`): a full edit cycle for NEWWORLD, OLDWORLD and ADDONWORLD — move, rename and reposition, add a VOb with an existing visual, `show_visual`, add and remove an object, WayNet; BIN_SAFE save and read in the original engine. Open: Y offset of a WayNet point (hypothesis: point below the floor).
+- **Not done:** functional in-game tests of trigger activation, mover motion between keyframes, cutscene camera playback, light and sound behaviour, particle effects, interactions. The light test script `scripts/native/Invoke-LightFunctionalTest.ps1` has been written but not yet run.
+- Missing declarations (fog, particle controller, mover controller, camera keyframes, light static flags): see [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) (Polish only; English mirror pending).
+
+**Stage 3 — world preview for AI agents (partial)**
+- **Confirmed in the game** (test copy, 1600×900; stage-3 experiment, 39/39 PASS, run 194905): camera control, projection (`project`), picking (`pick`), raycast, bounding box and its screen projection, pick visibility in the grid `pick_grid`, clean image after `screen_clear`. Image mapping: horizontal scale 0.9 (capture buffer 1440×900), errors 3.36–5.95 px — **one pose only, unoccluded, one resolution**.
+- **Not done:** one command returning the image, camera parameters, the object list with identifiers and bounding boxes; stable identifiers independent of names; full separation of render visibility from raycast hits; automatic camera placement near an object; model preview before placement; verification of the mapping at several poses and resolutions.
+
+**Stage 4 — geometry and compilation (not started)**
+- Confirmed: unchanged mesh and BSP keep their bytes on save (ZenKit patch `0007`, `mesh_preserved`); mesh editing is blocked by default (`mesh_reserialization_blocked`).
+- Not done: repair of MeshAndBsp serialisation when the mesh changes, explanation of `b020`, BSP and lighting compilation through ZenGin functions.
+
+**Stage 5 — practical environment (not started, with ready parts)**
+- Ready: 126 offline commands and 38 native plugin commands (`zenbridge-plugin`); `scripts/native/` harness with modal-window handling.
+- Not done: unified agent interface over the offline and native backends, resources (TEX, MDS/MDL, MRM, PFX), mods and VDF, spawn and NPCs, portable package (`dist/` not built), reference location-editing cycle with verification after save.
+
+**Disk space:** last measurement 3.97 GB free on C: (below the 5 GB warning in AGENTS.en.md; above the 2 GB suspension threshold). Measure again before large operations.
+
+## History
+
+The Polish file keeps the full history: the state after the cloud stage (2026-12-12), the preparation state (2026-12-11) and the readiness assessment of that date.

@@ -1205,7 +1205,7 @@ std::vector<CommandSpec> build_commands() {
 	    {req("session", S, "Identyfikator sesji"), req("output", S, "Nowa ścieżka pliku .ZEN"),
 	     req("enabled", B, "Musi być true, aby zapis został wykonany"),
 	     opt("backup_dir", S, "Katalog kopii zapasowej pliku źródłowego (kopia obowiązkowa; domyślnie zenbridge_backups obok pliku wynikowego)"),
-	     opt("format", S, "binary (domyślnie), binsafe (BIN_SAFE jak oryginalne światy; wartości zastane zachowane) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)"),
+	     opt("format", S, "binsafe (domyślnie; BIN_SAFE jak oryginalne światy; wartości zastane zachowane), binary (format BINARY ZenKit; bez nagłówka BIN_SAFE) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)"),
 	     opt("allow_class_loss", B, "Zezwól na zapis mimo pominiętych nieznanych klas obiektów (utrata danych; domyślnie false)"),
 	     opt("keep_failed", B, "Przy niezgodnym odczycie zachowaj plik jako <output>.verification_failed do diagnozy (domyślnie false; błąd zawiera differences_by_field i listę różnic z typem/nazwą obiektu)"),
 	     opt("allow_mesh_reserialization", B, "Zezwól na ponowną serializację zmienionej siatki/BSP (niezgodne z silnikiem; domyślnie false = zapis zablokowany)")},
@@ -1216,7 +1216,7 @@ std::vector<CommandSpec> build_commands() {
 		    api.session(p).set_allow_class_loss(p.boolean("allow_class_loss", false));
 		    std::filesystem::path bd;
 		    if (p.has("backup_dir")) bd = p.str("backup_dir");
-		    auto fmt = p.opt_str("format").value_or("binary");
+		    auto fmt = p.opt_str("format").value_or("binsafe");
 		    if (fmt != "binary" && fmt != "binsafe" && fmt != "ascii") throw OfflineError("invalid_params", "format: binary, binsafe albo ascii");
 		    return api.session(p).save_experimental(p.str("output"), bd, fmt == "ascii", p.boolean("keep_failed", false), fmt == "binsafe",
 		                                            p.boolean("allow_mesh_reserialization", false));

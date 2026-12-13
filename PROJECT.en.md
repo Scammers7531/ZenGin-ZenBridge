@@ -82,7 +82,7 @@ All items are **plans**, not features. See [docs/FEATURES.md](docs/FEATURES.md).
 
 ## Initial direction
 
-Direction plan for owner approval; the order may change after the audit. Technical backlog: [docs/ROADMAP.en.md](docs/ROADMAP.en.md).
+**Binding goal and stages: [GOAL.en.md](GOAL.en.md)** (owner decision of 2026-12-13: completing ZenBridge 1.0; stages 1–5; Polish authoritative: [GOAL.md](GOAL.md)). The direction plan below, dated 2026-12-11, is kept as decision history and as a supplement; where it conflicts with GOAL.md, GOAL.md applies. Technical backlog: [docs/ROADMAP.en.md](docs/ROADMAP.en.md).
 
 1. **Audit** of formats and existing tools (ZenKit, phoenix-studio, Spacer.NET, AST World Editor, Gothic/Union API), licenses and dependencies; obtain test worlds from the game copy.
 2. **Architecture decision** by the owner: offline / plugin / hybrid, language, build system, license.
@@ -102,6 +102,10 @@ Direction plan for owner approval; the order may change after the audit. Technic
 | 4 — release | Reproducible build, install without a compiler, PL/EN docs, license selected, compatibility tests. |
 
 A level counts as reached only with documented tests on real files. A successful build is not proof of function.
+
+Level 4 is detailed in [GOAL.en.md](GOAL.en.md) (section 4): full functional equivalence with the original Spacer II for Gothic II Night of the Raven, write safety, documentation and portability.
+
+Completing a single level or stage does not finish the work: under GOAL.en.md the agent moves on to the next stages until the 1.0 release criteria are met.
 
 ## Continuity rules
 

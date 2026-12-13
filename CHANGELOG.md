@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — cel nadrzędny ZenBridge 1.0, numeracja etapów, domyślny format BIN_SAFE
+- Dodano [GOAL.md](GOAL.md) (wersja angielska: [GOAL.en.md](GOAL.en.md)): nadrzędny cel — ukończenie ZenBridge 1.0; zasady pracy; kryteria wydania. Plik `CLAUDE.md` odsyła do AGENTS.md i GOAL.md.
+- Zaktualizowano AGENTS, PROJECT, DECISIONS, PROJECT_STATUS i ROADMAP. Usunięto nakaz zatrzymywania się i pytania właściciela przy zadaniach spoza etapu; wpisy historyczne zachowano.
+- Numeracja etapów 1–5 zatwierdzona przez właściciela (GOAL.md sekcja 6). Starsza numeracja jest historią rozwoju.
+- Domyślny format `save_experimental` zmieniony z `binary` na `binsafe` (`src/offline/command_api.cc`, `src/offline/world_session.hh`). Test wymagający BINARY przekazuje format jawnie (`tests/offline/offline_tests.cc`). Kompilacja `zenbridge-offline` i testów: kod wyjścia 0. Testy offline: 99/99 przypadków, 43 060/43 060 asercji (przebieg na pliku z 20:25; log lokalny `build/offline-tests-binsafe-default.log`).
+- Dodano `scripts/native/Invoke-LightFunctionalTest.ps1` (test działania światła w grze). Skrypt napisany, nieuruchomiony.
+
 ### 2026-12-13 — etap 3: widok, rzut, wybór, raycast, bounding box, mapowanie obrazu (w silniku)
 - `duplicate_object`: domyślne zachowanie nazw bez zmian (`name_mode: keep`); nowe opcjonalne tryby `unique` (`NAZWA_1`...), `prefix` (`name_prefix` + nazwa), `map` (jawne `name_map`); konflikty nazw zwracają `name_conflict` przed zmianą świata. `remap_references: true` przepisuje wewnętrzne odwołania tekstowe kopiowanego poddrzewa (np. `target` wyzwalacza). Test `duplicate_object naming modes and reference remapping inside the copied subtree`. Pełny zestaw offline: 99/99 PASS (43060 asercji).
 - Wtyczka natywna: `cam_own`, `cam_info`, `cam_look`, `project`, `pick`, `raycast`, `pick_grid`, `vob_bbox`, `vob_place`, `vob_add_named`. `project` przelicza punkt przez `camMatrix` przed `zCCamera::Project` (błąd wykryty w eksperymencie: wcześniej rzut podawał wartości bezsensowne).

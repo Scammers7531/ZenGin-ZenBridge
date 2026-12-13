@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — overarching goal ZenBridge 1.0, stage numbering, default BIN_SAFE format
+- Added [GOAL.en.md](GOAL.en.md) (Polish authoritative: [GOAL.md](GOAL.md)): the overarching goal of completing ZenBridge 1.0, working principles and release criteria. `CLAUDE.md` points to AGENTS and GOAL.
+- Updated AGENTS, PROJECT, DECISIONS, PROJECT_STATUS and ROADMAP. Removed the instruction to stop and ask the owner for tasks outside a stage; historical entries kept.
+- Stage numbering 1–5 approved by the owner (GOAL.en.md section 6). The older numbering is development history.
+- Default format of `save_experimental` changed from `binary` to `binsafe` (`src/offline/command_api.cc`, `src/offline/world_session.hh`). The test that needs BINARY passes the format explicitly (`tests/offline/offline_tests.cc`). Build of `zenbridge-offline` and tests: exit code 0. Offline tests: 99/99 cases, 43,060/43,060 assertions (run on the binary built at 20:25; local log `build/offline-tests-binsafe-default.log`).
+- Added `scripts/native/Invoke-LightFunctionalTest.ps1` (in-game light functional test). Script written, not yet run.
+
 ### 2026-12-13 — stage 3: view, projection, picking, raycast, bounding box, image mapping (in the engine)
 - `duplicate_object`: the default keeps the names unchanged (`name_mode: keep`); new optional modes `unique` (`NAME_1`...), `prefix` (`name_prefix` + name) and `map` (explicit `name_map`); name conflicts return `name_conflict` before the world changes. `remap_references: true` rewrites internal text references in the copied subtree (for example a trigger's `target`). Test `duplicate_object naming modes and reference remapping inside the copied subtree`. Full offline suite: 99/99 PASS (43060 assertions).
 - Native plugin: `cam_own`, `cam_info`, `cam_look`, `project`, `pick`, `raycast`, `pick_grid`, `vob_bbox`, `vob_place`, `vob_add_named`. `project` now transforms the point with `camMatrix` before `zCCamera::Project` (a bug found by the experiment: the earlier projection returned meaningless values).

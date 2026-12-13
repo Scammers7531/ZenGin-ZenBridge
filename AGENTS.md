@@ -4,15 +4,18 @@
 
 Instrukcje są obowiązkowe dla każdego agenta AI (niezależnie od dostawcy i modelu) oraz dla ludzi. Nie zakładaj, że pamiętasz cokolwiek z wcześniejszych sesji — jedynym źródłem ciągłości jest to repozytorium.
 
+**Nadrzędny cel projektu: ukończenie ZenBridge 1.0.** Zasady, zakres i kryteria wydania są w [GOAL.md](GOAL.md) (wersja angielska: [GOAL.en.md](GOAL.en.md)). Ten dokument opisuje sposób pracy; GOAL.md określa, do czego ta praca zmierza. Ukończenie etapu nie kończy zadania — agent przechodzi do kolejnych etapów, aż do spełnienia kryteriów 1.0.
+
 ## Obowiązkowa procedura rozpoczynania i wznawiania prac
 
+0. Przeczytaj [GOAL.md](GOAL.md) — nadrzędny cel i zasady pracy.
 1. Przeczytaj [PROJECT.md](PROJECT.md) — misję, granice i kryteria dojrzałości — oraz [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md) — obowiązującą wizję projektu.
 1a. Przeczytaj [docs/HANDOVER_PL.md](docs/HANDOVER_PL.md) — aktualne przekazanie backendu offline (stan, znane błędy, plan, zasady przejęcia).
-2. Przeczytaj [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), [CHANGELOG.md](CHANGELOG.md), [docs/DECISIONS.md](docs/DECISIONS.md) i [docs/SAFETY.md](docs/SAFETY.md).
+2. Przeczytaj [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), [docs/SPACER_PARITY_MATRIX.md](docs/SPACER_PARITY_MATRIX.md), [docs/ROADMAP.md](docs/ROADMAP.md) (kolejka zadań), [CHANGELOG.md](CHANGELOG.md), [docs/DECISIONS.md](docs/DECISIONS.md) i [docs/SAFETY.md](docs/SAFETY.md).
 3. Sprawdź `git status` i `git log`. Niezacommitowane zmiany mogą być wynikiem wcześniejszej pracy — nie cofaj ich bez sprawdzenia.
 4. Sprawdź środowisko: `pwsh -File scripts/verify-toolchain.ps1` (zob. [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)).
-5. Ustal, czy zadanie mieści się w bieżącym etapie projektu. Jeśli nie — zatrzymaj się i zapytaj właściciela.
-6. Po zakończeniu zaktualizuj stan projektu, historię zmian i dokumentację, której dotyczyła praca.
+5. Ustal, czy zadanie mieści się w zakresie GOAL.md (sekcja 3). Standardowe funkcje tego zakresu realizuj bez pytania. Pytaj właściciela tylko w przypadkach z GOAL.md sekcja 5 (poza zakresem, nieodwracalne lub zewnętrzne działanie, brak dostępu).
+6. Po zakończeniu zaktualizuj stan projektu, kolejkę (`docs/ROADMAP.md`), historię zmian i dokumentację, której dotyczyła praca. Następnie kontynuuj kolejne zadania zgodnie z GOAL.md; nie kończ sesji tylko dlatego, że etap został ukończony.
 
 ## Język
 - Polski jest podstawowym językiem projektu, dokumentacji, instrukcji i raportów.
@@ -30,7 +33,7 @@ Instrukcje są obowiązkowe dla każdego agenta AI (niezależnie od dostawcy i m
 
 ## Granice projektu
 - ZenBridge jest niezależnym projektem, a nie forkiem. Zachowuj odrębną historię, repozytorium i dokumentację.
-- Nie implementuj funkcji edytora, prototypu pluginu ani zapisu ZEN, dopóki właściciel nie rozpocznie tego etapu. (Stan 2026-12-12: właściciel rozpoczął implementację backendu offline w `src/offline/`; backend natywny i zapis nieeksperymentalny nadal wymagają jego decyzji.)
+- Funkcje edytora, backend natywny i zapis świata należą do zakresu ZenBridge 1.0 (GOAL.md sekcja 3). Realizuj je zgodnie z etapami z GOAL.md sekcja 6 bez osobnej zgody na każdą standardową funkcję. Zapis nieeksperymentalny i wydanie wymagają spełnienia kryteriów z GOAL.md sekcja 4.
 - Nie ustalaj architektury, języka, systemu budowania ani licencji bez audytu i decyzji właściciela.
 - Nie uzależniaj projektu od DevBridge, konkretnego dostawcy AI, pamięci agenta ani komputera autora.
 - Nie modyfikuj DevBridge, jego testbedu, GO3, GO3 DEV ani innych projektów.
@@ -49,6 +52,7 @@ Instrukcje są obowiązkowe dla każdego agenta AI (niezależnie od dostawcy i m
 
 ## Samodzielność
 - W granicach udzielonych uprawnień działaj samodzielnie: badaj, testuj na kopiach, dokumentuj.
+- Nie zatrzymuj się po ukończeniu etapu ani po pojedynczym błędzie. Zablokowaną funkcję udokumentuj (z dowodami i tym, co wykluczono), przejdź do innych możliwych prac i wróć do problemu (GOAL.md sekcja 2).
 - Kroki nieodwracalne lub zewnętrzne (publikacja, push, tagi, usuwanie, zmiany systemowe, instalacja oprogramowania) wymagają wyraźnej zgody właściciela.
 - Nie obchodź zabezpieczeń systemu (UAC, uprawnienia, polityki) ani blokad środowiska agenta.
 - Zamykaj wyłącznie procesy uruchomione na potrzeby zadania.

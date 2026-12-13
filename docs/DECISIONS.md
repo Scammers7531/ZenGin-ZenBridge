@@ -48,6 +48,27 @@ Właściciel wskazał preferowany kierunek: samodzielny program działający nie
 
 **Status: obowiązuje.** Wydanie 1.0 wymaga **pełnej równoważności funkcjonalnej z oryginalnym Spacerem II dla Gothic II Noc Kruka**, przy czym wszystkie istotne funkcje edytorskie muszą być dostępne programowo dla agentów AI. Nie odtwarzamy klasycznego interfejsu graficznego Spacera, tylko jego pełne możliwości edytorskie. Gotowość do 1.0 oceniamy według [macierzy zgodności ze Spacerem II](SPACER_PARITY_MATRIX.md). Decyzja nie przerywa bieżących prac implementacyjnych. Uściślenie 2026-12-11: macierz opiera się na eksportach SpacerNET_Union (test statyczny); zgodność z samym Spacerem II to hipoteza do zweryfikowania.
 
+## Nadrzędny cel: ukończenie ZenBridge 1.0 – decyzja właściciela (2026-12-13)
+
+**Status: obowiązuje.** Nadrzędnym celem projektu jest ukończenie ZenBridge 1.0 zgodnie z kryterium z 2026-12-11. Zasady, zakres i kryteria zapisano w [GOAL.md](../GOAL.md) (wersja angielska: [GOAL.en.md](../GOAL.en.md)).
+
+Konsekwencje:
+- ukończenie etapu nie kończy zadania; agent przechodzi do kolejnych etapów samodzielnie;
+- standardowe funkcje w zatwierdzonym zakresie nie wymagają osobnej zgody;
+- pojedynczy bloker jest dokumentowany, a praca przechodzi do innych możliwych zadań;
+- kryteriów 1.0 nie wolno obniżać, aby szybciej zakończyć projekt;
+- limity dysku, bezpieczeństwo oryginałów, licencje i rzeczywiste ograniczenia środowiska obowiązują bez zmian.
+
+Zastępuje w zakresie zatrzymywania prac między etapami wcześniejsze zapisy z [AGENTS.md](../AGENTS.md) i [PROJECT.md](../PROJECT.md) (usunięte z tych dokumentów); poprzednie decyzje pozostają w historii.
+
+## Numeracja etapów 1–5 – decyzja właściciela (2026-12-13)
+
+**Status: obowiązuje.** Etapy: 1 stabilizacja backendu offline; 2 obiekty (funkcje, klasy VObów, testy działania w grze); 3 podgląd świata dla agentów AI; 4 geometria i kompilacja (MeshAndBsp, b020, BSP i światło przez ZenGin); 5 praktyczne środowisko (interfejs dla agentów, zasoby, mody, spawn, pakiet przenośny). Starsza numeracja (np. „etap 11”, „etap 5 — akceptacja natywna”) jest historią rozwoju i nie obowiązuje. Szczegóły: [GOAL.md](../GOAL.md) sekcja 6.
+
+## Domyślny format zapisu eksperymentalnego – BIN_SAFE (2026-12-13)
+
+**Status: obowiązuje od zmiany kodu z tego dnia.** Domyślnym formatem `save_experimental` jest **BIN_SAFE** (`format = "binsafe"`), zgodnie z oryginalnymi światami. Wcześniej domyślnym był BINARY ZenKit (zgodnie z opisem w [COMMANDS_OFFLINE.md](COMMANDS_OFFLINE.md) — ta sama wartość była zapisana w dokumentacji, więc nie była to rozbieżność kodu z dokumentacją, lecz wybór domyślny, który właściciel zakwestionował po niezależnej kontroli GitHuba). Format `binary` i `ascii` pozostają dostępne jawnie. Zmiana dotyczy wartości domyślnej w warstwie poleceń (`src/offline/command_api.cc`) oraz w sesji (`src/offline/world_session.hh`); test wymagający BINARY przekazuje format jawnie. Weryfikacja zmiany: kompilacja i testy offline (wynik w [CHANGELOG.md](../CHANGELOG.md)).
+
 ## Evidence policy
 
 Record future decisions with date, alternatives, evidence, consequences, and any license/compatibility assumptions. Distinguish requirements from hypotheses and implemented facts.

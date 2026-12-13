@@ -2358,7 +2358,7 @@ TEST_CASE("ASCII ZEN variant round-trips (with ZenKit patch 0004) and is verifie
 		// Po zapisie ASCII możliwy jest dalszy zapis binarny (przełącznik pakowania przywrócony).
 		auto out2 = temp_dir() / (std::string("ascii_") + tag + "_bin.zen");
 		fs::remove(out2);
-		auto r2 = re->save_experimental(out2, {}, false);
+		auto r2 = re->save_experimental(out2, {}, false, false, false); // jawnie BINARY (domyślny format sesji to BIN_SAFE)
 		CHECK(r2["format"] == "binary");
 	};
 	check(WorldSession::open("a", make_fixture("ascii_src.zen")), "fixture");

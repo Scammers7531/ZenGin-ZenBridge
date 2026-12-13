@@ -4,15 +4,18 @@
 
 These rules are mandatory for every AI agent (regardless of vendor or model) and for people. Do not assume you remember anything from earlier sessions; this repository is the only source of continuity.
 
+**Overarching goal: completing ZenBridge 1.0.** The principles, scope and release criteria are in [GOAL.en.md](GOAL.en.md) (Polish authoritative: [GOAL.md](GOAL.md)). This document describes how to work; GOAL.md states what the work is aiming at. Finishing a stage does not finish the task — the agent moves on to the next stages until the 1.0 criteria are met.
+
 ## Mandatory start and resume procedure
 
+0. Read [GOAL.en.md](GOAL.en.md) — the overarching goal and working principles.
 1. Read [PROJECT.en.md](PROJECT.en.md) — mission, boundaries, maturity criteria.
 1a. Read [docs/HANDOVER_EN.md](docs/HANDOVER_EN.md) — the current offline-backend handover (state, known bugs, plan, takeover rules).
-2. Read [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), [CHANGELOG.en.md](CHANGELOG.en.md), [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/SAFETY.en.md](docs/SAFETY.en.md).
+2. Read [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), [docs/SPACER_PARITY_MATRIX.en.md](docs/SPACER_PARITY_MATRIX.en.md), [docs/ROADMAP.en.md](docs/ROADMAP.en.md) (task queue), [CHANGELOG.en.md](CHANGELOG.en.md), [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/SAFETY.en.md](docs/SAFETY.en.md).
 3. Check `git status` and `git log`. Uncommitted changes may be earlier work — do not revert them without checking.
 4. Check the environment: `pwsh -File scripts/verify-toolchain.ps1` (see [docs/ENVIRONMENT.en.md](docs/ENVIRONMENT.en.md)).
-5. Confirm the task fits the current project stage. If not, stop and ask the owner.
-6. When finished, update the project status, changelog and affected documentation.
+5. Confirm the task falls within the GOAL.en.md scope (section 3). Carry out standard functionality within that scope without asking. Ask the owner only in the cases listed in GOAL.en.md section 5 (outside scope, irreversible or external action, missing access).
+6. When finished, update the project status, the queue ([docs/ROADMAP.en.md](docs/ROADMAP.en.md)), the changelog and affected documentation. Then continue with the next tasks per GOAL.en.md; do not end the session merely because a stage was completed.
 
 ## Language
 - Polish is the primary language. Keep public docs in PL (`*.md`) and EN (`*.en.md`); update Polish first. Polish wins on conflict.
@@ -20,7 +23,7 @@ These rules are mandatory for every AI agent (regardless of vendor or model) and
 
 ## Project boundaries
 - ZenBridge is independent, not a fork. Keep separate history, repository and docs.
-- Do not implement editor features, a plugin prototype or ZEN writing until the owner opens that stage.
+- Editor features, the native backend and world writing belong to the ZenBridge 1.0 scope (GOAL.en.md section 3). Carry them out in the stages of GOAL.en.md section 6 without separate approval for each standard feature. Non-experimental writing and release require the criteria of GOAL.en.md section 4.
 - Do not decide architecture, language, build system or license without an audit and owner decision.
 - Do not depend on DevBridge, a particular AI vendor, agent memory or the author's computer.
 - Do not modify DevBridge, its testbed, GO3, GO3 DEV or other projects.
@@ -39,6 +42,7 @@ These rules are mandatory for every AI agent (regardless of vendor or model) and
 
 ## Autonomy
 - Within granted permissions, work independently: research, test on copies, document.
+- Do not stop after finishing a stage or after a single error. Document a blocked function (with evidence and what has been ruled out), move on to other possible work, and return to the problem (GOAL.en.md section 2).
 - Irreversible or external steps (publishing, push, tags, deletion, system changes, software installation) require explicit owner approval.
 - Never bypass system protections (UAC, permissions, policies) or agent-environment safeguards.
 - Stop only processes started for the task.

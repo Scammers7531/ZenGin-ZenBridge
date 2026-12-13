@@ -86,7 +86,7 @@ Wszystkie pozycje są **planami**, nie funkcjami. Szczegóły: [docs/FEATURES.md
 
 ## Wstępny kierunek rozwoju
 
-Plan kierunkowy do zatwierdzenia przez właściciela; kolejność może się zmienić po audycie. Techniczny backlog: [docs/ROADMAP.md](docs/ROADMAP.md).
+**Obowiązujący cel i etapy: [GOAL.md](GOAL.md)** (decyzja właściciela z 2026-12-13: ukończenie ZenBridge 1.0; etapy 1–5). Poniższy plan kierunkowy z 2026-12-11 jest historią decyzji i pozostaje jako uzupełnienie; w razie sprzeczności obowiązuje GOAL.md. Techniczna kolejka zadań: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 1. **Badania** formatów i istniejących narzędzi (ZenKit, Phoenix Studio, SpacerNET_Union/Interface, AST World Editor, Gothic/Union API), licencji i zależności oraz renderowania i programowej kamery w ZenGin.
 2. **Decyzja właściciela** o szczegółach hybrydy: podział komponentów, uruchamianie środowiska natywnego, język, system budowania, licencja.
@@ -104,7 +104,9 @@ Plan kierunkowy do zatwierdzenia przez właściciela; kolejność może się zmi
 | 3 — edycja | Zapis do osobnego pliku z kopią zapasową; zapis→odczyt zachowuje niezmienione dane; świat otwiera się w Spacerze i w grze na kopii testowej. |
 | 4 — wydanie 1.0 | Pełnoprawny edytor dla agentów AI z podglądem 3D i programową kamerą; scenariusz referencyjny z [docs/AI_USAGE.md](docs/AI_USAGE.md) wykonany bez ręcznej obsługi; powtarzalny build, instalacja bez kompilatora, dokumentacja PL/EN, licencja wybrana, testy zgodności. |
 
-Poziomy 1–3 opisują wewnętrzne etapy rozwojowe, a nie zakres pierwszej głównej wersji.
+Poziomy 1–3 opisują wewnętrzne etapy rozwojowe, a nie zakres pierwszej głównej wersji. Kryteria poziomu 4 są uszczegółowione w [GOAL.md](GOAL.md) (sekcja 4): równoważność funkcjonalna z oryginalnym Spacerem II dla Gothic II Noc Kruka, bezpieczeństwo zapisu, dokumentacja, przenośność.
+
+Ukończenie pojedynczego poziomu lub etapu nie kończy pracy: zgodnie z GOAL.md agent przechodzi do kolejnych etapów, aż do spełnienia kryteriów wydania 1.0.
 
 Poziom uznaje się za osiągnięty tylko na podstawie udokumentowanych testów na rzeczywistych plikach. Udany build nie jest dowodem działania.
 

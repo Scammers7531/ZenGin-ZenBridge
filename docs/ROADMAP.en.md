@@ -2,9 +2,52 @@
 
 [Wersja polska](ROADMAP.md) — the Polish version is authoritative.
 
+> Status 2026-12-13: the task queue below is binding and follows [GOAL.en.md](../GOAL.en.md) (stages 1–5). The 2026-12-11 plan is kept as history at the end of this file. Earlier offline-backend stages 4–11 (cloud, 2026-12-12): [QUEUE_PL.md](QUEUE_PL.md) (Polish).
+
+## Task queue (binding from 2026-12-13)
+
+Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GOAL.en.md](../GOAL.en.md) section 6. Each task ends with a [CHANGELOG.en.md](../CHANGELOG.en.md) entry, an update to [PROJECT_STATUS.md](PROJECT_STATUS.md) and evidence per [AGENTS.en.md](../AGENTS.en.md). After a task is finished, the agent moves on to the next one.
+
+### A. World preview for AI agents (stage 3) — completion
+- [ ] A1. One command returning an image, camera parameters, image size, a list of objects with identifiers, screen coordinates and bounding boxes.
+- [ ] A2. Stable object identifiers independent of names.
+- [ ] A3. Separate real visibility (render) from raycast hits (`pick_grid` measures pick visibility, not render).
+- [ ] A4. Automatic camera placement near a chosen object.
+- [ ] A5. Model preview before placement.
+- [ ] A6. Verification of image mapping at several camera poses and resolutions (today: one pose, 1600×900).
+
+### B. Functional object tests (stage 2)
+- [ ] B1. Light: change of `on`/`range` visible in the image — script `scripts/native/Invoke-LightFunctionalTest.ps1` written, to be run.
+- [ ] B2. Trigger activation.
+- [ ] B3. Mover motion between keyframes.
+- [ ] B4. Cutscene camera playback.
+- [ ] B5. Sounds and particle effects (PFX).
+- [ ] B6. Object interactions.
+- [ ] B7. General property read through the engine's archive mechanism (no manually written memory offsets).
+
+### C. Practical agent interface (stage 5)
+- [ ] C1. One interface unifying the offline and native backends.
+- [ ] C2. Automatic start, opening a world and executing operations.
+- [ ] C3. A reference complete location-editing cycle from image and structured data, verified after save.
+
+### D. Geometry and compilation (stage 4)
+- [ ] D1. Repair MeshAndBsp serialisation when the mesh changes.
+- [ ] D2. Explain the ZenKit warning `Mesh … b020` (MATERIAL chunk).
+- [ ] D3. World, BSP and lighting compilation through the original ZenGin functions.
+
+### E. Closing stage 1 and portability (stages 1, 5)
+- [x] E1. Full offline test run again after the default format change to BIN_SAFE — 99/99, 43,060/43,060 assertions (static check; CHANGELOG 2026-12-13).
+- [ ] E2. Portable package (`scripts/package-portable.py`) built and smoke-tested on a clean directory.
+- [ ] E3. Spacer II matrix (PL and EN) updated with the results of stages 2–3.
+
+### Outside the queue (owner decision required)
+- Language, build system, licence and installer — see [DECISIONS.en.md](DECISIONS.en.md) (GOAL.en.md section 5).
+
+## History: direction plan from 2026-12-11
+
 **Direction plan, not a schedule.** Order and scope require owner approval. General direction: [PROJECT.en.md](../PROJECT.en.md). Current state: [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
-## Stage 0 — environment preparation (complete)
+### History, stage 0 — environment preparation (complete)
 
 - [x] Project layout, repository, PL/EN language policy.
 - [x] Byte-identical Gothic II 2.6 test copy.
@@ -14,7 +57,7 @@
 - [x] Full ZEN worlds in `sandbox/worlds/` (GothicVDFS 2.6; SHA-256 and provenance).
 - [ ] ~~G2MDK in a test copy~~ — not needed for world extraction; returns with Spacer tests.
 
-## Stage 1 — audit (mostly done 2026-12-11)
+### History, stage 1 — audit (plan of 2026-12-11)
 
 - [x] ZEN variants: full worlds BIN_SAFE, prefabs ASCII.
 - [x] ZenKit: reading confirmed on 6 worlds; writing lossy (see [research](research/2026-12-11-zenkit-worlds.en.md)).
@@ -23,30 +66,30 @@
 - [ ] Verify round-trip outputs in Spacer and the game on a separate copy (needs approval).
 - [ ] ZenKit ASCII/BINARY writing and mod worlds (optional).
 
-## Stage 2 — owner decision
+### History, stage 2 — owner decision
 
 - [ ] Choose architecture, language, build system and license; record in [DECISIONS.md](DECISIONS.md).
 - [ ] Approve dependencies and add them to `THIRD_PARTY_NOTICES.md`.
 
-## Stage 3 — read-only analysis (proposed first implementation stage)
+### History, stage 3 — read-only analysis (plan of 2026-12-11)
 
 - [ ] ZenBridge skeleton (x64 CLI, JSON output), ZenKit pinned as a dependency.
 - [ ] World reading, structure export, VOb queries, statistics.
 - [ ] Automated tests on copies of real worlds.
 
-## Stage 4 — validation and comparison
+### History, stage 4 — validation and comparison
 
 - [ ] Structure, reference, WayNet and engine-version validation.
 - [ ] Diff of two worlds.
 
-## Stage 5 — safe editing
+### History, stage 5 — safe editing
 
 - [ ] Requirements from [SAFETY.en.md](SAFETY.en.md): backup, separate output, report, verification, rollback.
 - [ ] Own lossless archive-level writer (unchanged parts copied byte for byte) instead of `World::save()`.
 - [ ] Basic VOb operations; write→read test preserving unchanged data.
 - [ ] Check output in Spacer and in game on the test copy (with approval).
 
-## Stage 6 and later
+### History, stage 6 and later
 
 - Extended editing (WayNet, special classes), bulk operations, fragment import/export.
 - Optional engine back end (Union, x86) for world/light compilation and geometry.
