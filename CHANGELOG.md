@@ -6,6 +6,10 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-14 — A2: analiza stabilnych identyfikatorów (odczyt z nagłówków, bez zapisu)
+- `zCVob::vobID` jest licznikiem w czasie działania: `ResetIDCtr()` i `GetNextFreeVobID()` (`reference/.../zVob.h`). Nie jest częścią zapisu świata, więc nie może być stabilnym ID przez zapis i ponowne otwarcie (potwierdza to zmiana ID między zapisami w CHANGELOG 2026-12-13).
+- Wniosek: stabilne ID wymaga trwałego pola zapisu. Kandydaci: `presetName` (zapisywany w .ZEN, ale ma znaczenie w silniku, więc ryzyko zmiany zachowania) albo tabela pomocnicza powiązana z obiektem. Decyzja projektowa przed implementacją; bez niej A2 pozostaje otwarte.
+
 ### 2026-12-14 — etap 3, A1: polecenie `preview` (pierwszy przyrost)
 - Nowe polecenie wtyczki `preview <plik.tga> [max]` (`src/native/plugin/zenbridge_plugin.cc`): jedna klatka (jak `shot`) oraz lista VObów przechodzących przez `globalVobTree` z rzutem ekranowym środka, pozycją świata (`pos`), głębokością, `has_visual` i prostokątem bounding boxa, liczonym tylko gdy cały box jest przed kamerą. Lista trafia do `System\zenbridge-preview.json`.
 - Test `scripts/native/Invoke-PreviewFunctionalTest.ps1` (jedna sesja, dwie pozy, wynik `build/preview-test/20261214-001233`):

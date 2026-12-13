@@ -10,7 +10,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 
 ### A. Podgląd świata dla agentów AI (etap 3) — dokończenie
 - [~] A1. Polecenie `preview` zwraca klatkę i listę VObów z rzutem ekranowym, pozycją i bounding boxem (CHANGELOG 2026-12-14). Mapowanie zgodne w jednym punkcie (`pick`). Otwarte: skala rozdzielczości 1600×900 vs 1440×900 (A6), brak pola widoczności (A3), stabilne ID (A2).
-- [ ] A2. Stabilne identyfikatory obiektów niezależne od nazw.
+- [ ] A2. Stabilne identyfikatory obiektów niezależne od nazw. `vobID` jest licznikiem w czasie działania (nie przetrwa zapisu); potrzebne trwałe pole: `presetName` (ryzyko zmiany zachowania) albo tabela pomocnicza. Decyzja projektowa (CHANGELOG 2026-12-14).
 - [ ] A3. Rozróżnienie rzeczywistej widoczności (render) od trafień raycastu (`pick_grid` mierzy widoczność wyboru, nie render).
 - [ ] A4. Automatyczne ustawianie kamery w pobliżu wskazanego obiektu.
 - [ ] A5. Podgląd modelu przed umieszczeniem.

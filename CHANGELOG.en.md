@@ -6,6 +6,10 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-14 — A2: stable identifiers analysis (read from headers, no writes)
+- `zCVob::vobID` is a runtime counter: `ResetIDCtr()` and `GetNextFreeVobID()` (`reference/.../zVob.h`). It is not part of the world save, so it cannot be a stable ID across save and reopen (consistent with the ID changes between saves in CHANGELOG 2026-12-13).
+- Conclusion: a stable ID needs a persisted field. Candidates: `presetName` (saved in the .ZEN, but it has meaning to the engine, so behaviour may change) or a helper table tied to the object. A design decision is needed before implementation; without it A2 stays open.
+
 ### 2026-12-14 — stage 3, A1: the `preview` command (first increment)
 - New plugin command `preview <file.tga> [max]` (`src/native/plugin/zenbridge_plugin.cc`): one frame (as `shot`) and a list of VObs walked through `globalVobTree` with the projected centre on screen, world position (`pos`), depth, `has_visual` and the bounding box rectangle, computed only when the whole box is in front of the camera. The list goes to `System\zenbridge-preview.json`.
 - Test `scripts/native/Invoke-PreviewFunctionalTest.ps1` (one session, two poses, result `build/preview-test/20261214-001233`):
