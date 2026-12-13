@@ -18,6 +18,9 @@ param(
     [string]$TorchSource = '',
     # Opcjonalna poza kamery dla fazy C: "x y z" (pozycja) i "x y z" (cel). Pusta = poza fazy B.
     [string]$LookFrom = '',
+    # Pozy do sprawdzenia torchem (po fazach A-C): kazda "fx fy fz tx ty tz" (kamera, cel).
+    # Lista poz oddzielona srednikami (przy powershell -File tablica przechodzi jako jeden ciag).
+    [string]$Poses = '',
     [string]$LookAt = '',
     [int]$StartTimeoutSec = 900,
     [int]$CommandTimeoutSec = 180
@@ -172,6 +175,32 @@ try {
         $null = Send-Cmd $gameProc 'shot ctrl_C_off.tga'
         $ph.off = Get-Shot 'ctrl_C_off.tga'
         $res.phases['C'] = $ph
+    }
+    # Wielokrotne pozy dla vob_add_named (jedno uruchomienie Gothica): kazda pozycja to "fx fy fz tx ty tz".
+    $poseList = @($Poses -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    for ($pi = 0; $pi -lt $poseList.Count; $pi++) {
+        $parts = @($poseList[$pi] -split '\s+' | Where-Object { $_ })
+        if ($parts.Count -ne 6) { throw "poza ${pi}: oczekiwano 6 liczb, jest $($parts.Count)" }
+        $ph = [ordered]@{ pose = $poseList[$pi] }
+        $lk = Send-Cmd $gameProc ('cam_look ' + ($parts -join ' '))
+        $ph.look_ok = [bool]$lk.ok
+        Send-Cmd $gameProc 'render' | Out-Null
+        $ci = Send-Cmd $gameProc 'cam_info'
+        $ph.cam_pos = @($ci.pos)
+        $ph.cam_at = @($ci.at)
+        $cx = [double]$ci.pos[0] + $AddDistance * [double]$ci.at[0]
+        $cy = [double]$ci.pos[1] + $AddDistance * [double]$ci.at[1]
+        $cz = [double]$ci.pos[2] + $AddDistance * [double]$ci.at[2]
+        $name = "ZB_POSE_$pi"
+        $ph.add = Send-Cmd $gameProc ('vob_add_named ' + ((@($cx, $cy, $cz) | ForEach-Object { F $_ }) -join ' ') + ' ' + $TorchSource + ' ' + $name)
+        Send-Cmd $gameProc 'render' | Out-Null
+        $null = Send-Cmd $gameProc "shot pose${pi}_on.tga"
+        $ph.on = Get-Shot "pose${pi}_on.tga"
+        $null = Send-Cmd $gameProc ('vob_place ' + $name + ' ' + (F $cx) + ' -100000 ' + (F $cz))
+        Send-Cmd $gameProc 'render' | Out-Null
+        $null = Send-Cmd $gameProc "shot pose${pi}_off.tga"
+        $ph.off = Get-Shot "pose${pi}_off.tga"
+        $res.phases["P$pi"] = $ph
     }
     Send-Cmd $gameProc 'freeze_world off' | Out-Null
 }

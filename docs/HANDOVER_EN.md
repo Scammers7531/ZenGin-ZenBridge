@@ -193,7 +193,9 @@ Mirror of HANDOVER_PL.md §18 (the Polish text is authoritative).
 - **Screenshot stability**: `shot` renders two frames before copying the front buffer; the noise between unchanged screenshots is 0 px.
 - **Visibility by picking** (`pick_grid`, 57600 samples): counts VObs hit by the grid. This is not render visibility (see below).
 
-**Not confirmed (FAIL):**
+**Image to projection mapping: confirmed** in an unoccluded pose (`docs/NATIVE_REGRESSION.en.md`, “Image-to-projection mapping for stage 3”): horizontal scale 1440/1600 (0.9), centre error 3–6 px, four objects; run 194905, 39/39 PASS.
+
+**Previous state (closed):**
 - **Image to projection mapping** (`image_projection_mapping`): in the test pose the stage 3 objects do not change the screenshot (ON−OFF ≈ 0 px), although picking and raycast hit them. The render control (`docs/NATIVE_REGRESSION.en.md`, section “Render control”): the same own camera VOb and the same add paths draw objects in another pose (door 37038 px, torch 1807 px against noise up to 281 px). In the stage 3 pose a large dark mass covers the projection point in the centre, even at 150 units. Most likely cause: occlusion. The mass is not identified. The sector hypothesis is not needed to explain the data but is not excluded.
 
 **Technical findings** (to keep):

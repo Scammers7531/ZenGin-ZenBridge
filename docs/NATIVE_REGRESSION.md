@@ -137,3 +137,27 @@ Wnioski (test kontrolny, potwierdzone na zrzutach):
 - Ścieżka `vob_add_named` z wizualizacją torcha rysuje obiekt (przebieg 193117).
 - W pozie etapu 3 obiekt nie pojawia się ani w 400, ani w 150 jednostkach. Na zrzucie odniesienia (`ctrl_C_off.png`, przebieg 193336) w centrum kadru jest duża ciemna bryła, która zasłania punkt rzutu. Przy 150 jednostkach obiekt nadal nie jest widoczny, więc bryła musi być bliżej niż 150 jednostek. Tożsamość bryły nieustalona (nie zweryfikowano, czy to VOB z pliku, czy geometria wizualna).
 - Wniosek: przyczyną braku obiektów w etapie 3 jest najpewniej zasłonięcie przez bliską bryłę, a nie działanie kamery ani ścieżki dodawania. Hipoteza sektora (VOB poza sektorem kamery) nie jest potrzebna do wyjaśnienia tych danych, ale nie została wykluczona. Do sprawdzenia: rzut z wyższym przesunięciem (ponad bryłą) lub identyfikacja bryły przez `pick` z poziomu bezpośrednio przed nią.
+
+## Mapowanie obrazu na rzut etapu 3: potwierdzone w pozie bez zasłonięcia (2026-12-13)
+
+Przyczyna poprzedniego FAIL: poza testowa (kotwica waypointa, kamera 900 jedn. od niej) leżała w skale. Ciemna bryła w centrum kadru to geometria statyczna bliżej niż 150 jedn. (najbliższy VOB z listy świata: 606 jedn.). Obiekty za nią nie były widoczne także w kontroli (`Invoke-Stage3RenderControl.ps1`, przebiegi 193336, 193533). Poza w pokoju startowym gracza (30057,5396,-15494) jest czysta; kontrola torcha rysuje tam obiekt (1807 px przy szumie do 159).
+
+Wykonano: `Invoke-Stage3Experiment.ps1 -CameraPose '30057.5254 5396.3394 -15494.1543 29505.6 5272.3 -16318.7'` (przebieg `build/stage3/20261213-194905`, 39 sprawdzeń PASS).
+
+Poprawka procedury (wykryta w tym przebiegu): zrzut OFF2 („szum”) był robiony po przywróceniu obiektów, więc był zrzutem ON. Przywrócenie przeniesiono za OFF2. Przebieg 194409 (błędna kolejność) nie jest dowodem.
+
+Wynik (okna ±40 px wokół przewidywanego punktu, 6400 px):
+
+| Obiekt | ON−OFF | OFF−OFF2 (szum) | Błąd środka (scaled), px |
+|---|---|---|---|
+| ZB_S3_C | 1188 | 0 | 3,36 |
+| ZB_S3_A | 1368 | 0 | 5,95 |
+| ZB_S3_B | 1469 | 0 | 5,21 |
+| ZB_S3_D | 1277 | 0 | 5,88 |
+
+- Hipoteza tożsamościowa (x_obrazu = x_widoku): 0 znalezionych obiektów.
+- Hipoteza skali poziomej 1440/1600 (x_obrazu = 0,9·x_widoku, y bez zmian): 4 znalezione, błąd ≤ 6 px. Ta skala tłumaczy nierozstrzygnięte wcześniej „1440 vs 1600” (bufor zrzutu jest węższy od viewportu).
+- Tolerancja w sprawdzeniu `image_projection_mapping`: 8 px, ustalona przed tym przebiegiem; nie była dopasowywana do wyniku.
+- Zrzut `build/stage3/20261213-194905/on.png` pokazuje cztery obiekty (wizualizacja torcha) na ścianach w przewidywanych miejscach.
+
+Status: **potwierdzone** (wynik na zrzutach w grze, procedura jak wyżej). Zakres: rzut poziomy ze skalą 0,9 w jednej pozie i na czterech obiektach; nie dowodzi mapowania dla innych pozycji ani rozdzielczości.

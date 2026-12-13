@@ -25,6 +25,9 @@ param(
     [int]$RayFlags = 164,
     # Kontrola: bez wlasnego VOba kamery (kamera gry). Sluzy do sprawdzenia, czy wlasny VOb blokuje rysowanie.
     [switch]$GameCamera,
+    # Pozycja i cel kamery "x y z tx ty tz" zamiast punktu wzgledem kotwicy. Pusta = kotwica (poza
+    # testowa w skale bryly, patrz docs/NATIVE_REGRESSION.md, kontrola renderowania).
+    [string]$CameraPose = '',
     [int]$StartTimeoutSec = 900,
     [int]$CommandTimeoutSec = 180
 )
@@ -183,6 +186,12 @@ function Invoke-EnginePhase {
         $P = $Offline.anchor
         $C = @($P[0], ($P[1] + 250.0), ($P[2] - 900.0))
         $T = @($P[0], $P[1], $P[2])
+        if ($CameraPose) {
+            $cp = @($CameraPose -split '\s+' | Where-Object { $_ } | ForEach-Object { [double]::Parse($_, $inv) })
+            if ($cp.Count -ne 6) { throw "CameraPose: oczekiwano 6 liczb" }
+            $C = @($cp[0], $cp[1], $cp[2])
+            $T = @($cp[3], $cp[4], $cp[5])
+        }
         $lookArgs = (($C + $T) | ForEach-Object { F $_ }) -join ' '
         $look = Send-EngineCommand $gameProc ("cam_look " + $lookArgs) $RunDir
         # Macierze kamery przelicza silnik przy renderze; bez tego rzut i wybor dzialaja na starym widoku.
@@ -266,10 +275,6 @@ function Invoke-EnginePhase {
         }
         $offName = "s3off_$stamp.tga"
         $m.shot_off = Send-EngineCommand $gameProc ("shot $offName") $RunDir $CommandTimeoutSec
-        foreach ($name in $Offline.expect.Keys) {
-            $p0 = $Offline.expect[$name]
-            $null = Send-EngineCommand $gameProc ("vob_place " + $en[$name] + " " + (F $p0[0]) + " " + (F $p0[1]) + " " + (F $p0[2])) $RunDir
-        }
         if ($m.shot_off -and $m.shot_off.ok) {
             $srcOff = Join-Path $shotDir $offName
             if (Test-Path -LiteralPath $srcOff) { Copy-Item -LiteralPath $srcOff -Destination (Join-Path $RunDir $offName) -Force }
@@ -280,6 +285,11 @@ function Invoke-EnginePhase {
         if ($m.shot_off2 -and $m.shot_off2.ok) {
             $srcOff2 = Join-Path $shotDir $off2Name
             if (Test-Path -LiteralPath $srcOff2) { Copy-Item -LiteralPath $srcOff2 -Destination (Join-Path $RunDir $off2Name) -Force }
+        }
+        # Przywrocenie obiektow dopiero po drugim zrzucie OFF (inaczej OFF2 bylby zrzutem ON).
+        foreach ($name in $Offline.expect.Keys) {
+            $p0 = $Offline.expect[$name]
+            $null = Send-EngineCommand $gameProc ("vob_place " + $en[$name] + " " + (F $p0[0]) + " " + (F $p0[1]) + " " + (F $p0[2])) $RunDir
         }
     }
     finally {

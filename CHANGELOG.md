@@ -6,11 +6,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
-### 2026-12-13 — etap 3: widok, rzut, wybór, raycast, bounding box (w silniku; mapowanie obrazu nierozstrzygnięte)
+### 2026-12-13 — etap 3: widok, rzut, wybór, raycast, bounding box, mapowanie obrazu (w silniku)
 - `duplicate_object`: domyślne zachowanie nazw bez zmian (`name_mode: keep`); nowe opcjonalne tryby `unique` (`NAZWA_1`...), `prefix` (`name_prefix` + nazwa), `map` (jawne `name_map`); konflikty nazw zwracają `name_conflict` przed zmianą świata. `remap_references: true` przepisuje wewnętrzne odwołania tekstowe kopiowanego poddrzewa (np. `target` wyzwalacza). Test `duplicate_object naming modes and reference remapping inside the copied subtree`. Pełny zestaw offline: 99/99 PASS (43060 asercji).
 - Wtyczka natywna: `cam_own`, `cam_info`, `cam_look`, `project`, `pick`, `raycast`, `pick_grid`, `vob_bbox`, `vob_place`, `vob_add_named`. `project` przelicza punkt przez `camMatrix` przed `zCCamera::Project` (błąd wykryty w eksperymencie: wcześniej rzut podawał wartości bezsensowne).
 - Zrzut (`shot`): dwie klatki przed kopią bufora (stabilność); czysty obraz wymaga `screen_clear` (sama blokada menu nie wystarcza).
-- Eksperyment `scripts/native/Invoke-Stage3Experiment.ps1` (kopia testowa NEWWORLD): 39 sprawdzeń, 38 PASS. Jedno FAIL: `image_projection_mapping` — nowe VOby z wizualizacją nie zmieniają zrzutu (przyczyna nieustalona, szczegóły w `docs/NATIVE_REGRESSION.md`).
+- Eksperyment `scripts/native/Invoke-Stage3Experiment.ps1 -CameraPose` (kopia testowa NEWWORLD, poza w pokoju startowym): 39/39 PASS, w tym `image_projection_mapping` — skala pozioma 1440/1600, błąd środka 3–6 px. Poprzednia poza leżała w skale (zasłaniała obiekty); kontrola renderowania w `scripts/native/Invoke-Stage3RenderControl.ps1`. Poprawiono kolejność zrzutów szumu (OFF2 był zrzutem ON).
 - Gospodarka dyskiem: wolne miejsce na C: spadło poniżej 5 GB (4,38 GB po usunięciu zbędnych zapisów i zrzutów z przebiegów roboczych, przez `DO_USUNIECIA`).
 - Ustalenie otwarte: podgląd modeli (nie rozpoczęty); odczyt klas bez deklaracji (fog, kontroler cząsteczek, kontroler moverów) — patrz `docs/KNOWN_LIMITATIONS.md`.
 

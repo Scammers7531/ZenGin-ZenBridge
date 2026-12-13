@@ -137,3 +137,27 @@ Conclusions (control results, checked on the screenshots):
 - The `vob_add_named` path with the torch visual draws the object (run 193117).
 - In the stage 3 pose the object does not appear at 400 or 150 units. The reference shot (`ctrl_C_off.png`, run 193336) shows a large dark mass in the centre that covers the projection point. At 150 units the object is still not visible, so the mass must be closer than 150 units. The identity of the mass is not established (it is not verified whether it is a VOb from the file or visual-only world geometry).
 - Conclusion: the stage 3 objects are most likely occluded by a near mass, not affected by the camera or the add path. The sector hypothesis is not needed to explain this data, but it is not excluded. To check: a projection above the mass, or identifying the mass with `pick` directly in front of it.
+
+## Image-to-projection mapping for stage 3: confirmed in an unoccluded pose (2026-12-13)
+
+Cause of the earlier FAIL: the test pose (the waypoint anchor, camera 900 units away) was inside a rock. The dark mass in the centre of the frame is static geometry closer than 150 units (the nearest VOb in the world list is 606 units away). Objects behind it were not visible in the control either (`Invoke-Stage3RenderControl.ps1`, runs 193336 and 193533). The player-start room (30057, 5396, -15494) is clear; the torch control draws an object there (1807 px against noise up to 159).
+
+Done: `Invoke-Stage3Experiment.ps1 -CameraPose '30057.5254 5396.3394 -15494.1543 29505.6 5272.3 -16318.7'` (run `build/stage3/20261213-194905`, 39 checks PASS).
+
+Procedure fix (found in this run): the OFF2 "noise" shot was taken after the objects were restored, so it was an ON shot. The restore now comes after OFF2. Run 194409 (wrong order) is not evidence.
+
+Result (windows ±40 px around the predicted point, 6400 px):
+
+| Object | ON−OFF | OFF−OFF2 (noise) | Centre error (scaled), px |
+|---|---|---|---|
+| ZB_S3_C | 1188 | 0 | 3.36 |
+| ZB_S3_A | 1368 | 0 | 5.95 |
+| ZB_S3_B | 1469 | 0 | 5.21 |
+| ZB_S3_D | 1277 | 0 | 5.88 |
+
+- Identity hypothesis (x_image = x_view): 0 objects found.
+- Horizontal scale 1440/1600 hypothesis (x_image = 0.9 · x_view, y unchanged): 4 found, error ≤ 6 px. This scale explains the previously open "1440 vs 1600" question (the capture is narrower than the viewport).
+- Tolerance of the `image_projection_mapping` check: 8 px, set before this run and not fitted to the result.
+- `build/stage3/20261213-194905/on.png` shows the four objects (torch visual) on the walls at the predicted positions.
+
+Status: **confirmed** (result on in-game screenshots, procedure as above). Scope: horizontal scale 0.9 in one pose on four objects; this does not prove the mapping for other positions or resolutions.

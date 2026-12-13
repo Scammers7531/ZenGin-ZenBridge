@@ -319,7 +319,9 @@ Dla klas z listy nieobjętych odczytem zapis i ponowny odczyt offline działają
 - **Stabilność zrzutu**: `shot` renderuje dwie klatki przed kopią bufora przedniego; szum między zrzutami bez zmian = 0 px.
 - **Widoczność w wyborze** (`pick_grid`, 57600 próbek): liczy VObjy trafiane w siatce. To nie jest widoczność w renderze (patrz niżej).
 
-**Nie potwierdzone (FAIL):**
+**Mapowanie obrazu na rzut: potwierdzone** w pozie bez zasłonięcia (`docs/NATIVE_REGRESSION.md`, „Mapowanie obrazu na rzut etapu 3”): skala pozioma 1440/1600 (0,9), błąd środka 3–6 px, cztery obiekty; przebieg 194905, 39/39 PASS.
+
+**Poprzedni stan (zamknięty):**
 - **Mapowanie obrazu na rzut** (`image_projection_mapping`): w pozie testu obiekty etapu 3 nie zmieniają zrzutu (ON−OFF ≈ 0 px), choć wybór i raycast je trafiają. Kontrola renderowania (`docs/NATIVE_REGRESSION.md`, sekcja „Kontrola renderowania”): ten sam własny VOb kamery i te same ścieżki dodawania rysują obiekty w innej pozie (drzwi 37038 px, torch 1807 px przy szumie do 281 px). W pozie etapu 3 w centrum kadru leży duża ciemna bryła zasłaniająca punkt rzutu, także przy 150 jednostkach. Najpewniejsza przyczyna: zasłonięcie. Tożsamość bryły nieustalona. Hipoteza sektora nie jest potrzebna do wyjaśnienia danych, ale nie jest wykluczona.
 
 **Ustalenia techniczne** (do zapamiętania):
