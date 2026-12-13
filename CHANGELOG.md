@@ -6,6 +6,14 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-13 — cykl edycji w grze i blokada zapisu siatki
+- Pełny cykl edycji (`scripts/native/Invoke-EditCycle.ps1`): przesunięcie, zmiana nazwy i pozycji, dodanie VOb z istniejącą wizualizacją, zmiana `show_visual`, dodanie i usunięcie obiektu testowego, WayNet (punkty i krawędź), zapis BIN_SAFE, odczyt w oryginalnym silniku dla NEWWORLD, OLDWORLD i ADDONWORLD. Wszystkie kontrole VObów przechodzą; liczba VObów w silniku rośnie o 1.
+- Otwarte: przesunięcie Y punktu WayNet w NEWWORLD i OLDWORLD (hipoteza: punkt pod podłożem).
+- Nowe polecenia wtyczki natywnej: `vob_info <nazwa>` i `waypoint_info <nazwa>` (tylko odczyt).
+- Backend: zapis siatki zmienionej w sesji jest blokowany domyślnie (`mesh_reserialization_blocked`); `allow_mesh_reserialization` tylko dla testów roundtrip. `mesh_preserved` wymaga niepustego bufora oryginału i braku zmian siatki (flaga `mesh_dirty_`).
+- Odkryte: serializacja ZenKit po odczycie nie jest deterministyczna (dane niezainicjalizowane); porównanie odcisków i serializacji nie może być podstawą decyzji. Szczegóły w [HANDOVER_PL.md](docs/HANDOVER_PL.md) §16.
+- Testy offline: 97 przypadków; dwa przypadki niestabilne przy pełnym przebiegu (blokada pliku i limit czasu weryfikatora) przechodzą samodzielnie.
+
 ### 2026-12-13 — zachowanie bloku MeshAndBsp; odczyt zapisów w grze
 - ZenKit (łatka `patches/zenkit/0007`): `World::load` zachowuje oryginalne bajty sekcji MeshAndBsp; `World::save` przepisuje je bez zmian, gdy flaga `preserve_raw_mesh_and_bsp` jest ustawiona (domyślnie wyłączona).
 - `save_experimental` ustawia flagę tylko wtedy, gdy odciski `mesh` i `bsp` w pamięci są równe źródłu; odpowiedź zawiera `mesh_preserved`. Edycja siatki nadal powoduje ponowną serializację.

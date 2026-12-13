@@ -221,3 +221,25 @@ bash scripts/tools/offline-save-verify.sh sandbox/worlds/extracted-gothicvdfs/Wo
 - Etykiety: **test statyczny** — porównanie `bsdump` i weryfikacja ZenBridge w osobnym procesie (`differences: 0`); **hipoteza** — wpływ różnic bajtowych na grę i przyczyna zmian bool/`colorAniList`; **nie potwierdzone w grze** — wszystkie zapisy BIN_SAFE.
 
 **Reguły nadal obowiązujące:** oryginalnych światów i instalacji gry nie zmieniać; zapis tylko do nowych plików z kopią zapasową i sumą; dane gry, światy i binaria nie trafiają do git; nie tworzyć PR bez zgody; przed każdą publikacją sprawdzić ścieżki prywatne i sekrety; każde twierdzenie oznaczać jako hipoteza, test statyczny lub potwierdzone.
+## 16. Stan na 2026-12-13 (cykl edycji w grze i ochrona MeshAndBsp)
+
+**Potwierdzone w grze (kopia testowa; `scripts/native/Invoke-EditCycle.ps1`, wyniki w `build/edit-cycle/`):**
+- Dla NEWWORLD, OLDWORLD i ADDONWORLD: przesunięcie VOb (przez `move_object`), zmiana nazwy i pozycji, dodanie VOb z istniejącą wizualizacją, zmiana `show_visual` dodanego VOb, dodanie i usunięcie obiektu testowego, zapis BIN_SAFE do nowego pliku, otwarcie zapisu w oryginalnym silniku. Silnik odczytuje pozycje w granicach 0,001, wizualizacje są identyczne, obiekt testowy nie istnieje.
+- WayNet: dodanie dwóch punktów i krawędzi A–B działa w silniku (krawędź odczytana); punkt testowy usunięty; istniejące nazwane punkty mają w silniku pozycje zgodne z oryginałem.
+- Liczba VObów w silniku rośnie dokładnie o 1 względem tego samego pliku źródłowego w przebiegach kontrolnych (NK OLDWORLD 8107→8108, NEWWORLD 23414→23415, ADDONWORLD 10297→10298). Porównanie bezwzględne z `world_summary` nie jest kryterium: backend i silnik liczą VObów inaczej.
+
+**Otwarte rozbieżności:**
+- Punkt ZB_WP_A w NEWWORLD i OLDWORLD trafia do silnika z Y wyższym o 47–49 jednostek (w ADDONWORLD zgodnie). Hipoteza (nie potwierdzona): punkt postawiony pod podłożem i przesunięty przez silnik na powierzchnię. Do rozstrzygnięcia testem z `place_on_ground`.
+
+**Ochrona zapisu siatki (potwierdzone testami jednostkowymi i przebiegiem):**
+- `mesh_preserved` = siatka nie była zmieniana w sesji i bufor oryginalnej sekcji MeshAndBsp jest niepusty. Flagę `mesh_dirty_` ustawiają: `apply_uv_edits`, `set_polygon_uv`, `transform_uv`, `set_polygon_material`, `set_material`.
+- Zmieniona siatka lub BSP blokuje zapis (`mesh_reserialization_blocked`). Świadome nadpisanie wymaga `allow_mesh_reserialization=true`; używają go wyłącznie testy roundtrip ZenKit (nie zgodne z silnikiem).
+- Porównanie odcisków `world_fingerprint` i porównanie serializacji ZenKit NIE są podstawą decyzji. Odcisk pomija część pól materiałów. Serializacja ZenKit po odczycie nie jest deterministyczna: dwa wczytania tego samego pliku dają różne bajty (znacznik czasu w nagłówku podarchiwum BINARY w `Mesh::save`, oraz dane w sekcji, które w jednym wczytaniu są zerami). Hipoteza: ta sama przyczyna stoi za niezgodnością ponownie serializowanego MeshAndBsp w silniku (dane niezainicjalizowane przy odczycie). Do potwierdzenia analizą `Mesh::load` i pól materiałów.
+
+**Testy:** zestaw offline 97 przypadków. Przy pełnym przebiegu niestabilne są dwa przypadki (wyścig `os.replace` z blokadą pliku w Windows; limit czasu weryfikatora). Oba przechodzą uruchomione samodzielnie. Nie wynika to ze zmian w zapisie.
+
+**Nie zrobione (zostaje z priorytetów):**
+- Niezależny walidator strukturalny BIN_SAFE (granice obiektów, rozmiary deklarowane, tabela skrótów).
+- Diagnostyczne metryki obrazu: zachowane, bez zmiany progów, nadal nie przechodzą także na oryginale (§8.14). Brak wiarygodnego testu wizualnego z kontrolowaną kamerą.
+- Wyjaśnienie przesunięcia Y waypointu (patrz wyżej).
+- Dokumentacja HANDOVER_EN nie jest zsynchronizowana z PL.

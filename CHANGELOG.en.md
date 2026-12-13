@@ -6,6 +6,14 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-13 — full edit cycle in the game and mesh write guard
+- Full edit cycle (`scripts/native/Invoke-EditCycle.ps1`): move, rename and reposition a VOb, add a VOb with an existing visual, change `show_visual`, add and remove a test object, WayNet (points and an edge), BIN_SAFE save, and load in the original engine for NEWWORLD, OLDWORLD and ADDONWORLD. All VOb checks pass; the engine VOb count rises by 1.
+- Open: the Y offset of the WayNet point in NEWWORLD and OLDWORLD (hypothesis: point under the floor).
+- New native plugin commands: `vob_info <name>` and `waypoint_info <name>` (read-only).
+- Backend: saving a session with a changed mesh is blocked by default (`mesh_reserialization_blocked`); `allow_mesh_reserialization` is for roundtrip tests only. `mesh_preserved` requires a non-empty original buffer and no mesh change (flag `mesh_dirty_`).
+- Found: ZenKit serialization after load is not deterministic (uninitialized data); comparing fingerprints or serializations cannot decide the preservation. Details in [HANDOVER_PL.md](docs/HANDOVER_PL.md) §16 (Polish, authoritative).
+- Offline tests: 97 cases; two cases are unstable in full runs (file lock and verifier timeout) and pass when run alone.
+
 ### 2026-12-13 — preserving the MeshAndBsp block; in-game load of saves
 - ZenKit (patch `patches/zenkit/0007`): `World::load` keeps the original MeshAndBsp section bytes; `World::save` writes them unchanged when `preserve_raw_mesh_and_bsp` is set (default off).
 - `save_experimental` sets the flag only if the in-memory `mesh` and `bsp` fingerprints equal the source; the response contains `mesh_preserved`. Editing the mesh still re-serializes the section.
