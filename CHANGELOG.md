@@ -11,6 +11,7 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Zapis `save_experimental` w formacie BIN_SAFE (`format: "binsafe"`) z poprawką `write_header()`; NK OLDWORLD, NEWWORLD i ADDONWORLD przechodzą weryfikację ZenBridge (`differences: 0`). Różnice bajtowe względem źródła (bool, `colorAniList`, wersja `zCCamTrj_KeyFrame`) są udokumentowane w [HANDOVER_PL.md](docs/HANDOVER_PL.md) §8.15; odczyt w grze nie został wykonany.
 - Dysk C: wolne miejsce z 3,98 GB do 8,29 GB przez usunięcie zweryfikowanych duplikatów i pozostałości tymczasowych; archiwum unikalnych plików testu natywnego w `sandbox/native-regression/_archive_engine-test/`.
 - Nieaktualny wpis worktree `eq9gdp-fc8` usunięty po sprawdzeniu.
+- Test `alphaFunc` obejmuje BINSAFE; błąd `bad_alloc` wynikał z braku `write_header()` (potwierdzone kontrolą negatywną). Zestaw testów offline 97/97.
 ### 2026-12-12 — integracja gałęzi (etap 2)
 - Gałąź claude/project-thread-yuynq2 powstała z claude/project-thread-eq9gdp przez scalenie claude/project-thread-qyf0co i claude/project-thread-05y4en (bez konfliktów); main nie został zmieniony.
 - Odzyskano niezacommitowaną zmianę scripts/acceptance-ps7-extended.ps1 (dodatkowe VDF i wiele plików DAT); nie jest jeszcze zweryfikowana na kopiach światów.

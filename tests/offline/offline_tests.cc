@@ -371,9 +371,9 @@ TEST_CASE("every creatable VOb class survives save and reload") {
 TEST_CASE("material alphaFunc keeps its value through a ZenKit archive (patch 0006)") {
 	// Regresja łatki 0006: Material::save zapisywał alphaFunc jako bool, więc wartości ≥2 (np. BLEND)
 	// wracały jako 1. Test dotyczy samego archiwum ZenKit, bez zapisu świata.
-	// Tylko format BINARY (format zapisu świata). Wariant BINSAFE zgłasza bad_alloc przy odczycie
-	// obiektu Material w tym teście; przyczyna nieustalona, zapisano w HANDOVER_PL.md (nierozwiązane).
-	for (auto format : {zenkit::ArchiveFormat::BINARY}) {
+	// Formaty BINARY i BINSAFE. Archiwum jest finalizowane write_header() jak przy zapisie świata
+	// (bez write_header() BINSAFE dawał bad_alloc przy odczycie; HANDOVER_PL.md §8.13).
+	for (auto format : {zenkit::ArchiveFormat::BINARY, zenkit::ArchiveFormat::BINSAFE}) {
 		for (auto alpha : {zenkit::AlphaFunction::DEFAULT, zenkit::AlphaFunction::NONE, zenkit::AlphaFunction::BLEND,
 		                   zenkit::AlphaFunction::ADD, zenkit::AlphaFunction::SUBTRACT}) {
 			INFO("format " << static_cast<int>(format) << " alpha " << static_cast<int>(alpha));
@@ -384,7 +384,7 @@ TEST_CASE("material alphaFunc keeps its value through a ZenKit archive (patch 00
 			{
 				auto w = zenkit::Write::to(&buf);
 				auto archive = zenkit::WriteArchive::to(w.get(), format);
-				archive->write_object(src, zenkit::GameVersion::GOTHIC_2);
+				archive->write_object(src, zenkit::GameVersion::GOTHIC_2); archive->write_header();
 			}
 			auto r = zenkit::Read::from(std::move(buf));
 			auto archive = zenkit::ReadArchive::from(r.get());

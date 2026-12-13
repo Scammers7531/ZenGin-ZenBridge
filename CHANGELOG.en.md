@@ -11,6 +11,7 @@ No release has been published yet.
 - `save_experimental` writes BIN_SAFE (`format: "binsafe"`) with the `write_header()` fix; NK OLDWORLD, NEWWORLD and ADDONWORLD pass ZenBridge verification (`differences: 0`). Byte-level differences from the source (bool, `colorAniList`, `zCCamTrj_KeyFrame` version) are documented in [HANDOVER_PL.md](docs/HANDOVER_PL.md) §8.15 (Polish, authoritative); the in-game load was not run.
 - Drive C: free space went from 3.98 GB to 8.29 GB by removing verified duplicates and temporary leftovers; unique native-test files were archived in `sandbox/native-regression/_archive_engine-test/`.
 - Stale worktree entry `eq9gdp-fc8` removed after verification.
+- The `alphaFunc` test now covers BINSAFE; the `bad_alloc` came from a missing `write_header()` (confirmed by a negative control). Offline test suite 97/97.
 ### 2026-12-12 — branch integration (stage 2)
 - Branch claude/project-thread-yuynq2 was created from claude/project-thread-eq9gdp by merging claude/project-thread-qyf0co and claude/project-thread-05y4en (no conflicts); main was not changed.
 - Recovered the uncommitted change in scripts/acceptance-ps7-extended.ps1 (extra VDF files and multiple DAT files); not yet verified on world copies.
