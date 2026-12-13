@@ -977,6 +977,16 @@ Duplikuje obiekt wraz z poddrzewem w tym samym rodzicu, z przesunięciem.
 - `session`* (string): Identyfikator sesji
 - `id`* (string): Identyfikator obiektu
 - `offset` (vec3 [x,y,z]): Przesunięcie kopii (domyślnie [0,0,0])
+- `name_mode` (string, domyślnie `keep`): sposób nadawania nazw kopiom poddrzewa:
+  - `keep` — nazwy bez zmian (zachowanie dotychczasowe; kopia ma tę samą nazwę co źródło, więc może powstać konflikt z `find_vobs` po nazwie),
+  - `unique` — `NAZWA_1`, `NAZWA_2`, ... (najmniejszy wolny numer; nazwy zajęte w świecie są pomijane),
+  - `prefix` — `name_prefix` + stara nazwa; wymaga `name_prefix`; konflikt z istniejącą nazwą zwraca `name_conflict` przed jakąkolwiek zmianą,
+  - `map` — jawne mapowanie `name_map` (stara nazwa → nowa nazwa) dla obiektów poddrzewa; obiekty nieobjęte mapą dostają nazwę `unique`; konflikt → `name_conflict`.
+- `name_prefix` (string): prefiks dla `name_mode: prefix`
+- `name_map` (obiekt): mapowanie stara→nowa nazwa dla `name_mode: map` (wartości muszą być tekstem)
+- `remap_references` (bool, domyślnie `false`): przy `true` pola tekstowe (np. `target` wyzwalacza) skopiowanych obiektów, których wartość jest nazwą obiektu z poddrzewa, zostają przepisane na nową nazwę kopii. Oryginały pozostają nietknięte. Odpowiedź zawiera `renamed` (lista `{old,new}`) i `remapped_references` (lista `{name,property,from,to}`).
+
+Odpowiedź zawiera `name_mode`. Wywołania bez nowych opcji zachowują się jak dotąd.
 
 ## `save_experimental` [X]
 

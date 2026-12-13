@@ -1178,11 +1178,27 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).remove_object(p.str("id"), p.boolean("recursive", false));
 	    });
 
-	add("duplicate_object", "Duplikuje obiekt wraz z poddrzewem w tym samym rodzicu, z przesunięciem.",
+	add("duplicate_object", "Duplikuje obiekt wraz z poddrzewem w tym samym rodzicu, z przesunięciem. Domyślnie nazwy kopii są takie jak źródła (dotychczasowe zachowanie).",
 	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"),
-	     opt("offset", V, "Przesunięcie kopii (domyślnie [0,0,0])")},
+	     opt("offset", V, "Przesunięcie kopii (domyślnie [0,0,0])"),
+	     opt("name_mode", S, "keep (domyślnie: nazwy bez zmian) | unique (nazwa_1, nazwa_2...) | prefix (name_prefix + nazwa) | map (name_map; niemapowane -> unique)"),
+	     opt("name_prefix", S, "Prefiks nazw dla name_mode=prefix"),
+	     opt("name_map", O, "Mapa stara nazwa -> nowa dla name_mode=map"),
+	     opt("remap_references", B, "Czy odwołania tekstowe między wezlami kopii (np. target) wskazują nowe nazwy (domyślnie false)")},
 	    true, false, [](CommandApi& api, const Params& p) {
-		    return api.session(p).duplicate_object(p.str("id"), p.vec3("offset", {0.0f, 0.0f, 0.0f}));
+		    WorldSession::DuplicateOptions options;
+		    if (auto mode = p.opt_str("name_mode")) options.name_mode = *mode;
+		    if (auto prefix = p.opt_str("name_prefix")) options.name_prefix = *prefix;
+		    if (p.has("name_map")) {
+			    auto const& map = p.raw("name_map");
+			    if (!map.is_object()) throw OfflineError("invalid_params", "name_map musi być obiektem stara->nowa");
+			    for (auto const& [from, to] : map.items()) {
+				    if (!to.is_string()) throw OfflineError("invalid_params", "name_map: wartości muszą być tekstami", {{"key", from}});
+				    options.name_map[from] = to.get<std::string>();
+			    }
+		    }
+		    options.remap_references = p.boolean("remap_references", false);
+		    return api.session(p).duplicate_object(p.str("id"), p.vec3("offset", {0.0f, 0.0f, 0.0f}), options);
 	    });
 
 	add("save_experimental", "EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osobnym procesie). Domyślnie wyłączony; wymaga enabled=true.",

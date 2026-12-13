@@ -1837,15 +1837,88 @@ std::shared_ptr<VirtualObject> WorldSession::deep_clone(const VirtualObject& src
 	return copy;
 }
 
-json WorldSession::duplicate_object(const std::string& id, const std::array<float, 3>& offset) {
+json WorldSession::duplicate_object(const std::string& id, const std::array<float, 3>& offset, const DuplicateOptions& options) {
 	require_edit("duplicate_object");
+	const auto& mode = options.name_mode;
+	if (mode != "keep" && mode != "unique" && mode != "prefix" && mode != "map") {
+		throw OfflineError("invalid_params", "name_mode: keep | unique | prefix | map", {{"name_mode", mode}});
+	}
+	if (mode == "prefix" && options.name_prefix.empty()) {
+		throw OfflineError("invalid_params", "name_mode=prefix wymaga niepustego name_prefix");
+	}
 	auto src = shared_object(id);
 	zenkit::Vec3 off = to_vec3(offset);
 	require_finite(off, "offset");
 
+	// Nazwy zajete w sesji przed kopiowaniem (oryginaly tez).
+	std::set<std::string> taken;
+	visit([&](const VirtualObject& o, const VirtualObject*, int) { if (!o.vob_name.empty()) taken.insert(o.vob_name); });
+
 	auto clone = deep_clone(*src);
 	clone->position = zenkit::Vec3(src->position.x + off.x, src->position.y + off.y, src->position.z + off.z);
 	require_finite(clone->position, "duplicate position");
+
+	// Wezly kopii w kolejnosci pre-order (jeszcze nie podpiete do sesji, wiec bledy nie zostawiaja stanu).
+	std::vector<VirtualObject*> nodes;
+	std::function<void(VirtualObject&)> collect = [&](VirtualObject& o) {
+		nodes.push_back(&o);
+		for (auto const& c : o.children) collect(*c);
+	};
+	collect(*clone);
+
+	// Nowe nazwy. "keep" (domyslne) zachowuje dotychczasowe zachowanie: nazwy zrodla bez zmian.
+	std::set<std::string> assigned;
+	auto fresh = [&](const std::string& base) {
+		for (size_t k = 1;; ++k) {
+			std::string cand = base + "_" + std::to_string(k);
+			if (!taken.count(cand) && !assigned.count(cand)) return cand;
+		}
+	};
+	std::vector<std::pair<std::string, std::string>> renames;     // (stara, nowa) dla kazdego wezla zmienionego
+	std::map<std::string, std::string> first_new_for_old;       // pierwsza nowa nazwa dla danej starej (pre-order)
+	for (auto* node : nodes) {
+		const std::string old = node->vob_name;
+		std::string nn = old;
+		if (mode == "unique") {
+			nn = fresh(old.empty() ? std::string("vob") : old);
+		} else if (mode == "prefix") {
+			nn = options.name_prefix + old;
+		} else if (mode == "map") {
+			auto it = options.name_map.find(old);
+			nn = it != options.name_map.end() ? it->second : fresh(old.empty() ? std::string("vob") : old);
+		}
+		if (mode != "keep" && nn != old) {
+			if (nn.empty()) throw OfflineError("invalid_params", "pusta nazwa kopii", {{"old_name", old}});
+			if (taken.count(nn) || assigned.count(nn)) {
+				throw OfflineError("name_conflict", "nazwa kopii jest zajęta", {{"name", nn}, {"old_name", old}, {"name_mode", mode}});
+			}
+		}
+		assigned.insert(nn);
+		if (nn != old) {
+			renames.emplace_back(old, nn);
+			first_new_for_old.emplace(old, nn);
+		}
+		node->vob_name = nn;
+	}
+
+	// Aktualizacja wewnetrznych powiazan kopii: wlasciwosci tekstowe kopii, ktore wskazuja nazwe wezla skopiowanego
+	// poddrzewa, dostaja nowa nazwe. Odwolania spoza kopii nie sa zmieniane.
+	json remapped = json::array();
+	if (options.remap_references && !first_new_for_old.empty()) {
+		for (auto* node : nodes) {
+			for (auto const* p : class_properties_for(*node)) {
+				if (p->kind != PropKind::String) continue;
+				auto v = p->get(*node);
+				if (!v.is_string()) continue;
+				auto hit = first_new_for_old.find(v.get<std::string>());
+				if (hit == first_new_for_old.end()) continue;
+				const std::string from = v.get<std::string>();
+				p->set(*node, json(hit->second));
+				remapped.push_back({{"name", node->vob_name}, {"property", p->name}, {"from", from}, {"to", hit->second}});
+			}
+		}
+	}
+
 	// Pozycje w ZEN są (hipoteza) w przestrzeni świata, więc cała kopia poddrzewa jest przesuwana razem.
 	std::function<void(VirtualObject&)> shift = [&](VirtualObject& o) {
 		for (auto const& ch : o.children) {
@@ -1879,7 +1952,10 @@ json WorldSession::duplicate_object(const std::string& id, const std::array<floa
 	std::string new_id = id_of(clone.get());
 	json after = vob_json(*clone, true);
 	record({"duplicate_object", new_id, "", vob_json(*src, true), after});
-	return json {{"id", new_id}, {"source_id", id}, {"object", after}};
+	json renamedJson = json::array();
+	for (auto const& r : renames) renamedJson.push_back({{"old", r.first}, {"new", r.second}});
+	return json {{"id", new_id}, {"source_id", id}, {"object", after}, {"name_mode", mode},
+	             {"renamed", renamedJson}, {"remapped_references", remapped}};
 }
 
 // ---------------------------------------------------------------------------

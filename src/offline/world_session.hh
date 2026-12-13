@@ -263,7 +263,14 @@ public:
 	nlohmann::json connect_waypoints(const std::string& a, const std::string& b);
 	nlohmann::json disconnect_waypoints(const std::string& a, const std::string& b);
 	nlohmann::json remove_object(const std::string& id, bool recursive);
-	nlohmann::json duplicate_object(const std::string& id, const std::array<float, 3>& offset);
+	/// Opcje kopiowania poddrzewa. Domyslne zachowuja dotychczasowe zachowanie (nazwy zrodla bez zmian).
+	struct DuplicateOptions {
+		std::string name_mode = "keep";                 // keep | unique | prefix | map
+		std::string name_prefix;                        // dla prefix: prefiks dodawany do kazdej nazwy wezla
+		std::map<std::string, std::string> name_map;   // dla map: stara nazwa -> nowa (niemapowane -> unique)
+		bool remap_references = false;                  // aktualizuj odwolania miedzy wezlami kopii
+	};
+	nlohmann::json duplicate_object(const std::string& id, const std::array<float, 3>& offset, const DuplicateOptions& options = {});
 
 	// --- Zapis (EKSPERYMENTALNY, domyślnie wyłączony w interfejsie) ---
 	/// `backup_dir` (opcjonalnie): przed zapisem plik źródłowy jest kopiowany do tego katalogu

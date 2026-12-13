@@ -3863,3 +3863,54 @@ TEST_CASE("mesh guard follows the operation history: failed ops, undo, redo, rol
 		CHECK(error_code([&] { s->save_experimental(out); }) == "mesh_reserialization_blocked");
 	}
 }
+
+TEST_CASE("duplicate_object naming modes and reference remapping inside the copied subtree") {
+	auto s = WorldSession::open("t", make_fixture("ops.zen"));
+	s->begin_edit();
+	auto root = s->add_object("zCVob", "ZB_ROOT", {1, 2, 3}, std::nullopt, std::nullopt, std::string("vob:1"))["id"].get<std::string>();
+	auto kid = s->add_object("zCVob", "ZB_KID", {2, 2, 3}, std::nullopt, std::nullopt, root)["id"].get<std::string>();
+	auto inner = s->add_object("zCTrigger", "ZB_INNER", {3, 2, 3}, std::nullopt, std::nullopt, root,
+	                           json {{"target", "ZB_KID"}})["id"].get<std::string>();
+	CHECK(s->get_object(inner)["properties"]["target"] == "ZB_KID");
+	auto before = s->summary()["vob_count"].get<int>();
+
+	// Domyslnie (keep): nazwy bez zmian, odwolania bez zmian; dotychczasowe zachowanie.
+	auto keep = s->duplicate_object(root, {10, 0, 0});
+	CHECK(keep["name_mode"] == "keep");
+	CHECK(keep["renamed"].empty());
+	CHECK(keep["remapped_references"].empty());
+
+	// unique: nazwy dostaja sufiks _1; odwolania bez remap_references pozostaja.
+	auto uniq = s->duplicate_object(root, {20, 0, 0}, WorldSession::DuplicateOptions{.name_mode = "unique"});
+	CHECK(uniq["renamed"].size() == 3);
+	CHECK(uniq["object"]["name"] == "ZB_ROOT_1");
+
+	// prefix: prefiks przed kazda nazwa wezla.
+	auto pre = s->duplicate_object(root, {30, 0, 0}, WorldSession::DuplicateOptions{.name_mode = "prefix", .name_prefix = "C_"});
+	CHECK(pre["object"]["name"] == "C_ZB_ROOT");
+	CHECK(pre["renamed"].size() == 3);
+
+	// map z konfliktem nazw: calosc odrzucona, stan sesji bez zmian.
+	auto after_ok = s->summary()["vob_count"].get<int>();
+	CHECK(after_ok == before + 9);
+	WorldSession::DuplicateOptions clash;
+	clash.name_mode = "map";
+	clash.name_map = {{"ZB_ROOT", "ZB_KID"}};
+	CHECK_THROWS_AS(s->duplicate_object(root, {40, 0, 0}, clash), OfflineError);
+	CHECK(s->summary()["vob_count"].get<int>() == after_ok);
+	CHECK_THROWS_AS(s->duplicate_object(root, {40, 0, 0}, WorldSession::DuplicateOptions{.name_mode = "prefix"}), OfflineError);
+
+	// remap_references: odwolanie z wyzwalacza kopii wskazuje nazwe dziecka kopii; oryginal bez zmian.
+	WorldSession::DuplicateOptions rem;
+	rem.name_mode = "unique";
+	rem.remap_references = true;
+	auto remapped = s->duplicate_object(root, {50, 0, 0}, rem);
+	CHECK(remapped["remapped_references"].size() == 1);
+	CHECK(remapped["remapped_references"][0]["from"] == "ZB_KID");
+	CHECK(remapped["remapped_references"][0]["to"] == "ZB_KID_2");
+	CHECK(s->get_object(inner)["properties"]["target"] == "ZB_KID");
+	// Oryginalny wyzwalacz i trzy kopie bez remapowania (keep, unique, prefix) wskazuja ZB_KID: 4 odwolania.
+	CHECK(s->find_references(kid)["count"] == 4);
+	s->commit_edit();
+	CHECK(s->validate()["ok"] == true);
+}
