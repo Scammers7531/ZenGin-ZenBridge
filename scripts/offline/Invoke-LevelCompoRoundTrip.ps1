@@ -8,7 +8,8 @@ param(
     [string]$MeshSource = 'sandbox\worlds\extracted-gothicvdfs\Worlds\_WORK\DATA\WORLDS\OLDWORLD\OLDWORLD.ZEN',
     [string]$GameDir = 'sandbox\native-regression\game',
     [string]$MeshName = 'D5ROUND',
-    [double]$Scale = 1.0
+    [double]$Scale = 1.0,
+    [string]$Visual = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -42,11 +43,11 @@ try {
     # Kopia robocza: VOb poziomu z tym MSH w pozycji swiata (0,0,0); zaleznosci sprawdzane przez backend.
     $s = (Invoke-Offline $client 'open_world' @{ path = $srcPath }).session
     Invoke-Offline $client 'begin_edit' @{ session = $s } | Out-Null
-    $add = Invoke-Offline $client 'add_object' @{ session = $s; type = 'zCVobLevelCompo'; name = $MeshName; position = @(0, 0, 0); visual = "$MeshName.MSH" }
+    $add = Invoke-Offline $client 'add_object' @{ session = $s; type = 'zCVobLevelCompo'; name = $MeshName; position = @(0, 0, 0); visual = $(if ($Visual) { $Visual } else { "$MeshName.MSH" }) }
     $res.steps.add_levelcompo = $add
     $res.steps.commit = Invoke-Offline $client 'commit_edit' @{ session = $s }
 
-    $sv = Invoke-Offline $client 'save_experimental' @{ session = $s; output = $worldOut; enabled = $true; backup_dir = $backupDir; keep_failed = $true; format = 'binsafe' }
+    $sv = Invoke-Offline $client 'save_experimental' @{ session = $s; output = $worldOut; enabled = $true; backup_dir = $backupDir; keep_failed = $true; format = 'binsafe'; allow_mesh_reserialization = $true }
     $res.steps.save = $sv
     $res.world = $worldOut
     $res.checks = [ordered]@{ source_unchanged = ((Get-FileHash -LiteralPath $srcPath -Algorithm SHA256).Hash -eq $before) }

@@ -195,7 +195,7 @@ zCVob* FindVobByName(oCWorld* world, const std::string& want) {
 
 // Diagnostics for compile_world: walks globalVobTree like FindVobByName and counts zCVobLevelCompo vobs by the class
 // name the engine reports (className of _GetClassDef()), plus class names containing "Compo" as a sample.
-struct LevelCompoScan { int vobs = 0; int levelCompos = 0; std::string sample; std::map<std::string, int> classes; };
+struct LevelCompoScan { int vobs = 0; int levelCompos = 0; std::string sample; std::map<std::string, int> classes; std::vector<std::string> visualRows; };
 void ScanLevelCompos(zCWorld* world, LevelCompoScan& out) {
   std::vector<zCTree<zCVob>*> stack;
   if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
@@ -207,7 +207,20 @@ void ScanLevelCompos(zCWorld* world, LevelCompoScan& out) {
         ++out.vobs;
         zCClassDef* cd = n->data->_GetClassDef();
         const char* cn = cd ? cd->className.ToChar() : nullptr;
-        if (cn && std::strcmp(cn, "zCVobLevelCompo") == 0) ++out.levelCompos;
+        if (cn && std::strcmp(cn, "zCVobLevelCompo") == 0) {
+          ++out.levelCompos;
+          // Visual of the level compo: its class and, for a zCMesh, the polygon count the BSP build would use.
+          zCVisual* vis = n->data->GetVisual();
+          const char* vcn = (vis && vis->_GetClassDef()) ? vis->_GetClassDef()->className.ToChar() : nullptr;
+          std::string row = std::string("zenbridge-native: levelcompo visual=") + (vis ? "yes" : "no") +
+                            " class=" + (vcn ? vcn : "?");
+          if (vis && vcn && std::strcmp(vcn, "zCMesh") == 0) {
+            row += " numPoly=" + std::to_string(static_cast<zCMesh*>(vis)->numPoly) +
+                   " numVert=" + std::to_string(static_cast<zCMesh*>(vis)->numVert) +
+                   " name=" + std::string(vis->GetObjectName().ToChar() ? vis->GetObjectName().ToChar() : "");
+          }
+          out.visualRows.push_back(row);
+        }
         if (cn) out.classes[cn]++;
         if (cn && std::strstr(cn, "Compo") && out.sample.size() < 400) { out.sample += cn; out.sample += ' '; }
       }
@@ -541,6 +554,7 @@ void ProcessCommandOnEngineThread() {
       levelCompoCount = scan.levelCompos;
       std::string levelLog = "zenbridge-native: compile_world vobs=" + std::to_string(scan.vobs) + " levelcompo_count=" + std::to_string(scan.levelCompos) + " compo_classes=" + scan.sample;
       AppendLog(levelLog.c_str());
+      for (const auto& row : scan.visualRows) AppendLog(row.c_str());
       for (const auto& kv : scan.classes) {
         std::string row = "zenbridge-native: class " + kv.first + " x" + std::to_string(kv.second);
         AppendLog(row.c_str());
