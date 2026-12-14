@@ -60,6 +60,11 @@ No release has been published yet.
 - Operational conclusion: ZenBridge cannot assume that a waypoint height saved offline is kept by the engine. To document and to check later (height change on load).
 
 
+### 2026-12-14 — stage 3, goal item 3: furnishing a Khorinis location (first step)
+- `scripts/native/Invoke-FurnishTest.ps1`, result `build/furnish/20261214-021114`: in NEWWORLD a chest with the real model `CHESTBIG_NW_RICH_LOCKED.MDS` (the model of `NW_GOLEMCHEST`) and a `zCVobLight` were added. Offline save (differences 0), reopened in a new engine process: class, model, position and light data match. The engine did not change the chest Y (unlike waypoints).
+- Not checked visually (screenshot). Missing: visual check of the location, the light and the choice of place from the image.
+
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

@@ -60,6 +60,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Wniosek operacyjny: ZenBridge nie może zakładać, że wysokość waypointu z zapisu offline zostanie zachowana w silniku. Do dokumentacji i przyszłego sprawdzenia (zmiana wysokości przy wczytaniu).
 
 
+### 2026-12-14 — etap 3, punkt 3 celu: urządzanie lokacji w Khorinis (pierwszy krok)
+- `scripts/native/Invoke-FurnishTest.ps1`, wynik `build/furnish/20261214-021114`: w NEWWORLD dodano skrzynię z realnym modelem `CHESTBIG_NW_RICH_LOCKED.MDS` (model z `NW_GOLEMCHEST`) i światło `zCVobLight`. Zapis offline (differences 0), ponowne otwarcie w nowym procesie silnika: klasa, model, pozycja i dane światła zgodne. Pozycja Y skrzyni nie została zmieniona przez silnik (różnica zachowania względem waypointów).
+- Nie sprawdzono wizualnie (zrzut ekranu). Brak: wzrokowa weryfikacja lokacji, oświetlenia i wyboru miejsca na podstawie obrazu.
+
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
