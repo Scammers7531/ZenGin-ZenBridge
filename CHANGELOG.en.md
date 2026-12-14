@@ -52,6 +52,14 @@ No release has been published yet.
 - The height change (5260 → 5198.2) affects only waypoints added offline with `add_waypoint`: the offline save holds 5260, the engine reports 5198.2. Cause not established (a shift on add in the engine, or on save offline). To check: move an existing waypoint and read it in the engine.
 
 
+### 2026-12-14 — waypoint height: correction of the previous conclusion
+- **Correction:** the 2026-12-14 entry (commit `48da96b`) said original waypoints keep their position in the engine. That holds only for the unchanged `TOT` and does not mean the engine reads the saved height. The move test (`scripts/native/Invoke-WaypointMoveTest.ps1`) showed this.
+- Moving `TOT` up by 50 (X unchanged): offline save 5539.539; after loading the engine reports Y 5489.539 (the original height). Result: `build/waynet/move-*` (Y run).
+- Moving `TOT` by 200 in X (Y unchanged): offline save X 38096.812 / Y 5489.539; engine X 38096.812 (match), Y 5466.385 (changed). The engine reads X and Z from the file, and Y is recomputed on load.
+- Floor check (ray downward from Y 5600): floor under `TOT` at 5439.539, under `ZB_WP_A` at 4253.002. The simple rule "floor + constant" does not explain both points; mechanism not established.
+- Operational conclusion: ZenBridge cannot assume that a waypoint height saved offline is kept by the engine. To document and to check later (height change on load).
+
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

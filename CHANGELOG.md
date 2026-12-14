@@ -52,6 +52,14 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Zmiana wysokości (5260 → 5198,2) dotyczy tylko waypointów dodanych offline przez `add_waypoint`: zapis offline ma 5260, silnik podaje 5198,2. Przyczyna nieustalona (przesunięcie przy dodawaniu w silniku albo przy zapisie offline). Do sprawdzenia: zmiana pozycji istniejącego waypointu i odczyt w silniku.
 
 
+### 2026-12-14 — wysokość waypointów: korekta poprzedniego wniosku
+- **Korekta:** wpis z 2026-12-14 (commit `48da96b`) twierdził, że oryginalne waypointy zachowują pozycję w silniku. To prawda tylko dla niezmienionego `TOT` i nie oznacza, że silnik czyta zapisaną wysokość. Test przesunięcia (`scripts/native/Invoke-WaypointMoveTest.ps1`) to pokazał.
+- Przesunięcie `TOT` w górę o 50 (X bez zmian), zapis offline 5539,539; silnik po wczytaniu podaje Y 5489,539 (wysokość oryginalna). Wynik: `build/waynet/move-*` (przebieg Y).
+- Przesunięcie `TOT` o 200 w X (Y bez zmian): zapis offline X 38096,812 / Y 5489,539; silnik X 38096,812 (zgodne), Y 5466,385 (zmienione). Silnik czyta X i Z z pliku, a Y jest przeliczane przy wczytaniu.
+- Sprawdzenie podłoża (promień w dół z Y 5600): pod `TOT` podłoże na 5439,539, pod `ZB_WP_A` na 4253,002. Prosta reguła „podłoże + stała" nie tłumaczy obu punktów; mechanizm nieustalony.
+- Wniosek operacyjny: ZenBridge nie może zakładać, że wysokość waypointu z zapisu offline zostanie zachowana w silniku. Do dokumentacji i przyszłego sprawdzenia (zmiana wysokości przy wczytaniu).
+
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
