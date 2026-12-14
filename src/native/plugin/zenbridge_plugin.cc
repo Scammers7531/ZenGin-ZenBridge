@@ -208,9 +208,12 @@ static bool ComputeCamPose(oCWorld* world, zCVob* target, float az, float el, fl
   float px = 0, py = 0, pz = 0;
   target->GetPositionWorld(px, py, pz);
   zTBBox3D bb = target->GetBBox3DLocal();
-  out.cx = px + (bb.mins[0] + bb.maxs[0]) * 0.5f;
-  out.cy = py + (bb.mins[1] + bb.maxs[1]) * 0.5f;
-  out.cz = pz + (bb.mins[2] + bb.maxs[2]) * 0.5f;
+  // Srodek lokalnego boxa przeliczony przez orientacje VOba (osie prawa/gora/przod), a nie sama pozycja + przesuniecie.
+  const float lcx = (bb.mins[0] + bb.maxs[0]) * 0.5f, lcy = (bb.mins[1] + bb.maxs[1]) * 0.5f, lcz = (bb.mins[2] + bb.maxs[2]) * 0.5f;
+  zVEC3 rx = target->GetRightVectorWorld(), ry = target->GetUpVectorWorld(), rz = target->GetAtVectorWorld();
+  out.cx = px + rx[0] * lcx + ry[0] * lcy + rz[0] * lcz;
+  out.cy = py + rx[1] * lcx + ry[1] * lcy + rz[1] * lcz;
+  out.cz = pz + rx[2] * lcx + ry[2] * lcy + rz[2] * lcz;
   const float hx = (bb.maxs[0] - bb.mins[0]) * 0.5f, hy = (bb.maxs[1] - bb.mins[1]) * 0.5f, hz = (bb.maxs[2] - bb.mins[2]) * 0.5f;
   out.radius = std::sqrt(hx * hx + hy * hy + hz * hz);
   const float rad = az * 3.14159265f / 180.0f, erad = el * 3.14159265f / 180.0f;
