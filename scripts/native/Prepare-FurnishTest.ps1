@@ -40,6 +40,9 @@ foreach ($p in $plan) {
     $r = Invoke-Offline $client 'add_object' @{ session = $s; type = $p.type; name = $p.name; position = $p.position; rotation = $ident }
     $added += [ordered]@{ type = $p.type; name = $p.name; id = [string]$r.id }
 }
+# Powiazanie wyzwalacza z moverem: wlasciwosc target (nazwa celu) ustawiana na nazwe movera.
+$trigA = $added | Where-Object { $_.name -eq 'ZB_FURN_TRIG' } | Select-Object -First 1
+Invoke-Offline $client 'set_property' @{ session = $s; id = $trigA.id; field = 'target'; value = 'ZB_FURN_MOVER' } | Out-Null
 Invoke-Offline $client 'commit_edit' @{ session = $s } | Out-Null
 $save = Invoke-Offline $client 'save_experimental' @{ session = $s; output = $dstPath; enabled = $true; backup_dir = $backupDir; keep_failed = $true; format = 'binsafe' }
 
@@ -55,10 +58,11 @@ foreach ($a in $added) {
         $row.type = [string]$g.type
         $row.position = @($g.position | ForEach-Object { [math]::Round([double]$_, 2) })
         $row.type_match = ([string]$g.type -eq $a.type)
+        if ($a.name -eq 'ZB_FURN_TRIG') { $row.target = [string]$g.properties.target; $row.target_match = ($row.target -eq 'ZB_FURN_MOVER') }
     } catch { $row.error = $_.Exception.Message }
     $check += $row
 }
-$allOk = @($check | Where-Object { $_.found -and $_.type_match }).Count -eq $plan.Count
+$allOk = (@($check | Where-Object { $_.found -and $_.type_match }).Count -eq $plan.Count) -and (@($check | Where-Object { $_.name -eq 'ZB_FURN_TRIG' -and $_.target_match }).Count -eq 1)
 
 $res = [ordered]@{ source = $srcPath; output = $dstPath; anchor_table_position = $tp; added = $added; save_differences = [int]$save.verification.differences; reopen_check = $check; all_match = $allOk }
 $res | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outRoot 'result.json') -Encoding UTF8

@@ -264,6 +264,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Silnik (`build/furnish-test/engine-20261214-185851`): 5/5 znalezionych po pozycji z właściwą klasą.
 - Zastrzeżenie: wyzwalacz nie jest powiązany z moverem; zachowanie moverów w grze potwierdzono wcześniej (B3), tu tylko struktura.
 
+### 2026-12-14 — C3 etap 1c: powiązanie wyzwalacza z moverem
+- `Prepare-FurnishTest.ps1`: `target` wyzwalacza ustawiony na `ZB_FURN_MOVER` (`set_property`, pole `target`). Offline po zapisie i ponownym otwarciu: zgodne (`build/furnish-test/20261214-190458`, zapis 0 różnic).
+- Silnik (`build/furnish-test/engine-20261214-191116`): 5/5 znalezionych po pozycji z właściwą klasą. Silnik nie pokazuje `target` w `vob_info`, więc powiązanie sprawdzone tylko offline.
+- Pierwsza próba błędna: parametr `set_property` to `field`, nie `property`.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

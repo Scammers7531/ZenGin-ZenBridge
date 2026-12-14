@@ -264,6 +264,11 @@ No release has been published yet.
 - Engine (`build/furnish-test/engine-20261214-185851`): 5/5 found by position with the right class.
 - Caveat: the trigger is not linked to the mover; mover behaviour in the game was confirmed earlier (B3); here only the structure.
 
+### 2026-12-14 — C3 stage 1c: linking the trigger to the mover
+- `Prepare-FurnishTest.ps1`: the trigger's `target` set to `ZB_FURN_MOVER` (`set_property`, field `target`). Offline after save and reopen: matches (`build/furnish-test/20261214-190458`, 0 save differences).
+- Engine (`build/furnish-test/engine-20261214-191116`): 5/5 found by position with the right class. The engine does not show `target` in `vob_info`, so the link is checked offline only.
+- First attempt wrong: the `set_property` parameter is `field`, not `property`.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
