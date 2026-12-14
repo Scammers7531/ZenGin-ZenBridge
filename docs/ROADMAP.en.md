@@ -30,7 +30,7 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 - [~] B11. Points 4–5 in the engine (2026-12-14): trigger and PFX match the write. Sound: the engine does not load `sndRadius`/`sndVolume` from the file for `OW_CROW` (2500/100 in the engine, 3000/80 in the file; the engine archive confirms). Open: whether this applies to all sound VObs (CHANGELOG 2026-12-14).
 
 ### C. Practical agent interface (stage 5)
-- [ ] C1. One interface unifying the offline and native backends.
+- [~] C1. One interface for the offline and native backends. Done (2026-12-14): reopening a world in the same game process without a restart (`open S3_FRAME.ZEN` → `open S3_FURN.ZEN`: the old world is gone, the new one is visible, the engine runs). Open: NPC and hero state after a reload, offline → native sync after every edit, one interface for both backends.
 - [ ] C2. Automatic start, opening a world and executing operations.
 - [ ] C3. A reference complete location-editing cycle from image and structured data, verified after save.
 

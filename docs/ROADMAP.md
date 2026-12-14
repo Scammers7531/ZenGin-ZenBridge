@@ -30,7 +30,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 - [~] B11. Punkty 4–5 natywnie (2026-12-14): trigger i PFX zgodne z zapisem. Dźwięk: silnik nie wczytuje `sndRadius`/`sndVolume` z pliku dla `OW_CROW` (2500/100 w silniku, 3000/80 w pliku; archiwum silnika potwierdza). Otwarte: czy dotyczy wszystkich VObów dźwiękowych (CHANGELOG 2026-12-14).
 
 ### C. Praktyczny interfejs dla agentów (etap 5)
-- [ ] C1. Ujednolicenie obsługi backendu offline i natywnego za jednym interfejsem.
+- [~] C1. Ujednolicenie obsługi backendu offline i natywnego za jednym interfejsem. Zrobione (2026-12-14): ponowne otwarcie świata w tym samym procesie gry bez restartu (`open S3_FRAME.ZEN` → `open S3_FURN.ZEN`: stary świat znika, nowy jest widoczny, silnik działa). Otwarte: stan NPC/bohatera po przeładowaniu, synchronizacja offline → natywny po każdej edycji, jeden interfejs dla obu backendów.
 - [ ] C2. Automatyczne uruchamianie, otwieranie świata i wykonywanie operacji.
 - [ ] C3. Przykładowy kompletny cykl edycji lokacji na podstawie obrazu i danych strukturalnych, z weryfikacją po zapisie.
 

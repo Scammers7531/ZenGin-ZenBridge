@@ -226,6 +226,11 @@ No release has been published yet.
 - Sensitivity: `ready` changes with height (5191.2 — 3 polygons; 5191.4 — 0). The scan rounded the coordinates, which is why 5191 was reported earlier.
 - Fix: in `9291d9d` the `world_bbox` field was shifted by 2 units (the collision tolerance was applied to the reported box). The tolerance now applies only to the box passed to `placement_check`. Offline backend tests: 99/99.
 
+### 2026-12-14 — C1: reopening a world without restarting the engine
+- In one game process: `open S3_FRAME.ZEN`, then `open S3_FURN.ZEN`. After the second open `ZB_FURN_CHEST` is visible and `ZB_FRAME_TABLE` is not (`build/light-probe/reopen_probe.ps1`). The engine runs.
+- An earlier attempt used two worlds sharing the same table (`S3_PLACE` is a copy of `S3_FRAME` plus a table) — the result was ambiguous and was discarded.
+- Not checked: NPC and hero state after a reload.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

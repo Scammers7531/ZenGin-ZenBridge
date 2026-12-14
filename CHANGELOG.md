@@ -226,6 +226,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Wrażliwość: `ready` zmienia się przy wysokości (5191,2 — 3 wielokąty; 5191,4 — 0). Skan zaokrąglał współrzędne, stąd wcześniejsze 5191.
 - Poprawka: w `9291d9d` pole `world_bbox` było przesunięte o 2 jednostki (tolerancja kolizji przypisana do bboxa). Tolerancja jest teraz tylko w pudełku do `placement_check`. Testy backendu offline: 99/99.
 
+### 2026-12-14 — C1: ponowne otwarcie świata bez restartu silnika
+- W jednym procesie gry: `open S3_FRAME.ZEN`, potem `open S3_FURN.ZEN`. Po drugim otwarciu `ZB_FURN_CHEST` jest widoczny, `ZB_FRAME_TABLE` nie (`build/light-probe/reopen_probe.ps1`). Silnik działa.
+- Wcześniejsza próba używała dwóch światów z tym samym stołem (`S3_PLACE` to kopia `S3_FRAME` + stół) — wynik niejednoznaczny, odrzucony.
+- Nie sprawdzono: stan NPC i bohatera po przeładowaniu.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
