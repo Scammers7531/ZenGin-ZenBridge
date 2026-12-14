@@ -47,6 +47,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Nie sprawdzono: rozłączanie krawędzi, waypoint z więcej niż jedną krawędzią, WayNet w innym świecie.
 
 
+### 2026-12-14 — wysokość waypointów: oryginalne a dodane
+- `scripts/native/Invoke-WaypointLoadCheck.ps1`, wynik `build/waynet/load-check-20261214-015739`: oryginalny waypoint `TOT` z NEWWORLD ma w silniku dokładnie tę samą pozycję co w pliku (37896,812 / 5489,539 / 33678,422). Wczytanie świata nie przesuwa więc istniejących waypointów.
+- Zmiana wysokości (5260 → 5198,2) dotyczy tylko waypointów dodanych offline przez `add_waypoint`: zapis offline ma 5260, silnik podaje 5198,2. Przyczyna nieustalona (przesunięcie przy dodawaniu w silniku albo przy zapisie offline). Do sprawdzenia: zmiana pozycji istniejącego waypointu i odczyt w silniku.
+
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

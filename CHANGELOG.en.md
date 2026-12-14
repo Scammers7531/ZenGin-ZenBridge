@@ -47,6 +47,11 @@ No release has been published yet.
 - Not checked: disconnecting an edge, a waypoint with several edges, a WayNet in another world.
 
 
+### 2026-12-14 — waypoint height: original versus added
+- `scripts/native/Invoke-WaypointLoadCheck.ps1`, result `build/waynet/load-check-20261214-015739`: the original waypoint `TOT` in NEWWORLD has exactly the same position in the engine as in the file (37896.812 / 5489.539 / 33678.422). Loading the world does not move existing waypoints.
+- The height change (5260 → 5198.2) affects only waypoints added offline with `add_waypoint`: the offline save holds 5260, the engine reports 5198.2. Cause not established (a shift on add in the engine, or on save offline). To check: move an existing waypoint and read it in the engine.
+
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
