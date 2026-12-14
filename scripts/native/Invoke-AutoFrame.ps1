@@ -129,7 +129,8 @@ try {
     if (-not $probe.ok) { throw "cam_pose: $($probe.error)" }
     $radius = [double]$probe.radius
     $res.radius = $radius
-    $dists = @([math]::Max(120.0, $radius * 1.5), [math]::Max(160.0, $radius * 2.2), [math]::Max(200.0, $radius * 3.0))
+    # Odleglosci wzgledem promienia bryly: 1.2, 1.5, 2.2, 3.0 (duze bryly potrzebuja blizszych ujec niz same 1.5R).
+    $dists = @([math]::Max(110.0, $radius * 1.2), [math]::Max(120.0, $radius * 1.5), [math]::Max(160.0, $radius * 2.2), [math]::Max(200.0, $radius * 3.0))
     $cands = @()
     foreach ($d in $dists) {
         foreach ($el in @(10.0, 25.0)) {

@@ -196,6 +196,9 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - `Prepare-FrameWorld.ps1`: osobna kopia testowa `S3_FRAME.ZEN` (kopia `S3_FURN.ZEN` z `_work`) z nazwanymi obiektami; zapis przez `save_experimental` bez różnic (0).
 - Sprzątanie: pośrednie zrzuty TGA usuwane po przebiegu; usunięto też przekonwertowane TGA z poprzednich testów. Wolne miejsce na C: ok. 3,4 GB (poniżej progu ostrzegawczego 5 GB).
 
+### 2026-12-14 — A4: bliższe odległości dla dużych brył (ujęcie zagracone)
+- Dodano odległości 1.2R (`Invoke-AutoFrame.ps1`). Kamień na zewnątrz (`build/auto-frame/20261214-144925`): wybrane ujęcie to 12% kadru zamiast 46%, ale kamera stoi w wąskim przejściu między murami i skałami. Pomiar pikseli akceptuje to ujęcie, więc sam pomiar nie wystarcza: potrzebna kontrola zagracenia (inne obiekty i geometria między kamerą a obiektem).
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
