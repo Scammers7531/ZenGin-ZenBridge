@@ -113,6 +113,11 @@ No release has been published yet.
 - Result `build/pixel-visibility/20261214-115103` (SW): chest 7.4% of pixels — visible, agrees with the ray. `build/pixel-visibility/20261214-115220` (NE): chest 0% — occluded; the ray says "visible" (ray error).
 - Light `ZB_FURN_LIGHT`: 0% in both views. It has no visual and `showVisual` does not switch the light off, so the pixel method does not cover it. The ray says "not visible" (matches the image), but that is not proof, since rays are not reliable for world geometry.
 
+### 2026-12-14 — B6: NPC (a minimal oCNpc crashes the engine)
+- `scripts/native/Invoke-NpcTest.ps1`: `add_object` of type `oCNpc` in NEWWORLD (`ZB_NPC_TEST`, 84700 / 5451.5 / 33300), `save_experimental` (0 differences, mesh preserved), offline reopen: an object of type `oCNpc` at the right position.
+- Engine: `open S3_NPC.ZEN` exits during `LoadGame` (native log: `LoadGame enter`, then `DLL_PROCESS_DETACH`). Control: the same pipeline with a chest and a light (`Invoke-FurnishTest.ps1`) loads fine. So the cause is the minimally written NPC class, not saving in general.
+- Result: `build/npc/20261214-*`. Which fields the engine requires is not determined. Next step: move a complete NPC from another world into NEWWORLD.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

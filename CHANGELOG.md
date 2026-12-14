@@ -113,6 +113,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Wynik `build/pixel-visibility/20261214-115103` (SW): skrzynia 7,4 % pikseli — widoczna, zgodna z promieniem. `build/pixel-visibility/20261214-115220` (NE): skrzynia 0 % — zasłonięta; promień mówi „widoczna" (błąd promienia).
 - Lampa `ZB_FURN_LIGHT`: 0 % w obu ujęciach. Nie ma wizualu, a `showVisual` nie wyłącza światła, więc metoda pikselowa jej nie obsługuje. Promień mówi „niewidoczna" (zgodnie z obrazem), ale to nie dowód, bo sam promień nie jest wiarygodny dla świata.
 
+### 2026-12-14 — B6: NPC (minimalny oCNpc kończy działanie silnika)
+- `scripts/native/Invoke-NpcTest.ps1`: `add_object` typu `oCNpc` w NEWWORLD (`ZB_NPC_TEST`, 84700 / 5451.5 / 33300), zapis `save_experimental` (0 różnic, mesh zachowany), ponowne otwarcie offline: obiekt typu `oCNpc` na właściwej pozycji.
+- Silnik: `open S3_NPC.ZEN` kończy działanie podczas `LoadGame` (log natywny: `LoadGame enter`, potem `DLL_PROCESS_DETACH`). Kontrola: ten sam pipeline ze skrzynią i lampą (`Invoke-FurnishTest.ps1`) wczytuje się poprawnie. Przyczyną jest więc klasa NPC zapisana minimalnie, nie zapis w ogóle.
+- Wynik: `build/npc/20261214-*`. Nie rozstrzygnięto, które pola silnik wymaga. Następny krok: przeniesienie kompletnego NPC z innego świata do NEWWORLD.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
