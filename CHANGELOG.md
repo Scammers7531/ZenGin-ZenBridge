@@ -36,6 +36,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Nie sprawdzono w silniku: usunięcie przez `vob_info` (nazwa nie jest unikalna), model wizualny, połączenia WayNetu.
 
 
+### 2026-12-14 — etap 3: model wizualny przy tworzeniu VOba
+- `scripts/native/Invoke-VisualChangeTest.ps1`, wynik `build/visual-change/20261214-014907`: VOb dodany z `visual = ITPO_HEALTH_01.3DS`, zapis offline (differences 0), ponowne otwarcie w nowym procesie silnika: `vob_info` zgłasza ten sam model i `show_visual` true. Zgodne.
+- Nie sprawdzono: zmiany modelu istniejącego obiektu (brak komendy w API). Katalog zasobów (`asset_resolve`) zwraca kandydatów `.MRM`, ale `found` jest puste, więc nazwa pliku nie jest potwierdzona w katalogu.
+
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

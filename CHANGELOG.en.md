@@ -36,6 +36,11 @@ No release has been published yet.
 - Not checked in the engine: removal via `vob_info` (the name is not unique), visual model, WayNet connections.
 
 
+### 2026-12-14 — stage 3: visual model when creating a VOb
+- `scripts/native/Invoke-VisualChangeTest.ps1`, result `build/visual-change/20261214-014907`: a VOb added with `visual = ITPO_HEALTH_01.3DS`, offline save (differences 0), reopened in a new engine process: `vob_info` reports the same model and `show_visual` true. Match.
+- Not checked: changing the model of an existing object (no command in the API). The asset catalog (`asset_resolve`) returns `.MRM` candidates, but `found` is empty, so the file name is not confirmed in the catalog.
+
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
