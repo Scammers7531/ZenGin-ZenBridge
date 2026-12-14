@@ -85,6 +85,13 @@ No release has been published yet.
 - Test `scripts/native/Invoke-VisualSetTest.ps1` (result `build/visual-change/20261214-110249`): an object added with `ITPO_HEALTH_01.3DS`, then `set_property visual` to `CHESTBIG_NW_RICH_LOCKED.MDS`, save (differences 0), reopened in a new engine process: `vob_info` reports the new model, `show_visual` true. Match offline and in the engine.
 - Not checked: changing the model of an object from the original world (not added in the session), and collisions after a model change.
 
+### 2026-12-14 — A2: hierarchy in the identifier table
+- Matching includes the parent: entries are processed from roots down; a child must sit under a parent whose identifier was already matched unambiguously. When the parent is unresolved, the parent condition is not applied, because an unresolved parent (for example one of the 16 × `LEVEL-VOB`) would cut off its whole subtree. The uniqueness rule still applies.
+- The first version of this fix cut off subtrees (21 matches instead of 23,276); the report showed it and it was corrected.
+- Test `scripts/offline/Invoke-HierarchyIdTest.ps1` (result `build/stable-ids/hier-20261214-*`): two parents and under each a child `ZB_H_C` at the same position. Both children keep their parents' identifiers. Save with 0 differences.
+- Re-run of `Invoke-StableIdTest.ps1` (result `build/stable-ids/20261214-112312`): 23,276 matched, 18 ambiguous (16 × `LEVEL-VOB`, 2 test objects), 0 unmatched; all checks match.
+- Not checked: changing the parent after reopening (reparenting).
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

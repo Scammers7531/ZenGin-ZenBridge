@@ -364,10 +364,44 @@ json WorldSession::apply_id_table(const json& table) {
 		return true;
 	};
 
+	// Rodzic kazdego zywego obiektu (indeks w live) i glebokosc wpisu tabeli: rodzice przed dziecmi.
+	std::unordered_map<const VirtualObject*, size_t> index_of;
+	for (size_t i = 0; i < live.size(); ++i) index_of[live[i].sp.get()] = i;
+	std::vector<int> parent_idx(live.size(), -1);
+	for (size_t i = 0; i < live.size(); ++i) {
+		auto pit = parent_of_.find(live[i].sp.get());
+		if (pit != parent_of_.end() && pit->second) {
+			if (auto it = index_of.find(pit->second); it != index_of.end()) parent_idx[i] = static_cast<int>(it->second);
+		}
+	}
+	std::map<std::string, std::string> table_parent;
+	for (auto const& e : entries) {
+		const std::string tid = e.value("id", std::string());
+		std::string pid;
+		if (e.contains("parent_id") && e["parent_id"].is_string()) pid = e["parent_id"].get<std::string>();
+		table_parent[tid] = pid;
+	}
+	auto depth_of = [&](const std::string& id) {
+		size_t d = 0;
+		std::string cur = id;
+		while (!table_parent[cur].empty() && d < 100000) { cur = table_parent[cur]; ++d; }
+		return d;
+	};
+	std::vector<const json*> ordered;
+	for (auto const& e : entries) ordered.push_back(&e);
+	std::stable_sort(ordered.begin(), ordered.end(), [&](const json* a, const json* b) {
+		return depth_of(a->value("id", std::string())) < depth_of(b->value("id", std::string()));
+	});
+
 	std::vector<char> claimed(live.size(), 0);
 	std::vector<std::string> assigned(live.size());
 	std::set<std::string> used_ids;
-	for (auto const& e : entries) {
+	std::set<std::string> resolved;  // identyfikatory juz jednoznacznie dopasowanych rodzicow
+	auto claim = [&](size_t i, const std::string& tid) {
+		claimed[i] = 1; assigned[i] = tid; used_ids.insert(tid); resolved.insert(tid);
+	};
+	for (const json* ep : ordered) {
+		const json& e = *ep;
 		const std::string tid = e.value("id", std::string());
 		const std::string name = e.value("name", std::string());
 		const std::string type = e.value("type", std::string());
@@ -380,15 +414,26 @@ json WorldSession::apply_id_table(const json& table) {
 			report["duplicate_ids"].push_back({{"id", tid}, {"name", name}});
 			continue;
 		}
+		// Rodzic: korzen musi byc korzeniem. Gdy rodzic w tabeli zostal juz jednoznacznie dopasowany,
+		// obiekt musi lezec pod nim. Gdy rodzic nie jest rozstrzygniety, warunku rodzica nie stosujemy
+		// (nierozstrzygniety rodzic nie moze odcinac calego poddrzewa); nadal obowiazuje jednoznacznosc.
+		const std::string want_parent = table_parent[tid];
+		auto parent_ok = [&](size_t i) {
+			const int p = parent_idx[i];
+			if (want_parent.empty()) return p < 0;
+			if (!resolved.count(want_parent)) return true;
+			const std::string have = (p >= 0 && claimed[static_cast<size_t>(p)]) ? assigned[static_cast<size_t>(p)] : std::string();
+			return have == want_parent;
+		};
 		std::vector<size_t> exact;
 		std::vector<size_t> byname;
 		for (size_t i = 0; i < live.size(); ++i) {
-			if (claimed[i] || live[i].name != name || live[i].type != type) continue;
+			if (claimed[i] || live[i].name != name || live[i].type != type || !parent_ok(i)) continue;
 			byname.push_back(i);
 			if (same_pos(live[i].pos, pos)) exact.push_back(i);
 		}
 		if (exact.size() == 1) {
-			claimed[exact[0]] = 1; assigned[exact[0]] = tid; used_ids.insert(tid);
+			claim(exact[0], tid);
 			continue;
 		}
 		if (exact.size() > 1) {
@@ -396,7 +441,7 @@ json WorldSession::apply_id_table(const json& table) {
 			continue;
 		}
 		if (byname.size() == 1) {
-			claimed[byname[0]] = 1; assigned[byname[0]] = tid; used_ids.insert(tid);
+			claim(byname[0], tid);
 			report["matched_by_name_only"].push_back({{"id", tid}, {"name", name}});
 			continue;
 		}

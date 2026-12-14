@@ -85,6 +85,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Test `scripts/native/Invoke-VisualSetTest.ps1` (wynik `build/visual-change/20261214-110249`): obiekt dodany z `ITPO_HEALTH_01.3DS`, potem `set_property visual` na `CHESTBIG_NW_RICH_LOCKED.MDS`, zapis (differences 0), ponowne otwarcie w nowym procesie silnika: `vob_info` zgłasza nowy model, `show_visual` true. Zgodne offline i w silniku.
 - Nie sprawdzono: zmiany modelu obiektu oryginalnego świata (nie dodanego w sesji) i kolizji po zmianie modelu.
 
+### 2026-12-14 — A2: hierarchia w tabeli identyfikatorów
+- Dopasowanie uwzględnia rodzica: wpisy są przetwarzane od korzeni w dół; dziecko musi leżeć pod rodzicem, którego identyfikator został już jednoznacznie dopasowany. Gdy rodzic nie jest rozstrzygnięty, warunku rodzica nie stosuje się, bo nierozstrzygnięty rodzic (np. jeden z 16 × `LEVEL-VOB`) odcinałby całe poddrzewo. Zasada jednoznaczności obowiązuje nadal.
+- Pierwsza wersja tej poprawki odcinała poddrzewa (21 dopasowań zamiast 23 276); wykryto to w raporcie i poprawiono.
+- Test `scripts/offline/Invoke-HierarchyIdTest.ps1` (wynik `build/stable-ids/hier-20261214-*`): dwaj rodzice i pod każdym dziecko `ZB_H_C` o tej samej pozycji. Oba dzieci zachowują identyfikatory swoich rodziców. Zapis z 0 różnic.
+- Ponowny test `Invoke-StableIdTest.ps1` (wynik `build/stable-ids/20261214-112312`): 23 276 dopasowanych, 18 niejednoznacznych (16 × `LEVEL-VOB`, 2 testowe), 0 nieodnalezionych; wszystkie sprawdzenia zgodne.
+- Nie sprawdzono: zmiana rodzica po ponownym otwarciu (przepięcie obiektu).
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
