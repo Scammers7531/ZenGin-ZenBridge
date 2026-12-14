@@ -7,6 +7,7 @@ param(
     [string]$Instance = 'BAU_901_BAUER',
     [string]$Waypoint = 'TOT',
     [string]$World = 'S3_FURN.ZEN',
+    [switch]$DefaultRanges,
     [int]$StartTimeoutSec = 900,
     [int]$CommandTimeoutSec = 180
 )
@@ -65,7 +66,17 @@ try {
     Send-Engine $gp 'suppress_menu on' | Out-Null
     [void](Send-Engine $gp 'screen_clear')
     $res.engine.spawn_hook_before = Send-Engine $gp 'spawn_hook'
-    $sp = Send-Engine $gp "npc_spawn $Instance $Waypoint"
+    # Domyslnie: zasiegi rozszerzone (tymczasowo, przywracane). -DefaultRanges: eksperyment z domyslnymi zasiegami.
+    $tot = @(37896.812, 5489.539, 33678.422)
+    if ($DefaultRanges) {
+        # Eksperyment: kamera (nie gracz, ktorego vob_place nie przesuwa) przy TOT.
+        [void](Send-Engine $gp 'cam_own')
+        $c = @(($tot[0] + 300), ($tot[1] + 200), ($tot[2] + 300))
+        $res.engine.cam_near = Send-Engine $gp ('cam_look ' + ((@($c[0], $c[1], $c[2], $tot[0], ($tot[1] + 50), $tot[2]) | ForEach-Object { F $_ }) -join ' '))
+        Start-Sleep -Milliseconds 1500
+    }
+    $cmdLine = if ($DefaultRanges) { "npc_spawn $Instance $Waypoint" } else { "npc_spawn $Instance $Waypoint wide" }
+    $sp = Send-Engine $gp $cmdLine
     $res.engine.spawn = $sp
     $res.engine.spawn_hook_immediate = Send-Engine $gp 'spawn_hook'
     $name = [string]$sp.name
@@ -97,6 +108,11 @@ try {
         $src = Join-Path $shotDir 'npc_spawn.tga'
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $outRoot 'npc_spawn.tga') -Force }
     }
+    # Przywrocenie zasiegow z przed testu i sprawdzenie, czy NPC zostaje w swiecie bez rozszerzen.
+    $res.engine.restore = Send-Engine $gp 'spawn_ranges_restore'
+    Start-Sleep -Milliseconds 3000
+    $res.engine.info_after_restore = Send-Engine $gp "vob_info $name"
+    $res.engine.hook_after_restore = Send-Engine $gp 'spawn_hook'
     $res.engine.alive_after_spawn = [bool](Send-Engine $gp 'ping' 60).ok
 }
 catch { $res.engine.error = $_.Exception.Message; $res.engine.exited = [bool]($gp -and $gp.HasExited) }

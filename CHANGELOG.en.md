@@ -152,6 +152,12 @@ No release has been published yet.
 - The screenshot (`build/npc-spawn/20261214-125451/npc_spawn.png`) shows a human figure at `TOT`. The first screenshot (`20261214-125243`) did not show the NPC because the camera was aimed from `[0,0,0]` (a test bug, now fixed).
 - Converter `scripts/native/Convert-TgaToPng.py` (standard library only) to view TGA screenshots.
 
+### 2026-12-14 — B6: default ranges and the player blocker
+- Default engine ranges: insert 4500, remove 5000 (`spawn_hook`). After restoring them (`spawn_ranges_restore`) the NPC at `TOT` disappears because the player (`[29912, 5246, -15710]`) is far away: a removal behaviour, not an insertion error.
+- Attempts to move the player near `TOT`: `vob_place PC_HERO` returns ok, but the player's position does not change (as `hero_move` did before). A camera near `TOT` with default ranges does not insert the NPC either (the entry stays queued, `spawn_list` 1).
+- The test uses widened ranges by default (restored after the screenshot); `-DefaultRanges` runs the camera experiment. The command `npc_spawn <instance> <waypoint> wide` widens the ranges only on request.
+- Conclusion: a native player move is missing. That is the next step.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

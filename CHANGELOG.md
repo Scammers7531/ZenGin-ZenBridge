@@ -152,6 +152,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Zrzut (`build/npc-spawn/20261214-125451/npc_spawn.png`) pokazuje postać człowieka przy pozycji `TOT`. Pierwszy zrzut (`20261214-125243`) nie pokazywał NPC, bo kamera była ustawiona względem `[0,0,0]` (błąd testu, poprawiony).
 - Konwerter `scripts/native/Convert-TgaToPng.py` (bez bibliotek zewnętrznych) do oglądania zrzutów TGA.
 
+### 2026-12-14 — B6: domyślne zasięgi i blokada gracza
+- Domyślne zasięgi silnika: wstawianie 4500, usuwanie 5000 (`spawn_hook`). Po przywróceniu ich (`spawn_ranges_restore`) NPC w `TOT` znika, bo gracz (`[29912, 5246, -15710]`) jest daleko: to zachowanie usuwania, nie błąd wstawiania.
+- Próby przesunięcia gracza w pobliże `TOT`: `vob_place PC_HERO` zwraca ok, ale pozycja gracza się nie zmienia (jak wcześniej `hero_move`). Kamera przy `TOT` przy domyślnych zasięgach też nie wstawia NPC (wpis zostaje w kolejce, `spawn_list` 1).
+- Test domyślnie używa rozszerzonych zasięgów (przywracanych po zrzucie); `-DefaultRanges` uruchamia eksperyment z kamerą. Komenda `npc_spawn <instancja> <waypoint> wide` rozszerza zasięgi tylko na żądanie.
+- Wniosek: brakuje natywnego przesunięcia gracza. To następny krok.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

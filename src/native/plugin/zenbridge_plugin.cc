@@ -118,6 +118,8 @@ bool g_suppressMenu = false;
 // oCWorldTimer::Timer_Hook with theApp.holdTime). Used for deterministic screenshots.
 bool g_freezeWorldTimer = false;
 int g_checkInsertNpcsCalls = 0;
+float g_savedInsertRange = -1.0f;  // zasieg przed npc_spawn (do przywrocenia)
+float g_savedRemoveRange = -1.0f;
 // Wlasny VOb kamery (uspiony, bez AI) i swiat, w ktorym zostal dodany. Wzor: AST-World-Editor CEditCamera.
 zCVob* g_ownCamVob = nullptr;
 oCWorld* g_ownCamWorld = nullptr;
@@ -1304,8 +1306,13 @@ void ProcessCommandOnEngineThread() {
             node->npc = npc;
             node->spawnPos = spWp->pos;
             node->timer = 0.0f;
-            oCSpawnManager::SetInsertRange(1.0e7f);  // Eksperyment: zasieg wstawiania w kolejce.
-            oCSpawnManager::SetRemoveRange(1.0e7f);  // Eksperyment: NPC poza zasiegiem usuwania bylby kasowany od razu.
+                // Opcjonalnie "wide" na koncu: rozszerza zasiegi (tymczasowo, przywracane przez spawn_ranges_restore).
+            // Bez "wide" zasiegi domyslne (wstawianie 4500, usuwanie 5000) - NPC wchodzi, gdy gracz jest w poblizu.
+            if (cmd.size() >= 5 && cmd.compare(cmd.size() - 5, 5, " wide") == 0) {
+              if (g_savedInsertRange < 0) { g_savedInsertRange = oCSpawnManager::GetInsertRange(); g_savedRemoveRange = oCSpawnManager::GetRemoveRange(); }
+              oCSpawnManager::SetInsertRange(1.0e7f);
+              oCSpawnManager::SetRemoveRange(1.0e7f);
+            }
             sm->InsertInList(node);
           }
           float px = 0, py = 0, pz = 0;
@@ -1575,13 +1582,24 @@ void ProcessCommandOnEngineThread() {
   } else if (cmd == "suppress_menu off") {
     g_suppressMenu = false;
     wsprintfA(resp, "{\"ok\":true,\"command\":\"suppress_menu\",\"on\":false}");
+  } else if (cmd == "spawn_ranges_restore") {
+    // Przywraca zasiegi zapisane przed npc_spawn (zasiegi nie sa juz rozszerzone, gdy NPC jest w swiecie).
+    if (g_savedInsertRange >= 0) {
+      oCSpawnManager::SetInsertRange(g_savedInsertRange);
+      oCSpawnManager::SetRemoveRange(g_savedRemoveRange);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"spawn_ranges_restore\",\"restored\":true,\"insert_range\":%.1f,\"remove_range\":%.1f}", g_savedInsertRange, g_savedRemoveRange);
+      g_savedInsertRange = -1.0f;
+    } else {
+      wsprintfA(resp, "{\"ok\":true,\"command\":\"spawn_ranges_restore\",\"restored\":false}");
+    }
   } else if (cmd == "spawn_hook") {
     // spawn_hook: ile razy silnik wywolal CheckInsertNpcs od startu, rozmiar listy spawnu, czy spawn jest wlaczony.
     oCWorld* shWorld = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
     oCSpawnManager* shSm = ogame ? ogame->GetSpawnManager() : nullptr;
     const int listed = shSm ? shSm->spawnList.GetNumInList() : -1;
-    std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"spawn_hook\",\"check_insert_calls\":%d,\"spawn_list\":%d,\"world\":%s,\"spawning_enabled\":%d}",
-                  g_checkInsertNpcsCalls, listed, shWorld ? "true" : "false", shSm ? shSm->spawningEnabled : -1);
+    std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"spawn_hook\",\"check_insert_calls\":%d,\"spawn_list\":%d,\"world\":%s,\"spawning_enabled\":%d,\"insert_range\":%.1f,\"remove_range\":%.1f}",
+                  g_checkInsertNpcsCalls, listed, shWorld ? "true" : "false", shSm ? shSm->spawningEnabled : -1,
+                  oCSpawnManager::GetInsertRange(), oCSpawnManager::GetRemoveRange());
   } else if (cmd == "freeze_world on" || cmd == "freeze_world off") {
     g_freezeWorldTimer = (cmd == "freeze_world on");
     wsprintfA(resp, "{\"ok\":true,\"command\":\"freeze_world\",\"on\":%s}", g_freezeWorldTimer ? "true" : "false");
