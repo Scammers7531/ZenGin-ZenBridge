@@ -95,7 +95,7 @@ Wersja ASan: osobny katalog (np. `/tmp/zb_asan_build`) z `-fsanitize=address,und
 
 | Zależność | Rewizja | Licencja | Uwagi |
 |---|---|---|---|
-| ZenKit | `b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89` (1.3.0) + 6 łatek; drzewo po łatkach `56d5cd5269ef157d50a51270275f48873ea16008` | MIT | `scripts/fetch-zenkit.sh` (klon, podmoduły, `git am`); w pakiecie: `source/reference/ZenKit` bez testów |
+| ZenKit | `b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89` (1.3.0) + 12 łatek; drzewo po łatkach `81b8927d735c64d91647de40981824b0b113f4b2` | MIT | `scripts/fetch-zenkit.sh` (klon, podmoduły, `git am`); w pakiecie: `source/reference/ZenKit` bez testów |
 | nlohmann/json | `9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03` (v3.11.3) | MIT | FetchContent; w pakiecie `source/third_party/json` (CMake używa go automatycznie) |
 | doctest | z podmodułu ZenKit (`vendor/doctest`) | MIT | tylko testy |
 | Narzędzia: CMake ≥ 3.20, GCC 13 / MSVC 2022, Python 3 | — | — | niedystrybuowane |
@@ -198,7 +198,7 @@ git status
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tools/New-LocalPython.ps1
 ```
-4. ZenKit z łatkami (drzewo `56d5cd5269ef157d50a51270275f48873ea16008`): `bash scripts/fetch-zenkit.sh` (lub kopia `build\zenkit-src` już z commitem łatki 0006). Nie modyfikuj `reference\ZenKit`.
+4. ZenKit z łatkami (drzewo `81b8927d735c64d91647de40981824b0b113f4b2`): `bash scripts/fetch-zenkit.sh` (lub kopia `build\zenkit-src` już z commitem łatki 0006). Nie modyfikuj `reference\ZenKit`.
 5. Test offline (Release, x64): konfiguracja z `-DZENBRIDGE_ZENKIT_DIR=build/zenkit-src` i `-DPython3_EXECUTABLE=build/tools/python/python.exe`, następnie:
 ```powershell
 cmake --build build\integration-x64 --config Release

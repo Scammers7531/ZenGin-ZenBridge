@@ -47,7 +47,7 @@ try {
     $res.steps.add_levelcompo = $add
     $res.steps.commit = Invoke-Offline $client 'commit_edit' @{ session = $s }
 
-    $sv = Invoke-Offline $client 'save_experimental' @{ session = $s; output = $worldOut; enabled = $true; backup_dir = $backupDir; keep_failed = $true; format = 'binsafe'; allow_mesh_reserialization = $true }
+    $sv = Invoke-Offline $client 'save_experimental' @{ session = $s; output = $worldOut; enabled = $true; backup_dir = $backupDir; keep_failed = $true; format = 'binsafe' }
     $res.steps.save = $sv
     $res.world = $worldOut
     $res.checks = [ordered]@{ source_unchanged = ((Get-FileHash -LiteralPath $srcPath -Algorithm SHA256).Hash -eq $before) }

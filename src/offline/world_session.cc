@@ -35,6 +35,24 @@ using json = nlohmann::json;
 using zenkit::VirtualObject;
 
 namespace {
+// Punkt wstrzyknięcia awarii rename dla testów zatwierdzania (domyślnie pusty = zwykły rename).
+testing::CommitRenameHook g_commit_rename_hook;
+
+// Zatwierdzenie pliku: rename w obrębie katalogu. Gdy hook zwróci false, rename jest symulowany jako nieudany.
+void commit_rename(const std::filesystem::path& from, const std::filesystem::path& to, std::error_code& ec) {
+	if (g_commit_rename_hook && !g_commit_rename_hook(from, to)) {
+		ec = std::make_error_code(std::errc::io_error);
+		return;
+	}
+	std::filesystem::rename(from, to, ec);
+}
+} // namespace
+
+namespace testing {
+void set_commit_rename_hook(CommitRenameHook hook) { g_commit_rename_hook = std::move(hook); }
+} // namespace testing
+
+namespace {
 
 constexpr float kMaxCoordinate = 1.0e7f;
 constexpr float kOrthoTolerance = 1.0e-3f;
@@ -2870,15 +2888,25 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	// sesji (flaga mesh_dirty_ ustawiana przez każdą operację mutującą siatkę) i bufor oryginału jest dostępny.
 	// Porównanie serializacji ZenKit nie jest podstawą decyzji: serializacja po odczycie nie jest deterministyczna
 	// (dane niezainicjalizowane; dwa odczyty tego samego pliku dają różne bajty).
-	const bool mesh_unchanged = !mesh_changed() && !source_.empty();
+	// Stan siatki (MeshAndBsp) decyduje, czy zapis wymaga zgody allow_mesh_reserialization:
+	//  - "absent":       świat bez MeshAndBsp (np. zapis nieskompilowany przez silnik). Nie ma siatki do
+	//                    zserializowania, a ZenKit (łatka 0012) nie zapisuje bloku. Zgoda niepotrzebna.
+	//  - "preserved":    siatka niezmieniona w tej sesji, oryginalne bajty zachowane. Zgoda niepotrzebna.
+	//  - "modified":     siatka lub BSP zmienione w sesji. Ponowna serializacja nie jest zgodna z silnikiem
+	//                    (asercja sSize w BIN_SAFE), więc wymagana jest świadoma zgoda.
+	//  - "reserialized": siatka obecna, niezmieniona, bez bajtów oryginału. Wymaga zgody.
 	const bool raw_available = !world_->raw_mesh_and_bsp.empty();
-	mesh_preserved_ = mesh_unchanged && raw_available;
-	// Zmieniona siatka/BSP: ponowna serializacja nie jest zgodna z silnikiem (asercja sSize w BIN_SAFE),
-	// więc zapis jest domyślnie blokowany. Świadome nadpisanie wymaga allow_mesh_reserialization=true.
-	if (!mesh_preserved_ && !allow_mesh_reserialization) {
+	const bool mesh_present = raw_available || !world_->world_mesh.geometry.empty();
+	if (mesh_changed()) mesh_state_ = "modified";
+	else if (!mesh_present) mesh_state_ = "absent";
+	else if (raw_available && !source_.empty()) mesh_state_ = "preserved";
+	else mesh_state_ = "reserialized";
+	mesh_preserved_ = mesh_state_ == "preserved";
+	const bool needs_consent = mesh_state_ == "modified" || mesh_state_ == "reserialized";
+	if (needs_consent && !allow_mesh_reserialization) {
 		throw OfflineError("mesh_reserialization_blocked",
 		                   "siatka lub BSP zostałyby zserializowane ponownie (niezgodne z silnikiem); zapis zablokowany domyślnie",
-		                   {{"mesh_changed", mesh_changed()}, {"raw_available", raw_available}});
+		                   {{"mesh_state", mesh_state_}, {"mesh_changed", mesh_changed()}, {"raw_available", raw_available}});
 	}
 	world_->preserve_raw_mesh_and_bsp = mesh_preserved_;
 	auto work = std::filesystem::path(output.string() + ".zbtmp"); // zapis i weryfikacja na pliku tymczasowym
@@ -2991,24 +3019,35 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 			throw OfflineError("write_failed", "nie udało się zapisać tabeli identyfikatorów", {{"path", table_work.string()}});
 		}
 	}
-	// Zatwierdzenie: dopiero zweryfikowany plik tymczasowy zajmuje docelową nazwę (rename w obrębie katalogu).
-	std::filesystem::rename(work, output, ec);
-	if (ec) {
+	// Zatwierdzenie w dwóch krokach, z wycofaniem. Najpierw tabela identyfikatorów, potem plik świata.
+	// Plik świata (rename) jest punktem zatwierdzenia: pojawia się wyłącznie po udanych obu krokach, więc
+	// błąd nigdy nie zostawia zapisanego świata bez tabeli. Awaria kroku 2 usuwa już przeniesioną tabelę.
+	// Osierocona tabela bez świata (zerwany proces) jest nieszkodliwa i zostanie nadpisana przy kolejnym zapisie.
+	const auto table_final = id_table_path(output);
+	std::error_code step_ec;
+	commit_rename(table_work, table_final, step_ec);
+	if (step_ec) {
 		std::filesystem::remove(work, ec);
 		std::filesystem::remove(table_work, ec);
-		throw OfflineError("write_failed", "nie udało się zatwierdzić pliku (rename)", {{"output", output.string()}});
+		throw OfflineError("write_failed", "zatwierdzenie zapisu nie powiodło się (krok 1: tabela identyfikatorów); nic nie zapisano",
+		                   {{"step", 1}, {"output", output.string()}, {"error", step_ec.message()}});
 	}
-	std::filesystem::rename(table_work, id_table_path(output), ec);
-	if (ec) {
-		std::filesystem::remove(table_work, ec);
-		throw OfflineError("write_failed", "świat zapisany, ale nie udało się zatwierdzić tabeli identyfikatorów",
-		                   {{"output", output.string()}});
+	commit_rename(work, output, step_ec);
+	if (step_ec) {
+		std::error_code rollback_ec;
+		std::filesystem::remove(table_final, rollback_ec);
+		std::filesystem::remove(work, ec);
+		json details = {{"step", 2}, {"output", output.string()}, {"error", step_ec.message()}, {"rolled_back", !rollback_ec}};
+		if (rollback_ec) details["leftover_table"] = table_final.string();
+		throw OfflineError("write_failed", "zatwierdzenie zapisu nie powiodło się (krok 2: plik świata); tabelę wycofano",
+		                   std::move(details));
 	}
 	return json {
 	    {"output", output.string()},
 	    {"experimental", true},
 	    {"format", ascii ? "ascii" : (binsafe ? "binsafe" : "binary")},
 	    {"mesh_preserved", mesh_preserved_},
+	    {"mesh_state", mesh_state_},
 	    {"integrity",
 	     "po ponownym odczycie (osobny proces) zgodne: każdy VOb (typ, nazwa, transformacja, wizualizacja, flagi, "
 	     "właściwości klas), WayNet, siatka (w tym materiały) i BSP. NIE sprawdzono: dataRaw, zgodność bajtowa, odczyt w grze."},

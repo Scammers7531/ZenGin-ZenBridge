@@ -398,6 +398,8 @@ private:
 	bool edit_active_ = false;
 	// Ostatni zapis: czy sekcja MeshAndBsp została przepisana z oryginalnych bajtów (siatka nieedytowana).
 	bool mesh_preserved_ = false;
+	// Stan siatki ostatniego zapisu: "absent", "preserved", "modified" lub "reserialized" (patrz save_experimental).
+	std::string mesh_state_ = "absent";
 	// Stan siatki dla zapisu MeshAndBsp: trwałe zatwierdzone zmiany siatki i mutacja przerwana w połowie.
 	bool mesh_committed_ = false;
 	bool mesh_uncertain_ = false;
@@ -434,5 +436,12 @@ private:
 	WorldSession& session_;
 	bool released_ = false;
 };
+
+namespace testing {
+/// Punkt wstrzyknięcia awarii dla testów zatwierdzania zapisu: zwraca false, aby symulować nieudany rename.
+using CommitRenameHook = std::function<bool(const std::filesystem::path& from, const std::filesystem::path& to)>;
+/// Ustawia (lub czyści przez nullptr) punkt wstrzyknięcia awarii. Używać wyłącznie w testach.
+void set_commit_rename_hook(CommitRenameHook hook);
+} // namespace testing
 
 } // namespace zenbridge::offline

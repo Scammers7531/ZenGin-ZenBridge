@@ -4,7 +4,7 @@ name: offline-ci
 # oraz przebieg Linux z ASan/UBSan. Testy używają wyłącznie danych syntetycznych.
 on:
   push:
-    branches: [ "claude/project-thread-eq9gdp" ]
+    branches: [ "claude/project-thread-yuynq2", "claude/project-thread-eq9gdp" ]
     paths-ignore: [ "docs/**", "*.md" ]
   pull_request:
     paths-ignore: [ "docs/**", "*.md" ]

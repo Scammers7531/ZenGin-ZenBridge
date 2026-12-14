@@ -1251,7 +1251,7 @@ std::vector<CommandSpec> build_commands() {
 	     opt("format", S, "binsafe (domyślnie; BIN_SAFE jak oryginalne światy; wartości zastane zachowane), binary (format BINARY ZenKit; bez nagłówka BIN_SAFE) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)"),
 	     opt("allow_class_loss", B, "Zezwól na zapis mimo pominiętych nieznanych klas obiektów (utrata danych; domyślnie false)"),
 	     opt("keep_failed", B, "Przy niezgodnym odczycie zachowaj plik jako <output>.verification_failed do diagnozy (domyślnie false; błąd zawiera differences_by_field i listę różnic z typem/nazwą obiektu)"),
-	     opt("allow_mesh_reserialization", B, "Zezwól na ponowną serializację zmienionej siatki/BSP (niezgodne z silnikiem; domyślnie false = zapis zablokowany)")},
+	     opt("allow_mesh_reserialization", B, "Zgoda na ponowną serializację zmienionej albo ponownie serializowanej siatki/BSP (niezgodne z silnikiem). Świat bez MeshAndBsp (np. zapis nieskompilowany przez silnik) i świat z niezmienioną siatką zapisują się bez zgody; domyślnie false")},
 	    false, true, [](CommandApi& api, const Params& p) {
 		    if (!p.boolean("enabled", false)) {
 			    throw OfflineError("experimental_disabled", "zapis jest eksperymentalny i domyślnie wyłączony");

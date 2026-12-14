@@ -81,7 +81,7 @@ ASan: a separate build dir with `-fsanitize=address,undefined`; run with `ASAN_O
 
 | Decision | Rationale |
 |---|---|
-| ZenKit as the format layer with 6 patches (`patches/zenkit/`) | MIT; reads all test worlds; a custom parser would be redundant. Patches: MSVC strftime, 15 write defects, empty BSP/leaf pointers, ASCII, camera `originalPose` transposition, material `alphaFunc` written as enum (0006). |
+| ZenKit as the format layer with 12 patches (`patches/zenkit/`) | MIT; reads all test worlds; a custom parser would be redundant. Patches: MSVC strftime, 15 write defects, empty BSP/leaf pointers, ASCII, camera `originalPose` transposition, material `alphaFunc` written as enum (0006). |
 | Save only to a new file, verify in a separate process, mandatory backup | ZenKit saving is lossy on real worlds; originals are never overwritten. |
 | Saving off by default | Not confirmed on real worlds (§9). |
 | Supervisor + worker | Resilience to parser hangs/crashes. |
@@ -95,7 +95,7 @@ ASan: a separate build dir with `-fsanitize=address,undefined`; run with `ASAN_O
 
 | Dependency | Revision | Licence | Notes |
 |---|---|---|---|
-| ZenKit | `b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89` (1.3.0) + 6 patches; patched tree `56d5cd5269ef157d50a51270275f48873ea16008` | MIT | `scripts/fetch-zenkit.sh`; in the package: `source/reference/ZenKit` without tests |
+| ZenKit | `b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89` (1.3.0) + 12 patches; patched tree `81b8927d735c64d91647de40981824b0b113f4b2` | MIT | `scripts/fetch-zenkit.sh`; in the package: `source/reference/ZenKit` without tests |
 | nlohmann/json | `9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03` (v3.11.3) | MIT | FetchContent; in the package `source/third_party/json` (used automatically) |
 | doctest | from the ZenKit submodule | MIT | tests only |
 | Tools: CMake ≥ 3.20, GCC 13 / MSVC 2022, Python 3 | — | — | not distributed |

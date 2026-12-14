@@ -3914,3 +3914,150 @@ TEST_CASE("duplicate_object naming modes and reference remapping inside the copi
 	s->commit_edit();
 	CHECK(s->validate()["ok"] == true);
 }
+
+// ---------------------------------------------------------------------------
+// Audyt 5790bfa: transakcyjne zatwierdzenie ZEN + .zbids.json oraz stan siatki (zgoda na zapis).
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct CommitHookReset {
+	~CommitHookReset() { zenbridge::offline::testing::set_commit_rename_hook(nullptr); }
+};
+
+// Zapisuje i zwraca kod błędu OfflineError (pusty, gdy zapis się powiódł). Wynik JSON trafia do *result.
+std::string save_error_code(WorldSession& s, const fs::path& out, bool allow, nlohmann::json* result = nullptr) {
+	try {
+		auto r = s.save_experimental(out, {}, false, false, false, allow);
+		if (result) *result = r;
+		return "";
+	} catch (const OfflineError& e) {
+		return e.code();
+	}
+}
+
+} // namespace
+
+TEST_CASE("audit: a failed second rename leaves neither the world nor its id table") {
+	CommitHookReset reset;
+	auto s = WorldSession::open("audit_commit2", make_fixture("audit_commit2_src.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto out = temp_dir() / "audit_commit2_out.zen";
+	auto table = WorldSession::id_table_path(out);
+	fs::remove(out);
+	fs::remove(table);
+
+	int calls = 0;
+	zenbridge::offline::testing::set_commit_rename_hook([&](const fs::path&, const fs::path&) { return ++calls != 2; });
+	CHECK(save_error_code(*s, out, false) == "write_failed");
+	CHECK(calls == 2);
+	CHECK_FALSE(fs::exists(out));
+	CHECK_FALSE(fs::exists(table));
+	CHECK_FALSE(fs::exists(out.string() + ".zbtmp"));
+	CHECK_FALSE(fs::exists(table.string() + ".zbtmp.zbids.json"));
+
+	// Bez awarii ten sam zapis przechodzi i tworzy oba pliki.
+	zenbridge::offline::testing::set_commit_rename_hook(nullptr);
+	CHECK(save_error_code(*s, out, false) == "");
+	CHECK(fs::exists(out));
+	CHECK(fs::exists(table));
+}
+
+TEST_CASE("audit: a failed first rename commits nothing and reports step 1") {
+	CommitHookReset reset;
+	auto s = WorldSession::open("audit_commit1", make_fixture("audit_commit1_src.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto out = temp_dir() / "audit_commit1_out.zen";
+	auto table = WorldSession::id_table_path(out);
+	fs::remove(out);
+	fs::remove(table);
+
+	zenbridge::offline::testing::set_commit_rename_hook([](const fs::path&, const fs::path&) { return false; });
+	std::string code;
+	int step = 0;
+	try {
+		s->save_experimental(out, {}, false, false, false, false);
+	} catch (const OfflineError& e) {
+		code = e.code();
+		step = e.details()["step"].get<int>();
+	}
+	CHECK(code == "write_failed");
+	CHECK(step == 1);
+	CHECK_FALSE(fs::exists(out));
+	CHECK_FALSE(fs::exists(table));
+	CHECK_FALSE(fs::exists(out.string() + ".zbtmp"));
+}
+
+TEST_CASE("audit: a world without MeshAndBsp saves without the mesh consent flag") {
+	auto s = WorldSession::open("audit_nomesh", make_fixture("audit_nomesh_src.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto out = temp_dir() / "audit_nomesh_out.zen";
+	fs::remove(out);
+	nlohmann::json r;
+	CHECK(save_error_code(*s, out, false, &r) == "");
+	CHECK(r["mesh_state"] == "absent");
+	CHECK(r["mesh_preserved"] == false);
+	CHECK(r["verification"]["differences"] == 0);
+	CHECK(fs::exists(out));
+}
+
+TEST_CASE("audit: mesh state separates modified and re-serialised geometry from preserved geometry") {
+	// Bez zmian i bez bajtów oryginału: świat z siatką zbudowany w pamięci wymaga zgody.
+	auto unchanged = WorldSession::from_world("audit_reserialized", make_floor_world());
+	unchanged->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto out_re = temp_dir() / "audit_reserialized_out.zen";
+	fs::remove(out_re);
+	std::string code;
+	nlohmann::json details;
+	try {
+		unchanged->save_experimental(out_re, {}, false, false, false, false);
+	} catch (const OfflineError& e) {
+		code = e.code();
+		details = e.details();
+	}
+	CHECK(code == "mesh_reserialization_blocked");
+	CHECK(details["mesh_state"] == "reserialized");
+	CHECK_FALSE(fs::exists(out_re));
+
+	// Zmieniona siatka: wymagana zgoda, a po jej wydaniu zapis przechodzi ze stanem "modified".
+	auto w = make_floor_world();
+	zenkit::Material rock;
+	rock.name = "ROCK";
+	rock.texture = "ROCK.TGA";
+	w->world_mesh.materials.push_back(rock);
+	auto modified = WorldSession::from_world("audit_mod", std::move(w));
+	modified->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto out_mod = temp_dir() / "audit_modified_out.zen";
+	fs::remove(out_mod);
+	modified->begin_edit();
+	modified->set_polygon_material({0}, 1);
+	modified->commit_edit();
+	code.clear();
+	try {
+		modified->save_experimental(out_mod, {}, false, false, false, false);
+	} catch (const OfflineError& e) {
+		code = e.code();
+		details = e.details();
+	}
+	CHECK(code == "mesh_reserialization_blocked");
+	CHECK(details["mesh_state"] == "modified");
+	CHECK_FALSE(fs::exists(out_mod));
+	nlohmann::json r;
+	CHECK(save_error_code(*modified, out_mod, true, &r) == "");
+	CHECK(r["mesh_state"] == "modified");
+
+	// Siatka zachowana z oryginalnych bajtów (plik źródłowy z MeshAndBsp): zgoda niepotrzebna.
+	auto base = temp_dir() / "audit_preserved_base.zen";
+	fs::remove(base);
+	auto built = WorldSession::from_world("audit_pres", make_floor_world());
+	built->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	CHECK(save_error_code(*built, base, true) == "");
+	auto src = WorldSession::open("audit_pres_src", base);
+	src->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto out_pres = temp_dir() / "audit_preserved_out.zen";
+	fs::remove(out_pres);
+	nlohmann::json r3;
+	CHECK(save_error_code(*src, out_pres, false, &r3) == "");
+	CHECK(r3["mesh_state"] == "preserved");
+	CHECK(r3["mesh_preserved"] == true);
+}
