@@ -21,6 +21,14 @@ No release has been published yet.
 - For the owner to decide (not done): (a) Windows Update `SoftwareDistribution` 1.21 GB and disabling hibernation (1.52 GB) are system configuration changes; (b) `ProgramData\Package Cache` 0.53 GB is the Visual Studio installer cache (removing it breaks component repair); (c) `AppData\Local\OpenAI` 0.67 GB, `AppData\Local\Claude-Data` 0.46 GB, `.cache\codex-runtimes` 1.14 GB and `.codex` 0.50 GB are other applications’ data, not classified as surplus; (d) `sandbox/native-regression/_archive_engine-test` 0.23 GB, not classified.
 - Free space is enough for further ZenBridge work (a world-save test needs about 0.1–0.3 GB per run), but at the current rate of saves the 2 GB threshold in AGENTS.md will return within a few runs. Limiting work copies (AGENTS.md item 12) is recommended.
 
+### 2026-12-14 — points 4–5 in the engine (trigger, sound, PFX)
+- `scripts/native/Invoke-Points45NativeTest.ps1`: one NEWWORLD save (trigger `EVT_ADDON_TROLLPORTAL_MASTER_01` fire_delay_sec 2.75 and retrigger 4.5; sound `OW_CROW` radius 1234.5 and volume 0.37; PFX `..._EDGES_01` kill_when_done 0→1). Result: `build/points45/20261214-010658`.
+- Trigger: the engine reads 2.75 and 4.5, as written. The source (`build/points45/20261214-011218`) gives 0 and 0, so the change went through the engine. Match.
+- PFX: kill_when_done is 1 in the engine after the write, 0 in the source. Match.
+- Sound: `sound_state` reports radius 2500 and volume 100 both for the save with 1234.5 and 0.37 and for the unchanged source (3000 and 80 in the file, offline). The command therefore does not return the archived values. This cannot count as verification of the write. Open: check which field `sound_state` reads in the plugin and whether the engine overrides the radius when the VOb is created.
+- Mover (`EVT_XARDAS_SECRET_01`): state read only (keyframes 2, move_speed 0.05). No field in list_properties, so no verdict.
+
+
 ### 2026-12-14 — B1 with a dynamic object in frame (unresolved)
 - `scripts/native/Invoke-LightItemTest.ps1`: `base` and `mod` saves (light vob:233 with `on=false`), camera 400 units before `ITPO_HEALTH_01` (vob:1086, oCItem, 275 units from the light). Object in frame, projection (800,450) in 1600×900, depth 412. Result: `build/light-item/20261214-005526`.
 - Measurement (brightness, mean over pixels at 1440×900, ±80 px window around the object): base_a 17.26; base_b 17.43; mod_a 18.96; mod_b 16.38. The base vs mod difference (+0.32) is smaller than the spread between two shots of the same `mod` save (2.6). Control regions and the whole frame change by 0.1–0.3.

@@ -21,6 +21,14 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Do decyzji właściciela (nie wykonano): (a) `SoftwareDistribution` Windows Update 1,21 GB i ewentualne wyłączenie hibernacji (1,52 GB) to zmiany konfiguracji systemu; (b) `ProgramData\Package Cache` 0,53 GB to cache instalatora Visual Studio (usunięcie uniemożliwi naprawę komponentów); (c) `AppData\Local\OpenAI` 0,67 GB, `AppData\Local\Claude-Data` 0,46 GB, `.cache\codex-runtimes` 1,14 GB i `.codex` 0,50 GB to dane innych aplikacji, których nie klasyfikuję jako zbędne; (d) `sandbox/native-regression/_archive_engine-test` 0,23 GB, niesklasyfikowany.
 - Wolne miejsce wystarcza do dalszego rozwoju ZenBridge (testy zapisu światów wymagają ok. 0,1–0,3 GB na przebieg), ale przy obecnym tempie zapisów próg 2 GB z AGENTS.md wróci w ciągu kilku przebiegów. Zalecam ograniczanie kopii roboczych (pkt 12 AGENTS.md).
 
+### 2026-12-14 — punkty 4–5 w silniku (trigger, dźwięk, PFX)
+- `scripts/native/Invoke-Points45NativeTest.ps1`: jeden zapis NEWWORLD (trigger `EVT_ADDON_TROLLPORTAL_MASTER_01` fire_delay_sec 2,75 i retrigger 4,5; dźwięk `OW_CROW` radius 1234,5 i volume 0,37; PFX `..._EDGES_01` kill_when_done 0→1). Wynik: `build/points45/20261214-010658`.
+- Trigger: silnik odczytuje 2,75 i 4,5 (zgodnie z zapisem). Źródło (`build/points45/20261214-011218`) daje 0 i 0, więc zmiana przeszła przez silnik. Zgodne.
+- PFX: kill_when_done 1 w silniku po zapisie, 0 w źródle. Zgodne.
+- Dźwięk: `sound_state` pokazuje radius 2500 i volume 100 zarówno dla zapisu z 1234,5 i 0,37, jak i dla niezmienionego źródła (3000 i 80 w pliku, offline). Komenda nie zwraca więc wartości z archiwum. Nie można tego uznać za weryfikację zapisu. Otwarte: sprawdzić, które pole czyta `sound_state` w pluginie i czy silnik nadpisuje promień przy tworzeniu VObu.
+- Mover (`EVT_XARDAS_SECRET_01`): tylko odczyt stanu (keyframes 2, move_speed 0,05). Brak pola w list_properties, więc bez werdyktu.
+
+
 ### 2026-12-14 — B1 z obiektem dynamicznym w kadrze (nierozstrzygnięte)
 - `scripts/native/Invoke-LightItemTest.ps1`: zapisy `base` i `mod` (światło vob:233 z `on=false`), kamera 400 j. przed `ITPO_HEALTH_01` (vob:1086, oCItem, 275 j. od światła). Obiekt w kadrze, rzut (800,450) w 1600×900, głębia 412 j. Wynik: `build/light-item/20261214-005526`.
 - Pomiar (jasność, średnio na pikselach 1440×900, okno ±80 px wokół obiektu): base_a 17,26; base_b 17,43; mod_a 18,96; mod_b 16,38. Różnica base vs mod (+0,32) jest mniejsza niż rozrzut między dwoma zrzutami tego samego zapisu `mod` (2,6). Obszary kontrolne i cały kadr zmieniają się o 0,1–0,3.
