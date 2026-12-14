@@ -172,6 +172,10 @@ No release has been published yet.
 - The NPC `BAU_901_BAUER` stands still for 20 s after insertion (the same reading from 2.8 s to 19.8 s): `[37896.812, 5552.471, 33778.422]`. It does not walk its routine in that time.
 - The fixed 100-unit offset in z (`build/light-probe/npc_drift_probe.ps1`). Hypothesis, not checked: the engine moves the NPC to a free spot next to the object on the waypoint. Earlier runs with offset 0 are not explained yet.
 
+### 2026-12-14 — A4: cam_near (partial, not verified on the image)
+- New command `cam_near <name> [distance]`: camera at a distance from the object's centre, aimed at the centre. `scripts/native/Invoke-CamNearTest.ps1` (`build/cam-near/20261214-132253`): the object projects to the screen centre at 300 and 600 units.
+- The screenshots of these runs show only sky: the camera is not in the rendered part of the world. The test therefore checks the projection arithmetic, not the image; field `visual_verified` = false. A4 is not closed.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

@@ -172,6 +172,10 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - NPC `BAU_901_BAUER` po wstawieniu stoi nieruchomo przez 20 s (ten sam wynik co 2,8 s do 19,8 s): `[37896.812, 5552.471, 33778.422]`. Nie idzie do rutyny w tym czasie.
 - Stałe przesunięcie 100 jednostek w z (`build/light-probe/npc_drift_probe.ps1`). Hipoteza, nie sprawdzona: silnik przesuwa NPC na wolne miejsce obok obiektu na waypoincie. Wcześniejsze przebiegi z przesunięciem 0 nie są jeszcze wyjaśnione.
 
+### 2026-12-14 — A4: cam_near (częściowo, bez weryfikacji obrazem)
+- Nowa komenda `cam_near <nazwa> [odległość]`: kamera w odległości od środka VOba, kierunek na środek. `scripts/native/Invoke-CamNearTest.ps1` (`build/cam-near/20261214-132253`): rzut obiektu w centrum ekranu dla 300 i 600 jednostek.
+- Zrzuty tych przebiegów pokazują tylko niebo: kamera nie jest w renderowanym obszarze świata. Test sprawdza więc rachunek rzutu, nie obraz; pole `visual_verified` = false. A4 nie jest zamknięte.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

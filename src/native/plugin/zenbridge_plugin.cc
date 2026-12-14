@@ -549,6 +549,35 @@ void ProcessCommandOnEngineThread() {
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"cam_own\",\"pos\":[%.4f,%.4f,%.4f],\"active_is_game\":%s}",
                     px, py, pz, (zCCamera::activeCam == cam) ? "true" : "false");
     }
+  } else if (cmd.rfind("cam_near ", 0) == 0) {
+    // cam_near <nazwa> [odleglosc]: kamera w odleglosci od srodka VOba (przesuniecie 0,5 w gore), patrzy na jego srodek.
+    // Zwraca pozycje VOba, pozycje kamery i kierunek; sluzy agentom do kadrowania obiektu.
+    char nameBuf[256] = {0};
+    float dist = 300.0f;
+    zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    const int got = (cam && world) ? sscanf(cmd.c_str() + 9, "%255s %f", nameBuf, &dist) : 0;
+    if (!cam || !cam->connectedVob || !world || got < 1 || dist <= 0.0f) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"cam_near\",\"error\":\"no_camera_world_or_bad_args\"}");
+    } else {
+      zCVob* target = FindVobByName(world, nameBuf);
+      if (!target) {
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"cam_near\",\"error\":\"vob_not_found\",\"name\":\"%s\"}", nameBuf);
+      } else {
+        float ox = 0, oy = 0, oz = 0;
+        target->GetPositionWorld(ox, oy, oz);
+        const float cy = oy + 50.0f;             // srodek obiektu (nie jego podstawa)
+        const float camX = ox + dist * 0.7f, camY = cy + dist * 0.35f, camZ = oz + dist * 0.7f;
+        float dx = ox - camX, dy = cy - camY, dz = oz - camZ;
+        const float len = std::sqrt(dx * dx + dy * dy + dz * dz);
+        zCVob* cv = cam->connectedVob;
+        cv->SetPositionWorld(zVEC3(camX, camY, camZ));
+        cv->SetHeadingAtWorld(zVEC3(dx / len, dy / len, dz / len));
+        cam->Activate();
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"cam_near\",\"name\":\"%s\",\"vob_pos\":[%.3f,%.3f,%.3f],\"cam_pos\":[%.3f,%.3f,%.3f],\"distance\":%.1f}",
+                      nameBuf, ox, oy, oz, camX, camY, camZ, dist);
+      }
+    }
   } else if (cmd.rfind("cam_look ", 0) == 0) {
     // cam_look px py pz tx ty tz: ustawia obiekt kamery w punkcie (p) i kieruje wektor patrzenia na cel (t).
     float px = 0, py = 0, pz = 0, tx = 0, ty = 0, tz = 0;
