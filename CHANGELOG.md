@@ -188,6 +188,14 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - `build/cam-near/20261214-133326`: 200, 400, 500 jednostek (NPC przy `TOT`). 400: NPC w tunelu, blisko środka. 500: kamera poza jaskinią (ten sam kadr co 600 w `build/cam-near/20261214-132708`).
 - Test: lista odległości ustawiona w skrypcie (przekazanie listy przez `-File` zamieniało ją w jedną liczbę). Parametr tekstowy też nie działał; do poprawy.
 
+### 2026-12-14 — A4: automatyczne kadrowanie (cam_pose, Invoke-AutoFrame)
+- Przyczyna poprzedniego błędu: promień kolizji startował ze środka obiektu i trafiał we własną bryłę NPC (33 jednostki), stąd wszystkie ujęcia były przesuwane przed siebie. Promień startuje teraz poza bryłą (`ComputeCamPose`).
+- Przyczyna pustych i menu-kadrów: brak kroku `screen_clear` po `suppress_menu` w orkiestratorze. Dodany.
+- Wyniki (obraz, `build/auto-frame`): skrzynia 9/10 ujęć przechodzi, wybrane `20261214-140233` (azymut 315, odl. 189); NPC 12/12, wybrane `20261214-144409` (azymut 45, odl. 217); stół w domu (`S3_FRAME.ZEN`) 5 z 12 przechodzi, wybrane `20261214-142609` (azymut 0, el. 25); kamień na zewnątrz 1 z 8, wybrane `20261214-143027` (kadr słaby, kamień zajmuje ok. 46% kadru).
+- Pomiar szumu: dwa identyczne zrzuty mogą różnić się o dziesiątki tysięcy pikseli w pomieszczeniach (animacje). Dlatego obiekt liczony jest jako zmiana w prostokącie rzutu minus szum w tym samym prostokącie.
+- `Prepare-FrameWorld.ps1`: osobna kopia testowa `S3_FRAME.ZEN` (kopia `S3_FURN.ZEN` z `_work`) z nazwanymi obiektami; zapis przez `save_experimental` bez różnic (0).
+- Sprzątanie: pośrednie zrzuty TGA usuwane po przebiegu; usunięto też przekonwertowane TGA z poprzednich testów. Wolne miejsce na C: ok. 3,4 GB (poniżej progu ostrzegawczego 5 GB).
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

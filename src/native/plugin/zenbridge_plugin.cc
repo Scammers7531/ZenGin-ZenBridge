@@ -193,6 +193,47 @@ zCVob* FindVobByName(oCWorld* world, const std::string& want) {
   return nullptr;
 }
 
+// Pozycja kamery wokol VOba: azymut/elewacja (stopnie) i odleglosc od srodka bounding boxa.
+// Kolizja: promien zaczyna sie poza bryla obiektu (promien srodka obiektu trafialby w jego wlasna bryle)
+// i idzie do kamery; trafienie statycznej geometrii (flaga 164) przed kamera oznacza "blocked".
+struct CamPoseInfo {
+  float cx, cy, cz;      // srodek bounding boxa (cel celowania)
+  float radius;          // promien opisujacy bryle
+  float camX, camY, camZ;
+  float freeDist;        // odleglosc od poczatku promienia do pierwszego trafienia (albo do kamery)
+  bool blocked;
+};
+
+static bool ComputeCamPose(oCWorld* world, zCVob* target, float az, float el, float dist, CamPoseInfo& out) {
+  float px = 0, py = 0, pz = 0;
+  target->GetPositionWorld(px, py, pz);
+  zTBBox3D bb = target->GetBBox3DLocal();
+  out.cx = px + (bb.mins[0] + bb.maxs[0]) * 0.5f;
+  out.cy = py + (bb.mins[1] + bb.maxs[1]) * 0.5f;
+  out.cz = pz + (bb.mins[2] + bb.maxs[2]) * 0.5f;
+  const float hx = (bb.maxs[0] - bb.mins[0]) * 0.5f, hy = (bb.maxs[1] - bb.mins[1]) * 0.5f, hz = (bb.maxs[2] - bb.mins[2]) * 0.5f;
+  out.radius = std::sqrt(hx * hx + hy * hy + hz * hz);
+  const float rad = az * 3.14159265f / 180.0f, erad = el * 3.14159265f / 180.0f;
+  const float ux = std::cos(erad) * std::cos(rad), uy = std::sin(erad), uz = std::cos(erad) * std::sin(rad);
+  out.camX = out.cx + dist * ux;
+  out.camY = out.cy + dist * uy;
+  out.camZ = out.cz + dist * uz;
+  const float sx = out.cx + ux * (out.radius + 5.0f), sy = out.cy + uy * (out.radius + 5.0f), sz = out.cz + uz * (out.radius + 5.0f);
+  const float tx = out.camX - sx, ty = out.camY - sy, tz = out.camZ - sz;
+  const float flen = std::sqrt(tx * tx + ty * ty + tz * tz);
+  out.freeDist = flen;
+  out.blocked = false;
+  if (flen < 1e-3f) { out.blocked = true; return true; }
+  world->TraceRayNearestHit(zVEC3(sx, sy, sz), zVEC3(tx, ty, tz), static_cast<zCArray<zCVob*> const*>(nullptr), 164);
+  const zTTraceRayReport& rep = world->traceRayReport;
+  if (rep.foundHit) {
+    const float hx2 = rep.foundIntersection[0] - sx, hy2 = rep.foundIntersection[1] - sy, hz2 = rep.foundIntersection[2] - sz;
+    const float hd = std::sqrt(hx2 * hx2 + hy2 * hy2 + hz2 * hz2);
+    if (hd < flen) { out.blocked = true; out.freeDist = hd; }
+  }
+  return true;
+}
+
 // Raport trafienia zCWorld (traceRayReport) jako fragment JSON: trafienie, VOb, punkt, normalna, odleglosc.
 std::string HitReportJson(oCWorld* world, const zVEC3& origin) {
   const zTTraceRayReport& rep = world->traceRayReport;
@@ -549,34 +590,54 @@ void ProcessCommandOnEngineThread() {
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"cam_own\",\"pos\":[%.4f,%.4f,%.4f],\"active_is_game\":%s}",
                     px, py, pz, (zCCamera::activeCam == cam) ? "true" : "false");
     }
-  } else if (cmd.rfind("cam_near ", 0) == 0) {
-    // cam_near <nazwa> [odleglosc]: kamera w odleglosci od srodka VOba (przesuniecie 0,5 w gore), patrzy na jego srodek.
-    // Zwraca pozycje VOba, pozycje kamery i kierunek; sluzy agentom do kadrowania obiektu.
+  } else if (cmd.rfind("cam_pose ", 0) == 0) {
+    // cam_pose <nazwa> <azymut> <elewacja> <odleglosc>: kamera wokol srodka bounding boxa VOba, patrzy na srodek.
+    // Odpowiedz: blocked (trafienie geometrii przed kamera), free_dist, radius, aim, cam_pos.
     char nameBuf[256] = {0};
-    float dist = 300.0f;
+    float az = 0, el = 0, dist = 0;
     zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
     oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
-    const int got = (cam && world) ? sscanf(cmd.c_str() + 9, "%255s %f", nameBuf, &dist) : 0;
-    if (!cam || !cam->connectedVob || !world || got < 1 || dist <= 0.0f) {
-      wsprintfA(resp, "{\"ok\":false,\"command\":\"cam_near\",\"error\":\"no_camera_world_or_bad_args\"}");
+    const int got = (cam && world) ? sscanf(cmd.c_str() + 9, "%255s %f %f %f", nameBuf, &az, &el, &dist) : 0;
+    if (!cam || !cam->connectedVob || !world || got < 4 || dist <= 0.0f) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"cam_pose\",\"error\":\"no_camera_world_or_bad_args\"}");
     } else {
       zCVob* target = FindVobByName(world, nameBuf);
       if (!target) {
-        wsprintfA(resp, "{\"ok\":false,\"command\":\"cam_near\",\"error\":\"vob_not_found\",\"name\":\"%s\"}", nameBuf);
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"cam_pose\",\"error\":\"vob_not_found\",\"name\":\"%s\"}", nameBuf);
       } else {
-        float ox = 0, oy = 0, oz = 0;
-        target->GetPositionWorld(ox, oy, oz);
-        const float cy = oy + 50.0f;             // srodek obiektu (nie jego podstawa)
-        const float camX = ox + dist * 0.7f, camY = cy + dist * 0.35f, camZ = oz + dist * 0.7f;
-        float dx = ox - camX, dy = cy - camY, dz = oz - camZ;
-        const float len = std::sqrt(dx * dx + dy * dy + dz * dz);
+        CamPoseInfo ci;
+        ComputeCamPose(world, target, az, el, dist, ci);
         zCVob* cv = cam->connectedVob;
-        cv->SetPositionWorld(zVEC3(camX, camY, camZ));
+        cv->SetPositionWorld(zVEC3(ci.camX, ci.camY, ci.camZ));
+        float dx = ci.cx - ci.camX, dy = ci.cy - ci.camY, dz = ci.cz - ci.camZ;
+        const float len = std::sqrt(dx * dx + dy * dy + dz * dz);
         cv->SetHeadingAtWorld(zVEC3(dx / len, dy / len, dz / len));
         cam->Activate();
-        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"cam_near\",\"name\":\"%s\",\"vob_pos\":[%.3f,%.3f,%.3f],\"cam_pos\":[%.3f,%.3f,%.3f],\"distance\":%.1f}",
-                      nameBuf, ox, oy, oz, camX, camY, camZ, dist);
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"cam_pose\",\"name\":\"%s\",\"aim\":[%.3f,%.3f,%.3f],\"radius\":%.1f,\"cam_pos\":[%.3f,%.3f,%.3f],\"distance\":%.1f,\"blocked\":%s,\"free_dist\":%.1f}",
+                      nameBuf, ci.cx, ci.cy, ci.cz, ci.radius, ci.camX, ci.camY, ci.camZ, dist, ci.blocked ? "true" : "false", ci.freeDist);
       }
+    }
+  } else if (cmd.rfind("cam_near ", 0) == 0) {
+    // cam_near <nazwa> [odleglosc]: stary wariant (azymut 45, elewacja 19) przez cam_pose.
+    char nameBuf[256] = {0};
+    float dist = 300.0f;
+    const int got = sscanf(cmd.c_str() + 9, "%255s %f", nameBuf, &dist);
+    zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCVob* target = (cam && world && got >= 1) ? FindVobByName(world, nameBuf) : nullptr;
+    if (!target || !cam->connectedVob || dist <= 0.0f) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"cam_near\",\"error\":\"vob_not_found_or_bad_args\"}");
+    } else {
+      CamPoseInfo ci;
+      ComputeCamPose(world, target, 45.0f, 19.0f, dist, ci);
+      zCVob* cv = cam->connectedVob;
+      cv->SetPositionWorld(zVEC3(ci.camX, ci.camY, ci.camZ));
+      float dx = ci.cx - ci.camX, dy = ci.cy - ci.camY, dz = ci.cz - ci.camZ;
+      const float len = std::sqrt(dx * dx + dy * dy + dz * dz);
+      cv->SetHeadingAtWorld(zVEC3(dx / len, dy / len, dz / len));
+      cam->Activate();
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"cam_near\",\"name\":\"%s\",\"blocked\":%s,\"free_dist\":%.1f,\"distance\":%.1f,\"cam_pos\":[%.3f,%.3f,%.3f]}",
+                    nameBuf, ci.blocked ? "true" : "false", ci.freeDist, dist, ci.camX, ci.camY, ci.camZ);
     }
   } else if (cmd.rfind("cam_look ", 0) == 0) {
     // cam_look px py pz tx ty tz: ustawia obiekt kamery w punkcie (p) i kieruje wektor patrzenia na cel (t).

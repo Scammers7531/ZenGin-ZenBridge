@@ -53,7 +53,7 @@ function Send-Engine {
 
 Copy-Item -LiteralPath $pluginBuilt -Destination $pluginInstalled -Force
 $inv = [Globalization.CultureInfo]::InvariantCulture
-$Distances = @(200.0, 400.0, 500.0)
+$Distances = @(300.0, 500.0, 600.0)
 function F([double]$v) { return $v.ToString('0.######', $inv) }
 $res = [ordered]@{ world = $World; name = $Name; runs = @() }
 $gp = $null
@@ -86,6 +86,8 @@ try {
         $run = [ordered]@{ distance = $d }
         $cn = Send-Engine $gp ("cam_near $Name $d")
         $run.cam_near = $cn
+        $run.clipped = $cn.clipped
+        $run.clip_distance = $cn.clip_distance
         [void](Send-Engine $gp 'render')
         $vi = Send-Engine $gp "vob_info $Name"
         $pr = Send-Engine $gp ("project " + ((@($vi.pos | ForEach-Object { F ([double]$_) })) -join ' ') + " $Name")

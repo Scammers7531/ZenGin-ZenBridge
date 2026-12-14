@@ -188,6 +188,14 @@ No release has been published yet.
 - `build/cam-near/20261214-133326`: 200, 400, 500 units (NPC at `TOT`). 400: the NPC in the tunnel, near the centre. 500: the camera outside the cave (the same frame as 600 in `build/cam-near/20261214-132708`).
 - Test: the distance list is set in the script (passing a list through `-File` turned it into one number). A text parameter did not work either; to fix.
 
+### 2026-12-14 — A4: automatic framing (cam_pose, Invoke-AutoFrame)
+- Cause of the earlier error: the collision ray started at the object's centre and hit the NPC's own body (33 units), so every view was pushed out in front of it. The ray now starts outside the body (`ComputeCamPose`).
+- Cause of the empty and menu frames: the framing script lacked the `screen_clear` step after `suppress_menu`. Added.
+- Results (images, `build/auto-frame`): chest 9 of 10 views pass, chosen `20261214-140233` (azimuth 315, distance 189); NPC 12 of 12, chosen `20261214-144409` (azimuth 45, distance 217); table in a house (`S3_FRAME.ZEN`) 5 of 12 pass, chosen `20261214-142609` (azimuth 0, elevation 25); stone outdoors 1 of 8, chosen `20261214-143027` (weak framing: the stone fills about 46% of the frame).
+- Noise check: two identical frames can differ by tens of thousands of pixels indoors (animation). The object is therefore counted as the change inside the projected rectangle minus the noise in the same rectangle.
+- `Prepare-FrameWorld.ps1`: a separate test copy `S3_FRAME.ZEN` (a copy of `S3_FURN.ZEN` in `_work`) with named objects; saved with `save_experimental` with 0 differences.
+- Cleanup: intermediate TGA frames are deleted after each run; converted TGA files from earlier tests were removed too. Free space on C: about 3.4 GB (below the 5 GB warning threshold).
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
