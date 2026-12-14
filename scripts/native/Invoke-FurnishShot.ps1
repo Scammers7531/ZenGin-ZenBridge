@@ -22,6 +22,8 @@ $cmdTmp = Join-Path $system 'zenbridge-command.tmp'
 $respFile = Join-Path $system 'zenbridge-response.json'
 $logFile = Join-Path $system 'zenbridge-native.log'
 $shotDir = Join-Path $system 'zenbridge-shots'
+$pluginBuilt = Join-Path $root 'build\integration-native-x86\Release\ZenBridgeNative.dll'
+$pluginInstalled = Join-Path $system 'Autorun\ZenBridgeNative.dll'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $outRoot = Join-Path $root "build\furnish\shot-$stamp"
 New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
@@ -56,6 +58,7 @@ function Send-Engine {
 }
 
 $res = [ordered]@{ world = $World; views = [ordered]@{} }
+Copy-Item -LiteralPath $pluginBuilt -Destination $pluginInstalled -Force
 $gp = $null
 try {
     foreach ($f in @($respFile, $logFile)) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force } }
@@ -77,8 +80,8 @@ try {
         $c = $v.cam
         $look = Send-Engine $gp ('cam_look ' + ((@($c[0], $c[1], $c[2], $target[0], $target[1], $target[2]) | ForEach-Object { F $_ }) -join ' '))
         Send-Engine $gp 'render' | Out-Null
-        $pc = Send-Engine $gp ('project ' + ((@($chest[0], $chest[1], $chest[2]) | ForEach-Object { F $_ }) -join ' '))
-        $pl = Send-Engine $gp ('project ' + ((@($light[0], $light[1], $light[2]) | ForEach-Object { F $_ }) -join ' '))
+        $pc = Send-Engine $gp ('project ' + ((@($chest[0], $chest[1], $chest[2]) | ForEach-Object { F $_ }) -join ' ') + ' ZB_FURN_CHEST')
+        $pl = Send-Engine $gp ('project ' + ((@($light[0], $light[1], $light[2]) | ForEach-Object { F $_ }) -join ' ') + ' ZB_FURN_LIGHT')
         $shotName = "furnish_$($v.tag).tga"
         Send-Engine $gp "shot $shotName" | Out-Null
         $src = Join-Path $shotDir $shotName
@@ -86,8 +89,8 @@ try {
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination $dst -Force }
         $res.views[$v.tag] = [ordered]@{
             cam_look_ok = [bool]$look.ok
-            chest_projection = [ordered]@{ screen = $pc.screen; depth = $pc.depth; in_view = $pc.in_view }
-            light_projection = [ordered]@{ screen = $pl.screen; depth = $pl.depth; in_view = $pl.in_view }
+            chest_projection = [ordered]@{ screen = $pc.screen; depth = $pc.depth; in_view = $pc.in_view; visible = $pc.visible; occluder = $pc.occluder; hit = $pc.hit }
+            light_projection = [ordered]@{ screen = $pl.screen; depth = $pl.depth; in_view = $pl.in_view; visible = $pl.visible; occluder = $pl.occluder; hit = $pl.hit }
             shot = $dst; shot_exists = (Test-Path -LiteralPath $dst)
         }
     }
@@ -102,5 +105,9 @@ foreach ($k in $res.views.Keys) {
     if (-not ($vv.chest_projection.in_view -and $vv.light_projection.in_view -and $vv.shot_exists)) { $allIn = $false }
 }
 $res.all_in_view_and_shot = $allIn
+# Zgodnosc z obrazem: ujecie SW pokazuje skrzynie (widoczna), ujecie NE pokazuje niebo (zaslonieta).
+$swVis = [bool]$res.views['sw'].chest_projection.visible
+$neVis = [bool]$res.views['ne'].chest_projection.visible
+$res.visibility_matches_screenshots = [ordered]@{ sw_expected_visible = $true; sw_visible = $swVis; ne_expected_visible = $false; ne_visible = $neVis; match = ($swVis -eq $true -and $neVis -eq $false) }
 $res | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outRoot 'result.json') -Encoding UTF8
 Write-Host "Zapisano: $(Join-Path $outRoot 'result.json')"

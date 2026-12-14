@@ -92,6 +92,15 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Ponowny test `Invoke-StableIdTest.ps1` (wynik `build/stable-ids/20261214-112312`): 23 276 dopasowanych, 18 niejednoznacznych (16 × `LEVEL-VOB`, 2 testowe), 0 nieodnalezionych; wszystkie sprawdzenia zgodne.
 - Nie sprawdzono: zmiana rodzica po ponownym otwarciu (przepięcie obiektu).
 
+### 2026-12-14 — A3: zasłanianie w projekcji (ograniczenie, nie rozwiązanie)
+- `project x y z [vob]` zwraca teraz `visible`, `occluder` i `hit`. Opcjonalna nazwa VOba: trafienie w jego własną powierzchnię nie liczy się jako zasłonięcie (bez tego punkt skrzyni był „zasłonięty" przez samą skrzynię).
+- Test `scripts/native/Invoke-FurnishShot.ps1` (wynik `build/furnish/shot-20261214-114035`), dwa ujęcia skrzyni `ZB_FURN_CHEST` w Khorinis:
+  - SW: zrzut pokazuje skrzynię; ray z flagą 0 mówi widoczna. Zgodne.
+  - NE: zrzut pokazuje niebo; ray z flagą 0 mówi widoczna. **Niezgodne** — promień nie trafia w przeszkodę.
+  - Flaga 164 (statyczne poligony): SW i NE zasłonięte, trafienie ok. 100–130 jednostek od kamery, w geometrii kolizji niewidocznej na obrazie. **Niezgodne** z SW.
+- Wniosek: widoczność z promieni nie odwzorowuje obrazu dla świata. Flaga 0 zostaje (jak w `preview`); flaga 164 nie nadaje się do widoczności. Potrzebna widoczność z bufora renderu (piksele), nie z fizyki.
+- `project` działa bez zmian dla dotychczasowych wywołań (argumenty opcjonalne).
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

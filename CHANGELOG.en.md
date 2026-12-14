@@ -92,6 +92,15 @@ No release has been published yet.
 - Re-run of `Invoke-StableIdTest.ps1` (result `build/stable-ids/20261214-112312`): 23,276 matched, 18 ambiguous (16 × `LEVEL-VOB`, 2 test objects), 0 unmatched; all checks match.
 - Not checked: changing the parent after reopening (reparenting).
 
+### 2026-12-14 — A3: occlusion in projection (limitation, not a fix)
+- `project x y z [vob]` now returns `visible`, `occluder` and `hit`. The optional VOb name: a hit on that object's own surface does not count as occlusion (without it, the chest's point was "occluded" by the chest itself).
+- Test `scripts/native/Invoke-FurnishShot.ps1` (result `build/furnish/shot-20261214-114035`), two views of the chest `ZB_FURN_CHEST` in Khorinis:
+  - SW: the screenshot shows the chest; the flag-0 ray says visible. Match.
+  - NE: the screenshot shows sky; the flag-0 ray says visible. **Mismatch** — the ray hits no blocker.
+  - Flag 164 (static polygons): SW and NE both occluded, hit ~100–130 units from the camera, in collision geometry not visible in the image. **Mismatch** with SW.
+- Conclusion: ray visibility does not reproduce the image for world geometry. Flag 0 stays (as in `preview`); flag 164 is not suitable for visibility. Visibility needs the render buffer (pixels), not physics rays.
+- `project` is unchanged for existing calls (the extra arguments are optional).
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

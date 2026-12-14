@@ -567,10 +567,14 @@ void ProcessCommandOnEngineThread() {
       }
     }
   } else if (cmd.rfind("project ", 0) == 0) {
-    // project x y z: rzut punktu swiata na ekran (zCCamera::Project) i glebokosc wzgledem kierunku kamery.
+    // project x y z [vob]: rzut punktu swiata na ekran (zCCamera::Project) i glebokosc wzgledem kierunku kamery.
+    // Opcjonalna nazwa VOba: trafienie w ten VOb nie liczy sie jako zaslanianie (punkt lezy na jego powierzchni).
     float x = 0, y = 0, z = 0;
+    char ignoreBuf[256] = {0};
     zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
-    if (!cam || sscanf(cmd.c_str() + 8, "%f %f %f", &x, &y, &z) != 3) {
+    const int projN = cam ? sscanf(cmd.c_str() + 8, "%f %f %f %255s", &x, &y, &z, ignoreBuf) : 0;
+    const std::string ignoreName = (projN == 4) ? std::string(ignoreBuf) : std::string();
+    if (!cam || projN < 3) {
       wsprintfA(resp, "{\"ok\":false,\"command\":\"project\",\"error\":\"no_camera_or_bad_args\"}");
     } else {
       // Jak helper GetProjection z z3d.h: punkt swiata -> przestrzen kamery (camMatrix), dopiero potem Project.
@@ -583,8 +587,39 @@ void ProcessCommandOnEngineThread() {
       const float depth = vec[2];
       const bool inView = depth > 0 && sx >= cam->vpData.xmin && sx < cam->vpData.xmin + cam->vpData.xdim &&
                           sy >= cam->vpData.ymin && sy < cam->vpData.ymin + cam->vpData.ydim;
-      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"project\",\"screen\":[%.3f,%.3f],\"depth\":%.4f,\"in_view\":%s}",
-                    sx, sy, depth, inView ? "true" : "false");
+      // A3: zasloniecie punktu = promien kamera -> punkt (z zapasem 10%) trafia geometrie lub VOb blizej niz punkt.
+      // visible: true / false / null (punkt poza przodem kamery). occluder: nazwa zaslaniajacego VOba lub "geometry".
+      const char* visText = "null";
+      std::string occluder;
+      char hitText[96] = "null";
+      oCWorld* pworld = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+      if (depth > 0 && pworld) {
+        zVEC3 camPos;
+        cam->GetCamPos(camPos);
+        const zVEC3 toPt(x - camPos[0], y - camPos[1], z - camPos[2]);
+        const float ptDist = std::sqrt(toPt[0] * toPt[0] + toPt[1] * toPt[1] + toPt[2] * toPt[2]);
+        // Flaga 0 (jak w preview): tylko VOoby. Flaga 164 (statyczne poligony) trafia w geometrie kolizji, ktorej nie
+        // widac na obrazie (zob. CHANGELOG 2026-12-14, A3), wiec nie jest uzywana do widocznosci.
+        pworld->TraceRayNearestHit(camPos, zVEC3(toPt[0] * 1.1f, toPt[1] * 1.1f, toPt[2] * 1.1f),
+                                   static_cast<zCArray<zCVob*> const*>(nullptr), 0);
+        const zTTraceRayReport& prep = pworld->traceRayReport;
+        visText = "true";
+        const char* hitName = prep.foundVob ? prep.foundVob->GetObjectName().ToChar() : nullptr;
+        const bool self = !ignoreName.empty() && hitName && ignoreName == hitName;
+        if (prep.foundHit && !self) {
+          const zVEC3& hp = prep.foundIntersection;
+          const float hd = std::sqrt((hp[0] - camPos[0]) * (hp[0] - camPos[0]) + (hp[1] - camPos[1]) * (hp[1] - camPos[1]) +
+                                     (hp[2] - camPos[2]) * (hp[2] - camPos[2]));
+          if (hd < ptDist - 2.0f) {
+            visText = "false";
+            const char* pon = prep.foundVob ? prep.foundVob->GetObjectName().ToChar() : nullptr;
+            occluder = (prep.foundVob && pon && *pon) ? pon : "geometry";
+            std::snprintf(hitText, sizeof(hitText), "[%.2f,%.2f,%.2f]", hp[0], hp[1], hp[2]);
+          }
+        }
+      }
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"project\",\"screen\":[%.3f,%.3f],\"depth\":%.4f,\"in_view\":%s,\"visible\":%s,\"occluder\":\"%s\",\"hit\":%s}",
+                    sx, sy, depth, inView ? "true" : "false", visText, occluder.c_str(), hitText);
     }
   } else if (cmd.rfind("pick ", 0) == 0) {
     // pick px py maxdist: wybor sceny pod pikselem (zCWorld::PickScene: VOby z wizualizacja i geometria).
