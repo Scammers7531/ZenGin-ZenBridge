@@ -66,6 +66,12 @@ try {
     [void](Send-Engine $gp 'screen_clear')
     Send-Engine $gp 'freeze_world on' | Out-Null
     [void](Send-Engine $gp 'cam_own')
+    # Gracz stoi obok obiektu: silnik renderuje obszar wokol gracza, a kamera bez gracza w poblizu widzi samo niebo.
+    $vi0 = Send-Engine $gp "vob_info $Name"
+    $hp = @($vi0.pos | ForEach-Object { [double]$_ })
+    $tp = Send-Engine $gp ('hero_teleport ' + ((@(($hp[0] + 300), ($hp[1] + 110), ($hp[2] + 300)) | ForEach-Object { F $_ }) -join ' '))
+    $res.hero_teleport_ok = [bool]$tp.ok
+    Start-Sleep -Milliseconds 2500
     foreach ($d in $Distances) {
         $run = [ordered]@{ distance = $d }
         $cn = Send-Engine $gp ("cam_near $Name $d")

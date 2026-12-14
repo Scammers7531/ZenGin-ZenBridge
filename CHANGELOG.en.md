@@ -176,6 +176,10 @@ No release has been published yet.
 - New command `cam_near <name> [distance]`: camera at a distance from the object's centre, aimed at the centre. `scripts/native/Invoke-CamNearTest.ps1` (`build/cam-near/20261214-132253`): the object projects to the screen centre at 300 and 600 units.
 - The screenshots of these runs show only sky: the camera is not in the rendered part of the world. The test therefore checks the projection arithmetic, not the image; field `visual_verified` = false. A4 is not closed.
 
+### 2026-12-14 — A4: test with the player next to the chest (no success)
+- Hypothesis: the camera sees only sky because the player is far away and the engine renders the area around the player. The test teleports the player next to the chest (`hero_teleport`, confirmed) before placing the camera. Result `build/cam-near/20261214-132516`: a uniform teal frame (probably inside geometry or no rendering). Hypothesis not confirmed.
+- The working frame from the earlier NPC tests (`cam_look` at the NPC position near `TOT`, `build/npc-spawn/20261214-131020`) shows the tunnel: a reference point for A4.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
