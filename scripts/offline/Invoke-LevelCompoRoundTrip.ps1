@@ -5,6 +5,7 @@
 [CmdletBinding()]
 param(
     [string]$Source = 'sandbox\worlds\extracted-gothicvdfs\Worlds\_WORK\DATA\WORLDS\OLDWORLD\OLDWORLD.ZEN',
+    [string]$MeshSource = 'sandbox\worlds\extracted-gothicvdfs\Worlds\_WORK\DATA\WORLDS\OLDWORLD\OLDWORLD.ZEN',
     [string]$GameDir = 'sandbox\native-regression\game',
     [string]$MeshName = 'D5ROUND',
     [double]$Scale = 1.0
@@ -19,6 +20,7 @@ $saveDir = Join-Path $root "sandbox\save-test\d5\$stamp"
 $backupDir = Join-Path $root 'sandbox\save-test\d5\backups'
 New-Item -ItemType Directory -Force -Path $outRoot, $saveDir, $backupDir | Out-Null
 $srcPath = Join-Path $root $Source
+$meshSrcPath = Join-Path $root $MeshSource
 $objPath = Join-Path $outRoot 'OLDWORLD_MESH.obj'
 $mshPath = Join-Path $outRoot "$MeshName.MSH"
 $worldOut = Join-Path $saveDir 'OLDWORLD_D5.ZEN'
@@ -31,14 +33,14 @@ $res = [ordered]@{ source = $Source; steps = [ordered]@{}; error = $null; world 
 try {
     $before = (Get-FileHash -LiteralPath $srcPath -Algorithm SHA256).Hash
     [void](Invoke-Offline $client 'asset_mount_game' @{ game_dir = (Join-Path $root $GameDir) })
-    $s = (Invoke-Offline $client 'open_world' @{ path = $srcPath }).session
-
-    $res.steps.export_obj = Invoke-Offline $client 'export_mesh_obj' @{ session = $s; output = $objPath; uv = $true; normals = $true }
+    $sm = (Invoke-Offline $client 'open_world' @{ path = $meshSrcPath }).session
+    $res.steps.export_obj = Invoke-Offline $client 'export_mesh_obj' @{ session = $sm; output = $objPath; uv = $true; normals = $true }
     $imp = Invoke-Offline $client 'import_obj_model' @{ path = $objPath; output = $mshPath; enabled = $true; scale = $Scale; mesh_name = $MeshName }
     $res.steps.import_msh = $imp
     $res.msh = $mshPath
 
     # Kopia robocza: VOb poziomu z tym MSH w pozycji swiata (0,0,0); zaleznosci sprawdzane przez backend.
+    $s = (Invoke-Offline $client 'open_world' @{ path = $srcPath }).session
     Invoke-Offline $client 'begin_edit' @{ session = $s } | Out-Null
     $add = Invoke-Offline $client 'add_object' @{ session = $s; type = 'zCVobLevelCompo'; name = $MeshName; position = @(0, 0, 0); visual = "$MeshName.MSH" }
     $res.steps.add_levelcompo = $add
