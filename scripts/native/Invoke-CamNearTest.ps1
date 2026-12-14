@@ -97,7 +97,7 @@ finally {
     if ($gp -and -not $gp.HasExited) { Stop-Process -Id $gp.Id -Force -ErrorAction SilentlyContinue }
     if (Test-Path -LiteralPath $logFile) { Copy-Item -LiteralPath $logFile -Destination (Join-Path $outRoot 'native.log') -Force }
 }
-$res.projection_all_match = -not ($res.runs | Where-Object { -not $_.match })
+$res.projection_all_match = -not ($res.runs | Where-Object { -not $_.projection_match })
 $res.visual_verified = $false
 $res.note = "Only projection arithmetic is checked. Screenshots must be reviewed; a sky-only frame means the object is not visible."
 $res | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outRoot 'result.json') -Encoding UTF8
