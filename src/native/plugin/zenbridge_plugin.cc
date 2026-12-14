@@ -575,6 +575,31 @@ void ProcessCommandOnEngineThread() {
       AppendLog("zenbridge-native: compile_light after GenerateStaticWorldLighting");
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"compile_light\",\"compiled\":%d,\"vertex_only\":%s}", world->compiled, vertexOnly ? "true" : "false");
     }
+  } else if (cmd.rfind("export_bsp_3ds ", 0) == 0) {
+    // export_bsp_3ds <name.3DS> : zCWorld::SaveBspTreeMesh3DS writes the static world mesh of the BSP tree as a 3DS file
+    // (the reverse of the level compo source that CompileWorld uses). The file goes to the world directory.
+    const std::string name = cmd.substr(15);
+    zCWorld* world = ogame ? ogame->GetWorld() : nullptr;
+    if (!world || name.empty() || name.find_first_of("\\/:") != std::string::npos || name.find("..") != std::string::npos) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"export_bsp_3ds\",\"error\":\"no_world_or_bad_name\"}");
+    } else {
+      zoptions->ChangeDir(DIR_WORLD);
+      // Diagnostics before the call: the exporter walks the compiled BSP mesh (bspTree.mesh) and the cbspTree.
+      char diag[256];
+      std::snprintf(diag, sizeof diag, "zenbridge-native: export_bsp_3ds state cbsp=%p bspmesh=%p compiled=%d",
+                    static_cast<void*>(world->cbspTree), static_cast<void*>(world->bspTree.mesh), world->compiled);
+      AppendLog(diag);
+      if (world->cbspTree == nullptr) {
+        // The engine exporter walks cbspTree, which is empty for a world loaded from a compiled save: calling it crashes.
+        AppendLog("zenbridge-native: export_bsp_3ds refused: cbspTree is null");
+        wsprintfA(resp, "{\"ok\":false,\"command\":\"export_bsp_3ds\",\"error\":\"cbsp_tree_empty\",\"detail\":\"world loaded from compiled save has no cbspTree; use export_mesh_obj\"}");
+      } else {
+        AppendLog("zenbridge-native: export_bsp_3ds enter");
+        world->SaveBspTreeMesh3DS(zSTRING(name.c_str()));
+        AppendLog("zenbridge-native: export_bsp_3ds exit");
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"export_bsp_3ds\",\"file\":\"%s\"}", name.c_str());
+      }
+    }
   } else if (cmd.rfind("save_world_compiled ", 0) == 0) {
     // save_world_compiled <name.ZEN> : saves the loaded world with compiled BSP and lighting (zWLD_SAVE_EDITOR_COMPILED),
     // the same way as save_world but compiled. The name must be new; the caller checks the result.

@@ -12,6 +12,7 @@ No release has been published yet.
 - Validation: BIN_SAFE POPRAWNY (10310 objects). The original engine opens the save without errors in the plugin log, the preview returns 1100 objects, and the screenshot from the engine shows the lit world with the hero.
 - BSP and geometry compile from the level VOBs (`compile_world`) still does not work on a compiled world: it gives a BSP with one node and no sectors, because the level geometry sources (3DS/ASC) are not in the game. It needs geometry import (section 5).
 - Render crashes after a full compile (`zCAIPlayer::CheckFloorSliding`, `zCAICamera::CheckUnderWaterFX`) are fixed by taking the hero and the camera out during the rebuild and `SetAI(0)` for the camera, as in `WorldAfterLoad`. Located from the exception offsets and `G2A_Names.hpp` (an exception logger in the plugin).
+- Geometry: `export_mesh_obj` (offline backend, no engine, source opened read-only) writes the OLDWORLD mesh: 48,332 vertices, 141,902 UV/normals, 86,927 faces, zero bad indices (`scripts/offline/Invoke-MeshObjExportTest.ps1`). The engine's 3DS export (`export_bsp_3ds`) does not work on a compiled world: `cbspTree` is empty and `SaveBspTreeMesh3DS` crashes; the command now refuses the call with `cbsp_tree_empty`.
 - Not done: comparing the lightmap values with the original, explaining the `0xB040` difference (864 B).
 
 ### 2026-12-14 — D1: MeshAndBsp serialisation matches the original (ZenKit patches 0008–0011)

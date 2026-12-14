@@ -12,6 +12,7 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Walidacja: BIN_SAFE POPRAWNY (10310 obiektów). Oryginalny silnik otwiera zapis bez błędów w logu wtyczki, podgląd zwraca 1100 obiektów, zrzut z silnika pokazuje poprawnie oświetlony świat z bohaterem.
 - Kompilacja BSP i geometrii z VObów poziomu (`compile_world`) nadal nie działa na świecie skompilowanym: daje BSP z jednym węzłem i zerem sektorów, bo źródła geometrii poziomu (3DS/ASC) nie są w grze. Wymaga importu geometrii (sekcja 5).
 - Awarie renderu po pełnej kompilacji (`zCAIPlayer::CheckFloorSliding`, `zCAICamera::CheckUnderWaterFX`) rozwiązane wyjęciem bohatera i kamery na czas przebudowy oraz `SetAI(0)` kamery, jak w `WorldAfterLoad`. Lokalizacja z offsetów wyjątków i `G2A_Names.hpp` (logger wyjątków w wtyczce).
+- Geometria: `export_mesh_obj` (backend offline, bez silnika, źródło tylko do odczytu) zapisuje siatkę OLDWORLD: 48 332 wierzchołków, 141 902 UV/normalnych, 86 927 ścian, zero złych indeksów (`scripts/offline/Invoke-MeshObjExportTest.ps1`). Eksport 3DS z silnika (`export_bsp_3ds`) nie działa na świecie skompilowanym: `cbspTree` jest pusty i `SaveBspTreeMesh3DS` ulega awarii; komenda teraz odrzuca to wywołanie z komunikatem `cbsp_tree_empty`.
 - Nie zrobione: porównanie wartości lightmap z oryginałem, wyjaśnienie różnicy `0xB040` (864 B).
 
 ### 2026-12-14 — D1: serializacja MeshAndBsp zgodna z oryginałem (łatki ZenKit 0008–0011)
