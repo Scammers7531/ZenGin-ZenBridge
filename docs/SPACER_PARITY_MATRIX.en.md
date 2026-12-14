@@ -11,7 +11,7 @@ Status (2026-12-12): O = done in the offline backend (synthetic tests only), C =
 | # | Area | Status |
 |---|---|---|
 | 1 | Open/save/merge worlds, VOb subtree save | C |
-| 2 | World (BSP) and light compilation | N |
+| 2 | World (BSP) and light compilation | C |
 | 3 | Create/remove VObs, classes | C |
 | 4 | Generic and per-class property editing | C |
 | 5 | Selection (single, multiple, filters) | C |
@@ -26,14 +26,14 @@ Status (2026-12-12): O = done in the offline backend (synthetic tests only), C =
 | 14 | Particle effects | C |
 | 15 | Movers: keyframes | C |
 | 16 | Camera and camera splines | C |
-| 17 | 3D preview, render modes, screenshots | N |
+| 17 | 3D preview, render modes, screenshots | C |
 | 18 | Triggers: sources, sending | C |
 | 19 | Spawn lists | B |
 | 20 | UV and polygons | O |
-| 21 | Sound, music, time, rain | N |
+| 21 | Sound, music, time, rain | C |
 | 22 | Settings, macros | C |
 | 23 | World/VOb comparison, reports | O |
 | 24 | Prefabs and presets | O |
 | 25 | Mods/resources | C |
 
-Summary (after stage 11, 2026-12-12): O = 10 of 25, C = 11, N = 3, B (blocked) = 1. "O" means done offline on synthetic data only, not Gothic compatibility. Stage 9–11 additions (change sets, region prefabs, navigation, multi-DAT, game archive mounting) did not change any area's classification. B = blocked until real data/engine tests. Details: Polish version.
+Summary (2026-12-15, after the engine check of rows 2, 17 and 21): O = 10 of 25, C = 14, N = 0, B (blocked) = 1. "O" means done offline on synthetic data only, not Gothic compatibility. Stage 9–11 additions (change sets, region prefabs, navigation, multi-DAT, game archive mounting) did not change any area's classification. B = blocked until real data/engine tests. Details: Polish version.

@@ -1,7 +1,9 @@
 # D5/5: konwersja OBJ -> 3DS (trojkaty, wierzcholki z UV) dla poziomu zCVobLevelCompo.
 # Uzycie: python obj_to_3ds.py <wejscie.obj> <wyjscie.3ds> [nazwa_obiektu]
 # Wielokaty sa triangulowane wachlarzem. Wierzcholek 3DS = para (pozycja, UV) z OBJ, bo 3DS ma jedno UV na wierzcholek.
-# Normalne sa pomijane (silnik liczy je z geometrii). Brak materialow: obiekt bez TRI_MATERIAL.
+# Normalne sa pomijane (silnik liczy je z geometrii). Materialy: grupy 'usemtl' z OBJ; kazdy material to MAT_ENTRY
+# z nazwa i (jesli jest w pliku .mtl przez 'mtllib') mapa tekstury (MAT_TEXMAP/MAT_MAPNAME). Bez .mtl: nazwa bez tekstury.
+import os
 import struct
 import sys
 
@@ -10,9 +12,29 @@ def chunk(cid, body):
     return struct.pack('<HI', cid, 6 + len(body)) + body
 
 
+def read_mtl(path):
+    """Zwraca {nazwa_materialu: nazwa_tekstury_lub_None} z pliku .mtl (tylko newmtl i map_Kd)."""
+    mats, cur = {}, None
+    with open(path, encoding='utf-8', errors='replace') as f:
+        for line in f:
+            p = line.split(None, 1)
+            if not p:
+                continue
+            if p[0] == 'newmtl' and len(p) > 1:
+                cur = p[1].strip()
+                mats[cur] = None
+            elif p[0] == 'map_Kd' and len(p) > 1 and cur is not None:
+                mats[cur] = os.path.basename(p[1].strip().replace('\\', '/'))
+    return mats
+
+
 def read_obj(path):
+    """Zwraca (wierzcholki, UV, wielokaty, mtl). Wielokat: (lista (vi, vti), nazwa_materialu lub '')."""
     vs, vts = [], []
-    faces = []  # list of lists of (vi, vti) 0-based; vti may be -1
+    faces = []
+    mtl = {}
+    current = ''
+    base = os.path.dirname(os.path.abspath(path))
     with open(path, encoding='utf-8', errors='replace') as f:
         for line in f:
             if line.startswith('v '):
@@ -21,6 +43,12 @@ def read_obj(path):
             elif line.startswith('vt '):
                 p = line.split()
                 vts.append((float(p[1]), float(p[2]) if len(p) > 2 else 0.0))
+            elif line.startswith('usemtl '):
+                current = line.split(None, 1)[1].strip()
+            elif line.startswith('mtllib '):
+                mtl_path = os.path.join(base, line.split(None, 1)[1].strip())
+                if os.path.exists(mtl_path):
+                    mtl.update(read_mtl(mtl_path))
             elif line.startswith('f '):
                 cs = []
                 for c in line.split()[1:]:
@@ -28,12 +56,13 @@ def read_obj(path):
                     vi = int(q[0]) - 1
                     vti = int(q[1]) - 1 if q[1] else -1
                     cs.append((vi, vti))
-                faces.append(cs)
-    return vs, vts, faces
+                faces.append((cs, current))
+    return vs, vts, faces, mtl
 
 
 def build_groups(vs, vts, faces, limit=60000):
-    """Split triangles into groups, each with at most `limit` unique vertices and triangles (16-bit 3DS counts)."""
+    """Split triangles into groups, each with at most `limit` unique vertices and triangles (16-bit 3DS counts).
+    Kazdy trojkat niesie nazwe materialu swojego wielokata: (a, b, c, material)."""
     groups = []
     index, verts, tris = {}, [], []
 
@@ -44,7 +73,7 @@ def build_groups(vs, vts, faces, limit=60000):
     def fresh():
         index.clear(); verts.clear(); tris.clear()
 
-    for poly in faces:
+    for poly, mat in faces:
         if len(poly) < 3:
             continue
         for k in range(1, len(poly) - 1):
@@ -62,29 +91,46 @@ def build_groups(vs, vts, faces, limit=60000):
                     index[key] = len(verts)
                     verts.append((x, y, z, u, v))
                 idx.append(index[key])
-            tris.append(tuple(idx))
+            tris.append((idx[0], idx[1], idx[2], mat))
     flush()
     return groups
 
 
-def write_3ds(path, name, groups):
+def write_3ds(path, name, groups, mtl=None):
+    mtl = mtl or {}
+    # Materialy w kolejnosci pierwszego uzycia; jeden MAT_ENTRY na nazwe.
+    names = []
+    for _, tris in groups:
+        for t in tris:
+            if t[3] not in names:
+                names.append(t[3])
+    mat_entries = []
+    for mname in names:
+        label = mname if mname else 'ZB_LEVEL'
+        body = chunk(0xA000, label.encode('ascii', 'replace') + b'\x00')
+        tex = mtl.get(mname)
+        if tex:
+            body += chunk(0xA200, chunk(0xA300, tex.encode('ascii', 'replace') + b'\x00'))
+        mat_entries.append(chunk(0xAFFF, body))
     objects = []
     for n, (verts, tris) in enumerate(groups):
         # The engine's 3DS loader maps file (x, y, z) to world (x, z, y) (Z-up file). Write (x, z, y) so the world
         # coordinates match the OBJ; a swap of two axes mirrors the mesh, so the winding is reversed to keep the faces.
         vbody = struct.pack('<H', len(verts)) + b''.join(struct.pack('<3f', x, z, y) for x, y, z, _, _ in verts)
-        fbody = struct.pack('<H', len(tris)) + b''.join(struct.pack('<4H', a, c, b, 0x7) for a, b, c in tris)
+        fbody = struct.pack('<H', len(tris)) + b''.join(struct.pack('<4H', a, c, b, 0x7) for a, b, c, _ in tris)
         mbody = struct.pack('<H', len(verts)) + b''.join(struct.pack('<2f', u, v) for _, _, _, u, v in verts)
-        # TRI_MATERIAL inside TRI_FACEL1: one material (name, face count, face indices) for all faces of the group.
-        mat_name = b'ZB_LEVEL\x00'
-        face_idx = struct.pack('<H', len(tris)) + b''.join(struct.pack('<H', i) for i in range(len(tris)))
-        tri_material = chunk(0x4130, mat_name + face_idx)
-        fbody_full = fbody + tri_material
-        trimesh = chunk(0x4100, chunk(0x4110, vbody) + chunk(0x4120, fbody_full) + chunk(0x4140, mbody))
+        # TRI_MATERIAL (0x4130) w TRI_FACEL1: nazwa materialu, liczba scian, indeksy scian tego materialu.
+        mats_here = []
+        for mname in names:
+            idxs = [i for i, t in enumerate(tris) if t[3] == mname]
+            if not idxs:
+                continue
+            label = mname if mname else 'ZB_LEVEL'
+            payload = label.encode('ascii', 'replace') + b'\x00' + struct.pack('<H', len(idxs)) + b''.join(struct.pack('<H', i) for i in idxs)
+            mats_here.append(chunk(0x4130, payload))
+        trimesh = chunk(0x4100, chunk(0x4110, vbody) + chunk(0x4120, fbody + b''.join(mats_here)) + chunk(0x4140, mbody))
         objects.append(chunk(0x4000, ('%s_%d' % (name, n)).encode('ascii', 'replace') + b'\x00' + trimesh))
-    # MAT_ENTRY (0xAFFF) with MAT_NAME (0xA000) for the material used by the TRI_MATERIAL chunks.
-    mat_entry = chunk(0xAFFF, chunk(0xA000, b'ZB_LEVEL\x00'))
-    edit = chunk(0x3D3D, mat_entry + b''.join(objects))
+    edit = chunk(0x3D3D, b''.join(mat_entries) + b''.join(objects))
     version = chunk(0x0002, struct.pack('<I', 3))
     with open(path, 'wb') as f:
         f.write(chunk(0x4D4D, version + edit))
@@ -95,9 +141,9 @@ if __name__ == '__main__':
         raise SystemExit(__doc__)
     obj, out = sys.argv[1], sys.argv[2]
     name = sys.argv[3] if len(sys.argv) > 3 else 'LEVEL'
-    vs, vts, faces = read_obj(obj)
+    vs, vts, faces, mtl = read_obj(obj)
     groups = build_groups(vs, vts, faces)
-    write_3ds(out, name, groups)
+    write_3ds(out, name, groups, mtl)
     total_v = sum(len(g[0]) for g in groups)
     total_t = sum(len(g[1]) for g in groups)
     print('objects', len(groups), 'vertices', total_v, 'triangles', total_t, 'bytes', __import__('os').path.getsize(out))

@@ -1,6 +1,6 @@
 # Macierz zgodności funkcjonalnej ze Spacerem II
 
-Stan: 2026-12-12 (po etapie 11). Dokument roboczy służący do oceny gotowości do wydania 1.0 ([decyzja o kryterium wydania](DECISIONS.md)).
+Stan: 2026-12-15 (aktualizacja statusów 2, 17, 21 po weryfikacji w silniku; pełna lista funkcji nadal niekompletna). Dokument roboczy służący do oceny gotowości do wydania 1.0 ([decyzja o kryterium wydania](DECISIONS.md)).
 
 ## Jak czytać macierz
 
@@ -22,7 +22,7 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 | # | Obszar | Spacer.NET (`Extern_*`, przykłady) | ZenBridge | Uwagi |
 |---|---|---|---|---|
 | 1 | Otwieranie/zapis świata, scalanie, zapis poddrzewa VOb | `LoadWorld`, `SaveWorld`, `MergeZen`, `MergeMesh`, `LoadMesh`, `SaveMesh`, `SaveVobTree`, `OpenVobTree`, `ResetWorld` | C | odczyt i zapis eksperymentalny przez ZenKit; scalanie przez `copy_objects_from` i prefaby; zapis skompilowanego świata wymaga silnika (N) |
-| 2 | Kompilacja świata (BSP) i światła | `CompileWorld`, `ComplileLight`, `Light_DynamicCompile`, `IsWorldCompiled` | N | ZenKit nie kompiluje BSP |
+| 2 | Kompilacja świata (BSP) i światła | `CompileWorld`, `ComplileLight`, `Light_DynamicCompile`, `IsWorldCompiled` | C | BSP i światło liczy silnik (`compile_world`, `compile_light`). W silniku potwierdzone dla OLDWORLD (zapis `hi`, rozmiar MeshAndBsp zgodny z oryginałem). Geometria własna: BSP z liczników (170 391 węzłów), zapis BIN_SAFE poprawny, otwiera się bez awarii; obraz ciemny, niezweryfikowany (2026-12-15) |
 | 3 | Tworzenie/usuwanie VObów, klasy | `CreateItem`, `CreateNewVobVisual`, `RemoveVob`, `AddConvertVob`, `GetConvertSubClasses` | C | 44 klasy tworzone offline; klasy modów i `oCNpc` pełny — B |
 | 4 | Edycja właściwości (ogólna, per klasa) | `GetClassFields`, `GetInstanceProps`, `ApplyProps` | C | rejestr właściwości dla ok. 30 klas (w tym filtry, mastery kodu, trzęsienie ziemi, mgła, NPC: pola skalarne, przesłonięcia, listy); pełne właściwości dla każdej klasy przez ASCII_PROPS silnika — N |
 | 5 | Zaznaczanie (pojedyncze, wielokrotne, filtry, przez ściany) | `SelectVob`, `ChangeMultiSelection`, `SetMultiSelectionFilter`, `SetVobPickFilter` | C | zaznaczanie danych (`select`); wybór kursorem/promieniem z widoku — N |
@@ -37,11 +37,11 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 | 14 | Efekty cząsteczkowe (PFX) | `CreatePFX`, `GetAllPfx`, `UpdatePFXField`, `PfxEditorApplyOnMesh` | C | VOb z efektem (klasa wizualizacji dobierana po rozszerzeniu: PFX/MDS/MMB/TGA/MRM, test statyczny + zapis zweryfikowany); definicje PFX z `.DAT`: `script_instance` (odczyt pól przez VM ZenKit; test syntetyczny), `check_world_scripts`; edycja definicji PFX (tekst skryptów) — N |
 | 15 | Ruchomi (mover): klucze, spline kamery | `InsertNewSplineKey`, `SetMoverToKey`, `RemoveAllMoverKeys*`, `OnAddKey` | C | `keyframes`, `speed_mode`, `lerp_mode` movera (zapis zweryfikowany syntetycznie); spline kamery — N |
 | 16 | Kamera (kamery Spacera, ścieżki) | `CameraRun`, `InsertNewCamera`, `SetCameraPos`, `GetCurrentCameraPos` | C | kamery fabularne zCCSCamera: właściwości, klatki pozycji i celu (`position_frames`, `target_frames`, `camera_add_frame`, `camera_remove_frame`), zapis zweryfikowany syntetycznie; kamera podglądu (`camera_get/set`) — N |
-| 17 | Podgląd 3D, tryby renderowania, zrzuty | `SetRenderMode`, `RenderSelectedVob`, `RenderItem`, `RenderPFX` | N | wymaganie fundamentalne wizji; niezaczęte |
+| 17 | Podgląd 3D, tryby renderowania, zrzuty | `SetRenderMode`, `RenderSelectedVob`, `RenderItem`, `RenderPFX` | C | wtyczka: `render`, `preview`, `cam_pose`, zrzuty TGA w silniku. Brak jednolitego interfejsu z backendem offline i wyboru obiektu z widoku (`pick_object` zarezerwowany) |
 | 18 | Triggery: źródła, wysyłanie, kolizje | `CollectTriggerSources`, `SendTrigger`, `SetCollTrigger` | C | analiza referencji tekstowych (`find_references`); wysyłanie w silniku — N |
 | 19 | Spawn/NPC: listy, promień | `Spawn_Collect`, `Spawn_AddInList`, `Spawn_SetRadius` | B | skrypty Daedalus; katalog symboli i VM są dostępne (`script_load`, `script_find`, `script_instance`), ale listy `Spawn_*` wymagają funkcji zewnętrznych silnika i prawdziwego GOTHIC.DAT — zadanie dla agenta lokalnego, patrz [badanie](research/2026-12-12-daedalus-i-nieznane-klasy.md) |
 | 20 | UV i poligony siatki | `UV_FindErrors`, `UV_SetPolyRadius`, `GetPolysCount` | O | `geometry_analysis`, `uv_analysis`, `get_polygon`, `set_polygon_uv`, `transform_uv` (undo, UV w odcisku) |
-| 21 | Dźwięk, muzyka, czas, deszcz, trawa | `PlaySound`, `PlayMusic`, `SetTime`, `ChangeRain`, `ToggleNoGrass` | N | ustawienia środowiska w świecie (strefy) — C |
+| 21 | Dźwięk, muzyka, czas, deszcz, trawa | `PlaySound`, `PlayMusic`, `SetTime`, `ChangeRain`, `ToggleNoGrass` | C | dźwięk otoczenia w zasięgu i PFX potwierdzone w grze (ROADMAP B5); czas, deszcz i trawa nie są zaimplementowane |
 | 22 | Ustawienia, makra, opcje | `GetSetting*`, `AddMacrosCmd`, `RunMacrosCmd`, `GetIniKey` | C | `batch`, `journal`, `replay` zastępują makra |
 | 23 | Porównanie światów/VObów, raporty | `CompareVobsPrepare`, `CompareVobsAfter`, `ReportCreateAll` | O | `compare_worlds`, odciski, `changes` |
 | 24 | Prefaby i presety VObów | `Camera_CreateVobFromPreset`, `SendNewKeyPreset` | O | `export/import_prefab` (eksperymentalne) |
@@ -50,8 +50,8 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 ## Stan zbiorczy (do aktualizacji po każdym etapie)
 
 - Obszary w pełni offline (O): 6, 7, 8, 9, 10, 12, 13, 20, 23, 24 — **10 z 25**.
-- Częściowo (C): 1, 3, 4, 5, 11, 14, 15, 16, 18, 22, 25 — **11 z 25**.
-- Wymagają silnika (N): 2, 17, 21 — **3 z 25** (obszar 16 częściowo offline).
+- Częściowo (C): 1, 2, 3, 4, 5, 11, 14, 15, 16, 17, 18, 21, 22, 25 — **14 z 25**.
+- Wymagają silnika (N): **0 z 25** (obszary 2, 17, 21 przeszły do C po potwierdzeniu w silniku; obszar 16 częściowo offline).
 - Niezaczęte (—): 19 — **1 z 25**.
 - Status „O" nie oznacza zgodności z Gothic II: potwierdzone tylko na danych syntetycznych.
 
