@@ -86,7 +86,8 @@ try {
         $res.engine.place = Send-Engine $gp ('vob_place ' + $name + ' ' + ((@($tot[0], $tot[1], $tot[2]) | ForEach-Object { F $_ }) -join ' '))
         Start-Sleep -Milliseconds 1500
         $res.engine.info_after_place = Send-Engine $gp "vob_info $name"
-        $p0 = @($sp.pos | ForEach-Object { [double]$_ })
+        # Kamera przy NPC: pozycja z vob_info po przesunieciu (odpowiedz npc_spawn ma 0,0,0).
+        $p0 = @($res.engine['info_after_place'].pos | ForEach-Object { [double]$_ })
         [void](Send-Engine $gp 'cam_own')
         $cam = @(($p0[0] + 250), ($p0[1] + 200), ($p0[2] + 250))
         $aim = @($p0[0], ($p0[1] + 100), $p0[2])

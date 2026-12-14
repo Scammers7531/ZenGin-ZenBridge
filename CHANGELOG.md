@@ -147,6 +147,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Wcześniejszy wynik `[74732, 3612, -10185]` nie jest wyjaśniony; w późniejszych przebiegach NPC stał przy `TOT`.
 - Zmiany zasięgów są globalne i tymczasowe. Model to domyślny `HUMANS.MDS`, nie z instancji. Brak kontroli wizualnej zrzutem (zrzut `npc_spawn.tga` zapisany, nieoceniony).
 
+### 2026-12-14 — B6: model z instancji i zrzut NPC
+- Poprzednie stwierdzenie „model domyślny” było błędne: instancja `BAU_901_BAUER` nie ma pola modelu, model ustawia konstruktor skryptu. `HUMANS.MDS` to standardowy model ludzi (ten sam występuje u gracza `PC_HERO`).
+- Zrzut (`build/npc-spawn/20261214-125451/npc_spawn.png`) pokazuje postać człowieka przy pozycji `TOT`. Pierwszy zrzut (`20261214-125243`) nie pokazywał NPC, bo kamera była ustawiona względem `[0,0,0]` (błąd testu, poprawiony).
+- Konwerter `scripts/native/Convert-TgaToPng.py` (bez bibliotek zewnętrznych) do oglądania zrzutów TGA.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

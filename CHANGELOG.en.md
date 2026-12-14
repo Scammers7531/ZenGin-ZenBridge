@@ -147,6 +147,11 @@ No release has been published yet.
 - The earlier result `[74732, 3612, -10185]` is not explained; in later runs the NPC was at `TOT`.
 - The range changes are global and temporary. The model is the default `HUMANS.MDS`, not the instance's. No visual check with a screenshot yet (`npc_spawn.tga` saved, not reviewed).
 
+### 2026-12-14 — B6: instance model and NPC screenshot
+- The earlier statement that the model was the default was wrong: instance `BAU_901_BAUER` has no model field; the script constructor sets it. `HUMANS.MDS` is the standard human model (the player `PC_HERO` uses it too).
+- The screenshot (`build/npc-spawn/20261214-125451/npc_spawn.png`) shows a human figure at `TOT`. The first screenshot (`20261214-125243`) did not show the NPC because the camera was aimed from `[0,0,0]` (a test bug, now fixed).
+- Converter `scripts/native/Convert-TgaToPng.py` (standard library only) to view TGA screenshots.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
