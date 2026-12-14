@@ -231,6 +231,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Wcześniejsza próba używała dwóch światów z tym samym stołem (`S3_PLACE` to kopia `S3_FRAME` + stół) — wynik niejednoznaczny, odrzucony.
 - Nie sprawdzono: stan NPC i bohatera po przeładowaniu.
 
+### 2026-12-14 — A3: przypisanie pikseli do VObów (vob_show_idx)
+- Nowe polecenie `vob_show_idx <tree_index> <0|1>` (wtyczka): ta sama kolejność przejścia co `preview`, ukrywanie VObów bez nazwy. Zwraca nazwę trafionego VOba.
+- `scripts/native/Measure-PixelOwnership.ps1`: zrzut z obiektem i bez niego, szum z drugiego zrzutu; wynik `build/pixel-owner/20261214-180630`.
+- Zgodność: nazwy silnika = `preview` 11/11. Widoczne (flaga `visible`) 7/7 mają piksele własne. Ukryte: 3/4 bez pikseli; 1 duży obiekt (`tree_index 19757`) odsłania ok. 28,7 tys. pikseli po odjęciu szumu, mimo `visible=false`. Wniosek: test środka myli się dla dużych obiektów.
+- Zaniechane: pierwsze podejście oparte na nazwach (`vob_show`) — większość VObów w domu nie ma nazwy, a offline wskazał tylko jeden nazwany obiekt w pudełku.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

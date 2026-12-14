@@ -231,6 +231,12 @@ No release has been published yet.
 - An earlier attempt used two worlds sharing the same table (`S3_PLACE` is a copy of `S3_FRAME` plus a table) — the result was ambiguous and was discarded.
 - Not checked: NPC and hero state after a reload.
 
+### 2026-12-14 — A3: pixel ownership of VObs (vob_show_idx)
+- New command `vob_show_idx <tree_index> <0|1>` (plugin): the same traversal order as `preview`, hides VObs without a name. Returns the name of the object it hit.
+- `scripts/native/Measure-PixelOwnership.ps1`: a frame with the object and one without it, noise from a second frame; result `build/pixel-owner/20261214-180630`.
+- Agreement: engine names = `preview` 11/11. Visible (flag `visible`) 7/7 have their own pixels. Hidden: 3/4 have none; one large object (`tree_index 19757`) uncovers about 28.7 k pixels after noise removal despite `visible=false`. Conclusion: the centre test misjudges large objects.
+- Dropped: the first attempt used names (`vob_show`) — most VObs in the house have no name, and the offline box query found only one named object.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

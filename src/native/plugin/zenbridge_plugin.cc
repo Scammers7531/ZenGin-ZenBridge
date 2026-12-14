@@ -1464,6 +1464,37 @@ void ProcessCommandOnEngineThread() {
                       want.c_str(), before ? "true" : "false", (hit->showVisual != 0) ? "true" : "false");
       }
     }
+  } else if (cmd.rfind("vob_show_idx ", 0) == 0) {
+    // vob_show_idx <tree_index> <0|1>: jak vob_show, ale po indeksie z `preview` (ta sama kolejnosc przejscia, start -1).
+    // Pozwala ukrywac VOby bez nazwy. Zwraca nazwe trafionego VOba (do sprawdzenia zgodnosci z preview).
+    int want = -1, on = 1;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world || sscanf(cmd.c_str() + 13, "%d %d", &want, &on) != 2) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_show_idx\",\"error\":\"no_world_or_bad_args\"}");
+    } else {
+      zCVob* hit = nullptr;
+      int index = -1;
+      std::vector<zCTree<zCVob>*> stack;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      while (!hit && !stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n && !hit; n = n->next) {
+          ++index;
+          if (index == want && n->data) hit = n->data;
+          if (n->firstChild) stack.push_back(n->firstChild);
+        }
+      }
+      if (!hit) {
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"vob_show_idx\",\"found\":false,\"tree_index\":%d}", want);
+      } else {
+        const char* nm = hit->GetObjectName().ToChar();
+        const bool before = hit->showVisual != 0;
+        hit->showVisual = (on != 0);
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"vob_show_idx\",\"found\":true,\"tree_index\":%d,\"name\":\"%s\",\"before\":%s,\"now\":%s}",
+                      want, nm ? nm : "", before ? "true" : "false", (hit->showVisual != 0) ? "true" : "false");
+      }
+    }
   } else if (cmd.rfind("vob_info ", 0) == 0) {
     // vob_info <name>: read-only. First VOb (depth-first over the global tree) whose engine object name
     // equals <name>. Reports the engine's own view of the fields the offline backend writes.
