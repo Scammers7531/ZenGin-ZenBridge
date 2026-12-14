@@ -123,6 +123,11 @@ No release has been published yet.
 - Conclusion: writing `oCNpc` into ZEN does not reproduce the game's mechanism; a minimal class crashes the engine on load. The correct route is a native call to `Wld_InsertNpc` through the Daedalus VM.
 - State: offline reads `C_NPC` instances from `GOTHIC.DAT` and generates `.d` text (`script_instance`, `script_instance_to_daedalus`); the native plugin does not call scripts. Open: `npc_spawn` in the plugin.
 
+### 2026-12-14 — B6: npc_spawn (the object is created, insertion does not work)
+- New native command `npc_spawn <C_NPC instance> <waypoint>`: `zCParser::GetIndex` + `oCSpawnManager::SpawnNpc(index, waypoint, 0)` + `InsertNpc` at the waypoint position.
+- Test `scripts/native/Invoke-NpcSpawnTest.ps1` (`build/npc-spawn/20261214-122230` and later): `SpawnNpc` returns an object named `BAU_901_BAUER`; `InsertNpc` returns 0; `vob_info` does not find the NPC even after 30 s. `freeze_world` was removed as a possible cause; the result did not change.
+- Conclusion: the engine does not insert an NPC from `SpawnNpc` alone. Something the Daedalus script does before insertion (instance or model initialisation) is missing. This is the next step, not a working mechanism.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

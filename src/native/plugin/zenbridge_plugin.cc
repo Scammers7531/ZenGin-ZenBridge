@@ -1272,6 +1272,39 @@ void ProcessCommandOnEngineThread() {
       cam->OnTrigger(nullptr, nullptr);
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"cscam_trigger\",\"found\":true,\"name\":\"%s\"}", want.c_str());
     }
+  } else if (cmd.rfind("npc_spawn ", 0) == 0) {
+    // npc_spawn <instancja C_NPC> <waypoint>: wstawia NPC przez oCSpawnManager::SpawnNpc(index, waypoint, 0),
+    // czyli to, co robi Wld_InsertNpc w skryptach Daedalus. Zwraca nazwe i pozycje powstalego VOba.
+    char instBuf[256] = {0};
+    char wpBuf[256] = {0};
+    if (!ogame || sscanf(cmd.c_str() + 10, "%255s %255s", instBuf, wpBuf) != 2) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"npc_spawn\",\"error\":\"no_game_or_bad_args\"}");
+    } else {
+      zCParser* parser = zCParser::GetParser();
+      const int idx = parser ? parser->GetIndex(zSTRING(instBuf)) : -1;
+      oCSpawnManager* sm = ogame->GetSpawnManager();
+      if (idx < 0 || !sm) {
+        std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"npc_spawn\",\"error\":\"no_instance_or_spawn_manager\",\"index\":%d}", idx);
+      } else {
+        oCNpc* npc = sm->SpawnNpc(idx, zSTRING(wpBuf), 0.0f);
+        if (!npc) {
+          std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"npc_spawn\",\"error\":\"spawn_returned_null\",\"instance\":\"%s\",\"waypoint\":\"%s\"}", instBuf, wpBuf);
+        } else {
+          // SpawnNpc only queues the NPC; the engine inserts queued NPCs when the player is near.
+          // Insert it at the waypoint position right away (oCSpawnManager::InsertNpc).
+          oCWorld* spWorld = dynamic_cast<oCWorld*>(ogame->GetGameWorld());
+          zCWayNet* spWn = spWorld ? spWorld->wayNet : nullptr;
+          zCWaypoint* spWp = spWn ? spWn->GetWaypoint(zSTRING(wpBuf)) : nullptr;
+          int inserted = -1;
+          if (spWp) inserted = sm->InsertNpc(npc, spWp->pos);
+          float px = 0, py = 0, pz = 0;
+          npc->GetPositionWorld(px, py, pz);
+          const char* nm = npc->GetObjectName().ToChar();
+          std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"npc_spawn\",\"name\":\"%s\",\"instance\":\"%s\",\"waypoint\":\"%s\",\"inserted\":%d,\"pos\":[%.3f,%.3f,%.3f]}",
+                        nm ? nm : "", instBuf, wpBuf, inserted, px, py, pz);
+        }
+      }
+    }
   } else if (cmd.rfind("vob_show ", 0) == 0) {
     // vob_show <name> <0|1>: ustawia showVisual VOba (test widocznosci pikselowej: obraz z obiektem i bez niego).
     // Zwraca poprzednia wartosc. Pierwszy VOb o podanej nazwie silnika (jak vob_info).
