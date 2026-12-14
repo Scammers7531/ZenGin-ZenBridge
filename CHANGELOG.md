@@ -128,6 +128,10 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Test `scripts/native/Invoke-NpcSpawnTest.ps1` (`build/npc-spawn/20261214-122230` i kolejne): `SpawnNpc` zwraca obiekt o nazwie `BAU_901_BAUER`; `InsertNpc` zwraca 0; `vob_info` nie znajduje NPC nawet po 30 s. Wcześniej `freeze_world` mogło blokować spawn; usunięto je, bez zmiany wyniku.
 - Wniosek: silnik nie wstawia NPC z samego `SpawnNpc`. Brakuje czegoś, co skrypt Daedalus robi przed wstawieniem (inicjalizacja instancji/modelu). To następny krok, nie gotowy mechanizm.
 
+### 2026-12-14 — B6: npc_spawn, trzecia próba
+- Wariant `SpawnNpc(oCNpc*, zVEC3, float)` zamiast `InsertNpc`: `vob_info` nadal nie znajduje NPC, pozycja 0,0,0 (`build/npc-spawn/20261214-*`). Pole `inserted` w odpowiedzi jest teraz `-1` (wywołanie void, bez weryfikacji).
+- Wniosek: sam `SpawnNpc` nie wstawia NPC do świata w tym teście. Silnik wstawia NPC z listy spawnu zwykle wtedy, gdy gracz jest w zasięgu; test tego nie zapewnia. Następny krok to sprawdzenie zasięgu i warunków `CheckInsertNpcs`, nie kolejne warianty wywołań.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

@@ -1296,7 +1296,8 @@ void ProcessCommandOnEngineThread() {
           zCWayNet* spWn = spWorld ? spWorld->wayNet : nullptr;
           zCWaypoint* spWp = spWn ? spWn->GetWaypoint(zSTRING(wpBuf)) : nullptr;
           int inserted = -1;
-          if (spWp) inserted = sm->InsertNpc(npc, spWp->pos);
+          // Wariant z pozycja: SpawnNpc(oCNpc*, zVEC3, float) - stawia istniejacy NPC na pozycji (zwraca void).
+          if (spWp) sm->SpawnNpc(npc, spWp->pos, 0.0f);  // void: wynik nieweryfikowalny z odpowiedzi; sprawdza test vob_info
           float px = 0, py = 0, pz = 0;
           npc->GetPositionWorld(px, py, pz);
           const char* nm = npc->GetObjectName().ToChar();
