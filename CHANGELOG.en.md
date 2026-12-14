@@ -210,6 +210,12 @@ No release has been published yet.
 ### 2026-12-14 — A4: rotated-object test and negative case
 - Rotated objects (`vob_info`: table right≈(0.67,0,-0.74), stone full matrix). Table: 5/12, same choice (`build/auto-frame/20261214-154508`). Stone: 0/12, `no_unoccluded_view` (`build/auto-frame/20261214-155140`). The negative case is confirmed.
 
+### 2026-12-14 — A5: model_preview (preview before placement)
+- New command `model_preview` (offline, read-only): MRM bbox after rotation and translation, textures, `placement_check`, `ready`.
+- Bug found and fixed on the way: the rotation matrix is stored with the axes as columns (as in `vob_info`), so world = position + M·local; the first version used the transpose.
+- Engine check: `ZB_FRAME_TABLE` (`S3_FRAME.ZEN`), 8 world corners and the local bbox match `vob_bbox` (difference ≤ 0.01).
+- `ready` result: in the test world all 5 positions were occupied (VOb collisions); the positive case is untested.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

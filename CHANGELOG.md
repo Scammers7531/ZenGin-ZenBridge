@@ -210,6 +210,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 ### 2026-12-14 — A4: test obróconych obiektów i ujemny przypadek
 - Obiekty obrócone (`vob_info`: stół right≈(0.67,0,-0.74), kamień pełna macierz). Stół: 5/12, ten sam wybór (`build/auto-frame/20261214-154508`). Kamień: 0/12, `no_unoccluded_view` (`build/auto-frame/20261214-155140`). Ujemny przypadek potwierdzony.
 
+### 2026-12-14 — A5: model_preview (podgląd przed umieszczeniem)
+- Nowe polecenie `model_preview` (offline, tylko odczyt): bbox MRM po obrocie i przesunięciu, tekstury, `placement_check`, `ready`.
+- Błąd znaleziony i naprawiony w trakcie: macierz obrotu jest zapisana kolumnami-osiami (jak `vob_info`), więc świat = pozycja + M·lokalny; pierwsza wersja liczyła transpozycję.
+- Weryfikacja w silniku: `ZB_FRAME_TABLE` (`S3_FRAME.ZEN`), 8 narożników świata i lokalny bbox zgodne z `vob_bbox` (różnica ≤ 0,01).
+- Wynik `ready`: w testowym świecie 5 z 5 pozycji zajętych (kolizje z VObami); przypadek pozytywny nieprzetestowany.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

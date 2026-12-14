@@ -743,6 +743,45 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).placement_check(p.vec3("center", {}), p.vec3("half_extents", {}));
 	    });
 
+	add("model_preview", "Podgląd modelu PRZED umieszczeniem (tylko odczyt, nic nie zapisuje): bbox zasobu MRM po obrocie i przesunięciu, brakujące tekstury, kolizje z VObami i wielokątami oraz podłoże w sesji. ready=true tylko gdy nic nie koliduje i wszystkie tekstury są dostępne.",
+	    {req("session", S, "Identyfikator sesji"), req("visual", S, "Nazwa wizualizacji, np. NW_CITY_TABLE_PEASANT_01.3DS"),
+	     req("position", V, "Pozycja obiektu"), opt("rotation", M, "Macierz obrotu 3x3 jak w get_object (domyślnie jednostkowa)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    auto res = api.assets().resolve_visual(p.str("visual"));
+		    if (res["found"].is_null()) throw OfflineError("asset_not_found", "brak zasobu dla wizualizacji", {{"visual", p.str("visual")}});
+		    std::string mrm = res["found"].get<std::string>();
+		    if (mrm.size() < 4 || mrm.substr(mrm.size() - 4) != ".MRM") throw OfflineError("unsupported_asset", "podgląd bbox jest dostępny dla MRM (statyczne wizualizacje .3DS)", {{"asset", mrm}});
+		    auto info = api.assets().info(mrm);
+		    auto const& mesh = info["mesh"];
+		    auto pos = p.vec3("position", {});
+		    auto rot = p.mat9("rotation");
+		    std::array<float, 9> m = rot ? *rot : std::array<float, 9> {1, 0, 0, 0, 1, 0, 0, 0, 1};
+		    std::array<float, 3> lo {mesh["bbox_min"][0].get<float>(), mesh["bbox_min"][1].get<float>(), mesh["bbox_min"][2].get<float>()};
+		    std::array<float, 3> hi {mesh["bbox_max"][0].get<float>(), mesh["bbox_max"][1].get<float>(), mesh["bbox_max"][2].get<float>()};
+		    // Punkt w swiecie = pozycja + lokalny * M (wiersze M to osie prawo/gora/przod, jak w vob_info).
+		    std::array<float, 3> wmin {1e30f, 1e30f, 1e30f}, wmax {-1e30f, -1e30f, -1e30f};
+		    json corners = json::array();
+		    for (int c = 0; c < 8; ++c) {
+			    std::array<float, 3> l {(c & 1) ? hi[0] : lo[0], (c & 2) ? hi[1] : lo[1], (c & 4) ? hi[2] : lo[2]};
+			    std::array<float, 3> w {pos[0], pos[1], pos[2]};
+			    // Macierz zapisana wierszami jak w get_object: kolumny sa osiami (prawo/gora/przod), wiec swiat = pozycja + M * lokalny.
+			    for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) w[i] += m[static_cast<size_t>(i * 3 + j)] * l[j];
+			    for (int j = 0; j < 3; ++j) { wmin[j] = (std::min)(wmin[j], w[j]); wmax[j] = (std::max)(wmax[j], w[j]); }
+			    corners.push_back({w[0], w[1], w[2]});
+		    }
+		    std::array<float, 3> center {(wmin[0] + wmax[0]) * 0.5f, (wmin[1] + wmax[1]) * 0.5f, (wmin[2] + wmax[2]) * 0.5f};
+		    std::array<float, 3> half {(wmax[0] - wmin[0]) * 0.5f, (wmax[1] - wmin[1]) * 0.5f, (wmax[2] - wmin[2]) * 0.5f};
+		    json placement = api.session(p).placement_check(center, half);
+		    json deps = api.assets().dependencies(mrm);
+		    bool ready = placement["overlapping_vobs"].get<size_t>() == 0 && placement["overlapping_polygons"].get<size_t>() == 0 && deps["missing"].get<size_t>() == 0;
+		    return json {{"asset", mrm}, {"position", {pos[0], pos[1], pos[2]}}, {"rotation", m},
+		                 {"local_bbox", {{"min", {lo[0], lo[1], lo[2]}}, {"max", {hi[0], hi[1], hi[2]}}}},
+		                 {"world_bbox", json {{"min", {wmin[0], wmin[1], wmin[2]}}, {"max", {wmax[0], wmax[1], wmax[2]}}, {"corners", corners}}},
+		                 {"mesh", {{"vertices", mesh["vertices"]}, {"sub_meshes", mesh["sub_meshes"]}}},
+		                 {"textures", deps}, {"placement", placement}, {"ready", ready},
+		                 {"note", "bbox AABB z obróconego pudełka (przybliżenie); kolizje i wielokąty jak w placement_check"}};
+	    });
+
 	add("place_on_ground", "Opuszcza obiekt na geometrię pod nim.",
 	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"), opt("offset_y", N, "Wysokość nad podłożem"),
 	     opt("with_children", B, "Przesuń też potomków")},
