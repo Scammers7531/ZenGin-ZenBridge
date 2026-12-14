@@ -1,0 +1,40 @@
+From e2f3252d320f8aa1f30bbedd70eed77f988b0c4d Mon Sep 17 00:00:00 2001
+From: Scammers7531 <41554147+Scammers7531@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 22:41:16 +0100
+Subject: [PATCH] fix(world): read uncompiled engine worlds and write them
+ without MeshAndBsp
+
+---
+ src/World.cc | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/src/World.cc b/src/World.cc
+index 7474a46..2d2334b 100644
+--- a/src/World.cc
++++ b/src/World.cc
+@@ -41,8 +41,10 @@ namespace zenkit {
+ 			archive->skip_object(true);
+ 		}
+ 
+-		ZKLOGE("World", "Failed to determine world version. Assuming Gothic 1.");
+-		return GameVersion::GOTHIC_1;
++		// Uncompiled (editor) worlds saved by the engine have no MeshAndBsp section, so the version cannot be read
++		// from it. ZenBridge targets Gothic II, and Gothic II field layouts parse these worlds.
++		ZKLOGW("World", "No MeshAndBsp section; assuming Gothic 2.");
++		return GameVersion::GOTHIC_2;
+ 	}
+ 
+ 	GameVersion World::load(Read* r) {
+@@ -191,6 +193,9 @@ namespace zenkit {
+ 			w.write_object_begin("MeshAndBsp", "", 0);
+ 			w.get_stream()->write(this->raw_mesh_and_bsp.data(), this->raw_mesh_and_bsp.size());
+ 			w.write_object_end();
++		} else if (!w.is_save_game() && this->world_mesh.geometry.empty() && this->raw_mesh_and_bsp.empty()) {
++			// Uncompiled (editor) world: no static geometry yet, so no MeshAndBsp block. The engine writes such worlds
++			// without the block and the static geometry comes from the level compo VObs until the world is compiled.
+ 		} else if (!w.is_save_game()) {
+ 			w.write_object_begin("MeshAndBsp", "", 0);
+ 
+-- 
+2.56.1.windows.2
+
