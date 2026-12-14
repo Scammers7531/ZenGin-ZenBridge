@@ -21,6 +21,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Do decyzji właściciela (nie wykonano): (a) `SoftwareDistribution` Windows Update 1,21 GB i ewentualne wyłączenie hibernacji (1,52 GB) to zmiany konfiguracji systemu; (b) `ProgramData\Package Cache` 0,53 GB to cache instalatora Visual Studio (usunięcie uniemożliwi naprawę komponentów); (c) `AppData\Local\OpenAI` 0,67 GB, `AppData\Local\Claude-Data` 0,46 GB, `.cache\codex-runtimes` 1,14 GB i `.codex` 0,50 GB to dane innych aplikacji, których nie klasyfikuję jako zbędne; (d) `sandbox/native-regression/_archive_engine-test` 0,23 GB, niesklasyfikowany.
 - Wolne miejsce wystarcza do dalszego rozwoju ZenBridge (testy zapisu światów wymagają ok. 0,1–0,3 GB na przebieg), ale przy obecnym tempie zapisów próg 2 GB z AGENTS.md wróci w ciągu kilku przebiegów. Zalecam ograniczanie kopii roboczych (pkt 12 AGENTS.md).
 
+### 2026-12-14 — B1 z obiektem dynamicznym w kadrze (nierozstrzygnięte)
+- `scripts/native/Invoke-LightItemTest.ps1`: zapisy `base` i `mod` (światło vob:233 z `on=false`), kamera 400 j. przed `ITPO_HEALTH_01` (vob:1086, oCItem, 275 j. od światła). Obiekt w kadrze, rzut (800,450) w 1600×900, głębia 412 j. Wynik: `build/light-item/20261214-005526`.
+- Pomiar (jasność, średnio na pikselach 1440×900, okno ±80 px wokół obiektu): base_a 17,26; base_b 17,43; mod_a 18,96; mod_b 16,38. Różnica base vs mod (+0,32) jest mniejsza niż rozrzut między dwoma zrzutami tego samego zapisu `mod` (2,6). Obszary kontrolne i cały kadr zmieniają się o 0,1–0,3.
+- Wniosek: efekt wyłączenia światła na obiekt dynamiczny nie jest wykryty. Dwa zrzuty na zapis są za mało, bo rozrzut między zrzutami przekracza spodziewany efekt. Do rozstrzygnięcia potrzeba więcej zrzutów na zapis (np. 8, jak w `Invoke-LightAveragingTest.ps1`) albo stabilizacji czasu w silniku.
+
+
 ### 2026-12-14 — A3: widoczność w `preview` (promień kamera → obiekt)
 - `preview` dostaje pole `visible` (true/false/null) i `occluder` (nazwa zasłaniającego VOba lub „geometry”). Liczone promieniem `TraceRayNearestHit` od kamery do środka obiektu, z zapasem 10%; zasłonięcie = trafienie geometrii lub innego VOba bliżej o więcej niż 2 j.
 - Test (`build/preview-test/20261214-005056`): 24 obiekty sprawdzone dwiema metodami (`visible` z `preview` i `pick` pod ekranowym środkiem). Zgodność 24/24. Poza 1: 12 zasłoniętych. Poza 2: obiekt `ITPL_MUSHROOM_02` widoczny (oba sposoby), pozostałe 11 zasłoniętych przez teren.
