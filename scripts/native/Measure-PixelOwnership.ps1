@@ -16,6 +16,7 @@ param(
     [int]$TopN = 8,
     [int]$HiddenN = 4,
     [int]$Threshold = 6,
+    [int]$PixelVisibleMin = 200,
     [int]$StartTimeoutSec = 900,
     [int]$CommandTimeoutSec = 180
 )
@@ -133,8 +134,17 @@ try {
         $row.noise = [int]$mNoise.changed
         $row.owned = [math]::Max(0, [int]$mHid.changed - [int]$mNoise.changed)
         $row.owned_frac = if ($o.area -gt 0) { [math]::Round($row.owned / [double]$o.area, 4) } else { 0.0 }
+        # Widocznosc z pikseli: obiekt odslania ponad PixelVisibleMin pikseli (ponad szum).
+        $row.pixel_visible = ($row.owned -ge $PixelVisibleMin)
         Remove-Item -LiteralPath $hid -Force
         $res.objects += $row
+    }
+    $res.agreement = [ordered]@{
+        threshold_px = $PixelVisibleMin
+        same = @($res.objects | Where-Object { [bool]$_.visible -eq [bool]$_.pixel_visible }).Count
+        total = @($res.objects).Count
+        raycast_visible_pixel_hidden = @($res.objects | Where-Object { $_.visible -eq $true -and $_.pixel_visible -eq $false } | ForEach-Object { $_.tree_index }) -join ','
+        raycast_hidden_pixel_visible = @($res.objects | Where-Object { $_.visible -eq $false -and $_.pixel_visible -eq $true } | ForEach-Object { $_.tree_index }) -join ','
     }
     # Zgodnosc: obiekty uznane za zaslonione (preview visible=false) nie powinny miec pikseli wlasnych;
     # widoczne powinny miec.

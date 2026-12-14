@@ -242,6 +242,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Wynik `build/pixel-owner/20261214-181130`: zgodność pogorszyła się (widoczne bez pikseli 4/8; obiekt `19757` nadal `visible=false`, a odsłania 68 tys. px). Poprawka wycofana, wtyczka przebudowana z commita `a68ae27`.
 - Wniosek: widoczność z raycastu nie wystarcza dla dużych obiektów; do oceny widoczności potrzebny pomiar pikseli.
 
+### 2026-12-14 — A3: widoczność z pikseli kontra raycast (zestawienie)
+- `Measure-PixelOwnership.ps1`: pole `pixel_visible` (odsłonięte piksele ≥ 200 ponad szum) i podsumowanie `agreement`.
+- Wynik `build/pixel-owner/20261214-181608`: zgodność 8/11. Nazwy silnika 11/11.
+- Rozbieżności: `19757`, `19756` — raycast zasłonięte, piksele odsłaniają 71 k i 54 k px (raycast trafia w niewidoczną geometrię kolizji); `21026` — raycast widoczny, piksele 113 przy szumie 1361.
+- Zastrzeżenie: ukrycie obiektu może zmienić oświetlenie i cienie; pomiar tego nie oddziela.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

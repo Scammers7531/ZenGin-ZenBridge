@@ -242,6 +242,12 @@ No release has been published yet.
 - Result `build/pixel-owner/20261214-181130`: agreement got worse (4 of 8 visible objects have no pixels; object `19757` stays `visible=false` while uncovering 68 k px). Reverted; plugin rebuilt from commit `a68ae27`.
 - Conclusion: raycast visibility is not enough for large objects; pixel measurement is needed to judge visibility.
 
+### 2026-12-14 — A3: pixel visibility vs raycast (comparison)
+- `Measure-PixelOwnership.ps1`: field `pixel_visible` (uncovered pixels ≥ 200 above noise) and an `agreement` summary.
+- Result `build/pixel-owner/20261214-181608`: agreement 8/11. Engine names 11/11.
+- Disagreements: `19757`, `19756` — raycast occluded, pixels uncovered 71 k and 54 k (raycast hits invisible collision geometry); `21026` — raycast visible, pixels 113 against noise 1361.
+- Caveat: hiding an object can change lighting and shadows; the measurement does not separate this.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
