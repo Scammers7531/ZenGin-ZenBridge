@@ -168,6 +168,10 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - `scripts/native/Invoke-NpcListTest.ps1`: lista `<świat>.zbnpc.json` (format `zenbridge-npc-spawns`, v1) leży obok pliku ZEN. Dwa otwarcia w osobnych procesach Gothica: przy każdym wczytywana jest lista, gracz teleportowany obok waypointu, NPC `BAU_901_BAUER` wstawiany i potwierdzany przez `vob_info` (klasa `oCNpc`). Wynik `build/npc-list/20261214-131253` i kolejne: w obu otwarciach NPC jest, plik ZEN ma ten sam SHA-256.
 - Przesunięcie NPC od waypointu: 100 jednostek w z w obu otwarciach tego przebiegu (w wcześniejszych przebiegach 0). Nie wiem jeszcze, co je powoduje; test zapisuje wartość (`offset_xz`) i przyjmuje próg 200.
 
+### 2026-12-14 — B6: przesunięcie 100 jednostek — pomiar w czasie
+- NPC `BAU_901_BAUER` po wstawieniu stoi nieruchomo przez 20 s (ten sam wynik co 2,8 s do 19,8 s): `[37896.812, 5552.471, 33778.422]`. Nie idzie do rutyny w tym czasie.
+- Stałe przesunięcie 100 jednostek w z (`build/light-probe/npc_drift_probe.ps1`). Hipoteza, nie sprawdzona: silnik przesuwa NPC na wolne miejsce obok obiektu na waypoincie. Wcześniejsze przebiegi z przesunięciem 0 nie są jeszcze wyjaśnione.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
