@@ -158,6 +158,12 @@ No release has been published yet.
 - The test uses widened ranges by default (restored after the screenshot); `-DefaultRanges` runs the camera experiment. The command `npc_spawn <instance> <waypoint> wide` widens the ranges only on request.
 - Conclusion: a native player move is missing. That is the next step.
 
+### 2026-12-14 — B6: NPC in the world on default ranges (2 of 2 runs)
+- New command `hero_teleport <x> <y> <z>` (`oCNpc::ResetPos`): the player moves from `[29912, 5246, -15710]` next to `TOT` and stays there (5 s). The ordinary `hero_move` (`SetPositionWorld`) and `vob_place PC_HERO` do not do this.
+- `Invoke-NpcSpawnTest.ps1` (default): teleport the player next to `TOT`, `npc_spawn` with default ranges (insert 4500, remove 5000). `BAU_901_BAUER` enters at `TOT` (`[37896.812, 5537.7, 33678.422]`) after 7–9 s and stays after the ranges are restored. Results: `build/npc-spawn/20261214-130*` and `20261214-131020`.
+- Workaround: a queue entry (`InsertInList`), because `SpawnNpc` does not queue the NPC by itself. Ranges are widened only with `wide` / `-WideRanges`.
+- Screenshot `20261214-131020/npc_spawn.png`: a human figure at `TOT` (dark scene).
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

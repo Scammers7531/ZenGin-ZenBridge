@@ -158,6 +158,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Test domyślnie używa rozszerzonych zasięgów (przywracanych po zrzucie); `-DefaultRanges` uruchamia eksperyment z kamerą. Komenda `npc_spawn <instancja> <waypoint> wide` rozszerza zasięgi tylko na żądanie.
 - Wniosek: brakuje natywnego przesunięcia gracza. To następny krok.
 
+### 2026-12-14 — B6: NPC w świecie na domyślnych zasięgach (2 z 2 przebiegów)
+- Nowa komenda `hero_teleport <x> <y> <z>` (`oCNpc::ResetPos`): gracz przesunięty z `[29912, 5246, -15710]` obok `TOT` i utrzymany (5 s). Zwykłe `hero_move` (`SetPositionWorld`) i `vob_place PC_HERO` tego nie robią.
+- `Invoke-NpcSpawnTest.ps1` (domyślnie): teleport gracza obok `TOT`, `npc_spawn` z zasięgami domyślnymi (wstawianie 4500, usuwanie 5000). `BAU_901_BAUER` wchodzi na `TOT` (`[37896.812, 5537.7, 33678.422]`) po 7–9 s i zostaje po przywróceniu zasięgów. Wyniki: `build/npc-spawn/20261214-130*` i `20261214-131020`.
+- Obejście: wpis do kolejki (`InsertInList`), bo `SpawnNpc` sam nie dodaje NPC do kolejki. Zasięgi rozszerzane tylko z `wide`/`-WideRanges`.
+- Zrzut `20261214-131020/npc_spawn.png`: postać człowieka przy `TOT` (ciemna scena).
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

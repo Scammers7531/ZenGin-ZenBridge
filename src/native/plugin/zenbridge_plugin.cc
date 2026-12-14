@@ -1052,6 +1052,21 @@ void ProcessCommandOnEngineThread() {
         std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"hero_move\",\"pos\":[%.3f,%.3f,%.3f]}", px, py, pz);
       }
     }
+  } else if (cmd.rfind("hero_teleport ", 0) == 0) {
+    // hero_teleport <x> <y> <z>: przesuniecie gracza przez oCNpc::ResetPos (teleport silnika, nie SetPositionWorld).
+    oCNpc* heroNpc = oCNpc::player;
+    float tx = 0, ty = 0, tz = 0;
+    if (!heroNpc) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"hero_teleport\",\"error\":\"no_hero\"}");
+    } else if (std::sscanf(cmd.c_str() + 14, "%f %f %f", &tx, &ty, &tz) != 3) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"hero_teleport\",\"error\":\"bad_args\"}");
+    } else {
+      zVEC3 target(tx, ty, tz);
+      heroNpc->ResetPos(target);
+      float px = 0, py = 0, pz = 0;
+      heroNpc->GetPositionWorld(px, py, pz);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"hero_teleport\",\"pos\":[%.3f,%.3f,%.3f]}", px, py, pz);
+    }
   } else if (cmd.rfind("sound_state_at ", 0) == 0) {
     // sound_state_at <x> <y> <z>: read-only. Nearest zCVobSound within 5 units (position, not name:
     // names are not unique, e.g. 3 VObs named OW_CROW in NEWWORLD). Same fields as sound_state.

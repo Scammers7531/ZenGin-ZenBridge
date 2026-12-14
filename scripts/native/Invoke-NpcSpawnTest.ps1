@@ -7,7 +7,7 @@ param(
     [string]$Instance = 'BAU_901_BAUER',
     [string]$Waypoint = 'TOT',
     [string]$World = 'S3_FURN.ZEN',
-    [switch]$DefaultRanges,
+    [switch]$WideRanges,
     [int]$StartTimeoutSec = 900,
     [int]$CommandTimeoutSec = 180
 )
@@ -66,16 +66,15 @@ try {
     Send-Engine $gp 'suppress_menu on' | Out-Null
     [void](Send-Engine $gp 'screen_clear')
     $res.engine.spawn_hook_before = Send-Engine $gp 'spawn_hook'
-    # Domyslnie: zasiegi rozszerzone (tymczasowo, przywracane). -DefaultRanges: eksperyment z domyslnymi zasiegami.
+    # Domyslnie: gracz teleportowany obok waypointu (hero_teleport), zasiegi domyslne (4500 / 5000).
+    # -WideRanges: stare zachowanie (zasiegi 1e7, tymczasowo).
     $tot = @(37896.812, 5489.539, 33678.422)
-    if ($DefaultRanges) {
-        # Eksperyment: kamera (nie gracz, ktorego vob_place nie przesuwa) przy TOT.
-        [void](Send-Engine $gp 'cam_own')
-        $c = @(($tot[0] + 300), ($tot[1] + 200), ($tot[2] + 300))
-        $res.engine.cam_near = Send-Engine $gp ('cam_look ' + ((@($c[0], $c[1], $c[2], $tot[0], ($tot[1] + 50), $tot[2]) | ForEach-Object { F $_ }) -join ' '))
-        Start-Sleep -Milliseconds 1500
+    if (-not $WideRanges) {
+        $near = @(($tot[0] + 300), 5600.0, ($tot[2] + 300))
+        $res.engine.hero_teleport = Send-Engine $gp ('hero_teleport ' + ((@($near[0], $near[1], $near[2]) | ForEach-Object { F $_ }) -join ' '))
+        Start-Sleep -Milliseconds 2500
     }
-    $cmdLine = if ($DefaultRanges) { "npc_spawn $Instance $Waypoint" } else { "npc_spawn $Instance $Waypoint wide" }
+    $cmdLine = if ($WideRanges) { "npc_spawn $Instance $Waypoint wide" } else { "npc_spawn $Instance $Waypoint" }
     $sp = Send-Engine $gp $cmdLine
     $res.engine.spawn = $sp
     $res.engine.spawn_hook_immediate = Send-Engine $gp 'spawn_hook'
