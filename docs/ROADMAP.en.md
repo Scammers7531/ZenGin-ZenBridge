@@ -10,7 +10,7 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 
 ### A. World preview for AI agents (stage 3) — completion
 - [~] A1. The `preview` command returns a frame and a list of VObs with projected screen position, world position and bounding box (CHANGELOG 2026-12-14). Mapping consistent at one point (`pick`). Open: resolution scale 1600×900 vs 1440×900 (A6), no visibility field (A3), stable IDs (A2).
-- [ ] A2. Stable object identifiers independent of names. `vobID` is a runtime counter (does not survive a save); a persisted field is needed: `presetName` (risk of changing behaviour) or a helper table. Design decision (CHANGELOG 2026-12-14).
+- [~] A2. Stable object identifiers independent of names. Owner decision (2026-12-14): **a helper table beside the world**, without changing the ZEN format. Requirements: the identifier survives renaming, saving and reopening; on an ambiguous match (duplicate names, no certainty) do not assign an identifier. Handle hierarchy. Status: not finished, in progress.
 - [~] A3. Distinguishing visibility from raycast hits: `preview` reports `visible`/`occluder` (camera → object ray); agrees with `pick` in 24/24 (CHANGELOG 2026-12-14). Open: comparison with rendered pixels.
 - [ ] A4. Automatic camera placement near a chosen object.
 - [ ] A5. Model preview before placement.
@@ -43,6 +43,10 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 - [x] E1. Full offline test run again after the default format change to BIN_SAFE — 99/99, 43,060/43,060 assertions (static check; CHANGELOG 2026-12-13).
 - [ ] E2. Portable package (`scripts/package-portable.py`) built and smoke-tested on a clean directory.
 - [ ] E3. Spacer II matrix (PL and EN) updated with the results of stages 2–3.
+
+### Consent and owner decisions (from 2026-12-14)
+- Consent: regular ordinary push to the branch `claude/project-thread-yuynq2` within GOAL.en.md. No push to `main`, no force push, no tags, releases or PRs without separate consent. Pushed the existing commits (`b86011e..14ea57d`).
+- A2 decision: a helper table beside the world (see the A2 item above).
 
 ### Outside the queue (owner decision required)
 - Language, build system, licence and installer — see [DECISIONS.en.md](DECISIONS.en.md) (GOAL.en.md section 5).

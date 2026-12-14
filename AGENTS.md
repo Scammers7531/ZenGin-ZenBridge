@@ -79,7 +79,14 @@ Sam udany build nie potwierdza działania funkcji. Nie deklaruj gotowości edyto
 
 ## Publikacja
 - Nie publikuj zmian (push, tagi, wydania, PR, zmiany na GitHubie) bez wyraźnej zgody właściciela w bieżącym zadaniu.
+- **Stała zgoda właściciela (od 2026-12-14, obowiązuje w ramach GOAL.md):** agent może wypychać zmiany na gałąź roboczą `claude/project-thread-yuynq2` regularnie, zwykłym push bez force. Nie wykonuje push na `main`, nie wykonuje force push, nie tworzy tagów, wydań ani PR bez osobnej zgody. Przed każdym push sprawdza zakres zmian pod kątem ścieżek prywatnych, plików gry i sekretów.
 - Przed publikacją sprawdź, czy w zmianach nie ma ścieżek prywatnych, danych gry, logów ani sekretów.
+
+## Zgody, pytania i zapobieganie pętlom (obowiązuje od 2026-12-14)
+- Pytanie do właściciela zadaj raz, w jednym miejscu, i tylko wtedy, gdy decyzja rzeczywiście należy do właściciela. Zapisz pytanie w `docs/ROADMAP.md` (sekcja zgód i decyzji) i kontynuuj niezależne prace.
+- Nie powtarzaj tego samego pytania w kolejnych turach, dopóki właściciel nie odpowiedział. Gdy hook zgłasza niespełniony cel, nie odpowiadaj pytaniem od nowa: wykonaj następny niezależny krok z kolejki.
+- Zgodzone decyzje zapisuj od razu w `docs/ROADMAP.md` i w tym pliku, z datą. Nie wracaj do nich.
+- Nie uznawaj warunku ukończenia celu za spełniony bez dowodu w silniku. Nie uznawaj celu za niemożliwy, dopóki nie wykluczono alternatyw.
 
 ## Gospodarowanie przestrzenią dyskową (obowiązuje od 2026-12-13)
 

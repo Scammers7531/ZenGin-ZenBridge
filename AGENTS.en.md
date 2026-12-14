@@ -69,7 +69,14 @@ A successful build does not prove a feature works. Do not claim editor readiness
 
 ## Publishing
 - Do not publish (push, tags, releases, PRs, GitHub changes) without the owner's explicit approval in the current task.
+- **Standing owner consent (from 2026-12-14, within GOAL.en.md):** the agent may push to the working branch `claude/project-thread-yuynq2` regularly, as an ordinary push without force. No push to `main`, no force push, no tags, releases or PRs without separate consent. Before each push, check the scope of changes for private paths, game files and secrets.
 - Before publishing, check changes for private paths, game data, logs and secrets.
+
+## Consent, questions and avoiding loops (in force from 2026-12-14)
+- Ask the owner a question once, in one place, and only when the decision really belongs to the owner. Record the question in `docs/ROADMAP.en.md` (consent and decision section) and continue independent work.
+- Do not repeat the same question in later turns until the owner has answered. When a stop hook reports an unmet goal, do not restate the question: do the next independent step from the queue.
+- Record agreed decisions at once in `docs/ROADMAP.en.md` and in this file, with the date. Do not reopen them.
+- Do not treat the goal's completion condition as met without evidence in the engine. Do not treat the goal as impossible until alternatives have been ruled out.
 
 ## Disk space management (in force from 2026-12-13)
 
