@@ -6,12 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
-### 2026-12-14 — D3: BSP and lighting compile in the engine (in progress, crash on render)
-- Native command `compile_world [indoor|outdoor] [lightmaps|vertex|none]` (`src/native/plugin/zenbridge_plugin.cc`) calls `zCWorld::CompileWorld` from the Gothic II Addon headers (as `DoCompileWorld` in SpacerNET) and then the static lighting (`GenerateStaticWorldLighting`, as `DoCompileLight`). Both steps are in one command, because rendering a compiled world without the lighting pass also crashes the engine.
-- Test `scripts/native/Invoke-CompileWorldTest.ps1` (a copy of OLDWORLD, source not changed): `open`, `compile_world`, `save_world_compiled`, screenshot. Result: `compile_world` returns `compiled 1`, but the engine exits on the first render after the compile and on `save_world_compiled`.
-- Ruled out: the lighting pass alone (the crash also happens without it), camera re-initialisation (`CamInit`), disabling NPC AI and spawning (as in `WorldAfterLoad`).
-- To check: `zCWorld::UpdateVobTreeBspDependencies` (a protected method, needs an access workaround), the binary save mode (SpacerNET also uses `zWLD_SAVE_EDITOR_COMPILED` with other flags), re-linking VObs to the BSP sectors after `DisposeStaticWorld`.
-- The plugin code has log lines (`compile_world ... enter/exit`) to locate the crash. The commands are opt-in and do not change other commands.
+### 2026-12-14 — D3: BSP and lighting compile in the engine (in progress, save without the mesh)
+- Native commands in `src/native/plugin/zenbridge_plugin.cc`: `compile_world [indoor|outdoor] [lightmaps|vertex|none] [relink] [nohero]` calls `zCWorld::CompileWorld` and the static lighting in one step (as `DoCompileWorld` and `DoCompileLight` in SpacerNET), and `save_world_compiled <name> <a> <b>` saves the compiled world. A logger of the first exceptions was added: it records the code and the offset relative to `Gothic2.exe`.
+- Rendering after the compile crashed for two reasons, found from the exception offsets and the names in `G2A_Names.hpp`: `zCAIPlayer::CheckFloorSliding` (the hero's floor test reads freed BSP leaves) and `zCAICamera::CheckUnderWaterFX` (camera AI). Fix: the hero and the camera are taken out of the world during the rebuild, and afterwards the camera is added back with `SetAI(0)`, as in `WorldAfterLoad`. After that rendering works.
+- Save: flag `a` selects the format (`1` gives BIN_SAFE, 2 MB; `0` gives ASCII, 6 MB), flag `b` does not change the size. In all four combinations the `MeshAndBsp` block is 246 B instead of about 12.8 MB, so the mesh and the BSP are not written. The engine does not open a save made with flags `0 1`.
+- Not done: the cause of the empty `MeshAndBsp` block (probably the source of the mesh for a compiled save), validation of the save in the engine, assessment of the dark lighting in the screenshot (needs a comparison with the original).
+- Test: `scripts/native/Invoke-CompileWorldTest.ps1`. Results in `build/compile-world/`.
 
 ### 2026-12-14 — D1: MeshAndBsp serialisation matches the original (ZenKit patches 0008–0011)
 - Causes of the differences in the ZenKit writer, each in a separate patch in `patches/zenkit/`:

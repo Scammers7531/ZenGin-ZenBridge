@@ -6,12 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
-### 2026-12-14 — D3: kompilacja BSP i oświetlenia w silniku (w toku, awaria przy renderze)
-- Komenda natywna `compile_world [indoor|outdoor] [lightmaps|vertex|none]` (`src/native/plugin/zenbridge_plugin.cc`) wywołuje `zCWorld::CompileWorld` z nagłówków Gothic II Addon (jak `DoCompileWorld` w SpacerNET) i od razu oświetlenie statyczne (`GenerateStaticWorldLighting`, jak `DoCompileLight`). Oba kroki w jednej komendzie, bo renderowanie świata skompilowanego bez oświetlenia też powoduje awarię.
-- Test `scripts/native/Invoke-CompileWorldTest.ps1` (kopia OLDWORLD, bez zmiany źródła): `open`, `compile_world`, `save_world_compiled`, zrzut. Wynik: `compile_world` zwraca `compiled 1`, ale silnik kończy działanie przy pierwszym renderze po kompilacji i przy `save_world_compiled`.
-- Wykluczone: samo oświetlenie (crash jest także bez niego), odświeżenie kamery (`CamInit`), wyłączenie AI NPC i spawnu (jak w `WorldAfterLoad`).
-- Do sprawdzenia: `zCWorld::UpdateVobTreeBspDependencies` (metoda chroniona, wymaga obejścia dostępu), tryb zapisu binarnego (SpacerNET używa też `zWLD_SAVE_EDITOR_COMPILED` z innymi flagami), przepięcie VObów do sektorów BSP po `DisposeStaticWorld`.
-- Kod wtyczki zawiera wpisy do logu (`compile_world ... enter/exit`), żeby lokalizować awarię. Komendy są opt-in i nie zmieniają zachowania innych poleceń.
+### 2026-12-14 — D3: kompilacja BSP i oświetlenia w silniku (w toku, zapis bez siatki)
+- Komendy natywne w `src/native/plugin/zenbridge_plugin.cc`: `compile_world [indoor|outdoor] [lightmaps|vertex|none] [relink] [nohero]` wywołuje `zCWorld::CompileWorld` i oświetlenie statyczne w jednym kroku (jak `DoCompileWorld` i `DoCompileLight` w SpacerNET), a `save_world_compiled <name> <a> <b>` zapisuje świat skompilowany. Dodano logger pierwszych wyjątków: zapisuje kod i offset względem `Gothic2.exe`.
+- Render po kompilacji pada z dwóch powodów, ustalonych z offsetów wyjątków i nazw z `G2A_Names.hpp`: `zCAIPlayer::CheckFloorSliding` (fizyka bohatera czyta zwolnione liście BSP) oraz `zCAICamera::CheckUnderWaterFX` (AI kamery). Rozwiązanie: bohater i kamera są wyjęci ze świata na czas przebudowy, a po niej kamera wraca i dostaje `SetAI(0)`, jak w `WorldAfterLoad`. Po tym render działa.
+- Zapis: flaga `a` wybiera format (`1` daje BIN_SAFE, 2 MB; `0` daje ASCII, 6 MB), flaga `b` nie zmienia rozmiaru. We wszystkich czterech kombinacjach blok `MeshAndBsp` ma 246 B zamiast ok. 12,8 MB, czyli siatka i BSP nie są zapisywane. Silnik nie otwiera zapisu z flagami `0 1`.
+- Nie zrobione: przyczyna pustego bloku `MeshAndBsp` (prawdopodobnie źródło siatki dla zapisu skompilowanego), walidacja zapisu w silniku, ocena ciemnego oświetlenia w zrzucie (wymaga porównania z oryginałem).
+- Test: `scripts/native/Invoke-CompileWorldTest.ps1`. Wyniki w `build/compile-world/`.
 
 ### 2026-12-14 — D1: serializacja MeshAndBsp zgodna z oryginałem (łatki ZenKit 0008–0011)
 - Przyczyny różnic w zapisie ZenKit, każda w osobnej łatce w `patches/zenkit/`:

@@ -498,6 +498,19 @@ void ProcessCommandOnEngineThread() {
       AppendLog("zenbridge-native: compile_world npc ai off");
       oCNpc::SetNpcAIDisabled(TRUE);
       if (oCSpawnManager* sm = ogame->GetSpawnManager()) sm->SetSpawningEnabled(FALSE);
+      // "nohero": the player NPC is taken out of the world during the rebuild (its floor test, zCAIPlayer::CheckFloorSliding,
+      // reads BSP leaves that DisposeStaticWorld frees) and put back afterwards, as save_world_nohero does.
+      const bool noHero = cmd.find("nohero") != std::string::npos;
+      zCVob* heroVob = noHero ? oCNpc::player : nullptr;
+      zCWorld* heroHome = heroVob ? heroVob->GetHomeWorld() : nullptr;
+      const bool removedHero = (heroVob && heroHome);
+      if (removedHero) heroHome->RemoveVob(heroVob);
+      // The editor camera (zCAICamera) caches BSP leaves too (CheckUnderWaterFX): it is taken out during the rebuild,
+      // as SpacerNET HandleWorldBeforeSave does before a save.
+      zCVob* camVobC = ogame->GetCamera() ? ogame->GetCamera()->connectedVob : nullptr;
+      zCWorld* camHomeC = camVobC ? camVobC->GetHomeWorld() : nullptr;
+      const bool removedCamC = (camVobC && camHomeC);
+      if (removedCamC) camHomeC->RemoveVob(camVobC);
       AppendLog("zenbridge-native: compile_world dispose");
       world->DisposeStaticWorld();
       AppendLog("zenbridge-native: compile_world compile enter");
@@ -514,14 +527,27 @@ void ProcessCommandOnEngineThread() {
         world->GenerateStaticWorldLighting(lightVertex ? zCWorld::zWLD_LIGHT_VERTLIGHT_ONLY : zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_LOW_QUAL, nullptr);
         AppendLog("zenbridge-native: compile_world light exit");
       }
+      // "relink": zCWorld::UpdateVobTreeBspDependencies (protected in the header, address 0x00625FE0 in the
+      // Addon executable) re-attaches the VOBs of the global tree to the new BSP sectors. Called as a member function.
+      const bool relink = cmd.find("relink") != std::string::npos;
+      if (relink) {
+        AppendLog("zenbridge-native: compile_world relink enter");
+        using RelinkFn = void(__thiscall*)(zCWorld*, zCTree<zCVob>*);
+        reinterpret_cast<RelinkFn>(0x00625FE0)(world, &world->globalVobTree);
+        AppendLog("zenbridge-native: compile_world relink exit");
+      }
       // SpacerNET WorldAfterLoad re-initialises the editor camera; the camera caches sector data of the
       // static world that DisposeStaticWorld invalidated.
+      if (removedHero) ogame->GetWorld()->AddVob(heroVob);
+      if (removedCamC) ogame->GetWorld()->AddVob(camVobC);
       AppendLog("zenbridge-native: compile_world cam init enter");
       ogame->CamInit();
+      // As SpacerNET WorldAfterLoad: the editor camera has no AI (zCAICamera), so it does not run CheckUnderWaterFX.
+      if (ogame->GetCamera() && ogame->GetCamera()->connectedVob) ogame->GetCamera()->connectedVob->SetAI(0);
       AppendLog("zenbridge-native: compile_world cam init exit");
       std::snprintf(resp, sizeof(resp),
-                    "{\"ok\":true,\"command\":\"compile_world\",\"mode\":\"%s\",\"light\":\"%s\",\"compiled\":%d}",
-                    outdoor ? "outdoor" : "indoor", lightNone ? "none" : (lightVertex ? "vertex" : "lightmaps"), world->compiled);
+                    "{\"ok\":true,\"command\":\"compile_world\",\"mode\":\"%s\",\"light\":\"%s\",\"relink\":%s,\"hero_removed\":%s,\"camera_removed\":%s,\"compiled\":%d}",
+                    outdoor ? "outdoor" : "indoor", lightNone ? "none" : (lightVertex ? "vertex" : "lightmaps"), relink ? "true" : "false", removedHero ? "true" : "false", removedCamC ? "true" : "false", world->compiled);
     }
   } else if (cmd.rfind("compile_light", 0) == 0) {
     // compile_light : engine static lighting over the whole compiled world (lightmaps, low quality), as
@@ -542,7 +568,15 @@ void ProcessCommandOnEngineThread() {
   } else if (cmd.rfind("save_world_compiled ", 0) == 0) {
     // save_world_compiled <name.ZEN> : saves the loaded world with compiled BSP and lighting (zWLD_SAVE_EDITOR_COMPILED),
     // the same way as save_world but compiled. The name must be new; the caller checks the result.
-    const std::string name = cmd.substr(20);
+    // Form: save_world_compiled <name.ZEN> [a b]; a and b are the two int flags of oCGame::SaveWorld (default 0 1).
+    std::string rest = cmd.substr(20);
+    int flagA = 0, flagB = 1;
+    std::string name = rest;
+    const size_t sp = rest.find(' ');
+    if (sp != std::string::npos) {
+      name = rest.substr(0, sp);
+      sscanf(rest.c_str() + sp + 1, "%d %d", &flagA, &flagB);
+    }
     if (!ogame || name.empty() || name.find_first_of("\\/:") != std::string::npos || name.find("..") != std::string::npos) {
       wsprintfA(resp, "{\"ok\":false,\"command\":\"save_world_compiled\",\"error\":\"bad_name\"}");
     } else {
@@ -552,7 +586,8 @@ void ProcessCommandOnEngineThread() {
       if (removedCam) home->RemoveVob(camVob);
       zoptions->ChangeDir(DIR_WORLD);
       zSTRING target(name.c_str());
-      ogame->SaveWorld(target, zCWorld::zWLD_SAVE_EDITOR_COMPILED, 0, 0);
+      // Arguments as SpacerNET World.cpp (noMesh, binary): 0, 1 writes the binary archive, not ASCII.
+      ogame->SaveWorld(target, zCWorld::zWLD_SAVE_EDITOR_COMPILED, flagA, flagB);
       if (removedCam) ogame->GetWorld()->AddVob(camVob);
       std::snprintf(resp, sizeof(resp),
                     "{\"ok\":true,\"command\":\"save_world_compiled\",\"file\":\"%s\",\"camera_vob_removed\":%s}",
@@ -2096,11 +2131,29 @@ void __fastcall ZenBridgeCheckInsertNpcs(oCSpawnManager* self, void* edx) {
 #undef GOTHIC_NAMESPACE
 HOOKSPACE(Global, true);
 
+// Diagnostic: logs the code and the offset (relative to the game executable) of the first exceptions raised
+// anywhere in the process, so a crash can be matched to a function with the names of the Addon executable.
+static LONG CALLBACK ZbLogFirstExceptions(EXCEPTION_POINTERS* info) {
+  static int logged = 0;
+  if (info && info->ExceptionRecord && logged < 20) {
+    ++logged;
+    const auto addr = reinterpret_cast<std::uintptr_t>(info->ExceptionRecord->ExceptionAddress);
+    const auto base = reinterpret_cast<std::uintptr_t>(GetModuleHandleA(nullptr));
+    char buf[256];
+    std::snprintf(buf, sizeof buf, "zenbridge-native: exception code=%08lx addr=%p offset=0x%08llx",
+                  static_cast<unsigned long>(info->ExceptionRecord->ExceptionCode),
+                  reinterpret_cast<void*>(addr), static_cast<unsigned long long>(addr - base));
+    AppendLog(buf);
+  }
+  return EXCEPTION_CONTINUE_SEARCH;
+}
+
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID /*reserved*/) {
   switch (reason) {
     case DLL_PROCESS_ATTACH:
       DisableThreadLibraryCalls(module);
       AppendLog("zenbridge-native: DLL_PROCESS_ATTACH");
+      AddVectoredExceptionHandler(1, ZbLogFirstExceptions);
       break;
     case DLL_PROCESS_DETACH:
       AppendLog("zenbridge-native: DLL_PROCESS_DETACH");

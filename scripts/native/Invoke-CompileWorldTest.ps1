@@ -11,6 +11,9 @@ param(
     [ValidateSet('indoor', 'outdoor')][string]$Mode = 'indoor',
     [ValidateSet('lightmaps', 'vertex', 'none')][string]$Light = 'lightmaps',
     [switch]$SkipSave,
+    [switch]$Relink,
+    [switch]$NoHero,
+    [string]$SaveFlags = '0 1',
     [int]$StartTimeoutSec = 900,
     [int]$CommandTimeoutSec = 900
 )
@@ -61,7 +64,7 @@ function Send-Engine {
 
 Copy-Item -LiteralPath $pluginBuilt -Destination $pluginInstalled -Force
 Copy-Item -LiteralPath $srcPath -Destination $srcCopy -Force
-$res = [ordered]@{ source = $Source; mode = $Mode; steps = [ordered]@{}; error = $null }
+$res = [ordered]@{ source = $Source; mode = $Mode; save_flags = $SaveFlags; steps = [ordered]@{}; error = $null }
 $gp = $null
 try {
     if (Test-Path -LiteralPath $logFile) { Clear-Content -LiteralPath $logFile -ErrorAction SilentlyContinue }
@@ -75,8 +78,10 @@ try {
     [void](Send-Engine $gp 'screen_clear')
     [void](Send-Engine $gp 'freeze_world on')
     # Swiatlo liczy compile_world w tym samym kroku (jak DoCompileWorld + DoCompileLight w SpacerNET).
-    $res.steps.compile_world = Send-Engine $gp "compile_world $Mode $Light" 900
-    if (-not $SkipSave) { $res.steps.save = Send-Engine $gp "save_world_compiled $CompiledName" 600 }
+    $relinkArg = if ($Relink) { ' relink' } else { '' }
+    $heroArg = if ($NoHero) { ' nohero' } else { '' }
+    $res.steps.compile_world = Send-Engine $gp "compile_world $Mode $Light$relinkArg$heroArg" 900
+    if (-not $SkipSave) { $res.steps.save = Send-Engine $gp "save_world_compiled $CompiledName $SaveFlags" 600 }
     [void](Send-Engine $gp 'render')
     [void](Send-Engine $gp 'shot d3_compiled.tga')
     $src = Join-Path $shotDir 'd3_compiled.tga'
