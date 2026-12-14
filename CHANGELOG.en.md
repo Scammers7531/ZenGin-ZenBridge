@@ -269,6 +269,10 @@ No release has been published yet.
 - Engine (`build/furnish-test/engine-20261214-191116`): 5/5 found by position with the right class. The engine does not show `target` in `vob_info`, so the link is checked offline only.
 - First attempt wrong: the `set_property` parameter is `field`, not `property`.
 
+### 2026-12-14 — C3 stage 2: choosing the spot from data
+- `scripts/offline/Find-PlacementSpot.ps1`: 7×7 grid (step 200) around the anchor `ZB_FRAME_TABLE`; ground and readiness via `model_preview`; 1 ready spot `(30231.7, 5191.5, -15022.9)` (`build/placement/20261214-*`). The same spot as the manual choice in stage A5.
+- Caveat: sparse grid and one hit; does not prove it is the best spot. Judging from the image is not done yet.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
