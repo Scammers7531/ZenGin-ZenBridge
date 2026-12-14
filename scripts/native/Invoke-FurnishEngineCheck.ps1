@@ -96,6 +96,8 @@ try {
         ZB_FURN_LIGHT = @{ class = 'zCVobLight'; pos = @(30232.0, 5311.4, -15023.0) }
         ZB_FURN_SOUND = @{ class = 'zCVobSound'; pos = @(30292.0, 5221.4, -15023.0) }
         ZB_FURN_WP    = @{ class = 'zCVobStartpoint'; pos = @(30172.0, 5196.4, -14963.0) }
+        ZB_FURN_TRIG  = @{ class = 'zCTrigger'; pos = @(30172.0, 5196.4, -15083.0) }
+        ZB_FURN_MOVER = @{ class = 'zCMover'; pos = @(30292.0, 5196.4, -15083.0) }
     }
     foreach ($k in $expected.Keys) {
         $e = $expected[$k]

@@ -259,6 +259,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - `scripts/native/Invoke-FurnishEngineCheck.ps1`: otwarcie w silniku; dopasowanie po pozycji w `preview`: 3/3 z właściwą klasą (`build/furnish-test/engine-20261214-184648`); zrzut pokazuje stół.
 - Zastrzeżenie: światło i dźwięk nie mają widocznej reprezentacji na zrzucie; sprawdzone strukturalnie.
 
+### 2026-12-14 — C3 etap 1b: wyzwalacz i mover w kopii lokacji
+- Dodane `zCTrigger` (ZB_FURN_TRIG) i `zCMover` (ZB_FURN_MOVER) do planu `Prepare-FurnishTest.ps1`. Offline po zapisie i ponownym otwarciu: 5/5 zgodnych (zapis 0 różnic; `build/furnish-test/20261214-185236`).
+- Silnik (`build/furnish-test/engine-20261214-185851`): 5/5 znalezionych po pozycji z właściwą klasą.
+- Zastrzeżenie: wyzwalacz nie jest powiązany z moverem; zachowanie moverów w grze potwierdzono wcześniej (B3), tu tylko struktura.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

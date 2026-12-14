@@ -259,6 +259,11 @@ No release has been published yet.
 - `scripts/native/Invoke-FurnishEngineCheck.ps1`: opens in the engine; position match in `preview`: 3/3 with the right class (`build/furnish-test/engine-20261214-184648`); the frame shows the table.
 - Caveat: the light and the sound have no visible representation in the frame; checked structurally only.
 
+### 2026-12-14 — C3 stage 1b: trigger and mover in the location copy
+- Added `zCTrigger` (ZB_FURN_TRIG) and `zCMover` (ZB_FURN_MOVER) to the `Prepare-FurnishTest.ps1` plan. Offline after save and reopen: 5/5 match (0 save differences; `build/furnish-test/20261214-185236`).
+- Engine (`build/furnish-test/engine-20261214-185851`): 5/5 found by position with the right class.
+- Caveat: the trigger is not linked to the mover; mover behaviour in the game was confirmed earlier (B3); here only the structure.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

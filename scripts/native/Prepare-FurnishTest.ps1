@@ -30,7 +30,9 @@ $ident = @(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
 $plan = @(
     @{ type = 'zCVobLight'; name = 'ZB_FURN_LIGHT'; position = @($tp[0], ($tp[1] + 120.0), $tp[2]) },
     @{ type = 'zCVobSound'; name = 'ZB_FURN_SOUND'; position = @(($tp[0] + $Offset), ($tp[1] + 30.0), $tp[2]) },
-    @{ type = 'zCVobStartpoint'; name = 'ZB_FURN_WP'; position = @(($tp[0] - $Offset), ($tp[1] + 5.0), ($tp[2] + $Offset)) }
+    @{ type = 'zCVobStartpoint'; name = 'ZB_FURN_WP'; position = @(($tp[0] - $Offset), ($tp[1] + 5.0), ($tp[2] + $Offset)) },
+    @{ type = 'zCTrigger'; name = 'ZB_FURN_TRIG'; position = @(($tp[0] - $Offset), ($tp[1] + 5.0), ($tp[2] - $Offset)) },
+    @{ type = 'zCMover'; name = 'ZB_FURN_MOVER'; position = @(($tp[0] + $Offset), ($tp[1] + 5.0), ($tp[2] - $Offset)) }
 )
 Invoke-Offline $client 'begin_edit' @{ session = $s } | Out-Null
 $added = @()
