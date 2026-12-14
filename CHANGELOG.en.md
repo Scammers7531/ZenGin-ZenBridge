@@ -108,6 +108,11 @@ No release has been published yet.
 - Limits: two renders per object (slow for a whole scene); the region is a rectangle around the projected centre, not an object mask; sky animation changes pixels outside the region (`outside_changed` 847 in NE, 8727 in SW), so the 2% threshold inside the region is needed.
 - Conversion: projection works in 1600×900, the TGA is 1440×900 (X scale 0.9).
 
+### 2026-12-14 — A3: batch pixel visibility
+- `scripts/native/Invoke-PixelVisibility.ps1`: a list of VObs in one view; one shot with all of them, then one shot with each hidden in turn (`vob_show`).
+- Result `build/pixel-visibility/20261214-115103` (SW): chest 7.4% of pixels — visible, agrees with the ray. `build/pixel-visibility/20261214-115220` (NE): chest 0% — occluded; the ray says "visible" (ray error).
+- Light `ZB_FURN_LIGHT`: 0% in both views. It has no visual and `showVisual` does not switch the light off, so the pixel method does not cover it. The ray says "not visible" (matches the image), but that is not proof, since rays are not reliable for world geometry.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

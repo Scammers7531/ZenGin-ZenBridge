@@ -108,6 +108,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Ograniczenia: dwa renderowania na obiekt (wolne dla całej sceny); obszar to prostokąt wokół rzutu środka (nie maska obiektu); w niebie są zmiany poza obszarem (`outside_changed` 847 w NE, 8727 w SW — szum animacji), więc próg 2 % w obszarze jest konieczny.
 - Konwersja: rzut działa w 1600×900, zrzut TGA ma 1440×900 (skala X 0,9).
 
+### 2026-12-14 — A3: wsadowa widoczność z pikseli
+- `scripts/native/Invoke-PixelVisibility.ps1`: lista VObów w jednym ujęciu; jeden zrzut ze wszystkimi, potem zrzut z każdym ukrytym osobno (`vob_show`).
+- Wynik `build/pixel-visibility/20261214-115103` (SW): skrzynia 7,4 % pikseli — widoczna, zgodna z promieniem. `build/pixel-visibility/20261214-115220` (NE): skrzynia 0 % — zasłonięta; promień mówi „widoczna" (błąd promienia).
+- Lampa `ZB_FURN_LIGHT`: 0 % w obu ujęciach. Nie ma wizualu, a `showVisual` nie wyłącza światła, więc metoda pikselowa jej nie obsługuje. Promień mówi „niewidoczna" (zgodnie z obrazem), ale to nie dowód, bo sam promień nie jest wiarygodny dla świata.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
