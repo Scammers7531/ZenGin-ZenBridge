@@ -3506,6 +3506,40 @@ json WorldSession::find_overlaps(std::optional<std::string> type, float margin, 
 	             {"note", "bboxy pochodzą z pliku; obiekty dodane w sesji nie mają bboxa i są pomijane"}};
 }
 
+// Dokladny test trojkat-prostopadloscian (osie rozdzielajace, Akenine-Moller): true gdy sie przecinaja.
+bool tri_box_overlap(const zenkit::Vec3& A, const zenkit::Vec3& B, const zenkit::Vec3& C, const zenkit::AxisAlignedBoundingBox& bx) {
+	double c[3] = {(double(bx.min.x) + double(bx.max.x)) * 0.5, (double(bx.min.y) + double(bx.max.y)) * 0.5, (double(bx.min.z) + double(bx.max.z)) * 0.5};
+	double e[3] = {(double(bx.max.x) - double(bx.min.x)) * 0.5, (double(bx.max.y) - double(bx.min.y)) * 0.5, (double(bx.max.z) - double(bx.min.z)) * 0.5};
+	double v[3][3] = {{double(A.x) - c[0], double(A.y) - c[1], double(A.z) - c[2]},
+	                  {double(B.x) - c[0], double(B.y) - c[1], double(B.z) - c[2]},
+	                  {double(C.x) - c[0], double(C.y) - c[1], double(C.z) - c[2]}};
+	auto separated = [&](const double ax[3]) {
+		double p[3];
+		for (int k = 0; k < 3; ++k) p[k] = v[k][0] * ax[0] + v[k][1] * ax[1] + v[k][2] * ax[2];
+		double r = e[0] * std::fabs(ax[0]) + e[1] * std::fabs(ax[1]) + e[2] * std::fabs(ax[2]);
+		double mn = (std::min)(p[0], (std::min)(p[1], p[2]));
+		double mx = (std::max)(p[0], (std::max)(p[1], p[2]));
+		return mn > r || mx < -r;
+	};
+	double f[3][3];
+	for (int k = 0; k < 3; ++k) for (int d = 0; d < 3; ++d) f[k][d] = v[(k + 1) % 3][d] - v[k][d];
+	for (int k = 0; k < 3; ++k) {
+		for (int u = 0; u < 3; ++u) {
+			double ux[3] = {0, 0, 0};
+			ux[u] = 1.0;
+			double ax[3] = {ux[1] * f[k][2] - ux[2] * f[k][1], ux[2] * f[k][0] - ux[0] * f[k][2], ux[0] * f[k][1] - ux[1] * f[k][0]};
+			if (separated(ax)) return false;
+		}
+	}
+	for (int u = 0; u < 3; ++u) {
+		double ax[3] = {0, 0, 0};
+		ax[u] = 1.0;
+		if (separated(ax)) return false;
+	}
+	double n[3] = {f[0][1] * f[1][2] - f[0][2] * f[1][1], f[0][2] * f[1][0] - f[0][0] * f[1][2], f[0][0] * f[1][1] - f[0][1] * f[1][0]};
+	return !separated(n);
+}
+
 json WorldSession::placement_check(const std::array<float, 3>& c, const std::array<float, 3>& h) const {
 	zenkit::Vec3 cv = to_vec3(c);
 	require_finite(cv, "center");
@@ -3516,22 +3550,25 @@ json WorldSession::placement_check(const std::array<float, 3>& c, const std::arr
 	box.min = zenkit::Vec3(c[0] - h[0], c[1] - h[1], c[2] - h[2]);
 	box.max = zenkit::Vec3(c[0] + h[0], c[1] + h[1], c[2] + h[2]);
 	json vobs = json::array();
-	size_t vob_hits = 0;
+	size_t vob_hits = 0, colliding_hits = 0;
+	// Kolizja fizyczna tylko dla VObow z wlaczona detekcja (cd_static / cd_dynamic). Dzwieki i czesci poziomu (bez kolizji, duze bboxy) sa liczone osobno.
 	visit([&](const VirtualObject& o, const VirtualObject*, int) {
 		if (!bbox_valid(o.bbox) || !aabb_overlap(o.bbox, box, 0)) return;
 		++vob_hits;
-		if (vobs.size() < 50) vobs.push_back(json {{"id", id_of(&o)}, {"name", o.vob_name}});
+		bool collides = o.cd_static || o.cd_dynamic;
+		if (collides) ++colliding_hits;
+		if (vobs.size() < 50) vobs.push_back(json {{"id", id_of(&o)}, {"name", o.vob_name}, {"collides", collides}});
 	});
 	std::set<size_t> polys;
 	for_each_triangle(world_->world_mesh, [&](size_t pi, const zenkit::Vec3& a, const zenkit::Vec3& b, const zenkit::Vec3& cc) {
 		zenkit::AxisAlignedBoundingBox t;
 		t.min = zenkit::Vec3(std::min({a.x, b.x, cc.x}), std::min({a.y, b.y, cc.y}), std::min({a.z, b.z, cc.z}));
 		t.max = zenkit::Vec3(std::max({a.x, b.x, cc.x}), std::max({a.y, b.y, cc.y}), std::max({a.z, b.z, cc.z}));
-		if (aabb_overlap(t, box, 0)) polys.insert(pi);
+		if (aabb_overlap(t, box, 0) && tri_box_overlap(a, b, cc, box)) polys.insert(pi);
 	});
 	auto ground = raycast({c[0], c[1], c[2]}, {0, -1, 0}, 1.0e6f);
-	json out {{"overlapping_vobs", vob_hits}, {"vobs", vobs}, {"overlapping_polygons", polys.size()}, {"ground", ground},
-	          {"note", "wielokąty: test bboxów trójkątów (przybliżenie, możliwe fałszywe trafienia)"}};
+	json out {{"overlapping_vobs", vob_hits}, {"colliding_vobs", colliding_hits}, {"vobs", vobs}, {"overlapping_polygons", polys.size()}, {"ground", ground},
+	          {"note", "wielokąty: dokładny test trójkąt-prostopadłościan (osie rozdzielające)"}};
 	out["free"] = vob_hits == 0 && polys.empty();
 	return out;
 }

@@ -216,6 +216,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Weryfikacja w silniku: `ZB_FRAME_TABLE` (`S3_FRAME.ZEN`), 8 narożników świata i lokalny bbox zgodne z `vob_bbox` (różnica ≤ 0,01).
 - Wynik `ready`: w testowym świecie 5 z 5 pozycji zajętych (kolizje z VObami); przypadek pozytywny nieprzetestowany.
 
+### 2026-12-14 — A5: kryterium kolizji i przypadek ready=true
+- `placement_check` liczy kolizje tylko dla VObów z `cd_static` lub `cd_dynamic` (`colliding_vobs`). Wcześniej dźwięki (`zCVobSoundDaytime`) i części poziomu (`zCVobLevelCompo`) z ogromnymi bboxami dawały fałszywe kolizje (np. 9 z 9 w jednym miejscu, z czego większość bez kolizji).
+- Wielokąty: test bboxa trójkąta zastąpiony dokładnym testem trójkąt–prostopadłościan (osie rozdzielające). Podstawa obiektu +2 jednostki tolerancji.
+- Skan siatki 49 pozycji przy stole: 1 `ready=true` (30232, 5191, −15023), offline. Sprawdzenie w silniku otwarte.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

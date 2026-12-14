@@ -216,6 +216,11 @@ No release has been published yet.
 - Engine check: `ZB_FRAME_TABLE` (`S3_FRAME.ZEN`), 8 world corners and the local bbox match `vob_bbox` (difference ≤ 0.01).
 - `ready` result: in the test world all 5 positions were occupied (VOb collisions); the positive case is untested.
 
+### 2026-12-14 — A5: collision criterion and a ready=true case
+- `placement_check` counts collisions only for VObs with `cd_static` or `cd_dynamic` (`colliding_vobs`). Before, sound VObs (`zCVobSoundDaytime`) and level parts (`zCVobLevelCompo`) with huge bboxes gave false collisions.
+- Polygons: the triangle-bbox test was replaced by an exact triangle–box test (separating axes). The object's base has a 2-unit tolerance.
+- Grid scan of 49 positions near the table: 1 `ready=true` (30232, 5191, −15023), offline. Engine check still open.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
