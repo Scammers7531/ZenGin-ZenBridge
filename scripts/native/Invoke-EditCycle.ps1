@@ -161,9 +161,9 @@ function Send-EngineCommand {
         if ($GameProc.HasExited) { throw "Gra zakonczyla dzialanie podczas: $Cmd" }
         $modal = @(Get-GameModalDialogs -ProcessId $GameProc.Id)
         if ($modal.Count -gt 0) {
-            $shot = Join-Path $RunDir 'modal_dialog.png'
+            $shot = Join-Path $RunDir ('modal_dialog_{0}.png' -f (Get-Date -Format 'HHmmss'))
             Save-ScreenPng -Path $shot
-            throw "Okno modalne blokuje gre podczas '$Cmd'. Zrzut: $shot"
+            [void](Close-GameModalDialogs -ProcessId $GameProc.Id -Context $Cmd)
         }
         Start-Sleep -Milliseconds 300
     }

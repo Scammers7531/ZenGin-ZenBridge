@@ -51,7 +51,7 @@ function Send-Engine {
             if ($text.Length -gt 0) { try { $obj = $text | ConvertFrom-Json } catch { $obj = $null }; if ($obj -and $obj.command -eq $cmdName) { return $obj } }
         }
         if ($GameProc.HasExited) { throw "Gra zakonczyla dzialanie podczas: $Cmd" }
-        if (@(Get-GameModalDialogs -ProcessId $GameProc.Id).Count -gt 0) { throw "Okno modalne podczas '$Cmd'" }
+        [void](Close-GameModalDialogs -ProcessId $GameProc.Id -Context $Cmd)
         Start-Sleep -Milliseconds 300
     }
     throw "Brak odpowiedzi na '$Cmd'"

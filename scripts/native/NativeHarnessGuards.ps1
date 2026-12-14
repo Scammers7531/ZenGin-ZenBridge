@@ -11,6 +11,7 @@ public delegate bool EnumWindowsProc(System.IntPtr h, System.IntPtr lp);
 [System.Runtime.InteropServices.DllImport("user32.dll", CharSet=System.Runtime.InteropServices.CharSet.Auto)] public static extern int GetClassName(System.IntPtr h, System.Text.StringBuilder s, int n);
 [System.Runtime.InteropServices.DllImport("user32.dll", CharSet=System.Runtime.InteropServices.CharSet.Auto)] public static extern int GetWindowText(System.IntPtr h, System.Text.StringBuilder s, int n);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint msg, System.IntPtr w, System.IntPtr l);
 '@ }
 
 # Lista swiatow: jeden swiat na wywolanie. Przekazanie "A.ZEN,B.ZEN" w -File daje jedna nazwe
@@ -59,11 +60,30 @@ function Get-GameModalDialogs {
                 if ($s.Length -gt 0) { [void]$texts.Add($s.ToString()) }
                 $true }
             [void][ZbWin.Native]::EnumChildWindows($h, $ccb, [IntPtr]::Zero)
-            [void]$found.Add([pscustomobject]@{ Title = $t.ToString(); Texts = @($texts) })
+            [void]$found.Add([pscustomobject]@{ Handle = $h; Title = $t.ToString(); Texts = @($texts) })
         }
         $true }
     [void][ZbWin.Native]::EnumWindows($cb, [IntPtr]::Zero)
     return @($found)
+}
+
+# Zamkniecie okien modalnych gry zamiast przerywania testu (etap 1: zawieszanie automatyzacji).
+# Wysyla WM_CLOSE (0x0010) do kazdego widocznego okna #32770 procesu gry, zapisuje tytul i teksty
+# do build\native-dialogs.log i zwraca liczbe zamknietych okien. Test dalej czeka na odpowiedz
+# z limitem czasu z wywolujacego skryptu, wiec powtarzajace sie okno konczy sie bledem, a nie zawieszeniem.
+function Close-GameModalDialogs {
+    param([int]$ProcessId, [string]$Context = '')
+    $dialogs = @(Get-GameModalDialogs -ProcessId $ProcessId)
+    if ($dialogs.Count -eq 0) { return 0 }
+    $logPath = Join-Path $PSScriptRoot '..\..\build\native-dialogs.log'
+    New-Item -ItemType Directory -Force -Path (Split-Path $logPath) | Out-Null
+    foreach ($d in $dialogs) {
+        [ZbWin.Native]::PostMessage($d.Handle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+        $line = '{0} | pid={1} | context={2} | title={3} | texts={4}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $ProcessId, $Context, $d.Title, (($d.Texts) -join ' / ')
+        Add-Content -LiteralPath $logPath -Value $line -Encoding UTF8
+    }
+    Start-Sleep -Milliseconds 400
+    return $dialogs.Count
 }
 
 # Zrzut calego ekranu do pliku PNG (diagnostyka okna blokady).

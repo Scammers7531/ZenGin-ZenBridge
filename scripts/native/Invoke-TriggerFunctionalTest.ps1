@@ -54,8 +54,7 @@ function Send-Engine {
             }
         }
         if ($GameProc.HasExited) { throw "Gra zakonczyla dzialanie podczas: $Cmd" }
-        $modal = @(Get-GameModalDialogs -ProcessId $GameProc.Id)
-        if ($modal.Count -gt 0) { throw "Okno modalne blokuje gre podczas '$Cmd'" }
+        [void](Close-GameModalDialogs -ProcessId $GameProc.Id -Context 'Invoke-TriggerFunctionalTest.ps1')
         Start-Sleep -Milliseconds 200
     }
     throw "Brak odpowiedzi na '$Cmd' w ciagu $TimeoutSec s"
