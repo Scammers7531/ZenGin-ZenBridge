@@ -193,6 +193,29 @@ zCVob* FindVobByName(oCWorld* world, const std::string& want) {
   return nullptr;
 }
 
+// Diagnostics for compile_world: walks globalVobTree like FindVobByName and counts zCVobLevelCompo vobs by the class
+// name the engine reports (className of _GetClassDef()), plus class names containing "Compo" as a sample.
+struct LevelCompoScan { int vobs = 0; int levelCompos = 0; std::string sample; std::map<std::string, int> classes; };
+void ScanLevelCompos(zCWorld* world, LevelCompoScan& out) {
+  std::vector<zCTree<zCVob>*> stack;
+  if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+  while (!stack.empty()) {
+    zCTree<zCVob>* node = stack.back();
+    stack.pop_back();
+    for (zCTree<zCVob>* n = node; n; n = n->next) {
+      if (n->data) {
+        ++out.vobs;
+        zCClassDef* cd = n->data->_GetClassDef();
+        const char* cn = cd ? cd->className.ToChar() : nullptr;
+        if (cn && std::strcmp(cn, "zCVobLevelCompo") == 0) ++out.levelCompos;
+        if (cn) out.classes[cn]++;
+        if (cn && std::strstr(cn, "Compo") && out.sample.size() < 400) { out.sample += cn; out.sample += ' '; }
+      }
+      if (n->firstChild) stack.push_back(n->firstChild);
+    }
+  }
+}
+
 // Pozycja kamery wokol VOba: azymut/elewacja (stopnie) i odleglosc od srodka bounding boxa.
 // Kolizja: promien zaczyna sie poza bryla obiektu (promien srodka obiektu trafialby w jego wlasna bryle)
 // i idzie do kamery; trafienie statycznej geometrii (flaga 164) przed kamera oznacza "blocked".
@@ -513,12 +536,15 @@ void ProcessCommandOnEngineThread() {
       const bool removedCamC = (camVobC && camHomeC);
       if (removedCamC) camHomeC->RemoveVob(camVobC);
       // Diagnostics: how many level compo vobs (zCVobLevelCompo, the editor source of static geometry) the world sees.
-      zCArray<zCVob*> levelCompos;
-      world->SearchVobListByClass(zCVobLevelCompo::classDef, levelCompos, &world->globalVobTree);
-      levelCompoCount = levelCompos.GetNumInList();
-      char levelBuf[160];
-      std::snprintf(levelBuf, sizeof levelBuf, "zenbridge-native: compile_world levelcompo_count=%d", levelCompoCount);
-      AppendLog(levelBuf);
+      LevelCompoScan scan;
+      ScanLevelCompos(world, scan);
+      levelCompoCount = scan.levelCompos;
+      std::string levelLog = "zenbridge-native: compile_world vobs=" + std::to_string(scan.vobs) + " levelcompo_count=" + std::to_string(scan.levelCompos) + " compo_classes=" + scan.sample;
+      AppendLog(levelLog.c_str());
+      for (const auto& kv : scan.classes) {
+        std::string row = "zenbridge-native: class " + kv.first + " x" + std::to_string(kv.second);
+        AppendLog(row.c_str());
+      }
       AppendLog("zenbridge-native: compile_world dispose");
       world->DisposeStaticWorld();
       AppendLog("zenbridge-native: compile_world compile enter");
