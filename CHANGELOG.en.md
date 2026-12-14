@@ -29,6 +29,12 @@ No release has been published yet.
 - Mover (`EVT_XARDAS_SECRET_01`): state read only (keyframes 2, move_speed 0.05). No field in list_properties, so no verdict.
 
 
+### 2026-12-14 — B11: second sound VOb (MYSTERY_01)
+- `Invoke-SoundArchiveCheck.ps1 -Sound MYSTERY_01` on the unchanged NEWWORLD copy. File (offline read): radius 2000, volume 60. Engine (`sound_state` and the `vob_archive` text): radius 800, volume 130.
+- Result: for both VObs checked, the engine values differ from the offline read (OW_CROW: 2500/100 vs 3000/80; MYSTERY_01: 800/130 vs 2000/60). The differences are not a constant default, so this does not look like missing loading.
+- Not established whether the error is in the offline read or in how the engine loads the value. To check: compare with the raw zCVobSound block in the file, and write an extreme value and read it back in the engine.
+
+
 ### 2026-12-14 — B11: sound, source of the mismatch
 - `sound_state` reads the `soundRadius` and `soundVolume` fields of the engine object (plugin code, no read error). The engine archive (`vob_archive OW_CROW` on the source copy, `build/points45/sound-archive`) shows `sndVolume=100` and `sndRadius=2500`. So the readback matches the engine state, not the file.
 - Source file (offline read, `list_properties`): `radius=3000`, `volume=80`. Test save: `radius=1234.5`, `volume=0.37` (confirmed offline after the write).

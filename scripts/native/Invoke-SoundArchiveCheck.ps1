@@ -1,8 +1,10 @@
 # B11: porownanie pol zCVobSound z archiwum silnika (vob_archive) i z komenda sound_state, dla swiata
 # S3_P45.ZEN (kopia zrodla NEWWORLD, bez zapisu offline). Wynik: build\points45\sound-archive\...
+param([string]$Sound = "OW_CROW")
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 . (Join-Path $root 'scripts\native\NativeHarnessGuards.ps1')
+$pluginBuilt = Join-Path $root "build\integration-native-x86\Release\ZenBridgeNative.dll"
 $pluginBuilt = Join-Path $root "build\integration-native-x86\Release\ZenBridgeNative.dll"
 $gameRoot = Join-Path $root 'sandbox\native-regression\game'
 $system = Join-Path $gameRoot 'System'
@@ -43,12 +45,12 @@ try {
     $op = Send-Engine $gp 'open S3_P45.ZEN' 180
     "open: $($op.ok)"
     Send-Engine $gp 'suppress_menu on' | Out-Null
-    $st = Send-Engine $gp 'sound_state OW_CROW'
+    $st = Send-Engine $gp "sound_state $Sound"
     "sound_state: radius=$($st.radius) volume=$($st.volume)"
-    $va = Send-Engine $gp 'vob_archive OW_CROW'
+    $va = Send-Engine $gp "vob_archive $Sound"
     "vob_archive: $($va | ConvertTo-Json -Compress)"
     if (Test-Path -LiteralPath $archFile) {
-        Copy-Item -LiteralPath $archFile -Destination (Join-Path $outRoot 'vob_archive_OW_CROW.txt') -Force
+        Copy-Item -LiteralPath $archFile -Destination (Join-Path $outRoot 'vob_archive_$Sound.txt') -Force
         "archive lines matching radius/volume:"
         Select-String -LiteralPath $archFile -Pattern 'radius|volume|Radius|Volume' | ForEach-Object { '  ' + $_.Line.Trim() }
     } else { 'no archive file' }

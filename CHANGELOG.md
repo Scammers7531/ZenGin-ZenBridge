@@ -29,6 +29,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Mover (`EVT_XARDAS_SECRET_01`): tylko odczyt stanu (keyframes 2, move_speed 0,05). Brak pola w list_properties, więc bez werdyktu.
 
 
+### 2026-12-14 — B11: drugi VOb dźwiękowy (MYSTERY_01)
+- `Invoke-SoundArchiveCheck.ps1 -Sound MYSTERY_01` na niezmienionej kopii NEWWORLD. Plik (odczyt offline): radius 2000, volume 60. Silnik (`sound_state` i archiwum `vob_archive`): radius 800, volume 130.
+- Wynik: dla obu sprawdzonych VObów wartości silnika różnią się od odczytu offline (OW_CROW: 2500/100 vs 3000/80; MYSTERY_01: 800/130 vs 2000/60). Różnice nie są stałą wartością domyślną, więc nie wygląda to na brak wczytania.
+- Nie ustalono, czy błąd jest po stronie odczytu offline, czy po stronie wczytywania przez silnik. Do sprawdzenia: porównanie z surowym blokiem zCVobSound w pliku oraz zapis skrajnej wartości i jej odczyt w silniku.
+
+
 ### 2026-12-14 — B11: dźwięk, źródło rozbieżności
 - `sound_state` czyta pola `soundRadius` i `soundVolume` z obiektu w silniku (kod pluginu, bez błędu odczytu). Archiwum silnika (`vob_archive OW_CROW` na kopii źródła, `build/points45/sound-archive`) pokazuje `sndVolume=100` i `sndRadius=2500`. Są więc zgodne z odczytem, a nie z plikiem.
 - Plik źródłowy (odczyt offline, `list_properties`): `radius=3000`, `volume=80`. Zapis testowy: `radius=1234.5`, `volume=0.37` (potwierdzony offline po zapisie).
