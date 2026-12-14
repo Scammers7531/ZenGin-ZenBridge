@@ -118,6 +118,11 @@ No release has been published yet.
 - Engine: `open S3_NPC.ZEN` exits during `LoadGame` (native log: `LoadGame enter`, then `DLL_PROCESS_DETACH`). Control: the same pipeline with a chest and a light (`Invoke-FurnishTest.ps1`) loads fine. So the cause is the minimally written NPC class, not saving in general.
 - Result: `build/npc/20261214-*`. Which fields the engine requires is not determined. Next step: move a complete NPC from another world into NEWWORLD.
 
+### 2026-12-14 — B6: NPCs in the world and Daedalus scripts
+- The original worlds (OLDWORLD base and Addon, NEWWORLD) store no `oCNpc` in the ZEN file: the `find_vobs` type filter returns 0 in each (`build/light-probe/npc_source_probe.ps1`, `npc_types_count.ps1`). NPCs are inserted by script (`Wld_InsertNpc`), not saved in the world.
+- Conclusion: writing `oCNpc` into ZEN does not reproduce the game's mechanism; a minimal class crashes the engine on load. The correct route is a native call to `Wld_InsertNpc` through the Daedalus VM.
+- State: offline reads `C_NPC` instances from `GOTHIC.DAT` and generates `.d` text (`script_instance`, `script_instance_to_daedalus`); the native plugin does not call scripts. Open: `npc_spawn` in the plugin.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

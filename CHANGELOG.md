@@ -118,6 +118,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Silnik: `open S3_NPC.ZEN` kończy działanie podczas `LoadGame` (log natywny: `LoadGame enter`, potem `DLL_PROCESS_DETACH`). Kontrola: ten sam pipeline ze skrzynią i lampą (`Invoke-FurnishTest.ps1`) wczytuje się poprawnie. Przyczyną jest więc klasa NPC zapisana minimalnie, nie zapis w ogóle.
 - Wynik: `build/npc/20261214-*`. Nie rozstrzygnięto, które pola silnik wymaga. Następny krok: przeniesienie kompletnego NPC z innego świata do NEWWORLD.
 
+### 2026-12-14 — B6: NPC w świecie i skrypty Daedalus
+- Oryginalne światy (OLDWORLD w wersji podstawowej i Addon, NEWWORLD) nie zawierają `oCNpc` w pliku ZEN: filtr `find_vobs` po typie zwraca 0 w każdym (`build/light-probe/npc_source_probe.ps1`, `npc_types_count.ps1`). NPC są wstawiane skryptem (`Wld_InsertNpc`), nie zapisywane w świecie.
+- Wniosek: zapis `oCNpc` do ZEN nie odtwarza mechanizmu gry; minimalna klasa kończy działanie silnika przy wczytaniu. Właściwą drogą jest natywne wywołanie `Wld_InsertNpc` przez maszynę Daedalus.
+- Stan: offline czyta instancje `C_NPC` z `GOTHIC.DAT` i generuje tekst `.d` (`script_instance`, `script_instance_to_daedalus`), wtyczka natywna nie wywołuje skryptów. Otwarte: `npc_spawn` w wtyczce.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
