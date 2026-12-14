@@ -164,6 +164,10 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Obejście: wpis do kolejki (`InsertInList`), bo `SpawnNpc` sam nie dodaje NPC do kolejki. Zasięgi rozszerzane tylko z `wide`/`-WideRanges`.
 - Zrzut `20261214-131020/npc_spawn.png`: postać człowieka przy `TOT` (ciemna scena).
 
+### 2026-12-14 — B6: trwałość NPC przez listę spawnu obok świata
+- `scripts/native/Invoke-NpcListTest.ps1`: lista `<świat>.zbnpc.json` (format `zenbridge-npc-spawns`, v1) leży obok pliku ZEN. Dwa otwarcia w osobnych procesach Gothica: przy każdym wczytywana jest lista, gracz teleportowany obok waypointu, NPC `BAU_901_BAUER` wstawiany i potwierdzany przez `vob_info` (klasa `oCNpc`). Wynik `build/npc-list/20261214-131253` i kolejne: w obu otwarciach NPC jest, plik ZEN ma ten sam SHA-256.
+- Przesunięcie NPC od waypointu: 100 jednostek w z w obu otwarciach tego przebiegu (w wcześniejszych przebiegach 0). Nie wiem jeszcze, co je powoduje; test zapisuje wartość (`offset_xz`) i przyjmuje próg 200.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

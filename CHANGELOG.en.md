@@ -164,6 +164,10 @@ No release has been published yet.
 - Workaround: a queue entry (`InsertInList`), because `SpawnNpc` does not queue the NPC by itself. Ranges are widened only with `wide` / `-WideRanges`.
 - Screenshot `20261214-131020/npc_spawn.png`: a human figure at `TOT` (dark scene).
 
+### 2026-12-14 — B6: NPC persistence through a spawn list beside the world
+- `scripts/native/Invoke-NpcListTest.ps1`: the list `<world>.zbnpc.json` (format `zenbridge-npc-spawns`, v1) sits beside the ZEN file. Two opens in separate Gothic processes: each time the list is read, the player is teleported next to the waypoint, `BAU_901_BAUER` is inserted and confirmed by `vob_info` (class `oCNpc`). Result `build/npc-list/20261214-131253` and later: the NPC is present in both opens; the ZEN file has the same SHA-256.
+- Offset from the waypoint: 100 units in z in both opens of this run (0 in earlier runs). The cause is not known yet; the test records the value (`offset_xz`) and accepts up to 200.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
