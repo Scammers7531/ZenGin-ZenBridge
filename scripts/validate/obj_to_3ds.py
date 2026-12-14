@@ -70,8 +70,10 @@ def build_groups(vs, vts, faces, limit=60000):
 def write_3ds(path, name, groups):
     objects = []
     for n, (verts, tris) in enumerate(groups):
-        vbody = struct.pack('<H', len(verts)) + b''.join(struct.pack('<3f', x, y, z) for x, y, z, _, _ in verts)
-        fbody = struct.pack('<H', len(tris)) + b''.join(struct.pack('<4H', a, b, c, 0x7) for a, b, c in tris)
+        # The engine's 3DS loader maps file (x, y, z) to world (x, z, y) (Z-up file). Write (x, z, y) so the world
+        # coordinates match the OBJ; a swap of two axes mirrors the mesh, so the winding is reversed to keep the faces.
+        vbody = struct.pack('<H', len(verts)) + b''.join(struct.pack('<3f', x, z, y) for x, y, z, _, _ in verts)
+        fbody = struct.pack('<H', len(tris)) + b''.join(struct.pack('<4H', a, c, b, 0x7) for a, b, c in tris)
         mbody = struct.pack('<H', len(verts)) + b''.join(struct.pack('<2f', u, v) for _, _, _, u, v in verts)
         # TRI_MATERIAL inside TRI_FACEL1: one material (name, face count, face indices) for all faces of the group.
         mat_name = b'ZB_LEVEL\x00'

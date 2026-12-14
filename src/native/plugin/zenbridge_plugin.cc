@@ -218,6 +218,13 @@ void ScanLevelCompos(zCWorld* world, LevelCompoScan& out) {
             row += " numPoly=" + std::to_string(static_cast<zCMesh*>(vis)->numPoly) +
                    " numVert=" + std::to_string(static_cast<zCMesh*>(vis)->numVert) +
                    " name=" + std::string(vis->GetObjectName().ToChar() ? vis->GetObjectName().ToChar() : "");
+            {
+              const auto& bb = static_cast<zCMesh*>(vis)->bbox3D;
+              char bbuf[200];
+              std::snprintf(bbuf, sizeof bbuf, " bbox=%.1f %.1f %.1f / %.1f %.1f %.1f",
+                            bb.mins[0], bb.mins[1], bb.mins[2], bb.maxs[0], bb.maxs[1], bb.maxs[2]);
+              row += bbuf;
+            }
           }
           out.visualRows.push_back(row);
         }
