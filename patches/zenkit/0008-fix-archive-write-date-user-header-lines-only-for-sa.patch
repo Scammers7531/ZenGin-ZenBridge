@@ -1,0 +1,48 @@
+From f5bcf8aa15e2bca7a1eca16b0f3f86e99bc97a53 Mon Sep 17 00:00:00 2001
+From: Scammers7531 <41554147+Scammers7531@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 19:30:38 +0100
+Subject: [PATCH] fix(archive): write date/user header lines only for save
+ games
+
+Archives of worlds (saveGame 0), including the MeshAndBsp sub-archives, carry only END after
+the saveGame line in the original files, and the objects field is 9 characters wide. The writer
+added date and user lines and one extra space, which changed the MATERIAL chunk length (1 byte
+overflow in section b020 when read back) and shifted the other mesh sub-archives. Save games
+(saveGame 1) keep the date and user lines.
+---
+ src/archive/ArchiveBinary.cc | 16 +++++++++++-----
+ 1 file changed, 11 insertions(+), 5 deletions(-)
+
+diff --git a/src/archive/ArchiveBinary.cc b/src/archive/ArchiveBinary.cc
+index 39bde0e..e75f268 100644
+--- a/src/archive/ArchiveBinary.cc
++++ b/src/archive/ArchiveBinary.cc
+@@ -255,14 +255,20 @@ namespace zenkit {
+ 		this->_m_write->write_line("zCArchiverGeneric");
+ 		this->_m_write->write_line("BINARY");
+ 		this->_m_write->write_line(is_save_game() ? "saveGame 1" : "saveGame 0");
+-		this->_m_write->write_string("date ");
+-		this->_m_write->write_line(date_buffer);
+-		this->_m_write->write_string("user ");
+-		this->_m_write->write_line(username);
++		// Linie date/user tylko w zapisach gry (saveGame 1). Archiwa swiata (saveGame 0), w tym bloki MeshAndBsp,
++		// maja w oryginalnych plikach tylko "END": dodatkowe linie zmieniaja dlugosc chunkow siatki (1 B przekroczenia
++		// w sekcji b020 i rozjazd dlugosci przy odczycie przez silnik).
++		if (is_save_game()) {
++			this->_m_write->write_string("date ");
++			this->_m_write->write_line(date_buffer);
++			this->_m_write->write_string("user ");
++			this->_m_write->write_line(username);
++		}
+ 		this->_m_write->write_line("END");
+ 
+ 		std::memset(date_buffer, ' ', 20);
+-		date_buffer[10] = '\0';
++		// Pole liczby obiektow ma 9 znakow (jak w oryginalnych plikach: "objects 543      "), wiec koniec napisu to [9].
++		date_buffer[9] = '\0';
+ 		std::to_chars(date_buffer, date_buffer + 9, _m_index);
+ 
+ 		this->_m_write->write_string("objects ");
+-- 
+2.56.1.windows.2
+

@@ -1,0 +1,31 @@
+From 7d9f5859e1e47276d1c1c3afdd89fb577af36643 Mon Sep 17 00:00:00 2001
+From: Scammers7531 <41554147+Scammers7531@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 19:39:53 +0100
+Subject: [PATCH] fix(mesh): write the alpha_test byte after the MATERIAL
+ sub-archive for Gothic 2
+
+Mesh::load reads one byte (alpha_test) after the material sub-archive for G2 meshes. The writer
+did not write it, so the MATERIAL chunk was one byte shorter than the original and the engine
+failed to load the re-serialised world.
+---
+ src/Mesh.cc | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/Mesh.cc b/src/Mesh.cc
+index 0e6c38d..fdc1a7d 100644
+--- a/src/Mesh.cc
++++ b/src/Mesh.cc
+@@ -251,6 +251,10 @@ namespace zenkit {
+ 			}
+ 
+ 			war->write_header();
++			if (version == GameVersion::GOTHIC_2) {
++				// Bajt alpha_test za podarchiwum materialow (Mesh::load czyta go dla G2; w oryginalnych plikach 0x01).
++				c->write_ubyte(this->alpha_test ? 1 : 0);
++			}
+ 		});
+ 
+ 		proto::write_chunk(w, MeshChunkType::LIGHTMAPS_SHARED, [this](Write* c) {
+-- 
+2.56.1.windows.2
+

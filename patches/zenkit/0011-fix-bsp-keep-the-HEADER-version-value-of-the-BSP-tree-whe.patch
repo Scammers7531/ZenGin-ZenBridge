@@ -1,0 +1,55 @@
+From fbaf332443dfc5d104e5aef0edb0ead6276c80ce Mon Sep 17 00:00:00 2001
+From: Scammers7531 <41554147+Scammers7531@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 19:46:08 +0100
+Subject: [PATCH] fix(bsp): keep the HEADER version value of the BSP tree when
+ writing
+
+The BSP tree HEADER chunk starts with an unnamed ushort that the reader ignored and the writer
+always wrote as 2. Original Gothic 2 worlds store 3. The engine did not accept the re-serialised
+tree, so the value read from the file is now kept and written back (default 3).
+---
+ include/zenkit/world/BspTree.hh | 4 ++++
+ src/world/BspTree.cc            | 5 ++---
+ 2 files changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/include/zenkit/world/BspTree.hh b/include/zenkit/world/BspTree.hh
+index 574e1cf..3097ea7 100644
+--- a/include/zenkit/world/BspTree.hh
++++ b/include/zenkit/world/BspTree.hh
+@@ -58,6 +58,10 @@ namespace zenkit {
+ 		/// \brief The mode of the tree (either indoor or outdoor).
+ 		BspTreeType mode;
+ 
++		/// \brief The value of the unnamed ushort at the start of the HEADER chunk. Kept from the file, so that a
++		/// re-serialised tree matches the original bytes (the original Gothic 2 worlds use 3).
++		std::uint16_t header_version {3};
++
+ 		/// \brief A list of polygon indices.
+ 		std::vector<std::uint32_t> polygon_indices;
+ 
+diff --git a/src/world/BspTree.cc b/src/world/BspTree.cc
+index 7b402ba..63f3142 100644
+--- a/src/world/BspTree.cc
++++ b/src/world/BspTree.cc
+@@ -78,8 +78,7 @@ namespace zenkit {
+ 
+ 			switch (type) {
+ 			case BspChunkType::HEADER:
+-				// TODO(lmichaelis): Figure out what this is.
+-				(void) c->read_ushort();
++				this->header_version = c->read_ushort();
+ 				this->mode = static_cast<BspTreeType>(c->read_uint());
+ 				break;
+ 			case BspChunkType::POLYGONS:
+@@ -174,7 +173,7 @@ namespace zenkit {
+ 
+ 	void BspTree::save(Write* w, GameVersion version) const {
+ 		proto::write_chunk(w, BspChunkType::HEADER, [this](Write* c) {
+-			c->write_ushort(2);
++			c->write_ushort(this->header_version);
+ 			c->write_uint(static_cast<uint32_t>(this->mode));
+ 		});
+ 
+-- 
+2.56.1.windows.2
+

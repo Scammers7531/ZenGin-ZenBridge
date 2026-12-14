@@ -6,6 +6,18 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-14 — D1: serializacja MeshAndBsp zgodna z oryginałem (łatki ZenKit 0008–0011)
+- Przyczyny różnic w zapisie ZenKit, każda w osobnej łatce w `patches/zenkit/`:
+  - 0008: nagłówki `date` i `user` były zapisywane także w archiwach świata (`saveGame 0`), a pole `objects` miało o jeden znak za dużo. Zmieniało to długość chunka MATERIAL (0xB020).
+  - 0009: pola tekstowe `texScale` i `texAniMapDir` w formacie oryginału (8 cyfr znaczących, wykładnik z trzema cyframi, np. `9.9999997e-005`).
+  - 0010: dla G2 po podarchiwum MATERIAL czytelnik oczekuje bajtu `alpha_test`, którego writer nie zapisywał. To była przyczyna ostrzeżenia `Mesh … b020` (D2).
+  - 0011: pole nagłówka HEADER drzewa BSP (ushort, nieopisane w ZenKit) było zawsze zapisywane jako 2, a w oryginale ma wartość 3. Silnik nie otwierał świata z wartością 2. Teraz wartość z pliku jest zachowywana.
+- Test `scripts/offline/Invoke-MeshSaveTest.ps1 -KeepOutput` (OLDWORLD, bez zmiany geometrii, z `allow_mesh_reserialization`): różnica zapisu 0, walidacja BIN_SAFE POPRAWNY. Długości wszystkich chunków MeshAndBsp i rozmiar bloku (12 848 028 B) są zgodne z oryginałem. Chunk MATERIAL (0xB020) jest identyczny bajt w bajt. Część BSP po siatce jest identyczna, poza nagłówkiem tree, który jest już zachowywany.
+- Pozostałe różnice bajtów nie zmieniają długości i nie blokują wczytania: padding pola daty w 0xB000 (oryginał zawiera wartość z pamięci, ZenKit zapisuje zero) oraz kolejność tekstur lightmap w 0xB026 (ZenKit zapisuje je z `unordered_map`). Próba zapisu w kolejności pierwszego użycia nie zgadzała się z oryginałem, więc ją wycofano.
+- Silnik: `scripts/native/Invoke-EngineOpenCheck.ps1`. Oryginał się otwiera. Zapis ZenKit otwiera się bez błędów w logu wtyczki i daje podgląd z 1101 obiektami. Liczba obiektów w podglądzie zmienia się między przebiegami nawet dla oryginału (1100 i 1101), więc zależy od kadru. Przed poprawką 0011 silnik nie otwierał zapisu, co potwierdził test z hybrydą (oryginał z podmienionym blokiem MeshAndBsp).
+- Uwaga do rozważenia: zewnętrzny nagłówek zapisu offline zawiera datę i nazwę użytkownika systemu (tak jak oryginalny zapis save). Pliki są tylko lokalne, ale przy udostępnianiu świata warto to ograniczyć.
+- Nie zrobione: edycja geometrii z ponowną serializacją, potwierdzenie zniknięcia ostrzeżenia w zkprobe z aktualnym zestawem łatek, kompilacja BSP i lightmap przez natywne funkcje ZenGin (D3).
+
 ### 2026-12-14 — A2: analiza stabilnych identyfikatorów (odczyt z nagłówków, bez zapisu)
 - `zCVob::vobID` jest licznikiem w czasie działania: `ResetIDCtr()` i `GetNextFreeVobID()` (`reference/.../zVob.h`). Nie jest częścią zapisu świata, więc nie może być stabilnym ID przez zapis i ponowne otwarcie (potwierdza to zmiana ID między zapisami w CHANGELOG 2026-12-13).
 - Wniosek: stabilne ID wymaga trwałego pola zapisu. Kandydaci: `presetName` (zapisywany w .ZEN, ale ma znaczenie w silniku, więc ryzyko zmiany zachowania) albo tabela pomocnicza powiązana z obiektem. Decyzja projektowa przed implementacją; bez niej A2 pozostaje otwarte.

@@ -1,0 +1,70 @@
+From e9822f4ad2e2c602faeaa0f51aa2a4136823fb8a Mon Sep 17 00:00:00 2001
+From: Scammers7531 <41554147+Scammers7531@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 19:35:54 +0100
+Subject: [PATCH] fix(material): write texScale and texAniMapDir with the
+ original 8-digit, 3-digit-exponent format
+
+Original world files store these two text fields with eight significant digits and a three-digit
+exponent (9.9999997e-005). %.9g produced a different length, which shifted the MATERIAL chunk
+by one byte per affected material.
+---
+ src/Material.cc | 26 ++++++++++++++++++++++++--
+ 1 file changed, 24 insertions(+), 2 deletions(-)
+
+diff --git a/src/Material.cc b/src/Material.cc
+index 7b86d5e..28105ba 100644
+--- a/src/Material.cc
++++ b/src/Material.cc
+@@ -6,9 +6,31 @@
+ 
+ #include "Internal.hh"
+ 
++#include <cstring>
+ #include <sstream>
+ 
+ namespace zenkit {
++	// Liczby w tekstowych polach materialu (texScale, texAniMapDir) w oryginalnych plikach maja 8 cyfr znaczacych
++	// i trzycyfrowy wykladnik ("9.9999997e-005"), jak w starym formacie printf. Zwykle %.9g daje inna dlugosc.
++	static void format_zen_float(char* dst, size_t n, float v) {
++		snprintf(dst, n, "%.8g", static_cast<double>(v));
++		char* e = strchr(dst, 'e');
++		if (e && (e[1] == '+' || e[1] == '-') && strlen(e + 2) == 2) {
++			// e-05 -> e-005
++			e[4] = e[3];
++			e[3] = e[2];
++			e[2] = '0';
++			e[5] = '\0';
++		}
++	}
++	static void format_zen_float_pair(char* out, size_t size, float a, float b) {
++		char fa[32];
++		char fb[32];
++		format_zen_float(fa, sizeof fa, a);
++		format_zen_float(fb, sizeof fb, b);
++		snprintf(out, size, "%s %s", fa, fb);
++	}
++
+ 	static constexpr auto MATERIAL_VERSION_G1 = 17408;
+ 	[[maybe_unused]] static constexpr auto MATERIAL_VERSION_G2 = 0x9c03;
+ 
+@@ -89,7 +111,7 @@ namespace zenkit {
+ 		char buf[100];
+ 
+ 		{
+-			snprintf(buf, sizeof buf - 1, "%.9g %.9g", this->texture_scale.x, this->texture_scale.y);
++			format_zen_float_pair(buf, sizeof buf, this->texture_scale.x, this->texture_scale.y);
+ 			w.write_string("texScale", buf);
+ 		}
+ 
+@@ -97,7 +119,7 @@ namespace zenkit {
+ 		w.write_enum("texAniMapMode", static_cast<uint32_t>(this->texture_anim_map_mode));
+ 
+ 		{
+-			snprintf(buf, sizeof buf - 1, "%.9g %.9g", this->texture_anim_map_dir.x, this->texture_anim_map_dir.y);
++			format_zen_float_pair(buf, sizeof buf, this->texture_anim_map_dir.x, this->texture_anim_map_dir.y);
+ 			w.write_string("texAniMapDir", buf);
+ 		}
+ 
+-- 
+2.56.1.windows.2
+

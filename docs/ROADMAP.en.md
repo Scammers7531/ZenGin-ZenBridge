@@ -35,8 +35,8 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 - [~] C3. A reference complete location-editing cycle from image and structured data, verified after save. Stage 1 (2026-12-14): a table, light, sound, start point, trigger and mover (`Prepare-FurnishTest.ps1`); the trigger's `target` is the mover (matches offline after save and reopen); all five keep identifier, type and position after save; in the engine (`Invoke-FurnishEngineCheck.ps1`) each is found by position with the right class; the frame shows the table. Stage 2 (2026-12-14): the spot is chosen from data by `scripts/offline/Find-PlacementSpot.ps1` (grid around the anchor, `model_preview` readiness: 1 of 49 candidates, nearest ready spot); it is the same spot as the earlier manual choice (sparse grid, step 200, one hit). Open: denser grid and judging the spot from the image, linking the trigger in the engine, save and reopen of the whole location in the engine, not only a test copy.
 
 ### D. Geometry and compilation (stage 4)
-- [ ] D1. Repair MeshAndBsp serialisation when the mesh changes.
-- [ ] D2. Explain the ZenKit warning `Mesh … b020` (MATERIAL chunk).
+- [~] D1. Repair MeshAndBsp serialisation when the mesh changes. Writing without a geometry change matches the original in every chunk length and block size, passes BIN_SAFE and opens in the engine (CHANGELOG 2026-12-14). Open: re-serialising an edited geometry; padding in `Date` (0xB000) and lightmap texture order (0xB026) differ.
+- [~] D2. Explain the ZenKit warning `Mesh … b020` (MATERIAL chunk). Cause found and patched (patches 0008 and 0010). Open: confirm the warning disappears in zkprobe with the current patch set.
 - [ ] D3. World, BSP and lighting compilation through the original ZenGin functions.
 
 ### E. Closing stage 1 and portability (stages 1, 5)

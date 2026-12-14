@@ -6,6 +6,18 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-14 — D1: MeshAndBsp serialisation matches the original (ZenKit patches 0008–0011)
+- Causes of the differences in the ZenKit writer, each in a separate patch in `patches/zenkit/`:
+  - 0008: the `date` and `user` header lines were also written into world archives (`saveGame 0`), and the `objects` field was one character too wide. That changed the length of the MATERIAL chunk (0xB020).
+  - 0009: the text fields `texScale` and `texAniMapDir` now use the original format (8 significant digits, three-digit exponent, e.g. `9.9999997e-005`).
+  - 0010: for G2 the reader expects an `alpha_test` byte after the MATERIAL sub-archive, which the writer did not write. This caused the `Mesh … b020` warning (D2).
+  - 0011: the HEADER field of the BSP tree (an ushort ZenKit does not name) was always written as 2, while the original has 3. The engine did not open the world with 2. The value read from the file is now kept.
+- Test `scripts/offline/Invoke-MeshSaveTest.ps1 -KeepOutput` (OLDWORLD, geometry unchanged, with `allow_mesh_reserialization`): save differences 0, BIN_SAFE validation POPRAWNY. All MeshAndBsp chunk lengths and the block size (12,848,028 B) match the original. The MATERIAL chunk (0xB020) is identical byte for byte. The BSP part after the mesh is identical, except for the tree header, which is now kept.
+- Remaining byte differences do not change lengths and do not block loading: padding in the date field of 0xB000 (the original holds a value from memory, ZenKit writes zero) and the order of lightmap textures in 0xB026 (ZenKit writes them from an `unordered_map`). An attempt to write them in first-use order did not match the original, so it was reverted.
+- Engine: `scripts/native/Invoke-EngineOpenCheck.ps1`. The original opens. The ZenKit save opens without errors in the plugin log and gives a preview with 1101 objects. The object count in the preview varies between runs even for the original (1100 and 1101), so it depends on the frame. Before patch 0011 the engine did not open the save; a hybrid test (original with its MeshAndBsp block replaced) confirmed this.
+- To consider: the outer header of an offline save contains the date and the system user name (as the original save format does). The files are local only, but this should be limited before a world is shared.
+- Not done: editing geometry with re-serialisation, confirming the warning disappears in zkprobe with the current patch set, BSP and lightmap compilation through native ZenGin functions (D3).
+
 ### 2026-12-14 — A2: stable identifiers analysis (read from headers, no writes)
 - `zCVob::vobID` is a runtime counter: `ResetIDCtr()` and `GetNextFreeVobID()` (`reference/.../zVob.h`). It is not part of the world save, so it cannot be a stable ID across save and reopen (consistent with the ID changes between saves in CHANGELOG 2026-12-13).
 - Conclusion: a stable ID needs a persisted field. Candidates: `presetName` (saved in the .ZEN, but it has meaning to the engine, so behaviour may change) or a helper table tied to the object. A design decision is needed before implementation; without it A2 stays open.

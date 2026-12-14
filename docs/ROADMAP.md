@@ -35,8 +35,8 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 - [~] C3. Przykładowy kompletny cykl edycji lokacji na podstawie obrazu i danych strukturalnych, z weryfikacją po zapisie. Etap 1 (2026-12-14): stół, światło, dźwięk, punkt startowy, wyzwalacz i mover (`Prepare-FurnishTest.ps1`); `target` wyzwalacza = mover (offline po zapisie zgodne); po zapisie wszystkie pięć zachowuje identyfikator, typ i pozycję; w silniku (`Invoke-FurnishEngineCheck.ps1`) każdy znaleziony po pozycji z właściwą klasą; zrzut pokazuje stół. Etap 2 (2026-12-14): miejsce wybiera skrypt z danych (`scripts/offline/Find-PlacementSpot.ps1`: siatka wokół kotwicy, `model_preview` gotowość 1/49 kandydatów, najbliższe gotowe miejsce); wynik to to samo miejsce co ręczny wybór (rzadka siatka, krok 200, jedno trafienie). Otwarte: gęstsza siatka i ocena miejsca z obrazu, powiązanie wyzwalacza w silniku, zapis i ponowne otwarcie całej lokacji w silniku, nie tylko kopii testowej.
 
 ### D. Geometria i kompilacja (etap 4)
-- [ ] D1. Naprawa serializacji MeshAndBsp przy zmienionej siatce.
-- [ ] D2. Wyjaśnienie ostrzeżenia ZenKit `Mesh … b020` (chunk MATERIAL).
+- [~] D1. Naprawa serializacji MeshAndBsp przy zmienionej siatce. Zapis bez zmiany geometrii jest zgodny z oryginałem co do długości wszystkich chunków i rozmiaru bloku, przechodzi BIN_SAFE i otwiera się w silniku (CHANGELOG 2026-12-14). Otwarte: edycja samej geometrii z ponowną serializacją; różnice padding w `Date` (0xB000) i kolejność tekstur lightmap (0xB026).
+- [~] D2. Wyjaśnienie ostrzeżenia ZenKit `Mesh … b020` (chunk MATERIAL). Przyczyna znaleziona i załatana (łatki 0008 i 0010). Otwarte: potwierdzenie, że ostrzeżenie znika w zkprobe z aktualnym zestawem łatek.
 - [ ] D3. Kompilacja świata, BSP i oświetlenia przez oryginalne funkcje ZenGin.
 
 ### E. Domknięcie etapu 1 i przenośność (etap 1, 5)
