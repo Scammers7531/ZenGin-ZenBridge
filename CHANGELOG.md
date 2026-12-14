@@ -80,6 +80,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Nie sprawdzono: hierarchia i zmiana rodzica po ponownym otwarciu; zgodność z natywnym silnikiem (tabela jest tylko po stronie offline).
 - Źródło pozostaje bez zmian: świat bez tabeli działa jak dotąd (brak tabeli = brak dopasowania).
 
+### 2026-12-14 — zmiana modelu istniejącego obiektu (korekta)
+- **Korekta:** wcześniejsze wpisy mówiły, że zmiana modelu istniejącego obiektu nie jest możliwa („brak komendy w API"). To był błąd: `set_property` z polem `visual` już istnieje (`world_session.cc`, obsługa `visual`).
+- Test `scripts/native/Invoke-VisualSetTest.ps1` (wynik `build/visual-change/20261214-110249`): obiekt dodany z `ITPO_HEALTH_01.3DS`, potem `set_property visual` na `CHESTBIG_NW_RICH_LOCKED.MDS`, zapis (differences 0), ponowne otwarcie w nowym procesie silnika: `vob_info` zgłasza nowy model, `show_visual` true. Zgodne offline i w silniku.
+- Nie sprawdzono: zmiany modelu obiektu oryginalnego świata (nie dodanego w sesji) i kolizji po zmianie modelu.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

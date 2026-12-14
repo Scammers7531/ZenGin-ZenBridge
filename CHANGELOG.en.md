@@ -80,6 +80,11 @@ No release has been published yet.
 - Not checked: hierarchy and reparenting after reopening; compatibility with the native engine (the table exists only on the offline side).
 - The source stays unchanged: a world without a table works as before (no table = no matching).
 
+### 2026-12-14 — changing the model of an existing object (correction)
+- **Correction:** earlier entries said that changing the model of an existing object is not possible ("no command in the API"). That was wrong: `set_property` with field `visual` already exists (`world_session.cc`, the `visual` branch).
+- Test `scripts/native/Invoke-VisualSetTest.ps1` (result `build/visual-change/20261214-110249`): an object added with `ITPO_HEALTH_01.3DS`, then `set_property visual` to `CHESTBIG_NW_RICH_LOCKED.MDS`, save (differences 0), reopened in a new engine process: `vob_info` reports the new model, `show_visual` true. Match offline and in the engine.
+- Not checked: changing the model of an object from the original world (not added in the session), and collisions after a model change.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
