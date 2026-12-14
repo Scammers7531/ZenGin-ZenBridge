@@ -8,7 +8,6 @@ param(
     [string]$Name = 'BAU_901_BAUER',
     [string]$SpawnInstance = 'BAU_901_BAUER',
     [string]$SpawnWaypoint = 'TOT',
-    [double[]]$Distances = @(300, 600),
     [int]$StartTimeoutSec = 900,
     [int]$CommandTimeoutSec = 180
 )
@@ -54,6 +53,7 @@ function Send-Engine {
 
 Copy-Item -LiteralPath $pluginBuilt -Destination $pluginInstalled -Force
 $inv = [Globalization.CultureInfo]::InvariantCulture
+$Distances = @(200.0, 400.0, 500.0)
 function F([double]$v) { return $v.ToString('0.######', $inv) }
 $res = [ordered]@{ world = $World; name = $Name; runs = @() }
 $gp = $null

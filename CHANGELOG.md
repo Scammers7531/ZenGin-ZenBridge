@@ -184,6 +184,10 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Przyczyna poprzednich pustych kadrów: kamera stała w miejscu bez renderowanej geometrii (skrzynia w innym obszarze świata). Test ustawia teraz NPC przy `TOT` tą samą ścieżką co działający test NPC (`hero_teleport`, `npc_spawn`), potem `cam_near`.
 - `build/cam-near/20261214-132708/camnear_300.png`: tunel, NPC (i gracz przy tym samym waypoincie) w środku kadru. `camnear_600.png`: kamera poza jaskinią, NPC poza kadrem. Test `Invoke-CamNearTest.ps1` nadal nie ocenia obrazu automatycznie (`visual_verified` = false).
 
+### 2026-12-14 — A4: granica odległości kamery w jaskini
+- `build/cam-near/20261214-133326`: 200, 400, 500 jednostek (NPC przy `TOT`). 400: NPC w tunelu, blisko środka. 500: kamera poza jaskinią (ten sam kadr co 600 w `build/cam-near/20261214-132708`).
+- Test: lista odległości ustawiona w skrypcie (przekazanie listy przez `-File` zamieniało ją w jedną liczbę). Parametr tekstowy też nie działał; do poprawy.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
