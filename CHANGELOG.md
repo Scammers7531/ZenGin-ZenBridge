@@ -65,6 +65,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Nie sprawdzono wizualnie (zrzut ekranu). Brak: wzrokowa weryfikacja lokacji, oświetlenia i wyboru miejsca na podstawie obrazu.
 
 
+### 2026-12-14 — urządzanie lokacji: weryfikacja wizualna (zrzut z silnika)
+- `scripts/native/Invoke-FurnishShot.ps1`, wynik `build/furnish/shot-20261214-021918`: po otwarciu `S3_FURN.ZEN` w silniku (po `screen_clear` i `freeze_world on`, bez menu) ujęcie od południowego zachodu pokazuje skrzynię z modelem `CHESTBIG_NW_RICH_LOCKED.MDS` stojącą na podłożu. Zgodne z zapisem.
+- Ujęcie od północnego wschodu pokazuje niebo: skrzyni nie widać, mimo że `project` podaje ją w kadrze. Projekcja nie uwzględnia zasłaniania, co potwierdza otwarty problem widoczności (A3). Zrzut tego ujęcia nie dowodzi obecności skrzyni.
+- Poprzednie przebiegi (`shot-20261214-021522`, `shot-20261214-021736`) pokazywały menu główne lub kamerę nieustawioną; nie są dowodem. Brak `cam_own` i `screen_clear` w pierwszych wersjach skryptu.
+- Ciemna skrzynia po lewej na zrzucie prawdopodobnie to oryginalny `NW_GOLEMCHEST` w pobliżu, nie dodany obiekt. Nie zweryfikowano tego (brak identyfikatora w kadrze).
+
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

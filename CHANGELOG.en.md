@@ -65,6 +65,13 @@ No release has been published yet.
 - Not checked visually (screenshot). Missing: visual check of the location, the light and the choice of place from the image.
 
 
+### 2026-12-14 — furnishing a location: visual check (engine screenshot)
+- `scripts/native/Invoke-FurnishShot.ps1`, result `build/furnish/shot-20261214-021918`: after opening `S3_FURN.ZEN` in the engine (after `screen_clear` and `freeze_world on`, no menu), the south-west view shows the chest with model `CHESTBIG_NW_RICH_LOCKED.MDS` standing on the ground. Matches the save.
+- The north-east view shows sky: the chest is not visible, although `project` places it in the frame. Projection does not account for occlusion, which confirms the open visibility problem (A3). The screenshot of this view does not show the chest.
+- Earlier runs (`shot-20261214-021522`, `shot-20261214-021736`) showed the main menu or an unset camera; they are not evidence. The first script versions lacked `cam_own` and `screen_clear`.
+- The dark chest on the left of the screenshot is probably the original `NW_GOLEMCHEST` nearby, not the added object. Not verified (no identifier in the frame).
+
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
