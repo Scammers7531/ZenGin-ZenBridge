@@ -29,6 +29,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Mover (`EVT_XARDAS_SECRET_01`): tylko odczyt stanu (keyframes 2, move_speed 0,05). Brak pola w list_properties, więc bez werdyktu.
 
 
+### 2026-12-14 — B11: dźwięk, źródło rozbieżności
+- `sound_state` czyta pola `soundRadius` i `soundVolume` z obiektu w silniku (kod pluginu, bez błędu odczytu). Archiwum silnika (`vob_archive OW_CROW` na kopii źródła, `build/points45/sound-archive`) pokazuje `sndVolume=100` i `sndRadius=2500`. Są więc zgodne z odczytem, a nie z plikiem.
+- Plik źródłowy (odczyt offline, `list_properties`): `radius=3000`, `volume=80`. Zapis testowy: `radius=1234.5`, `volume=0.37` (potwierdzony offline po zapisie).
+- Wniosek: silnik nie wczytuje `sndRadius`/`sndVolume` z pliku świata dla tego VObu. Zapis offline jest poprawny, ale nie wpływa na stan w silniku. To ograniczenie silnika lub zapisu archiwum, nie błąd pluginu. Nie ustalono, czy dotyczy wszystkich VObów dźwiękowych. Do sprawdzenia: inny VOb dźwiękowy i zmiana na wartość skrajną.
+
+
 ### 2026-12-14 — B1 z obiektem dynamicznym w kadrze (nierozstrzygnięte)
 - `scripts/native/Invoke-LightItemTest.ps1`: zapisy `base` i `mod` (światło vob:233 z `on=false`), kamera 400 j. przed `ITPO_HEALTH_01` (vob:1086, oCItem, 275 j. od światła). Obiekt w kadrze, rzut (800,450) w 1600×900, głębia 412 j. Wynik: `build/light-item/20261214-005526`.
 - Pomiar (jasność, średnio na pikselach 1440×900, okno ±80 px wokół obiektu): base_a 17,26; base_b 17,43; mod_a 18,96; mod_b 16,38. Różnica base vs mod (+0,32) jest mniejsza niż rozrzut między dwoma zrzutami tego samego zapisu `mod` (2,6). Obszary kontrolne i cały kadr zmieniają się o 0,1–0,3.

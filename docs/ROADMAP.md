@@ -27,7 +27,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 - [x] B8. Obracanie obiektu i orientacja w silniku (etap 2, punkt 1) — `rotate_object` offline (90° wokół Y) zgodne z `trafoOSToWSRot` z archiwum silnika (różnica 0; `Invoke-RotationFunctionalTest.ps1`; CHANGELOG 2026-12-13).
 - [~] B9. Hierarchia VObów (etap 2, punkt 2) — w silniku potwierdzone: przepięcie jednego dziecka (rodzic i pozycja), kopia poddrzewa (korzeń), prefabrykat (korzeń i zasięg). Otwarte: pozycja dzieci w silniku, poddrzewa z wieloma dziećmi.
 - [~] B10. Strefy (etap 2, punkt 3) — `zCZoneZFog` `range_center`: zapis offline i odczyt w silniku (`fogRangeCenter`); zmiana zasięgu zmienia jasność kadru o 4,7 poziomu (szum pomijalny), kierunek do wyjaśnienia. `oCZoneMusic` (vob:46) i `zCZoneVobFarPlane` (vob:1687): wartości zgodne offline i w silniku; efekt na obraz nieoceniany. Otwarte: semantyka `range_center`.
-- [~] B11. Punkty 4–5 natywnie (2026-12-14): trigger i PFX zgodne z zapisem; dźwięk `sound_state` nie zwraca zapisanego promienia i głośności (2500/100 dla zapisu i źródła). Otwarte: pole czytane przez `sound_state` (CHANGELOG 2026-12-14).
+- [~] B11. Punkty 4–5 natywnie (2026-12-14): trigger i PFX zgodne z zapisem. Dźwięk: silnik nie wczytuje `sndRadius`/`sndVolume` z pliku dla `OW_CROW` (2500/100 w silniku, 3000/80 w pliku; archiwum silnika potwierdza). Otwarte: czy dotyczy wszystkich VObów dźwiękowych (CHANGELOG 2026-12-14).
 
 ### C. Praktyczny interfejs dla agentów (etap 5)
 - [ ] C1. Ujednolicenie obsługi backendu offline i natywnego za jednym interfejsem.

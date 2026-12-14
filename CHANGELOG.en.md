@@ -29,6 +29,12 @@ No release has been published yet.
 - Mover (`EVT_XARDAS_SECRET_01`): state read only (keyframes 2, move_speed 0.05). No field in list_properties, so no verdict.
 
 
+### 2026-12-14 — B11: sound, source of the mismatch
+- `sound_state` reads the `soundRadius` and `soundVolume` fields of the engine object (plugin code, no read error). The engine archive (`vob_archive OW_CROW` on the source copy, `build/points45/sound-archive`) shows `sndVolume=100` and `sndRadius=2500`. So the readback matches the engine state, not the file.
+- Source file (offline read, `list_properties`): `radius=3000`, `volume=80`. Test save: `radius=1234.5`, `volume=0.37` (confirmed offline after the write).
+- Conclusion: the engine does not load `sndRadius`/`sndVolume` from the world file for this VOb. The offline write is correct but does not affect the engine state. This is an engine or archive-load limitation, not a plugin bug. Not established whether it applies to all sound VObs. To check: another sound VOb and an extreme value.
+
+
 ### 2026-12-14 — B1 with a dynamic object in frame (unresolved)
 - `scripts/native/Invoke-LightItemTest.ps1`: `base` and `mod` saves (light vob:233 with `on=false`), camera 400 units before `ITPO_HEALTH_01` (vob:1086, oCItem, 275 units from the light). Object in frame, projection (800,450) in 1600×900, depth 412. Result: `build/light-item/20261214-005526`.
 - Measurement (brightness, mean over pixels at 1440×900, ±80 px window around the object): base_a 17.26; base_b 17.43; mod_a 18.96; mod_b 16.38. The base vs mod difference (+0.32) is smaller than the spread between two shots of the same `mod` save (2.6). Control regions and the whole frame change by 0.1–0.3.

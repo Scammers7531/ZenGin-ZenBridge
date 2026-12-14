@@ -27,7 +27,7 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 - [x] B8. Object rotation and orientation in the engine (stage 2, point 1) — offline `rotate_object` (90° around Y) matches the `trafoOSToWSRot` read from the engine archive (difference 0; `Invoke-RotationFunctionalTest.ps1`; CHANGELOG 2026-12-13).
 - [~] B9. VOb hierarchy (stage 2, point 2) — confirmed in the engine: reparenting of one child (parent and position), subtree copy (root), prefab (root and range). Open: child positions in the engine, subtrees with several children.
 - [~] B10. Zones (stage 2, point 3) — `zCZoneZFog` `range_center`: written offline and read in the engine (`fogRangeCenter`); changing the range changes the frame luminance by 4.7 levels (noise negligible), direction to be explained. `oCZoneMusic` (vob:46) and `zCZoneVobFarPlane` (vob:1687): values match offline and in the engine; image effect not assessed. Open: the meaning of `range_center`.
-- [~] B11. Points 4–5 in the engine (2026-12-14): trigger and PFX match the write; `sound_state` does not return the written radius and volume (2500/100 for both the save and the source). Open: which field `sound_state` reads (CHANGELOG 2026-12-14).
+- [~] B11. Points 4–5 in the engine (2026-12-14): trigger and PFX match the write. Sound: the engine does not load `sndRadius`/`sndVolume` from the file for `OW_CROW` (2500/100 in the engine, 3000/80 in the file; the engine archive confirms). Open: whether this applies to all sound VObs (CHANGELOG 2026-12-14).
 
 ### C. Practical agent interface (stage 5)
 - [ ] C1. One interface unifying the offline and native backends.
