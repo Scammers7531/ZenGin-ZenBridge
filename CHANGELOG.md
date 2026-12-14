@@ -29,6 +29,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Mover (`EVT_XARDAS_SECRET_01`): tylko odczyt stanu (keyframes 2, move_speed 0,05). Brak pola w list_properties, więc bez werdyktu.
 
 
+### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
+- `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
+- Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
+- Wniosek: silnik nie czyta `sndRadius`/`sndVolume` z pliku dla OW_CROW. Wartość w silniku nie zależy od zapisanej. Zapis offline jest poprawny, ale na stan w silniku nie wpływa. To ograniczenie silnika lub jego wczytywania, nie błąd odczytu offline. Nie sprawdzono innych VObów dźwiękowych poza MYSTERY_01 (800/130 w silniku, 2000/60 w pliku).
+
+
 ### 2026-12-14 — B11: drugi VOb dźwiękowy (MYSTERY_01)
 - `Invoke-SoundArchiveCheck.ps1 -Sound MYSTERY_01` na niezmienionej kopii NEWWORLD. Plik (odczyt offline): radius 2000, volume 60. Silnik (`sound_state` i archiwum `vob_archive`): radius 800, volume 130.
 - Wynik: dla obu sprawdzonych VObów wartości silnika różnią się od odczytu offline (OW_CROW: 2500/100 vs 3000/80; MYSTERY_01: 800/130 vs 2000/60). Różnice nie są stałą wartością domyślną, więc nie wygląda to na brak wczytania.

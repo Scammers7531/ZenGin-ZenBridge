@@ -29,6 +29,12 @@ No release has been published yet.
 - Mover (`EVT_XARDAS_SECRET_01`): state read only (keyframes 2, move_speed 0.05). No field in list_properties, so no verdict.
 
 
+### 2026-12-14 — B11: extreme-value test (OW_CROW)
+- `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
+- Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
+- Conclusion: the engine does not read `sndRadius`/`sndVolume` from the file for OW_CROW. The engine value does not depend on the saved value. The offline write is correct but has no effect on the engine state. This is an engine or loader limitation, not an offline read error. Other sound VObs were not tested beyond MYSTERY_01 (800/130 in the engine, 2000/60 in the file).
+
+
 ### 2026-12-14 — B11: second sound VOb (MYSTERY_01)
 - `Invoke-SoundArchiveCheck.ps1 -Sound MYSTERY_01` on the unchanged NEWWORLD copy. File (offline read): radius 2000, volume 60. Engine (`sound_state` and the `vob_archive` text): radius 800, volume 130.
 - Result: for both VObs checked, the engine values differ from the offline read (OW_CROW: 2500/100 vs 3000/80; MYSTERY_01: 800/130 vs 2000/60). The differences are not a constant default, so this does not look like missing loading.
