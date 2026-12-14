@@ -29,6 +29,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Mover (`EVT_XARDAS_SECRET_01`): tylko odczyt stanu (keyframes 2, move_speed 0,05). Brak pola w list_properties, więc bez werdyktu.
 
 
+### 2026-12-14 — etap 3: cykl edycji (dodanie, przesunięcie, waypoint, usunięcie, zapis, ponowne otwarcie)
+- `scripts/native/Invoke-Stage3CycleTest.ps1`, wynik `build/stage3-cycle/20261214-014317`: jeden zapis offline (differences 0, mesh_preserved true). Dodany `ZB_CYC_ADD` przesunięty na (30120, 5260, −15620), po ponownym otwarciu w nowym procesie silnika `vob_info` zgadza się z zapisem. Usunięty `ITPO_HEALTH_01` (vob:1086): liczba obiektów o tej nazwie spada z 28 do 27, brak obiektu na jego pozycji. Waypoint `ZB_WP_CYC` obecny w silniku.
+- Błąd w pierwszych próbach: ID obiektu z sesji edycji nie przeżywa zapisu (`unknown_object` przy ponownym odczycie offline). Potwierdza problem A2. Odczyt po nazwie działa.
+- Obserwacja: `waypoint_info` w silniku podaje wysokość 5198,2 dla waypointu zapisanego na 5260 (offline odczytuje 5260). Silnik prawdopodobnie przesuwa waypoint na podłoże przy wczytaniu. Do sprawdzenia w kontekście eksperymentu waypoint-height.
+- Nie sprawdzono w silniku: usunięcie przez `vob_info` (nazwa nie jest unikalna), model wizualny, połączenia WayNetu.
+
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
