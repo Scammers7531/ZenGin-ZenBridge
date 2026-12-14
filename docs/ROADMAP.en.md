@@ -37,6 +37,7 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 ### D. Geometry and compilation (stage 4)
 - [~] D1. Repair MeshAndBsp serialisation when the mesh changes. Writing without a geometry change matches the original in every chunk length and block size, passes BIN_SAFE and opens in the engine (CHANGELOG 2026-12-14). Open: re-serialising an edited geometry; padding in `Date` (0xB000) and lightmap texture order (0xB026) differ.
 - [~] D2. Explain the ZenKit warning `Mesh … b020` (MATERIAL chunk). Cause found and patched (patches 0008 and 0010). Open: confirm the warning disappears in zkprobe with the current patch set.
+- [~] D3. Compile world, BSP and lighting through the original ZenGin functions. The native command `compile_world [indoor|outdoor] [lightmaps|vertex|none]` calls `zCWorld::CompileWorld` and the lighting pass in one step (CHANGELOG 2026-12-14). Open: rendering after the compile and `save_world_compiled` crash the engine. Ruled out: the lighting pass alone, camera re-initialisation, disabling NPC AI and spawning. To check: `UpdateVobTreeBspDependencies` (a protected method, needs an access workaround), the binary save mode, re-linking VObs to the BSP sectors.
 - [ ] D3. World, BSP and lighting compilation through the original ZenGin functions.
 
 ### E. Closing stage 1 and portability (stages 1, 5)

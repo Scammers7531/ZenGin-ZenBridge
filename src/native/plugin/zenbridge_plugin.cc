@@ -485,6 +485,79 @@ void ProcessCommandOnEngineThread() {
                     "{\"ok\":true,\"command\":\"save_world_nohero\",\"file\":\"%s\",\"camera_removed\":%s,\"hero_removed\":%s}",
                     name.c_str(), removedCam ? "true" : "false", removedHero ? "true" : "false");
     }
+  } else if (cmd.rfind("compile_world", 0) == 0) {
+    // compile_world [indoor|outdoor] : zCWorld::CompileWorld with the engine's BSP build, as SpacerNET_Union
+    // DoCompileWorld (World.cpp): the static world is disposed first, then the BSP tree and sectors are built
+    // from the loaded polygons. Radius and build options as in SpacerNET (value 1.0, no polygon list).
+    zCWorld* world = ogame ? ogame->GetWorld() : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"compile_world\",\"error\":\"no_world\"}");
+    } else {
+      const bool outdoor = cmd.find("outdoor") != std::string::npos;
+      // As SpacerNET WorldAfterLoad: NPC AI and spawning are off while the static world is rebuilt.
+      AppendLog("zenbridge-native: compile_world npc ai off");
+      oCNpc::SetNpcAIDisabled(TRUE);
+      if (oCSpawnManager* sm = ogame->GetSpawnManager()) sm->SetSpawningEnabled(FALSE);
+      AppendLog("zenbridge-native: compile_world dispose");
+      world->DisposeStaticWorld();
+      AppendLog("zenbridge-native: compile_world compile enter");
+      world->CompileWorld(outdoor ? zBSP_MODE_OUTDOOR : zBSP_MODE_INDOOR, 1.0f, FALSE, 0, nullptr);
+      AppendLog("zenbridge-native: compile_world compile exit");
+      // SpacerNET DoCompileWorld is followed by DoCompileLight in the same step, before any frame renders the
+      // static world. Rendering a compiled world without the lighting pass crashes the engine, so the light pass
+      // runs here too: lightmaps (default), vertex, or none.
+      const bool lightNone = cmd.find("none") != std::string::npos;
+      const bool lightVertex = !lightNone && cmd.find("vertex") != std::string::npos;
+      if (!lightNone) {
+        if (!lightVertex) world->worldRenderMode = zWLD_RENDER_MODE_LIGHTMAPS;
+        AppendLog("zenbridge-native: compile_world light enter");
+        world->GenerateStaticWorldLighting(lightVertex ? zCWorld::zWLD_LIGHT_VERTLIGHT_ONLY : zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_LOW_QUAL, nullptr);
+        AppendLog("zenbridge-native: compile_world light exit");
+      }
+      // SpacerNET WorldAfterLoad re-initialises the editor camera; the camera caches sector data of the
+      // static world that DisposeStaticWorld invalidated.
+      AppendLog("zenbridge-native: compile_world cam init enter");
+      ogame->CamInit();
+      AppendLog("zenbridge-native: compile_world cam init exit");
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"compile_world\",\"mode\":\"%s\",\"light\":\"%s\",\"compiled\":%d}",
+                    outdoor ? "outdoor" : "indoor", lightNone ? "none" : (lightVertex ? "vertex" : "lightmaps"), world->compiled);
+    }
+  } else if (cmd.rfind("compile_light", 0) == 0) {
+    // compile_light : engine static lighting over the whole compiled world (lightmaps, low quality), as
+    // SpacerNET_Union DoCompileLight with no light bbox. Needs a compiled world (compile_world first).
+    // compile_light [vertex] : "vertex" builds vertex lighting only (no lightmap textures).
+    zCWorld* world = ogame ? ogame->GetWorld() : nullptr;
+    if (!world || !world->compiled) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"compile_light\",\"error\":\"world_not_compiled\"}");
+    } else {
+      const bool vertexOnly = cmd.find("vertex") != std::string::npos;
+      AppendLog(vertexOnly ? "zenbridge-native: compile_light vertex enter" : "zenbridge-native: compile_light lightmaps enter");
+      if (!vertexOnly) world->worldRenderMode = zWLD_RENDER_MODE_LIGHTMAPS;
+      AppendLog("zenbridge-native: compile_light before GenerateStaticWorldLighting");
+      world->GenerateStaticWorldLighting(vertexOnly ? zCWorld::zWLD_LIGHT_VERTLIGHT_ONLY : zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_LOW_QUAL, nullptr);
+      AppendLog("zenbridge-native: compile_light after GenerateStaticWorldLighting");
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"compile_light\",\"compiled\":%d,\"vertex_only\":%s}", world->compiled, vertexOnly ? "true" : "false");
+    }
+  } else if (cmd.rfind("save_world_compiled ", 0) == 0) {
+    // save_world_compiled <name.ZEN> : saves the loaded world with compiled BSP and lighting (zWLD_SAVE_EDITOR_COMPILED),
+    // the same way as save_world but compiled. The name must be new; the caller checks the result.
+    const std::string name = cmd.substr(20);
+    if (!ogame || name.empty() || name.find_first_of("\\/:") != std::string::npos || name.find("..") != std::string::npos) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"save_world_compiled\",\"error\":\"bad_name\"}");
+    } else {
+      zCVob* camVob = ogame->GetCamera() ? ogame->GetCamera()->connectedVob : nullptr;
+      zCWorld* home = camVob ? camVob->GetHomeWorld() : nullptr;
+      const bool removedCam = (camVob && home);
+      if (removedCam) home->RemoveVob(camVob);
+      zoptions->ChangeDir(DIR_WORLD);
+      zSTRING target(name.c_str());
+      ogame->SaveWorld(target, zCWorld::zWLD_SAVE_EDITOR_COMPILED, 0, 0);
+      if (removedCam) ogame->GetWorld()->AddVob(camVob);
+      std::snprintf(resp, sizeof(resp),
+                    "{\"ok\":true,\"command\":\"save_world_compiled\",\"file\":\"%s\",\"camera_vob_removed\":%s}",
+                    name.c_str(), removedCam ? "true" : "false");
+    }
   } else if (cmd.rfind("save_world ", 0) == 0) {
     // save_world <name.ZEN> : saves the loaded world as an uncompiled ZEN into the world directory
     // with the engine's oCGame::SaveWorld (zWLD_SAVE_EDITOR_UNCOMPILED), as SpacerNET_Union does

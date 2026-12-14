@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-14 — D3: BSP and lighting compile in the engine (in progress, crash on render)
+- Native command `compile_world [indoor|outdoor] [lightmaps|vertex|none]` (`src/native/plugin/zenbridge_plugin.cc`) calls `zCWorld::CompileWorld` from the Gothic II Addon headers (as `DoCompileWorld` in SpacerNET) and then the static lighting (`GenerateStaticWorldLighting`, as `DoCompileLight`). Both steps are in one command, because rendering a compiled world without the lighting pass also crashes the engine.
+- Test `scripts/native/Invoke-CompileWorldTest.ps1` (a copy of OLDWORLD, source not changed): `open`, `compile_world`, `save_world_compiled`, screenshot. Result: `compile_world` returns `compiled 1`, but the engine exits on the first render after the compile and on `save_world_compiled`.
+- Ruled out: the lighting pass alone (the crash also happens without it), camera re-initialisation (`CamInit`), disabling NPC AI and spawning (as in `WorldAfterLoad`).
+- To check: `zCWorld::UpdateVobTreeBspDependencies` (a protected method, needs an access workaround), the binary save mode (SpacerNET also uses `zWLD_SAVE_EDITOR_COMPILED` with other flags), re-linking VObs to the BSP sectors after `DisposeStaticWorld`.
+- The plugin code has log lines (`compile_world ... enter/exit`) to locate the crash. The commands are opt-in and do not change other commands.
+
 ### 2026-12-14 — D1: MeshAndBsp serialisation matches the original (ZenKit patches 0008–0011)
 - Causes of the differences in the ZenKit writer, each in a separate patch in `patches/zenkit/`:
   - 0008: the `date` and `user` header lines were also written into world archives (`saveGame 0`), and the `objects` field was one character too wide. That changed the length of the MATERIAL chunk (0xB020).

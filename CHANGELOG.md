@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-14 — D3: kompilacja BSP i oświetlenia w silniku (w toku, awaria przy renderze)
+- Komenda natywna `compile_world [indoor|outdoor] [lightmaps|vertex|none]` (`src/native/plugin/zenbridge_plugin.cc`) wywołuje `zCWorld::CompileWorld` z nagłówków Gothic II Addon (jak `DoCompileWorld` w SpacerNET) i od razu oświetlenie statyczne (`GenerateStaticWorldLighting`, jak `DoCompileLight`). Oba kroki w jednej komendzie, bo renderowanie świata skompilowanego bez oświetlenia też powoduje awarię.
+- Test `scripts/native/Invoke-CompileWorldTest.ps1` (kopia OLDWORLD, bez zmiany źródła): `open`, `compile_world`, `save_world_compiled`, zrzut. Wynik: `compile_world` zwraca `compiled 1`, ale silnik kończy działanie przy pierwszym renderze po kompilacji i przy `save_world_compiled`.
+- Wykluczone: samo oświetlenie (crash jest także bez niego), odświeżenie kamery (`CamInit`), wyłączenie AI NPC i spawnu (jak w `WorldAfterLoad`).
+- Do sprawdzenia: `zCWorld::UpdateVobTreeBspDependencies` (metoda chroniona, wymaga obejścia dostępu), tryb zapisu binarnego (SpacerNET używa też `zWLD_SAVE_EDITOR_COMPILED` z innymi flagami), przepięcie VObów do sektorów BSP po `DisposeStaticWorld`.
+- Kod wtyczki zawiera wpisy do logu (`compile_world ... enter/exit`), żeby lokalizować awarię. Komendy są opt-in i nie zmieniają zachowania innych poleceń.
+
 ### 2026-12-14 — D1: serializacja MeshAndBsp zgodna z oryginałem (łatki ZenKit 0008–0011)
 - Przyczyny różnic w zapisie ZenKit, każda w osobnej łatce w `patches/zenkit/`:
   - 0008: nagłówki `date` i `user` były zapisywane także w archiwach świata (`saveGame 0`), a pole `objects` miało o jeden znak za dużo. Zmieniało to długość chunka MATERIAL (0xB020).

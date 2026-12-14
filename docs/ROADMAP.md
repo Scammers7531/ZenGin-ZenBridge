@@ -37,7 +37,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 ### D. Geometria i kompilacja (etap 4)
 - [~] D1. Naprawa serializacji MeshAndBsp przy zmienionej siatce. Zapis bez zmiany geometrii jest zgodny z oryginałem co do długości wszystkich chunków i rozmiaru bloku, przechodzi BIN_SAFE i otwiera się w silniku (CHANGELOG 2026-12-14). Otwarte: edycja samej geometrii z ponowną serializacją; różnice padding w `Date` (0xB000) i kolejność tekstur lightmap (0xB026).
 - [~] D2. Wyjaśnienie ostrzeżenia ZenKit `Mesh … b020` (chunk MATERIAL). Przyczyna znaleziona i załatana (łatki 0008 i 0010). Otwarte: potwierdzenie, że ostrzeżenie znika w zkprobe z aktualnym zestawem łatek.
-- [ ] D3. Kompilacja świata, BSP i oświetlenia przez oryginalne funkcje ZenGin.
+- [~] D3. Kompilacja świata, BSP i oświetlenia przez oryginalne funkcje ZenGin. Komenda `compile_world [indoor|outdoor] [lightmaps|vertex|none]` w wtyczce natywnej wywołuje `zCWorld::CompileWorld` i oświetlenie w jednym kroku (CHANGELOG 2026-12-14). Otwarte: render po kompilacji i `save_world_compiled` powodują awarię silnika. Wykluczono: samo oświetlenie, odświeżenie kamery, wyłączenie AI i spawnu. Do sprawdzenia: `UpdateVobTreeBspDependencies` (metoda chroniona, wymaga obejścia dostępu), tryb zapisu binarnego, przepięcie VObów do sektorów BSP.
 
 ### E. Domknięcie etapu 1 i przenośność (etap 1, 5)
 - [x] E1. Ponowny pełny przebieg testów offline po zmianie domyślnego formatu na BIN_SAFE — 99/99, 43 060/43 060 asercji (test statyczny; CHANGELOG 2026-12-13).
