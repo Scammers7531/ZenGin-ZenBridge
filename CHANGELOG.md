@@ -132,6 +132,10 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Wariant `SpawnNpc(oCNpc*, zVEC3, float)` zamiast `InsertNpc`: `vob_info` nadal nie znajduje NPC, pozycja 0,0,0 (`build/npc-spawn/20261214-*`). Pole `inserted` w odpowiedzi jest teraz `-1` (wywołanie void, bez weryfikacji).
 - Wniosek: sam `SpawnNpc` nie wstawia NPC do świata w tym teście. Silnik wstawia NPC z listy spawnu zwykle wtedy, gdy gracz jest w zasięgu; test tego nie zapewnia. Następny krok to sprawdzenie zasięgu i warunków `CheckInsertNpcs`, nie kolejne warianty wywołań.
 
+### 2026-12-14 — B6: czwarta próba (zasięg wstawiania)
+- Duży zasięg wstawiania (`SetInsertRange`), `SetSpawningEnabled(1)` i `SpawnImmediately(1)` przed `SpawnNpc`: NPC nadal nie trafia do świata (`build/npc-spawn/20261214-*`). Zasięg nie wystarcza jako wyjaśnienie. Ustawienia usunięte z komendy, bo zmieniają globalny stan silnika.
+- Otwarte: czy pętla świata wywołuje `CheckInsertNpcs` w tym stanie; wymaga hooka na tę funkcję.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

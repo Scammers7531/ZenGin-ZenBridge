@@ -132,6 +132,10 @@ No release has been published yet.
 - Variant `SpawnNpc(oCNpc*, zVEC3, float)` instead of `InsertNpc`: `vob_info` still does not find the NPC; position 0,0,0 (`build/npc-spawn/20261214-*`). The `inserted` field in the reply is now `-1` (a void call, not verified).
 - Conclusion: `SpawnNpc` alone does not put the NPC into the world in this test. The engine usually inserts spawn-list NPCs when the player is in range; the test does not ensure that. The next step is to check the range and the conditions of `CheckInsertNpcs`, not more call variants.
 
+### 2026-12-14 — B6: fourth attempt (insert range)
+- A large insert range (`SetInsertRange`), `SetSpawningEnabled(1)` and `SpawnImmediately(1)` before `SpawnNpc`: the NPC still does not enter the world (`build/npc-spawn/20261214-*`). The range is not enough to explain it. The settings were removed from the command because they change the engine's global state.
+- Open: whether the world loop calls `CheckInsertNpcs` in this state; needs a hook on that function.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
