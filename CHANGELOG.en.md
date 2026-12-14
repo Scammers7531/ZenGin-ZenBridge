@@ -136,6 +136,12 @@ No release has been published yet.
 - A large insert range (`SetInsertRange`), `SetSpawningEnabled(1)` and `SpawnImmediately(1)` before `SpawnNpc`: the NPC still does not enter the world (`build/npc-spawn/20261214-*`). The range is not enough to explain it. The settings were removed from the command because they change the engine's global state.
 - Open: whether the world loop calls `CheckInsertNpcs` in this state; needs a hook on that function.
 
+### 2026-12-14 — B6: NPC enters the world (position and model not controlled)
+- `spawn_hook` (a hook on `oCSpawnManager::CheckInsertNpcs`): the world loop calls the function (about 100 calls per second in the test; `build/npc-spawn/20261214-*`).
+- `SpawnNpc(index, ...)` does not queue the NPC (`spawn_list` 0 immediately and after 30 s). A manual entry (`InsertInList`) appears in the queue and stays there while the insert range is the default.
+- With `SetInsertRange(1e7)` the engine inserts the NPC: `vob_info` returns `oCNpc` at `[74732.977, 3612.303, -10185.249]`, model `HUMANS.MDS`. Waypoint `TOT` (`[37896.812, 5489.539, 33678.422]`) and the player (`[29912.938, 5246.400, -15710.026]`) are not the insertion point.
+- The range change is global and temporary (to be replaced by the proper path). The model is the default, not the instance `BAU_901_BAUER`'s.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

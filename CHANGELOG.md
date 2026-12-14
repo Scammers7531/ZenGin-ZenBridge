@@ -136,6 +136,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Duży zasięg wstawiania (`SetInsertRange`), `SetSpawningEnabled(1)` i `SpawnImmediately(1)` przed `SpawnNpc`: NPC nadal nie trafia do świata (`build/npc-spawn/20261214-*`). Zasięg nie wystarcza jako wyjaśnienie. Ustawienia usunięte z komendy, bo zmieniają globalny stan silnika.
 - Otwarte: czy pętla świata wywołuje `CheckInsertNpcs` w tym stanie; wymaga hooka na tę funkcję.
 
+### 2026-12-14 — B6: NPC wchodzi do świata (pozycja i model nie są kontrolowane)
+- `spawn_hook` (hook na `oCSpawnManager::CheckInsertNpcs`): pętla świata wywołuje funkcję (ok. 100 wywołań na sekundę w teście; `build/npc-spawn/20261214-*`).
+- `SpawnNpc(index, ...)` nie dodaje NPC do kolejki (`spawn_list` 0 od razu i po 30 s). Ręczny wpis (`InsertInList`) pojawia się w kolejce i zostaje w niej, dopóki zasięg wstawiania jest domyślny.
+- Z zasięgiem `SetInsertRange(1e7)` silnik wstawia NPC: `vob_info` zwraca `oCNpc`, pozycja `[74732.977, 3612.303, -10185.249]`, model `HUMANS.MDS`. Waypoint `TOT` (`[37896.812, 5489.539, 33678.422]`) i gracz (`[29912.938, 5246.400, -15710.026]`) nie są punktem wstawienia.
+- Zmiana zasięgu jest globalna i tymczasowa (do zastąpienia przez właściwą ścieżkę). Model ustawia się domyślny, nie z instancji `BAU_901_BAUER`.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

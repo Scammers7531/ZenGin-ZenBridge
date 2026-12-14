@@ -64,8 +64,10 @@ try {
     $res.engine.open_ok = [bool]$op.ok
     Send-Engine $gp 'suppress_menu on' | Out-Null
     [void](Send-Engine $gp 'screen_clear')
+    $res.engine.spawn_hook_before = Send-Engine $gp 'spawn_hook'
     $sp = Send-Engine $gp "npc_spawn $Instance $Waypoint"
     $res.engine.spawn = $sp
+    $res.engine.spawn_hook_immediate = Send-Engine $gp 'spawn_hook'
     $name = [string]$sp.name
     if ($sp.ok -and $name) {
         # Silnik wstawia NPC z listy spawnu w petli swiata: czekamy, az VOb pojawi sie w drzewie.
@@ -77,6 +79,8 @@ try {
         }
         $res.engine.info = $vi
         $res.engine.wait_seconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
+        $res.engine.spawn_hook_after = Send-Engine $gp 'spawn_hook'
+        $res.engine.hero = Send-Engine $gp 'vob_info PC_HERO'
         $p0 = @($sp.pos | ForEach-Object { [double]$_ })
         [void](Send-Engine $gp 'cam_own')
         $cam = @(($p0[0] + 250), ($p0[1] + 200), ($p0[2] + 250))

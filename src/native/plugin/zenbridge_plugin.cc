@@ -117,6 +117,7 @@ bool g_suppressMenu = false;
 // time-driven updates stop (same mechanism as SpacerNET_Union Spacer_Hooks.cpp
 // oCWorldTimer::Timer_Hook with theApp.holdTime). Used for deterministic screenshots.
 bool g_freezeWorldTimer = false;
+int g_checkInsertNpcsCalls = 0;
 // Wlasny VOb kamery (uspiony, bez AI) i swiat, w ktorym zostal dodany. Wzor: AST-World-Editor CEditCamera.
 zCVob* g_ownCamVob = nullptr;
 oCWorld* g_ownCamWorld = nullptr;
@@ -1297,7 +1298,15 @@ void ProcessCommandOnEngineThread() {
           zCWaypoint* spWp = spWn ? spWn->GetWaypoint(zSTRING(wpBuf)) : nullptr;
           int inserted = -1;
           // Wariant z pozycja: SpawnNpc(oCNpc*, zVEC3, float) - stawia istniejacy NPC na pozycji (zwraca void).
-          if (spWp) sm->SpawnNpc(npc, spWp->pos, 0.0f);  // void: wynik nieweryfikowalny z odpowiedzi; sprawdza test vob_info
+          // Eksperyment: SpawnNpc nie dodaje do listy spawnu (spawn_hook: spawn_list=0), wiec dodajemy wezel recznie.
+          if (spWp) {
+            oCSpawnManager::oSSpawnNode* node = new oCSpawnManager::oSSpawnNode();
+            node->npc = npc;
+            node->spawnPos = spWp->pos;
+            node->timer = 0.0f;
+            oCSpawnManager::SetInsertRange(1.0e7f);  // Eksperyment: zasieg wstawiania w kolejce.
+            sm->InsertInList(node);
+          }
           float px = 0, py = 0, pz = 0;
           npc->GetPositionWorld(px, py, pz);
           const char* nm = npc->GetObjectName().ToChar();
@@ -1565,6 +1574,13 @@ void ProcessCommandOnEngineThread() {
   } else if (cmd == "suppress_menu off") {
     g_suppressMenu = false;
     wsprintfA(resp, "{\"ok\":true,\"command\":\"suppress_menu\",\"on\":false}");
+  } else if (cmd == "spawn_hook") {
+    // spawn_hook: ile razy silnik wywolal CheckInsertNpcs od startu, rozmiar listy spawnu, czy spawn jest wlaczony.
+    oCWorld* shWorld = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    oCSpawnManager* shSm = ogame ? ogame->GetSpawnManager() : nullptr;
+    const int listed = shSm ? shSm->spawnList.GetNumInList() : -1;
+    std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"spawn_hook\",\"check_insert_calls\":%d,\"spawn_list\":%d,\"world\":%s,\"spawning_enabled\":%d}",
+                  g_checkInsertNpcsCalls, listed, shWorld ? "true" : "false", shSm ? shSm->spawningEnabled : -1);
   } else if (cmd == "freeze_world on" || cmd == "freeze_world off") {
     g_freezeWorldTimer = (cmd == "freeze_world on");
     wsprintfA(resp, "{\"ok\":true,\"command\":\"freeze_world\",\"on\":%s}", g_freezeWorldTimer ? "true" : "false");
@@ -1833,6 +1849,15 @@ auto WorldTimerHook = Union::CreateHook(
 void __fastcall ZenBridgeWorldTimer(oCWorldTimer* self, void* edx) {
   if (g_freezeWorldTimer) return;
   WorldTimerHook(self, edx);
+}
+
+// Diagnostyka NPC (B6): liczy wywolania oCSpawnManager::CheckInsertNpcs przez petle swiata.
+void __fastcall ZenBridgeCheckInsertNpcs(oCSpawnManager* self, void* edx);
+auto CheckInsertNpcsHook = Union::CreateHook(
+    SIGNATURE_OF(&oCSpawnManager::CheckInsertNpcs), &ZenBridgeCheckInsertNpcs, Union::HookType::Hook_Detours);
+void __fastcall ZenBridgeCheckInsertNpcs(oCSpawnManager* self, void* edx) {
+  ++g_checkInsertNpcsCalls;
+  CheckInsertNpcsHook(self, edx);
 }
 
 }  // namespace GOTHIC_NAMESPACE
