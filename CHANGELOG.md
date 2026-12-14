@@ -180,6 +180,10 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Hipoteza: kamera widzi samo niebo, bo gracz stoi daleko i silnik renderuje obszar wokół gracza. Test teleportuje gracza obok skrzyni (`hero_teleport`, potwierdzone) i dopiero potem ustawia kamerę. Wynik `build/cam-near/20261214-132516`: kadr jednolicie turkusowy (zapewne wnętrze geometrii albo brak renderowania). Hipoteza nie potwierdzona.
 - Działający kadr z poprzednich testów NPC (`cam_look` na pozycję NPC przy `TOT`, `build/npc-spawn/20261214-131020`) pokazuje tunel: to punkt odniesienia dla A4.
 
+### 2026-12-14 — A4: kadr zweryfikowany obrazem przy 300 jednostkach
+- Przyczyna poprzednich pustych kadrów: kamera stała w miejscu bez renderowanej geometrii (skrzynia w innym obszarze świata). Test ustawia teraz NPC przy `TOT` tą samą ścieżką co działający test NPC (`hero_teleport`, `npc_spawn`), potem `cam_near`.
+- `build/cam-near/20261214-132708/camnear_300.png`: tunel, NPC (i gracz przy tym samym waypoincie) w środku kadru. `camnear_600.png`: kamera poza jaskinią, NPC poza kadrem. Test `Invoke-CamNearTest.ps1` nadal nie ocenia obrazu automatycznie (`visual_verified` = false).
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

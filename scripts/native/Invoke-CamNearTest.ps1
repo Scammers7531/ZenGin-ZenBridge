@@ -5,7 +5,9 @@
 [CmdletBinding()]
 param(
     [string]$World = 'S3_FURN.ZEN',
-    [string]$Name = 'ZB_FURN_CHEST',
+    [string]$Name = 'BAU_901_BAUER',
+    [string]$SpawnInstance = 'BAU_901_BAUER',
+    [string]$SpawnWaypoint = 'TOT',
     [double[]]$Distances = @(300, 600),
     [int]$StartTimeoutSec = 900,
     [int]$CommandTimeoutSec = 180
@@ -66,12 +68,20 @@ try {
     [void](Send-Engine $gp 'screen_clear')
     Send-Engine $gp 'freeze_world on' | Out-Null
     [void](Send-Engine $gp 'cam_own')
-    # Gracz stoi obok obiektu: silnik renderuje obszar wokol gracza, a kamera bez gracza w poblizu widzi samo niebo.
-    $vi0 = Send-Engine $gp "vob_info $Name"
-    $hp = @($vi0.pos | ForEach-Object { [double]$_ })
-    $tp = Send-Engine $gp ('hero_teleport ' + ((@(($hp[0] + 300), ($hp[1] + 110), ($hp[2] + 300)) | ForEach-Object { F $_ }) -join ' '))
-    $res.hero_teleport_ok = [bool]$tp.ok
-    Start-Sleep -Milliseconds 2500
+    # Cel: NPC wstawiony przy waypoincie TOT (ta sama sciezka co w dzialajacym tescie NPC: teleport gracza, npc_spawn, zasiegi domyslne).
+    if ($SpawnInstance) {
+        $wi = Send-Engine $gp ('waypoint_info ' + $SpawnWaypoint)
+        $wp = @($wi.pos | ForEach-Object { [double]$_ })
+        $tp = Send-Engine $gp ('hero_teleport ' + ((@($wp[0], ($wp[1] + 110), $wp[2]) | ForEach-Object { F $_ }) -join ' '))
+        $res.hero_teleport_ok = [bool]$tp.ok
+        Start-Sleep -Milliseconds 2500
+        $sp = Send-Engine $gp ('npc_spawn ' + $SpawnInstance + ' ' + $SpawnWaypoint)
+        $t0 = Get-Date
+        do { Start-Sleep -Milliseconds 1000; $vs = Send-Engine $gp ('vob_info ' + $SpawnInstance) } while (-not $vs.found -and ((Get-Date) - $t0).TotalSeconds -lt 30)
+        $res.spawn_found = [bool]$vs.found
+        $res.spawn_pos = $vs.pos
+        $Name = $SpawnInstance
+    }
     foreach ($d in $Distances) {
         $run = [ordered]@{ distance = $d }
         $cn = Send-Engine $gp ("cam_near $Name $d")

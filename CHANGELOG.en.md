@@ -180,6 +180,10 @@ No release has been published yet.
 - Hypothesis: the camera sees only sky because the player is far away and the engine renders the area around the player. The test teleports the player next to the chest (`hero_teleport`, confirmed) before placing the camera. Result `build/cam-near/20261214-132516`: a uniform teal frame (probably inside geometry or no rendering). Hypothesis not confirmed.
 - The working frame from the earlier NPC tests (`cam_look` at the NPC position near `TOT`, `build/npc-spawn/20261214-131020`) shows the tunnel: a reference point for A4.
 
+### 2026-12-14 — A4: frame verified on the image at 300 units
+- Cause of the earlier empty frames: the camera stood where no geometry was rendered (the chest is in another part of the world). The test now places the NPC at `TOT` by the same path as the working NPC test (`hero_teleport`, `npc_spawn`), then runs `cam_near`.
+- `build/cam-near/20261214-132708/camnear_300.png`: the tunnel; the NPC (and the player at the same waypoint) near the frame centre. `camnear_600.png`: the camera outside the cave, the NPC out of frame. `Invoke-CamNearTest.ps1` still does not judge the image automatically (`visual_verified` = false).
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
