@@ -101,6 +101,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Wniosek: widoczność z promieni nie odwzorowuje obrazu dla świata. Flaga 0 zostaje (jak w `preview`); flaga 164 nie nadaje się do widoczności. Potrzebna widoczność z bufora renderu (piksele), nie z fizyki.
 - `project` działa bez zmian dla dotychczasowych wywołań (argumenty opcjonalne).
 
+### 2026-12-14 — A3: widoczność z pikseli (weryfikacja)
+- Nowa komenda natywna `vob_show <nazwa> <0|1>` (pole `showVisual`, poprzednia wartość w odpowiedzi). Test `scripts/native/Invoke-VisibilityPixelTest.ps1`: dla każdego ujęcia zrzut z obiektem i zrzut bez niego; `scripts/native/Compare-TgaRegion.py` liczy zmienione piksele w obszarze obiektu.
+- Wynik `build/visibility-pixel/20261214-*`: SW — obszar skrzyni zmienia się w 7,4 % pikseli (widoczna); NE — 0 % (zasłonięta, zrzut pokazuje niebo). Obraz zgadza się z oboma ujęciami.
+- Promień (`project` z flagą 0) w NE mówi „widoczna": błąd. Widoczność z promieni nie jest więc wiarygodna dla świata; widoczność z pikseli jest.
+- Ograniczenia: dwa renderowania na obiekt (wolne dla całej sceny); obszar to prostokąt wokół rzutu środka (nie maska obiektu); w niebie są zmiany poza obszarem (`outside_changed` 847 w NE, 8727 w SW — szum animacji), więc próg 2 % w obszarze jest konieczny.
+- Konwersja: rzut działa w 1600×900, zrzut TGA ma 1440×900 (skala X 0,9).
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

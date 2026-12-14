@@ -101,6 +101,13 @@ No release has been published yet.
 - Conclusion: ray visibility does not reproduce the image for world geometry. Flag 0 stays (as in `preview`); flag 164 is not suitable for visibility. Visibility needs the render buffer (pixels), not physics rays.
 - `project` is unchanged for existing calls (the extra arguments are optional).
 
+### 2026-12-14 — A3: pixel-based visibility (verification)
+- New native command `vob_show <name> <0|1>` (field `showVisual`, the previous value in the reply). Test `scripts/native/Invoke-VisibilityPixelTest.ps1`: for each view, a shot with the object and one without it; `scripts/native/Compare-TgaRegion.py` counts the changed pixels in the object's region.
+- Result `build/visibility-pixel/20261214-*`: SW — the chest region changes in 7.4% of pixels (visible); NE — 0% (occluded; the screenshot shows sky). The image agrees with both views.
+- The ray (`project`, flag 0) says "visible" in NE: wrong. Ray visibility is therefore not reliable for world geometry; pixel visibility is.
+- Limits: two renders per object (slow for a whole scene); the region is a rectangle around the projected centre, not an object mask; sky animation changes pixels outside the region (`outside_changed` 847 in NE, 8727 in SW), so the 2% threshold inside the region is needed.
+- Conversion: projection works in 1600×900, the TGA is 1440×900 (X scale 0.9).
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

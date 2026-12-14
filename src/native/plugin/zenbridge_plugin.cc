@@ -1272,6 +1272,39 @@ void ProcessCommandOnEngineThread() {
       cam->OnTrigger(nullptr, nullptr);
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"cscam_trigger\",\"found\":true,\"name\":\"%s\"}", want.c_str());
     }
+  } else if (cmd.rfind("vob_show ", 0) == 0) {
+    // vob_show <name> <0|1>: ustawia showVisual VOba (test widocznosci pikselowej: obraz z obiektem i bez niego).
+    // Zwraca poprzednia wartosc. Pierwszy VOb o podanej nazwie silnika (jak vob_info).
+    char nameBuf[256] = {0};
+    int on = 1;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world || sscanf(cmd.c_str() + 9, "%255s %d", nameBuf, &on) != 2) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_show\",\"error\":\"no_world_or_bad_args\"}");
+    } else {
+      const std::string want = nameBuf;
+      zCVob* hit = nullptr;
+      std::vector<zCTree<zCVob>*> stack;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      while (!hit && !stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n && !hit; n = n->next) {
+          if (n->data) {
+            const char* nm = n->data->GetObjectName().ToChar();
+            if (nm && want == nm) hit = n->data;
+          }
+          if (n->firstChild) stack.push_back(n->firstChild);
+        }
+      }
+      if (!hit) {
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"vob_show\",\"found\":false,\"name\":\"%s\"}", want.c_str());
+      } else {
+        const bool before = hit->showVisual != 0;
+        hit->showVisual = (on != 0);
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"vob_show\",\"found\":true,\"name\":\"%s\",\"before\":%s,\"now\":%s}",
+                      want.c_str(), before ? "true" : "false", (hit->showVisual != 0) ? "true" : "false");
+      }
+    }
   } else if (cmd.rfind("vob_info ", 0) == 0) {
     // vob_info <name>: read-only. First VOb (depth-first over the global tree) whose engine object name
     // equals <name>. Reports the engine's own view of the fields the offline backend writes.
