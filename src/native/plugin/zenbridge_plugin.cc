@@ -494,6 +494,7 @@ void ProcessCommandOnEngineThread() {
       wsprintfA(resp, "{\"ok\":false,\"command\":\"compile_world\",\"error\":\"no_world\"}");
     } else {
       const bool outdoor = cmd.find("outdoor") != std::string::npos;
+      int levelCompoCount = 0;
       // As SpacerNET WorldAfterLoad: NPC AI and spawning are off while the static world is rebuilt.
       AppendLog("zenbridge-native: compile_world npc ai off");
       oCNpc::SetNpcAIDisabled(TRUE);
@@ -511,6 +512,13 @@ void ProcessCommandOnEngineThread() {
       zCWorld* camHomeC = camVobC ? camVobC->GetHomeWorld() : nullptr;
       const bool removedCamC = (camVobC && camHomeC);
       if (removedCamC) camHomeC->RemoveVob(camVobC);
+      // Diagnostics: how many level compo vobs (zCVobLevelCompo, the editor source of static geometry) the world sees.
+      zCArray<zCVob*> levelCompos;
+      world->SearchVobListByClass(zCVobLevelCompo::classDef, levelCompos, &world->globalVobTree);
+      levelCompoCount = levelCompos.GetNumInList();
+      char levelBuf[160];
+      std::snprintf(levelBuf, sizeof levelBuf, "zenbridge-native: compile_world levelcompo_count=%d", levelCompoCount);
+      AppendLog(levelBuf);
       AppendLog("zenbridge-native: compile_world dispose");
       world->DisposeStaticWorld();
       AppendLog("zenbridge-native: compile_world compile enter");
@@ -548,8 +556,8 @@ void ProcessCommandOnEngineThread() {
       // Diagnostics for the empty MeshAndBsp in the compiled save: the BSP tree holds the static mesh (bspTree.mesh).
       const bool bspHasMesh = world->bspTree.mesh != nullptr;
       std::snprintf(resp, sizeof(resp),
-                    "{\"ok\":true,\"command\":\"compile_world\",\"mode\":\"%s\",\"light\":\"%s\",\"relink\":%s,\"hero_removed\":%s,\"camera_removed\":%s,\"compiled\":%d,\"bsp_mesh\":%s,\"bsp_nodes\":%d,\"bsp_leafs\":%d,\"bsp_sectors\":%d}",
-                    outdoor ? "outdoor" : "indoor", lightNone ? "none" : (lightVertex ? "vertex" : "lightmaps"), relink ? "true" : "false", removedHero ? "true" : "false", removedCamC ? "true" : "false", world->compiled,
+                    "{\"ok\":true,\"command\":\"compile_world\",\"levelcompo_count\":%d,\"mode\":\"%s\",\"light\":\"%s\",\"relink\":%s,\"hero_removed\":%s,\"camera_removed\":%s,\"compiled\":%d,\"bsp_mesh\":%s,\"bsp_nodes\":%d,\"bsp_leafs\":%d,\"bsp_sectors\":%d}",
+                    levelCompoCount, outdoor ? "outdoor" : "indoor", lightNone ? "none" : (lightVertex ? "vertex" : "lightmaps"), relink ? "true" : "false", removedHero ? "true" : "false", removedCamC ? "true" : "false", world->compiled,
                     bspHasMesh ? "true" : "false", world->bspTree.numNodes, world->bspTree.numLeafs, world->bspTree.sectorList.GetNumInList());
     }
   } else if (cmd.rfind("compile_light", 0) == 0) {
