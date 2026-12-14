@@ -6,12 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
-### 2026-12-14 — D3: kompilacja BSP i oświetlenia w silniku (w toku, zapis bez siatki)
-- Komendy natywne w `src/native/plugin/zenbridge_plugin.cc`: `compile_world [indoor|outdoor] [lightmaps|vertex|none] [relink] [nohero]` wywołuje `zCWorld::CompileWorld` i oświetlenie statyczne w jednym kroku (jak `DoCompileWorld` i `DoCompileLight` w SpacerNET), a `save_world_compiled <name> <a> <b>` zapisuje świat skompilowany. Dodano logger pierwszych wyjątków: zapisuje kod i offset względem `Gothic2.exe`.
-- Render po kompilacji pada z dwóch powodów, ustalonych z offsetów wyjątków i nazw z `G2A_Names.hpp`: `zCAIPlayer::CheckFloorSliding` (fizyka bohatera czyta zwolnione liście BSP) oraz `zCAICamera::CheckUnderWaterFX` (AI kamery). Rozwiązanie: bohater i kamera są wyjęci ze świata na czas przebudowy, a po niej kamera wraca i dostaje `SetAI(0)`, jak w `WorldAfterLoad`. Po tym render działa.
-- Zapis: flaga `a` wybiera format (`1` daje BIN_SAFE, 2 MB; `0` daje ASCII, 6 MB), flaga `b` nie zmienia rozmiaru. We wszystkich czterech kombinacjach blok `MeshAndBsp` ma 246 B zamiast ok. 12,8 MB, czyli siatka i BSP nie są zapisywane. Silnik nie otwiera zapisu z flagami `0 1`.
-- Nie zrobione: przyczyna pustego bloku `MeshAndBsp` (prawdopodobnie źródło siatki dla zapisu skompilowanego), walidacja zapisu w silniku, ocena ciemnego oświetlenia w zrzucie (wymaga porównania z oryginałem).
-- Test: `scripts/native/Invoke-CompileWorldTest.ps1`. Wyniki w `build/compile-world/`.
+### 2026-12-14 — D3: oświetlenie statyczne w silniku, zapis zweryfikowany (w toku)
+- `compile_light [lightmaps|vertex]` (`src/native/plugin/zenbridge_plugin.cc`) przelicza oświetlenie statyczne (`GenerateStaticWorldLighting`, jak `DoCompileLight` w SpacerNET) na zachowanej siatce i BSP. `save_world_compiled <name> <a> <b>` zapisuje świat skompilowany (domyślnie BIN_SAFE).
+- Test `scripts/native/Invoke-CompileWorldTest.ps1 -LightOnly`: kopia OLDWORLD, oświetlenie, zapis, zrzut z silnika. Zapis: `MeshAndBsp` 10,1 MB (oryginał 12,8 MB; różnica do wyjaśnienia), walidacja BIN_SAFE POPRAWNY, 10310 obiektów. Oryginalny silnik otwiera zapis bez błędów w logu wtyczki, podgląd zwraca 1100 obiektów, zrzut pokazuje poprawnie wyrenderowany świat z bohaterem.
+- Kompilacja BSP i geometrii (`compile_world`): `DisposeStaticWorld` i `CompileWorld` na świecie skompilowanym dają BSP z jednym węzłem i zero sektorów (diagnostyka w odpowiedzi). Przyczyna: `CompileWorld` buduje geometrię z VObów poziomu (level compo, źródła 3DS/ASC), których gra nie zawiera; zapis nieskompilowany OLDWORLD (`save_world`) nie ma geometrii poziomu (`ViaUncompiled` nie pomogło). Wymaga importu geometrii, czyli sekcji 5.
+- Awarie renderu po pełnej kompilacji: `zCAIPlayer::CheckFloorSliding` (fizyka bohatera) i `zCAICamera::CheckUnderWaterFX` (AI kamery) czytały zwolnione liście BSP; rozwiązane wyjęciem bohatera i kamery na czas przebudowy oraz `SetAI(0)` kamery, jak w `WorldAfterLoad`. Lokalizacja z offsetów wyjątków i `G2A_Names.hpp` (logger wyjątków w wtyczce).
+- Nie zrobione: wyjaśnienie różnicy rozmiaru `MeshAndBsp` (10,1 MB wobec 12,8 MB), porównanie oświetlenia z oryginałem, kompilacja BSP z importowanej geometrii.
 
 ### 2026-12-14 — D1: serializacja MeshAndBsp zgodna z oryginałem (łatki ZenKit 0008–0011)
 - Przyczyny różnic w zapisie ZenKit, każda w osobnej łatce w `patches/zenkit/`:

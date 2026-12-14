@@ -8,12 +8,15 @@ param(
     [Parameter(Mandatory)][string]$Source,
     [string]$SourceName = 'D3_SRC.ZEN',
     [string]$CompiledName = 'D3_COMPILED.ZEN',
+    [string]$UncompiledName = 'D3_UNCOMPILED.ZEN',
     [ValidateSet('indoor', 'outdoor')][string]$Mode = 'indoor',
     [ValidateSet('lightmaps', 'vertex', 'none')][string]$Light = 'lightmaps',
     [switch]$SkipSave,
     [switch]$Relink,
     [switch]$NoHero,
     [string]$SaveFlags = '0 1',
+    [switch]$ViaUncompiled,
+    [switch]$LightOnly,
     [int]$StartTimeoutSec = 900,
     [int]$CommandTimeoutSec = 900
 )
@@ -40,8 +43,9 @@ $srcPath = Join-Path $root $Source
 $worldsDir = Join-Path $gameRoot '_work\Data\Worlds'
 $srcCopy = Join-Path $worldsDir $SourceName
 $compiledCopy = Join-Path $worldsDir $CompiledName
+$uncompiledCopy = Join-Path $worldsDir $UncompiledName
 if (-not (Test-Path -LiteralPath $srcPath)) { throw "Brak $srcPath" }
-foreach ($f in @($srcCopy, $compiledCopy)) { if (Test-Path -LiteralPath $f) { throw "Plik $f juz istnieje; usun go (wlasna kopia testowa)." } }
+foreach ($f in @($srcCopy, $compiledCopy, $uncompiledCopy)) { if (Test-Path -LiteralPath $f) { throw "Plik $f juz istnieje; usun go (wlasna kopia testowa)." } }
 
 function Send-Engine {
     param($GameProc, [string]$Cmd, [int]$TimeoutSec = $CommandTimeoutSec)
@@ -74,13 +78,23 @@ try {
     while (-not $ready -and (Get-Date) -lt $deadline) { try { $p = Send-Engine $gp 'ping' 20; $ready = [bool]$p.ok } catch { Start-Sleep -Seconds 3 } }
     if (-not $ready) { throw 'wtyczka nie odpowiada' }
     $res.steps.open = Send-Engine $gp "open $SourceName" 300
+    if ($ViaUncompiled) {
+        # Spacer works on an uncompiled world: the editor (uncompiled) save of the source is reopened, then compiled.
+        $res.steps.save_uncompiled = Send-Engine $gp "save_world $UncompiledName" 600
+        $res.steps.reopen = Send-Engine $gp "open $UncompiledName" 300
+    }
     [void](Send-Engine $gp 'suppress_menu on')
     [void](Send-Engine $gp 'screen_clear')
     [void](Send-Engine $gp 'freeze_world on')
     # Swiatlo liczy compile_world w tym samym kroku (jak DoCompileWorld + DoCompileLight w SpacerNET).
     $relinkArg = if ($Relink) { ' relink' } else { '' }
     $heroArg = if ($NoHero) { ' nohero' } else { '' }
-    $res.steps.compile_world = Send-Engine $gp "compile_world $Mode $Light$relinkArg$heroArg" 900
+    if ($LightOnly) {
+        # Lighting only: the existing BSP and mesh are kept (no DisposeStaticWorld / CompileWorld).
+        $res.steps.light_only = Send-Engine $gp "compile_light $Light" 900
+    } else {
+        $res.steps.compile_world = Send-Engine $gp "compile_world $Mode $Light$relinkArg$heroArg" 900
+    }
     if (-not $SkipSave) { $res.steps.save = Send-Engine $gp "save_world_compiled $CompiledName $SaveFlags" 600 }
     [void](Send-Engine $gp 'render')
     [void](Send-Engine $gp 'shot d3_compiled.tga')
@@ -102,6 +116,10 @@ finally {
         Copy-Item -LiteralPath $compiledCopy -Destination (Join-Path $outRoot $CompiledName) -Force
         $res.compiled_file = Join-Path $outRoot $CompiledName
         Remove-Item -LiteralPath $compiledCopy -Force
+    }
+    if (Test-Path -LiteralPath $uncompiledCopy) {
+        Copy-Item -LiteralPath $uncompiledCopy -Destination (Join-Path $outRoot $UncompiledName) -Force
+        Remove-Item -LiteralPath $uncompiledCopy -Force
     }
     if (Test-Path -LiteralPath $srcCopy) { Remove-Item -LiteralPath $srcCopy -Force }
     $res | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outRoot 'result.json') -Encoding UTF8

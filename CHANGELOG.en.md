@@ -6,12 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
-### 2026-12-14 — D3: BSP and lighting compile in the engine (in progress, save without the mesh)
-- Native commands in `src/native/plugin/zenbridge_plugin.cc`: `compile_world [indoor|outdoor] [lightmaps|vertex|none] [relink] [nohero]` calls `zCWorld::CompileWorld` and the static lighting in one step (as `DoCompileWorld` and `DoCompileLight` in SpacerNET), and `save_world_compiled <name> <a> <b>` saves the compiled world. A logger of the first exceptions was added: it records the code and the offset relative to `Gothic2.exe`.
-- Rendering after the compile crashed for two reasons, found from the exception offsets and the names in `G2A_Names.hpp`: `zCAIPlayer::CheckFloorSliding` (the hero's floor test reads freed BSP leaves) and `zCAICamera::CheckUnderWaterFX` (camera AI). Fix: the hero and the camera are taken out of the world during the rebuild, and afterwards the camera is added back with `SetAI(0)`, as in `WorldAfterLoad`. After that rendering works.
-- Save: flag `a` selects the format (`1` gives BIN_SAFE, 2 MB; `0` gives ASCII, 6 MB), flag `b` does not change the size. In all four combinations the `MeshAndBsp` block is 246 B instead of about 12.8 MB, so the mesh and the BSP are not written. The engine does not open a save made with flags `0 1`.
-- Not done: the cause of the empty `MeshAndBsp` block (probably the source of the mesh for a compiled save), validation of the save in the engine, assessment of the dark lighting in the screenshot (needs a comparison with the original).
-- Test: `scripts/native/Invoke-CompileWorldTest.ps1`. Results in `build/compile-world/`.
+### 2026-12-14 — D3: static lighting in the engine, save verified (in progress)
+- `compile_light [lightmaps|vertex]` (`src/native/plugin/zenbridge_plugin.cc`) recomputes the static lighting (`GenerateStaticWorldLighting`, as `DoCompileLight` in SpacerNET) on the kept mesh and BSP. `save_world_compiled <name> <a> <b>` saves the compiled world (BIN_SAFE by default).
+- Test `scripts/native/Invoke-CompileWorldTest.ps1 -LightOnly`: a copy of OLDWORLD, lighting, save, screenshot from the engine. The save has a 10.1 MB `MeshAndBsp` block (the original is 12.8 MB; the difference to explain), passes BIN_SAFE validation, 10310 objects. The original engine opens it without errors in the plugin log, the preview returns 1100 objects, and the screenshot shows the world rendered correctly with the hero.
+- BSP and geometry compile (`compile_world`): `DisposeStaticWorld` and `CompileWorld` on a compiled world give a BSP with one node and zero sectors (diagnostics in the response). Cause: `CompileWorld` builds geometry from the level VOBs (level compo, 3DS/ASC sources), which the game does not contain. The uncompiled save of OLDWORLD (`save_world`) has no level geometry either (`ViaUncompiled` did not help). This needs geometry import (section 5).
+- Render crashes after a full compile: `zCAIPlayer::CheckFloorSliding` (hero physics) and `zCAICamera::CheckUnderWaterFX` (camera AI) read freed BSP leaves; fixed by taking the hero and the camera out during the rebuild and `SetAI(0)` for the camera, as in `WorldAfterLoad`. Located from the exception offsets and `G2A_Names.hpp` (an exception logger in the plugin).
+- Not done: explaining the size difference of `MeshAndBsp` (10.1 MB against 12.8 MB), comparing the lighting with the original, BSP compile from imported geometry.
 
 ### 2026-12-14 — D1: MeshAndBsp serialisation matches the original (ZenKit patches 0008–0011)
 - Causes of the differences in the ZenKit writer, each in a separate patch in `patches/zenkit/`:

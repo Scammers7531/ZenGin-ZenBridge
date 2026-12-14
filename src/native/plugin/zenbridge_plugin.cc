@@ -545,9 +545,12 @@ void ProcessCommandOnEngineThread() {
       // As SpacerNET WorldAfterLoad: the editor camera has no AI (zCAICamera), so it does not run CheckUnderWaterFX.
       if (ogame->GetCamera() && ogame->GetCamera()->connectedVob) ogame->GetCamera()->connectedVob->SetAI(0);
       AppendLog("zenbridge-native: compile_world cam init exit");
+      // Diagnostics for the empty MeshAndBsp in the compiled save: the BSP tree holds the static mesh (bspTree.mesh).
+      const bool bspHasMesh = world->bspTree.mesh != nullptr;
       std::snprintf(resp, sizeof(resp),
-                    "{\"ok\":true,\"command\":\"compile_world\",\"mode\":\"%s\",\"light\":\"%s\",\"relink\":%s,\"hero_removed\":%s,\"camera_removed\":%s,\"compiled\":%d}",
-                    outdoor ? "outdoor" : "indoor", lightNone ? "none" : (lightVertex ? "vertex" : "lightmaps"), relink ? "true" : "false", removedHero ? "true" : "false", removedCamC ? "true" : "false", world->compiled);
+                    "{\"ok\":true,\"command\":\"compile_world\",\"mode\":\"%s\",\"light\":\"%s\",\"relink\":%s,\"hero_removed\":%s,\"camera_removed\":%s,\"compiled\":%d,\"bsp_mesh\":%s,\"bsp_nodes\":%d,\"bsp_leafs\":%d,\"bsp_sectors\":%d}",
+                    outdoor ? "outdoor" : "indoor", lightNone ? "none" : (lightVertex ? "vertex" : "lightmaps"), relink ? "true" : "false", removedHero ? "true" : "false", removedCamC ? "true" : "false", world->compiled,
+                    bspHasMesh ? "true" : "false", world->bspTree.numNodes, world->bspTree.numLeafs, world->bspTree.sectorList.GetNumInList());
     }
   } else if (cmd.rfind("compile_light", 0) == 0) {
     // compile_light : engine static lighting over the whole compiled world (lightmaps, low quality), as
