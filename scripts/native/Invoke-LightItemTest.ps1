@@ -18,6 +18,10 @@ param(
     [string]$ItemId = 'vob:1086',
     [double]$CamDistance = 400,
     [int]$StartTimeoutSec = 900,
+    # Istniejacy katalog zapisow (base/mod) z poprzedniego przebiegu: bez nowych kopii swiata.
+    [string]$SaveRun = '',
+    # Liczba zrzutow na zapis (w jednym uruchomieniu Gothica).
+    [int]$Shots = 2,
     [int]$CommandTimeoutSec = 180
 )
 
@@ -74,6 +78,12 @@ function Send-Engine {
 $client = New-OfflineClient -Root $root
 $saves = [ordered]@{}
 $itemPos = $null
+if ($SaveRun) {
+    $runDir = Join-Path $root $SaveRun
+    $prevRes = Get-Content -LiteralPath (Join-Path $runDir 'result.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($tag in @('base', 'mod')) { $saves[$tag] = [ordered]@{ path = [string]$prevRes.saves.$tag.path } }
+    $itemPos = @($prevRes.item_pos | ForEach-Object { [double]$_ })
+} else {
 try {
     foreach ($tag in @('base', 'mod')) {
         $s = (Invoke-Offline $client 'open_world' @{ path = $sourcePath }).session
@@ -93,6 +103,7 @@ try {
 }
 finally {
     if ($client.Process -and -not $client.Process.HasExited) { $client.Process.Kill() }
+}
 }
 
 # ---------- jedno uruchomienie Gothica na zapis ----------
@@ -128,14 +139,18 @@ foreach ($tag in @('base', 'mod')) {
         $pr = Send-Engine $gameProc ('project ' + ((@($itemPos[0], $itemPos[1], $itemPos[2]) | ForEach-Object { F $_ }) -join ' '))
         $run.item_projection = [ordered]@{ screen = $pr.screen; depth = $pr.depth; in_view = $pr.in_view }
 
-        $null = Send-Engine $gameProc "shot light_item_${tag}_a.tga"
-        $null = Send-Engine $gameProc "shot light_item_${tag}_b.tga"
-        foreach ($n in @("light_item_${tag}_a.tga", "light_item_${tag}_b.tga")) {
+        $names = @()
+        for ($k = 0; $k -lt $Shots; $k++) {
+            $n = 'light_item_{0}_{1:D2}.tga' -f $tag, $k
+            $null = Send-Engine $gameProc "render"
+            $null = Send-Engine $gameProc "shot $n"
+            $names += $n
+        }
+        foreach ($n in $names) {
             $src = Join-Path $shotDir $n
             if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $outRoot $n) -Force }
         }
-        $run.shot_a = "light_item_${tag}_a.tga"
-        $run.shot_b = "light_item_${tag}_b.tga"
+        $run.shots = $names
         Send-Engine $gameProc 'freeze_world off' | Out-Null
     }
     finally {

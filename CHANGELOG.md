@@ -27,6 +27,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Wniosek: efekt wyłączenia światła na obiekt dynamiczny nie jest wykryty. Dwa zrzuty na zapis są za mało, bo rozrzut między zrzutami przekracza spodziewany efekt. Do rozstrzygnięcia potrzeba więcej zrzutów na zapis (np. 8, jak w `Invoke-LightAveragingTest.ps1`) albo stabilizacji czasu w silniku.
 
 
+### 2026-12-14 — B1, 8 zrzutów na zapis (ten sam zestaw zapisów)
+- `Invoke-LightItemTest.ps1 -SaveRun build/light-item/20261214-005526 -Shots 8` (zapisy bez nowych kopii; wynik `build/light-item/20261214-010226`).
+- Jasność w oknie 160×160 px wokół obiektu: base średnio 17,55 (sd 1,05), mod 17,34 (sd 0,71). Różnica mod−base −0,21 ±0,45 (t = −0,47). Obszar kontrolny: 24,60 vs 24,37.
+- Wniosek: wyłączenie światła vob:233 nie daje wykrywalnego efektu na obiekt dynamiczny; górna granica efektu około 1 poziomu jasności. Poprzednie +1,6 przy 2 zrzutach było szumem. B1 zamknięte z tym zastrzeżeniem.
+
+
 ### 2026-12-14 — A3: widoczność w `preview` (promień kamera → obiekt)
 - `preview` dostaje pole `visible` (true/false/null) i `occluder` (nazwa zasłaniającego VOba lub „geometry”). Liczone promieniem `TraceRayNearestHit` od kamery do środka obiektu, z zapasem 10%; zasłonięcie = trafienie geometrii lub innego VOba bliżej o więcej niż 2 j.
 - Test (`build/preview-test/20261214-005056`): 24 obiekty sprawdzone dwiema metodami (`visible` z `preview` i `pick` pod ekranowym środkiem). Zgodność 24/24. Poza 1: 12 zasłoniętych. Poza 2: obiekt `ITPL_MUSHROOM_02` widoczny (oba sposoby), pozostałe 11 zasłoniętych przez teren.

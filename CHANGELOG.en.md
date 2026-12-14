@@ -27,6 +27,12 @@ No release has been published yet.
 - Conclusion: no effect of switching the light off on the dynamic object is detected. Two shots per save are too few, because the spread between shots exceeds the expected effect. Resolving it needs more shots per save (e.g. 8, as in `Invoke-LightAveragingTest.ps1`) or engine time stabilisation.
 
 
+### 2026-12-14 — B1, 8 shots per save (same save pair)
+- `Invoke-LightItemTest.ps1 -SaveRun build/light-item/20261214-005526 -Shots 8` (saves reused, no new copies; result `build/light-item/20261214-010226`).
+- Brightness in a 160×160 px window around the object: base mean 17.55 (sd 1.05), mod 17.34 (sd 0.71). Difference mod−base −0.21 ±0.45 (t = −0.47). Control region: 24.60 vs 24.37.
+- Conclusion: switching light vob:233 off has no detectable effect on the dynamic object; the upper bound is about 1 brightness level. The earlier +1.6 with 2 shots was noise. B1 closed with this caveat.
+
+
 ### 2026-12-14 — A3: visibility in `preview` (camera → object ray)
 - `preview` gains `visible` (true/false/null) and `occluder` (name of the occluding VOb or "geometry"). Computed with `TraceRayNearestHit` from the camera to the object centre, with a 10% margin; occluded = a geometry or other VOb hit more than 2 units nearer.
 - Test (`build/preview-test/20261214-005056`): 24 objects checked by two methods (`visible` from `preview` and `pick` at the screen centre). Agreement 24/24. Pose 1: 12 occluded. Pose 2: `ITPL_MUSHROOM_02` visible (both methods), the other 11 occluded by terrain.
