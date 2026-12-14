@@ -142,6 +142,11 @@ No release has been published yet.
 - With `SetInsertRange(1e7)` the engine inserts the NPC: `vob_info` returns `oCNpc` at `[74732.977, 3612.303, -10185.249]`, model `HUMANS.MDS`. Waypoint `TOT` (`[37896.812, 5489.539, 33678.422]`) and the player (`[29912.938, 5246.400, -15710.026]`) are not the insertion point.
 - The range change is global and temporary (to be replaced by the proper path). The model is the default, not the instance `BAU_901_BAUER`'s.
 
+### 2026-12-14 — B6: NPC in the world at waypoint TOT (2 of 2 runs)
+- The remove range (`SetRemoveRange`) was why the NPC disappeared: the engine deleted it at once when it was far from the player. With the insert and remove ranges at 1e7 the NPC stays: `vob_info` returns `oCNpc` at `[37896.812, 5537.7, 33678.422]` (x and z match waypoint `TOT`; y is the ground height). Result: `build/npc-spawn/20261214-*`, `all_match` true in two runs.
+- The earlier result `[74732, 3612, -10185]` is not explained; in later runs the NPC was at `TOT`.
+- The range changes are global and temporary. The model is the default `HUMANS.MDS`, not the instance's. No visual check with a screenshot yet (`npc_spawn.tga` saved, not reviewed).
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

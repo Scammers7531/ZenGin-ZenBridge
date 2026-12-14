@@ -1305,6 +1305,7 @@ void ProcessCommandOnEngineThread() {
             node->spawnPos = spWp->pos;
             node->timer = 0.0f;
             oCSpawnManager::SetInsertRange(1.0e7f);  // Eksperyment: zasieg wstawiania w kolejce.
+            oCSpawnManager::SetRemoveRange(1.0e7f);  // Eksperyment: NPC poza zasiegiem usuwania bylby kasowany od razu.
             sm->InsertInList(node);
           }
           float px = 0, py = 0, pz = 0;

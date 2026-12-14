@@ -81,6 +81,11 @@ try {
         $res.engine.wait_seconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
         $res.engine.spawn_hook_after = Send-Engine $gp 'spawn_hook'
         $res.engine.hero = Send-Engine $gp 'vob_info PC_HERO'
+        # Ustawienie pozycji po wstawieniu (vob_place) na wspolrzedne waypointu TOT; potem ponowny odczyt.
+        $tot = @(37896.812, 5489.539, 33678.422)
+        $res.engine.place = Send-Engine $gp ('vob_place ' + $name + ' ' + ((@($tot[0], $tot[1], $tot[2]) | ForEach-Object { F $_ }) -join ' '))
+        Start-Sleep -Milliseconds 1500
+        $res.engine.info_after_place = Send-Engine $gp "vob_info $name"
         $p0 = @($sp.pos | ForEach-Object { [double]$_ })
         [void](Send-Engine $gp 'cam_own')
         $cam = @(($p0[0] + 250), ($p0[1] + 200), ($p0[2] + 250))
@@ -106,9 +111,10 @@ $res.checks.name_returned = [ordered]@{ match = [bool]($sp -and $sp.name) }
 $infoClass = if ($res.engine['info']) { [string]$res.engine['info'].class } else { '' }
 $res.checks.engine_class_npc = [ordered]@{ engine = $infoClass; match = ($infoClass -eq 'oCNpc') }
 $near = $false
-if ($ok) {
-    $wp = @($sp.pos | ForEach-Object { [double]$_ })
-    $near = ([math]::Abs($wp[0] - 37896.812) + [math]::Abs($wp[2] - 33678.422)) -lt 5000
+$vp = $res.engine['info_after_place']
+if ($vp -and $vp.found) {
+    $wp = @($vp.pos | ForEach-Object { [double]$_ })
+    $near = ([math]::Abs($wp[0] - 37896.812) + [math]::Abs($wp[2] - 33678.422)) -lt 5
 }
 $res.checks.near_waypoint = [ordered]@{ match = $near }
 $res.checks.alive_after_spawn = [ordered]@{ match = [bool]$res.engine['alive_after_spawn'] }

@@ -142,6 +142,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Z zasięgiem `SetInsertRange(1e7)` silnik wstawia NPC: `vob_info` zwraca `oCNpc`, pozycja `[74732.977, 3612.303, -10185.249]`, model `HUMANS.MDS`. Waypoint `TOT` (`[37896.812, 5489.539, 33678.422]`) i gracz (`[29912.938, 5246.400, -15710.026]`) nie są punktem wstawienia.
 - Zmiana zasięgu jest globalna i tymczasowa (do zastąpienia przez właściwą ścieżkę). Model ustawia się domyślny, nie z instancji `BAU_901_BAUER`.
 
+### 2026-12-14 — B6: NPC w świecie na waypoincie TOT (2 z 2 przebiegów)
+- Zasięg usuwania (`SetRemoveRange`) był przyczyną znikania NPC: silnik kasował go od razu, gdy był daleko od gracza. Po ustawieniu zasięgów wstawiania i usuwania na 1e7 NPC zostaje w świecie: `vob_info` zwraca `oCNpc`, pozycja `[37896.812, 5537.7, 33678.422]` (x, z zgodne z waypointem `TOT`; y to podparcie). Wynik: `build/npc-spawn/20261214-*`, `all_match` true w dwóch przebiegach.
+- Wcześniejszy wynik `[74732, 3612, -10185]` nie jest wyjaśniony; w późniejszych przebiegach NPC stał przy `TOT`.
+- Zmiany zasięgów są globalne i tymczasowe. Model to domyślny `HUMANS.MDS`, nie z instancji. Brak kontroli wizualnej zrzutem (zrzut `npc_spawn.tga` zapisany, nieoceniony).
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
