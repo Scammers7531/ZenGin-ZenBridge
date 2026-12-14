@@ -199,6 +199,11 @@ No release has been published yet.
 ### 2026-12-14 — A4: closer distances for large objects (cluttered view)
 - Added the 1.2R distance (`Invoke-AutoFrame.ps1`). Outdoor stone (`build/auto-frame/20261214-144925`): the chosen view now covers 12% of the frame instead of 46%, but the camera stands in a narrow passage between walls and rocks. The pixel measurement accepts this view, so measurement alone is not enough: a clutter check (other objects and geometry between the camera and the object) is needed.
 
+### 2026-12-14 — A4: occlusion check (15 samples) and read retry
+- `Get-OcclusionFraction`: 8 corners, centre and 6 face centres of the bounding box projected from the camera (`project`); occluded = hits another VOb or geometry. Threshold 25%. Table 5/12 (chosen 20%), chest 6/12 (13%), NPC 12/12 (20%). Stone: 0/18 pass, result `no_unoccluded_view` (`build/auto-frame/20261214-150604`).
+- The check at the centre alone (`project` from the camera) did not catch clutter near the camera; sampling the faces does.
+- Reading `zenbridge-response.json` is retried when the file is locked (before, this stopped the run).
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

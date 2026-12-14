@@ -49,7 +49,7 @@ function Send-Engine {
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     while ((Get-Date) -lt $deadline) {
         if (Test-Path -LiteralPath $respFile) {
-            $text = [IO.File]::ReadAllText($respFile)
+            try { $text = [IO.File]::ReadAllText($respFile) } catch { Start-Sleep -Milliseconds 200; continue }
             if ($text.Length -gt 0) { try { $obj = $text | ConvertFrom-Json } catch { $obj = $null }; if ($obj -and $obj.command -eq $cmdName) { return $obj } }
         }
         if ($GameProc.HasExited) { throw "Gra zakonczyla dzialanie podczas: $Cmd" }
@@ -74,6 +74,36 @@ function Get-ObjectRoi {
     $y0 = [math]::Max(0, [math]::Floor(($ys | Measure-Object -Minimum).Minimum)); $y1 = [math]::Min(899, [math]::Ceiling(($ys | Measure-Object -Maximum).Maximum))
     if ($x1 -le $x0 -or $y1 -le $y0) { return $null }
     return @([int]$x0, [int]$y0, [int]$x1, [int]$y1)
+}
+
+function Get-OcclusionFraction {
+    # Probki: 8 naroznikow bounding boxa + srodek + srodki 6 scian. Dla kazdej project z kamery:
+    # zasloniety = w kadrze, ale trafia w inny VOb lub geometrie (occluder niepusty). Zwraca udzial zaslonietych
+    # sposrod probek w kadrze i liczbe probek w kadrze (rzut punktow za kamera nie liczy sie).
+    param($GameProc, [string]$Name)
+    $bb = Send-Engine $GameProc ("vob_bbox $Name")
+    if (-not $bb.found) { return [pscustomobject]@{ fraction = 1.0; inview = 0; occluded = 0 } }
+    $pts = @()
+    $cs = @($bb.corners_world)
+    foreach ($c in $cs) { $pts += ,@([double]$c[0], [double]$c[1], [double]$c[2]) }
+    $mn = @(0,0,0); $mx = @(0,0,0)
+    for ($k = 0; $k -lt 3; $k++) { $vals = @($cs | ForEach-Object { [double]$_[$k] }); $mn[$k] = ($vals | Measure-Object -Minimum).Minimum; $mx[$k] = ($vals | Measure-Object -Maximum).Maximum }
+    $pts += ,@((($mn[0] + $mx[0]) / 2), (($mn[1] + $mx[1]) / 2), (($mn[2] + $mx[2]) / 2))
+    for ($k = 0; $k -lt 3; $k++) {
+        foreach ($v in @($mn[$k], $mx[$k])) {
+            $q = @((($mn[0] + $mx[0]) / 2), (($mn[1] + $mx[1]) / 2), (($mn[2] + $mx[2]) / 2)); $q[$k] = $v; $pts += ,$q
+        }
+    }
+    $inview = 0; $occluded = 0
+    foreach ($pt in $pts) {
+        $pr = Send-Engine $GameProc ("project " + ((@($pt[0], $pt[1], $pt[2]) | ForEach-Object { F $_ }) -join ' ') + " $Name")
+        if ($pr.in_view -and $pr.screen) {
+            $inview++
+            if (-not [string]::IsNullOrEmpty([string]$pr.occluder)) { $occluded++ }
+        }
+    }
+    $frac = if ($inview -gt 0) { [math]::Round($occluded / [double]$inview, 3) } else { 1.0 }
+    return [pscustomobject]@{ fraction = $frac; inview = $inview; occluded = $occluded }
 }
 
 function Shot-Measure {
@@ -169,11 +199,17 @@ try {
         }
         # Akceptacja: co najmniej 200 zmienionych pikseli (obiekt widoczny), bryla nie zajmuje kadru,
         # srodek ciezkosci w srodkowej czesci kadru (0.15..0.85).
+        # Kontrola zasloniecia: promien od kamery do srodka bryly (project) nie moze trafic w inny VOb ani w geometrie.
+        $aimPt = @($pose.aim | ForEach-Object { [double]$_ })
+        $occ = Send-Engine $gp ("project " + ((@($aimPt[0], $aimPt[1], $aimPt[2]) | ForEach-Object { F $_ }) -join ' ') + " $Target")
+        $occluder = [string]$occ.occluder
+        $occFree = ([bool]$occ.in_view) -and ([string]$occ.visible -eq 'True' -or [string]$occ.visible -eq 'true') -and ([string]::IsNullOrEmpty($occluder))
         # Akceptacja: prostokat obiektu istnieje, miesci sie w kadrze (nie zajmuje > 60%), zmiana po ukryciu obiektu
         # przewyzsza szum tla o co najmniej 100 px i 5% prostokata, srodek prostokata w srodkowej czesci kadru.
-        $ok = [bool]$roi -and ([double]$m.roi_frac -le 0.6) -and ([int]$m.obj_changed -ge 100) -and ([int]$m.obj_changed -ge [math]::Max(100, 0.05 * [double]$m.roi_area)) -and
+        $clutter = Get-OcclusionFraction $gp $Target
+        $ok = [bool]$roi -and $occFree -and ([double]$clutter.fraction -le 0.25) -and ([int]$clutter.inview -ge 6) -and ([double]$m.roi_frac -le 0.6) -and ([int]$m.obj_changed -ge 100) -and ([int]$m.obj_changed -ge [math]::Max(100, 0.05 * [double]$m.roi_area)) -and
               ((($roi[0] + $roi[2]) / 2.0 / 1600.0) -ge 0.15) -and ((($roi[0] + $roi[2]) / 2.0 / 1600.0) -le 0.85) -and ((($roi[1] + $roi[3]) / 2.0 / 900.0) -ge 0.15) -and ((($roi[1] + $roi[3]) / 2.0 / 900.0) -le 0.85)
-        $rec = [ordered]@{ az = $c.az; el = $c.el; dist = $c.dist; cam_pos = $pose.cam_pos; blocked = $c.blocked; coverage = $m; accepted = [bool]$ok; shot_on = (Split-Path $on -Leaf); shot_off = (Split-Path $off -Leaf) }
+        $rec = [ordered]@{ az = $c.az; el = $c.el; dist = $c.dist; cam_pos = $pose.cam_pos; blocked = $c.blocked; occluder = $occluder; occlusion = $clutter; coverage = $m; accepted = [bool]$ok; shot_on = (Split-Path $on -Leaf); shot_off = (Split-Path $off -Leaf) }
         $tested += $rec
         $res.candidates += $rec
     }
