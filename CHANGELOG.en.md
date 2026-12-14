@@ -207,6 +207,9 @@ No release has been published yet.
 ### 2026-12-14 — A4: bbox centre through the object's orientation
 - `ComputeCamPose`: the local box centre is converted through the object's right/up/forward vectors (before: position plus an offset without rotation). Chest (unrotated): 6/12, same choice (`build/auto-frame/20261214-153456`). The effect on rotated objects is not checked yet.
 
+### 2026-12-14 — A4: rotated-object test and negative case
+- Rotated objects (`vob_info`: table right≈(0.67,0,-0.74), stone full matrix). Table: 5/12, same choice (`build/auto-frame/20261214-154508`). Stone: 0/12, `no_unoccluded_view` (`build/auto-frame/20261214-155140`). The negative case is confirmed.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

@@ -207,6 +207,9 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 ### 2026-12-14 — A4: środek bboxa przez orientację VOba
 - `ComputeCamPose`: środek lokalnego boxa przeliczany przez wektory prawa/góra/przód VOba (wcześniej: pozycja + przesunięcie bez obrotu). Skrzynia (nieobrócona): 6/12, wybrane to samo (`build/auto-frame/20261214-153456`). Efekt dla obróconych obiektów nie jest jeszcze sprawdzony.
 
+### 2026-12-14 — A4: test obróconych obiektów i ujemny przypadek
+- Obiekty obrócone (`vob_info`: stół right≈(0.67,0,-0.74), kamień pełna macierz). Stół: 5/12, ten sam wybór (`build/auto-frame/20261214-154508`). Kamień: 0/12, `no_unoccluded_view` (`build/auto-frame/20261214-155140`). Ujemny przypadek potwierdzony.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
