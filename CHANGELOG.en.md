@@ -41,6 +41,12 @@ No release has been published yet.
 - Not checked: changing the model of an existing object (no command in the API). The asset catalog (`asset_resolve`) returns `.MRM` candidates, but `found` is empty, so the file name is not confirmed in the catalog.
 
 
+### 2026-12-14 — stage 3: WayNet connection (connect_waypoints)
+- `scripts/native/Invoke-WayNetTest.ps1`, result `build/waynet/20261214-015248`: two new waypoints `ZB_WP_A` and `ZB_WP_B` connected offline (edge on both ends, offline edges 1/1), save (differences 0), reopened in a new engine process: `waypoint_info` reports `edge_count` 1 and the neighbour at both ends. Match.
+- Observation: both waypoints are at height 5198.2 in the engine while saved at 5260 (as in the edit cycle). Confirms the engine moves waypoints to the ground on load. To explain in the waypoint-height context.
+- Not checked: disconnecting an edge, a waypoint with several edges, a WayNet in another world.
+
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
