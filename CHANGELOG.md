@@ -6,12 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
-### 2026-12-14 — D3: oświetlenie statyczne w silniku, zapis zweryfikowany (w toku)
-- `compile_light [lightmaps|vertex]` (`src/native/plugin/zenbridge_plugin.cc`) przelicza oświetlenie statyczne (`GenerateStaticWorldLighting`, jak `DoCompileLight` w SpacerNET) na zachowanej siatce i BSP. `save_world_compiled <name> <a> <b>` zapisuje świat skompilowany (domyślnie BIN_SAFE).
-- Test `scripts/native/Invoke-CompileWorldTest.ps1 -LightOnly`: kopia OLDWORLD, oświetlenie, zapis, zrzut z silnika. Zapis: `MeshAndBsp` 10,1 MB (oryginał 12,8 MB; różnica do wyjaśnienia), walidacja BIN_SAFE POPRAWNY, 10310 obiektów. Oryginalny silnik otwiera zapis bez błędów w logu wtyczki, podgląd zwraca 1100 obiektów, zrzut pokazuje poprawnie wyrenderowany świat z bohaterem.
-- Kompilacja BSP i geometrii (`compile_world`): `DisposeStaticWorld` i `CompileWorld` na świecie skompilowanym dają BSP z jednym węzłem i zero sektorów (diagnostyka w odpowiedzi). Przyczyna: `CompileWorld` buduje geometrię z VObów poziomu (level compo, źródła 3DS/ASC), których gra nie zawiera; zapis nieskompilowany OLDWORLD (`save_world`) nie ma geometrii poziomu (`ViaUncompiled` nie pomogło). Wymaga importu geometrii, czyli sekcji 5.
-- Awarie renderu po pełnej kompilacji: `zCAIPlayer::CheckFloorSliding` (fizyka bohatera) i `zCAICamera::CheckUnderWaterFX` (AI kamery) czytały zwolnione liście BSP; rozwiązane wyjęciem bohatera i kamery na czas przebudowy oraz `SetAI(0)` kamery, jak w `WorldAfterLoad`. Lokalizacja z offsetów wyjątków i `G2A_Names.hpp` (logger wyjątków w wtyczce).
-- Nie zrobione: wyjaśnienie różnicy rozmiaru `MeshAndBsp` (10,1 MB wobec 12,8 MB), porównanie oświetlenia z oryginałem, kompilacja BSP z importowanej geometrii.
+### 2026-12-14 — D3: oświetlenie statyczne w jakości hi, zapis zgodny z oryginałem co do rozmiaru (w toku)
+- `compile_light [lightmaps|vertex] [mid|hi]` (`src/native/plugin/zenbridge_plugin.cc`) przelicza oświetlenie statyczne na zachowanej siatce i BSP (`GenerateStaticWorldLighting`, jak `DoCompileLight` w SpacerNET). Test `scripts/native/Invoke-CompileWorldTest.ps1 -LightOnly` domyślnie używa jakości `hi`.
+- Wynik zapisu względem oryginału OLDWORLD (`0xB000`–`0xB060`): wszystkie chunki poza `0xB026` (tekstury lightmap) i `0xB040` (cechy wierzchołków) mają tę samą długość. Jakość `low` dawała 13 tekstur i blok 10,16 MB; jakość `hi` daje 31 tekstur wobec 30 w oryginale i blok 12 830 376 B wobec 12 848 028 B. Różnica `0xB040` (864 B) pozostaje w obu przebiegach.
+- Walidacja: BIN_SAFE POPRAWNY (10310 obiektów). Oryginalny silnik otwiera zapis bez błędów w logu wtyczki, podgląd zwraca 1100 obiektów, zrzut z silnika pokazuje poprawnie oświetlony świat z bohaterem.
+- Kompilacja BSP i geometrii z VObów poziomu (`compile_world`) nadal nie działa na świecie skompilowanym: daje BSP z jednym węzłem i zerem sektorów, bo źródła geometrii poziomu (3DS/ASC) nie są w grze. Wymaga importu geometrii (sekcja 5).
+- Awarie renderu po pełnej kompilacji (`zCAIPlayer::CheckFloorSliding`, `zCAICamera::CheckUnderWaterFX`) rozwiązane wyjęciem bohatera i kamery na czas przebudowy oraz `SetAI(0)` kamery, jak w `WorldAfterLoad`. Lokalizacja z offsetów wyjątków i `G2A_Names.hpp` (logger wyjątków w wtyczce).
+- Nie zrobione: porównanie wartości lightmap z oryginałem, wyjaśnienie różnicy `0xB040` (864 B).
 
 ### 2026-12-14 — D1: serializacja MeshAndBsp zgodna z oryginałem (łatki ZenKit 0008–0011)
 - Przyczyny różnic w zapisie ZenKit, każda w osobnej łatce w `patches/zenkit/`:

@@ -564,7 +564,14 @@ void ProcessCommandOnEngineThread() {
       AppendLog(vertexOnly ? "zenbridge-native: compile_light vertex enter" : "zenbridge-native: compile_light lightmaps enter");
       if (!vertexOnly) world->worldRenderMode = zWLD_RENDER_MODE_LIGHTMAPS;
       AppendLog("zenbridge-native: compile_light before GenerateStaticWorldLighting");
-      world->GenerateStaticWorldLighting(vertexOnly ? zCWorld::zWLD_LIGHT_VERTLIGHT_ONLY : zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_LOW_QUAL, nullptr);
+      // Quality of the lightmap pass: "hi" or "mid" (as in the engine's zTStaticWorldLightMode), default low.
+      const bool qualHi = cmd.find(" hi") != std::string::npos;
+      const bool qualMid = !qualHi && cmd.find(" mid") != std::string::npos;
+      zCWorld::zTStaticWorldLightMode lightMode = vertexOnly ? zCWorld::zWLD_LIGHT_VERTLIGHT_ONLY
+          : qualHi ? zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_HI_QUAL
+          : qualMid ? zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_MID_QUAL
+          : zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_LOW_QUAL;
+      world->GenerateStaticWorldLighting(lightMode, nullptr);
       AppendLog("zenbridge-native: compile_light after GenerateStaticWorldLighting");
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"compile_light\",\"compiled\":%d,\"vertex_only\":%s}", world->compiled, vertexOnly ? "true" : "false");
     }

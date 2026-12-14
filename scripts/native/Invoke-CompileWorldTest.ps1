@@ -17,6 +17,7 @@ param(
     [string]$SaveFlags = '0 1',
     [switch]$ViaUncompiled,
     [switch]$LightOnly,
+    [ValidateSet('low', 'mid', 'hi')][string]$LightQuality = 'hi',
     [int]$StartTimeoutSec = 900,
     [int]$CommandTimeoutSec = 900
 )
@@ -91,7 +92,8 @@ try {
     $heroArg = if ($NoHero) { ' nohero' } else { '' }
     if ($LightOnly) {
         # Lighting only: the existing BSP and mesh are kept (no DisposeStaticWorld / CompileWorld).
-        $res.steps.light_only = Send-Engine $gp "compile_light $Light" 900
+        $qualArg = if ($LightQuality -eq 'low') { '' } else { ' ' + $LightQuality }
+        $res.steps.light_only = Send-Engine $gp "compile_light $Light$qualArg" 900
     } else {
         $res.steps.compile_world = Send-Engine $gp "compile_world $Mode $Light$relinkArg$heroArg" 900
     }

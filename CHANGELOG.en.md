@@ -6,12 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
-### 2026-12-14 — D3: static lighting in the engine, save verified (in progress)
-- `compile_light [lightmaps|vertex]` (`src/native/plugin/zenbridge_plugin.cc`) recomputes the static lighting (`GenerateStaticWorldLighting`, as `DoCompileLight` in SpacerNET) on the kept mesh and BSP. `save_world_compiled <name> <a> <b>` saves the compiled world (BIN_SAFE by default).
-- Test `scripts/native/Invoke-CompileWorldTest.ps1 -LightOnly`: a copy of OLDWORLD, lighting, save, screenshot from the engine. The save has a 10.1 MB `MeshAndBsp` block (the original is 12.8 MB; the difference to explain), passes BIN_SAFE validation, 10310 objects. The original engine opens it without errors in the plugin log, the preview returns 1100 objects, and the screenshot shows the world rendered correctly with the hero.
-- BSP and geometry compile (`compile_world`): `DisposeStaticWorld` and `CompileWorld` on a compiled world give a BSP with one node and zero sectors (diagnostics in the response). Cause: `CompileWorld` builds geometry from the level VOBs (level compo, 3DS/ASC sources), which the game does not contain. The uncompiled save of OLDWORLD (`save_world`) has no level geometry either (`ViaUncompiled` did not help). This needs geometry import (section 5).
-- Render crashes after a full compile: `zCAIPlayer::CheckFloorSliding` (hero physics) and `zCAICamera::CheckUnderWaterFX` (camera AI) read freed BSP leaves; fixed by taking the hero and the camera out during the rebuild and `SetAI(0)` for the camera, as in `WorldAfterLoad`. Located from the exception offsets and `G2A_Names.hpp` (an exception logger in the plugin).
-- Not done: explaining the size difference of `MeshAndBsp` (10.1 MB against 12.8 MB), comparing the lighting with the original, BSP compile from imported geometry.
+### 2026-12-14 — D3: static lighting at hi quality, save matches the original in size (in progress)
+- `compile_light [lightmaps|vertex] [mid|hi]` (`src/native/plugin/zenbridge_plugin.cc`) recomputes the static lighting on the kept mesh and BSP (`GenerateStaticWorldLighting`, as `DoCompileLight` in SpacerNET). The test `scripts/native/Invoke-CompileWorldTest.ps1 -LightOnly` uses `hi` quality by default.
+- Result against the original OLDWORLD (`0xB000`–`0xB060`): every chunk except `0xB026` (lightmap textures) and `0xB040` (vertex features) has the same length. `low` quality gave 13 textures and a 10.16 MB block; `hi` gives 31 textures against 30 in the original and a 12,830,376 B block against 12,848,028 B. The `0xB040` difference (864 B) remains in both runs.
+- Validation: BIN_SAFE POPRAWNY (10310 objects). The original engine opens the save without errors in the plugin log, the preview returns 1100 objects, and the screenshot from the engine shows the lit world with the hero.
+- BSP and geometry compile from the level VOBs (`compile_world`) still does not work on a compiled world: it gives a BSP with one node and no sectors, because the level geometry sources (3DS/ASC) are not in the game. It needs geometry import (section 5).
+- Render crashes after a full compile (`zCAIPlayer::CheckFloorSliding`, `zCAICamera::CheckUnderWaterFX`) are fixed by taking the hero and the camera out during the rebuild and `SetAI(0)` for the camera, as in `WorldAfterLoad`. Located from the exception offsets and `G2A_Names.hpp` (an exception logger in the plugin).
+- Not done: comparing the lightmap values with the original, explaining the `0xB040` difference (864 B).
 
 ### 2026-12-14 — D1: MeshAndBsp serialisation matches the original (ZenKit patches 0008–0011)
 - Causes of the differences in the ZenKit writer, each in a separate patch in `patches/zenkit/`:
