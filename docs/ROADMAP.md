@@ -32,7 +32,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 ### C. Praktyczny interfejs dla agentów (etap 5)
 - [~] C1. Ujednolicenie obsługi backendu offline i natywnego za jednym interfejsem. Zrobione (2026-12-14): ponowne otwarcie świata w tym samym procesie gry bez restartu (`open S3_FRAME.ZEN` → `open S3_FURN.ZEN`: stary świat znika, nowy jest widoczny, silnik działa). Otwarte: stan NPC/bohatera po przeładowaniu, synchronizacja offline → natywny po każdej edycji, jeden interfejs dla obu backendów.
 - [ ] C2. Automatyczne uruchamianie, otwieranie świata i wykonywanie operacji.
-- [ ] C3. Przykładowy kompletny cykl edycji lokacji na podstawie obrazu i danych strukturalnych, z weryfikacją po zapisie.
+- [~] C3. Przykładowy kompletny cykl edycji lokacji na podstawie obrazu i danych strukturalnych, z weryfikacją po zapisie. Etap 1 (2026-12-14): stół w miejscu oznaczonym jako gotowe (A5) plus światło, dźwięk i punkt startowy (`Prepare-FurnishTest.ps1`); po zapisie i ponownym otwarciu offline wszystkie trzy zachowują identyfikator, typ i pozycję; w silniku (`Invoke-FurnishEngineCheck.ps1`) każdy obiekt znaleziony po pozycji z właściwą klasą; zrzut pokazuje stół (światło i dźwięk bez widocznej reprezentacji, sprawdzone tylko strukturalnie). Otwarte: wybór miejsca i wyposażenia przez agenta na podstawie obrazu (nie ręcznie zadane pozycje), wyzwalacze i movery, zapis i ponowne otwarcie w silniku całej lokacji, nie tylko kopii testowej.
 
 ### D. Geometria i kompilacja (etap 4)
 - [ ] D1. Naprawa serializacji MeshAndBsp przy zmienionej siatce.

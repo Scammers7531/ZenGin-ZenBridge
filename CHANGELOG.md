@@ -253,6 +253,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Wynik `build/stable-ids/reparent-20261214-181953`: identyfikator dziecka `vob:23291` bez zmian, rodzic to P2 (`vob:23290`), P1 (`vob:23289`) zachowuje identyfikator; różnice zapisu 0 i 0. Kopie testowe usunięte po teście.
 - Pozostaje: integracja z natywnym silnikiem.
 
+### 2026-12-14 — C3 etap 1: urządzanie kopii lokacji i weryfikacja w silniku
+- `scripts/native/Prepare-FurnishTest.ps1`: na kopii `S3_PLACE.ZEN` (stół) dodaje `zCVobLight`, `zCVobSound`, `zCVobStartpoint` obok stołu; zapis do nowego pliku `S3_FURN_TEST.ZEN`; po ponownym otwarciu offline identyfikator, typ i pozycja zgodne (wynik `build/furnish-test/20261214-184115`, zapis 0 różnic).
+- Błąd testu znaleziony i poprawiony: świat źródłowy zawierał już stare obiekty `ZB_FURN_LIGHT` i `ZB_FURN_CHEST` (inna pozycja); weryfikacja po nazwie brała stare światło. Teraz weryfikacja po identyfikatorze z `add_object`.
+- `scripts/native/Invoke-FurnishEngineCheck.ps1`: otwarcie w silniku; dopasowanie po pozycji w `preview`: 3/3 z właściwą klasą (`build/furnish-test/engine-20261214-184648`); zrzut pokazuje stół.
+- Zastrzeżenie: światło i dźwięk nie mają widocznej reprezentacji na zrzucie; sprawdzone strukturalnie.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
