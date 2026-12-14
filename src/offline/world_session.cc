@@ -266,6 +266,17 @@ std::unique_ptr<WorldSession> WorldSession::open(std::string session_id, const s
 	s->source_ = path;
 	s->world_ = load_world(path, s->version_, &s->unknown_classes_);
 	s->assign_ids_from_scratch();
+	const auto table = id_table_path(path);
+	std::error_code tec;
+	if (std::filesystem::exists(table, tec)) {
+		try {
+			std::ifstream in(table);
+			json t = json::parse(in);
+			s->id_report_ = s->apply_id_table(t);
+		} catch (std::exception const& e) {
+			s->id_report_ = json {{"error", "unreadable"}, {"detail", e.what()}};
+		}
+	}
 	return s;
 }
 
@@ -291,6 +302,124 @@ void WorldSession::visit(
 	for (auto const& r : world_->world_vobs) {
 		if (r) rec(*r, nullptr, 0);
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Trwałe identyfikatory VObów: tabela pomocnicza obok świata (<świat>.zbids.json).
+// Plik ZEN nie jest zmieniany. Po wczytaniu każdy wpis tabeli jest dopasowywany do obiektu:
+//  - dokładnie: ta sama nazwa, typ i pozycja (tolerancja 0,01) i jeden taki obiekt;
+//  - po nazwie i typie: tylko gdy nie ma dokładnego trafienia i dokładnie jeden nieprzypisany kandydat;
+//  - w pozostałych przypadkach (wielu kandydatów, brak) identyfikator NIE jest przypisywany.
+// Obiekty bez dopasowania dostają nowe identyfikatory powyżej największego z tabeli.
+// ---------------------------------------------------------------------------
+
+std::filesystem::path WorldSession::id_table_path(const std::filesystem::path& world) {
+	return std::filesystem::path(world.string() + ".zbids.json");
+}
+
+json WorldSession::id_table() const {
+	json entries = json::array();
+	for (auto const& [id, sp] : by_id_) {
+		(void)id;
+		entries.push_back(vob_json(*sp, false));
+	}
+	return json {{"format", "zenbridge-ids"}, {"version", 1}, {"entries", entries}};
+}
+
+json WorldSession::apply_id_table(const json& table) {
+	json report = {{"file_entries", 0}, {"matched", 0}, {"matched_by_name_only", json::array()},
+	               {"ambiguous", json::array()}, {"unmatched", json::array()}, {"duplicate_ids", json::array()}};
+	if (!table.is_object() || !table.contains("entries") || !table["entries"].is_array()) {
+		report["error"] = "bad_format";
+		return report;
+	}
+	const json& entries = table["entries"];
+	report["file_entries"] = entries.size();
+
+	struct Live {
+		std::shared_ptr<VirtualObject> sp;
+		std::string name;
+		std::string type;
+		json pos;
+	};
+	std::vector<Live> live;
+	live.reserve(by_id_.size());
+	for (auto const& [oldid, sp] : by_id_) {
+		(void)oldid;
+		live.push_back({sp, std::string(sp->vob_name), std::string(vob_type_name(vob_type_of(*sp))), vec_json(sp->position)});
+	}
+
+	auto num_of = [](const std::string& id) -> uint64_t {
+		if (id.rfind("vob:", 0) != 0) return 0;
+		try { return std::stoull(id.substr(4)); } catch (...) { return 0; }
+	};
+	uint64_t max_num = 0;
+	for (auto const& e : entries) max_num = std::max(max_num, num_of(e.value("id", std::string())));
+
+	auto same_pos = [](const json& a, const json& b) {
+		if (!a.is_array() || !b.is_array() || a.size() != 3 || b.size() != 3) return false;
+		for (size_t k = 0; k < 3; ++k) {
+			if (std::fabs(a[k].get<double>() - b[k].get<double>()) > 0.01) return false;
+		}
+		return true;
+	};
+
+	std::vector<char> claimed(live.size(), 0);
+	std::vector<std::string> assigned(live.size());
+	std::set<std::string> used_ids;
+	for (auto const& e : entries) {
+		const std::string tid = e.value("id", std::string());
+		const std::string name = e.value("name", std::string());
+		const std::string type = e.value("type", std::string());
+		const json pos = e.contains("position") ? e["position"] : json();
+		if (tid.empty() || !pos.is_array()) {
+			report["unmatched"].push_back({{"id", tid}, {"reason", "bad_entry"}});
+			continue;
+		}
+		if (used_ids.count(tid)) {
+			report["duplicate_ids"].push_back({{"id", tid}, {"name", name}});
+			continue;
+		}
+		std::vector<size_t> exact;
+		std::vector<size_t> byname;
+		for (size_t i = 0; i < live.size(); ++i) {
+			if (claimed[i] || live[i].name != name || live[i].type != type) continue;
+			byname.push_back(i);
+			if (same_pos(live[i].pos, pos)) exact.push_back(i);
+		}
+		if (exact.size() == 1) {
+			claimed[exact[0]] = 1; assigned[exact[0]] = tid; used_ids.insert(tid);
+			continue;
+		}
+		if (exact.size() > 1) {
+			report["ambiguous"].push_back({{"id", tid}, {"name", name}, {"candidates", exact.size()}});
+			continue;
+		}
+		if (byname.size() == 1) {
+			claimed[byname[0]] = 1; assigned[byname[0]] = tid; used_ids.insert(tid);
+			report["matched_by_name_only"].push_back({{"id", tid}, {"name", name}});
+			continue;
+		}
+		report["unmatched"].push_back({{"id", tid}, {"name", name},
+		                               {"reason", byname.empty() ? "not_found" : "several_candidates"}});
+	}
+
+	uint64_t matched = 0;
+	id_of_.clear();
+	by_id_.clear();
+	parent_of_.clear();
+	retained_.clear();
+	next_id_ = max_num + 1;
+	for (size_t i = 0; i < live.size(); ++i) {
+		if (!claimed[i]) continue;
+		id_of_[live[i].sp.get()] = assigned[i];
+		retained_.push_back(live[i].sp);
+		++matched;
+	}
+	reindex();
+	report["matched"] = matched;
+	report["new_objects"] = live.size() - matched;
+	return report;
 }
 
 std::string WorldSession::allocate_id() {
@@ -2807,11 +2936,28 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 		}
 		throw OfflineError("verification_failed", "zapisany świat różni się od stanu w pamięci; " + note, std::move(details));
 	}
+	// Tabela identyfikatorów powstaje obok pliku wynikowego (ta sama nazwa + .zbids.json).
+	const auto table_work = id_table_path(work);
+	{
+		std::ofstream out(table_work, std::ios::binary);
+		if (out) out << id_table().dump(2);
+		if (!out) {
+			std::filesystem::remove(work, ec);
+			throw OfflineError("write_failed", "nie udało się zapisać tabeli identyfikatorów", {{"path", table_work.string()}});
+		}
+	}
 	// Zatwierdzenie: dopiero zweryfikowany plik tymczasowy zajmuje docelową nazwę (rename w obrębie katalogu).
 	std::filesystem::rename(work, output, ec);
 	if (ec) {
 		std::filesystem::remove(work, ec);
+		std::filesystem::remove(table_work, ec);
 		throw OfflineError("write_failed", "nie udało się zatwierdzić pliku (rename)", {{"output", output.string()}});
+	}
+	std::filesystem::rename(table_work, id_table_path(output), ec);
+	if (ec) {
+		std::filesystem::remove(table_work, ec);
+		throw OfflineError("write_failed", "świat zapisany, ale nie udało się zatwierdzić tabeli identyfikatorów",
+		                   {{"output", output.string()}});
 	}
 	return json {
 	    {"output", output.string()},

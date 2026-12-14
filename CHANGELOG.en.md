@@ -72,6 +72,14 @@ No release has been published yet.
 - The dark chest on the left of the screenshot is probably the original `NW_GOLEMCHEST` nearby, not the added object. Not verified (no identifier in the frame).
 
 
+### 2026-12-14 — A2: stable VOb identifiers (helper table beside the world)
+- Owner decision: a table `<world>.zbids.json` beside the ZEN file, ZEN format unchanged. The table is written together with the saved world (before the final rename); on open it is loaded and matched.
+- Matching: exact (name, type, position, tolerance 0.01) and only with one candidate; with no exact hit, unique by (name, type) among unassigned objects; otherwise no assignment (report `ambiguous`, `unmatched`).
+- Test `scripts/offline/Invoke-StableIdTest.ps1` (result `build/stable-ids/20261214-*`): renaming (A → ZB_ID_A_RENAMED) and moving keep the identifier; two duplicate-name objects at different positions keep theirs; two objects with the same name and position get new identifiers, not the old ones; identifiers unique after reopening; save with 0 differences.
+- Whole NEWWORLD: 23,276 of 23,294 objects keep their identifier; 18 have no unique match (16 × LEVEL-VOB with the same name and position, 2 test objects).
+- Not checked: hierarchy and reparenting after reopening; compatibility with the native engine (the table exists only on the offline side).
+- The source stays unchanged: a world without a table works as before (no table = no matching).
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

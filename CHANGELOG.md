@@ -72,6 +72,14 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Ciemna skrzynia po lewej na zrzucie prawdopodobnie to oryginalny `NW_GOLEMCHEST` w pobliżu, nie dodany obiekt. Nie zweryfikowano tego (brak identyfikatora w kadrze).
 
 
+### 2026-12-14 — A2: trwałe identyfikatory VObów (tabela pomocnicza obok świata)
+- Decyzja właściciela: tabela `<świat>.zbids.json` obok pliku ZEN, format ZEN bez zmian. Zapis tabeli powstaje razem z zapisem świata (przed zatwierdzeniem); przy otwarciu tabela jest wczytywana i dopasowywana.
+- Dopasowanie: dokładne (nazwa, typ, pozycja, tolerancja 0,01) i tylko przy jednym kandydacie; przy zerze dokładnych trafień jednoznaczne po (nazwa, typ) wśród nieprzypisanych; w pozostałych przypadkach brak przypisania (raport `ambiguous`, `unmatched`).
+- Test `scripts/offline/Invoke-StableIdTest.ps1` (wynik `build/stable-ids/20261214-*`): zmiana nazwy (A → ZB_ID_A_RENAMED) i pozycji zachowuje identyfikator; dwa duplikaty nazwy w różnych pozycjach zachowują swoje; dwa obiekty o tej samej nazwie i pozycji dostają nowe identyfikatory, nie stare; identyfikatory unikalne po ponownym otwarciu; zapis z 0 różnic.
+- Cały świat NEWWORLD: 23 276 z 23 294 obiektów zachowuje identyfikator; 18 nie ma jednoznacznego dopasowania (16 × LEVEL-VOB o tej samej nazwie i pozycji, 2 testowe).
+- Nie sprawdzono: hierarchia i zmiana rodzica po ponownym otwarciu; zgodność z natywnym silnikiem (tabela jest tylko po stronie offline).
+- Źródło pozostaje bez zmian: świat bez tabeli działa jak dotąd (brak tabeli = brak dopasowania).
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

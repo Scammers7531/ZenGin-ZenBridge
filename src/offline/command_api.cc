@@ -191,7 +191,9 @@ std::vector<CommandSpec> build_commands() {
 	    false, false,
 	    [](CommandApi& api, const Params& p) {
 		    auto& s = api.open_session(p.str("path"), p.boolean("isolated_check", true));
-		    return s.summary();
+		    auto out = s.summary();
+		    out["id_table"] = s.id_report();
+		    return out;
 	    });
 
 	add("close_world", "Zamyka sesję świata.", {req("session", S, "Identyfikator sesji")}, false, false,

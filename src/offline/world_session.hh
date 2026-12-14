@@ -39,6 +39,11 @@ class WorldSession {
 public:
 	/// Otwiera świat ZEN (tylko odczyt pliku). Rzuca OfflineError przy błędzie.
 	static std::unique_ptr<WorldSession> open(std::string session_id, const std::filesystem::path& path);
+	/// Tabela trwałych identyfikatorów VObów (<świat>.zbids.json) obok pliku ZEN. Plik ZEN nie jest zmieniany.
+	[[nodiscard]] nlohmann::json id_table() const;
+	/// Wynik ostatniego wczytania tabeli (dopasowane, niejednoznaczne, nieodnalezione). Null, gdy brak tabeli.
+	[[nodiscard]] const nlohmann::json& id_report() const { return id_report_; }
+	static std::filesystem::path id_table_path(const std::filesystem::path& world);
 
 	/// Sesja na świecie zbudowanym w pamięci (bez pliku źródłowego); używana m.in. w testach.
 	static std::unique_ptr<WorldSession> from_world(std::string session_id, std::unique_ptr<zenkit::World> world,
@@ -316,6 +321,8 @@ private:
 	void index_subtree(const std::shared_ptr<zenkit::VirtualObject>& obj, const zenkit::VirtualObject* parent);
 	void unindex_subtree(const zenkit::VirtualObject* obj);
 	void assign_ids_from_scratch();
+	nlohmann::json apply_id_table(const nlohmann::json& table);
+	nlohmann::json id_report_;
 	[[nodiscard]] const zenkit::VirtualObject& object(const std::string& id) const;
 	[[nodiscard]] std::shared_ptr<zenkit::VirtualObject> shared_object(const std::string& id) const;
 	[[nodiscard]] std::string id_of(const zenkit::VirtualObject* obj) const;
