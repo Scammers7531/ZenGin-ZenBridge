@@ -237,6 +237,11 @@ No release has been published yet.
 - Agreement: engine names = `preview` 11/11. Visible (flag `visible`) 7/7 have their own pixels. Hidden: 3/4 have none; one large object (`tree_index 19757`) uncovers about 28.7 k pixels after noise removal despite `visible=false`. Conclusion: the centre test misjudges large objects.
 - Dropped: the first attempt used names (`vob_show`) — most VObs in the house have no name, and the offline box query found only one named object.
 
+### 2026-12-14 — A3: attempted visibility fix for large objects (reverted)
+- Change in `preview`: an object judged occluded by its centre counts as visible when any of the 8 box corners has a clear ray.
+- Result `build/pixel-owner/20261214-181130`: agreement got worse (4 of 8 visible objects have no pixels; object `19757` stays `visible=false` while uncovering 68 k px). Reverted; plugin rebuilt from commit `a68ae27`.
+- Conclusion: raycast visibility is not enough for large objects; pixel measurement is needed to judge visibility.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

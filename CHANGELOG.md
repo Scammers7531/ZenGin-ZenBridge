@@ -237,6 +237,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Zgodność: nazwy silnika = `preview` 11/11. Widoczne (flaga `visible`) 7/7 mają piksele własne. Ukryte: 3/4 bez pikseli; 1 duży obiekt (`tree_index 19757`) odsłania ok. 28,7 tys. pikseli po odjęciu szumu, mimo `visible=false`. Wniosek: test środka myli się dla dużych obiektów.
 - Zaniechane: pierwsze podejście oparte na nazwach (`vob_show`) — większość VObów w domu nie ma nazwy, a offline wskazał tylko jeden nazwany obiekt w pudełku.
 
+### 2026-12-14 — A3: próba poprawki widoczności dużych obiektów (wycofana)
+- Poprawka w `preview`: obiekt uznany za zasłonięty przez środek jest widoczny, gdy którykolwiek z 8 narożników boxa ma czysty promień.
+- Wynik `build/pixel-owner/20261214-181130`: zgodność pogorszyła się (widoczne bez pikseli 4/8; obiekt `19757` nadal `visible=false`, a odsłania 68 tys. px). Poprawka wycofana, wtyczka przebudowana z commita `a68ae27`.
+- Wniosek: widoczność z raycastu nie wystarcza dla dużych obiektów; do oceny widoczności potrzebny pomiar pikseli.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
