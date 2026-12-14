@@ -248,6 +248,11 @@ No release has been published yet.
 - Disagreements: `19757`, `19756` — raycast occluded, pixels uncovered 71 k and 54 k (raycast hits invisible collision geometry); `21026` — raycast visible, pixels 113 against noise 1361.
 - Caveat: hiding an object can change lighting and shadows; the measurement does not separate this.
 
+### 2026-12-14 — A2: reparenting after save and reopen
+- New test `scripts/offline/Invoke-ReparentIdTest.ps1`: child under P1 → `reparent_object` under P2 → save → reopen → save → reopen.
+- Result `build/stable-ids/reparent-20261214-181953`: child ID `vob:23291` unchanged, parent is P2 (`vob:23290`), P1 (`vob:23289`) keeps its ID; save differences 0 and 0. Test copies removed after the run.
+- Remaining: integration with the native engine.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.

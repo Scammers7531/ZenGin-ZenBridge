@@ -248,6 +248,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Rozbieżności: `19757`, `19756` — raycast zasłonięte, piksele odsłaniają 71 k i 54 k px (raycast trafia w niewidoczną geometrię kolizji); `21026` — raycast widoczny, piksele 113 przy szumie 1361.
 - Zastrzeżenie: ukrycie obiektu może zmienić oświetlenie i cienie; pomiar tego nie oddziela.
 
+### 2026-12-14 — A2: zmiana rodzica po zapisie i ponownym otwarciu
+- Nowy test `scripts/offline/Invoke-ReparentIdTest.ps1`: dziecko pod P1 → `reparent_object` pod P2 → zapis → ponowne otwarcie → zapis → ponowne otwarcie.
+- Wynik `build/stable-ids/reparent-20261214-181953`: identyfikator dziecka `vob:23291` bez zmian, rodzic to P2 (`vob:23290`), P1 (`vob:23289`) zachowuje identyfikator; różnice zapisu 0 i 0. Kopie testowe usunięte po teście.
+- Pozostaje: integracja z natywnym silnikiem.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.
