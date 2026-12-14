@@ -769,10 +769,10 @@ std::vector<CommandSpec> build_commands() {
 			    for (int j = 0; j < 3; ++j) { wmin[j] = (std::min)(wmin[j], w[j]); wmax[j] = (std::max)(wmax[j], w[j]); }
 			    corners.push_back({w[0], w[1], w[2]});
 		    }
-		    // Podstawa stoi na podlozu: 2 jednostki tolerancji, zeby trojkaty terenu pod obiektem nie liczyly sie jako kolizja.
-		    wmin[1] += 2.0f;
-		    std::array<float, 3> center {(wmin[0] + wmax[0]) * 0.5f, (wmin[1] + wmax[1]) * 0.5f, (wmin[2] + wmax[2]) * 0.5f};
-		    std::array<float, 3> half {(wmax[0] - wmin[0]) * 0.5f, (wmax[1] - wmin[1]) * 0.5f, (wmax[2] - wmin[2]) * 0.5f};
+		    // Pudelko do placement_check: podstawa stoi na podlozu, 2 jednostki tolerancji, zeby trojkaty terenu pod obiektem nie liczyly sie jako kolizja.
+		    std::array<float, 3> pmin {wmin[0], wmin[1] + 2.0f, wmin[2]};
+		    std::array<float, 3> center {(pmin[0] + wmax[0]) * 0.5f, (pmin[1] + wmax[1]) * 0.5f, (pmin[2] + wmax[2]) * 0.5f};
+		    std::array<float, 3> half {(wmax[0] - pmin[0]) * 0.5f, (wmax[1] - pmin[1]) * 0.5f, (wmax[2] - pmin[2]) * 0.5f};
 		    json placement = api.session(p).placement_check(center, half);
 		    json deps = api.assets().dependencies(mrm);
 		    bool ready = placement["colliding_vobs"].get<size_t>() == 0 && placement["overlapping_polygons"].get<size_t>() == 0 && deps["missing"].get<size_t>() == 0;

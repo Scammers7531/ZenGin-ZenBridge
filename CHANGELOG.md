@@ -221,6 +221,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - Wielokąty: test bboxa trójkąta zastąpiony dokładnym testem trójkąt–prostopadłościan (osie rozdzielające). Podstawa obiektu +2 jednostki tolerancji.
 - Skan siatki 49 pozycji przy stole: 1 `ready=true` (30232, 5191, −15023), offline. Sprawdzenie w silniku otwarte.
 
+### 2026-12-14 — A5: weryfikacja w silniku miejsca ready=true
+- Stół dodany w (30232, 5191,4, −15023) w kopii `S3_PLACE.ZEN` (`scripts/native/Prepare-PlaceTest.ps1`, zapis bez różnic). `vob_bbox` silnika: narożniki zgodne z `model_preview` do 0,01. Kadrowanie w silniku: 12 z 12 ujęć, wybrane `build/auto-frame/20261214-172302`; obraz: stół stoi na kamiennej podłodze.
+- Wrażliwość: `ready` zmienia się przy wysokości (5191,2 — 3 wielokąty; 5191,4 — 0). Skan zaokrąglał współrzędne, stąd wcześniejsze 5191.
+- Poprawka: w `9291d9d` pole `world_bbox` było przesunięte o 2 jednostki (tolerancja kolizji przypisana do bboxa). Tolerancja jest teraz tylko w pudełku do `placement_check`. Testy backendu offline: 99/99.
+
 ### 2026-12-14 — B11: test wartości skrajnych (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: zapis offline `radius=100`, `volume=10` dla OW_CROW (vob:38). Odczyt offline po zapisie: radius 100, volume 10 (zapis poprawny, differences 0). Wynik: `build/points45/sound-extreme/…`.
 - Silnik po wczytaniu zapisu: `sound_state` radius 2500, volume 100, czyli dokładnie te same wartości co dla niezmienionego źródła i dla zapisu z 1234,5/0,37.

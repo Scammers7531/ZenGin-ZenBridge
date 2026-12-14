@@ -221,6 +221,11 @@ No release has been published yet.
 - Polygons: the triangle-bbox test was replaced by an exact triangle–box test (separating axes). The object's base has a 2-unit tolerance.
 - Grid scan of 49 positions near the table: 1 `ready=true` (30232, 5191, −15023), offline. Engine check still open.
 
+### 2026-12-14 — A5: engine check of the ready=true spot
+- A table added at (30232, 5191.4, −15023) in the copy `S3_PLACE.ZEN` (`scripts/native/Prepare-PlaceTest.ps1`, save with 0 differences). Engine `vob_bbox`: corners match `model_preview` to 0.01. Framing in the engine: 12 of 12 views, chosen `build/auto-frame/20261214-172302`; image: the table stands on the stone floor.
+- Sensitivity: `ready` changes with height (5191.2 — 3 polygons; 5191.4 — 0). The scan rounded the coordinates, which is why 5191 was reported earlier.
+- Fix: in `9291d9d` the `world_bbox` field was shifted by 2 units (the collision tolerance was applied to the reported box). The tolerance now applies only to the box passed to `placement_check`. Offline backend tests: 99/99.
+
 ### 2026-12-14 — B11: extreme-value test (OW_CROW)
 - `scripts/native/Invoke-SoundExtremeTest.ps1`: offline write `radius=100`, `volume=10` for OW_CROW (vob:38). Offline reread after the write: radius 100, volume 10 (write correct, differences 0). Result: `build/points45/sound-extreme/…`.
 - Engine after loading the save: `sound_state` radius 2500, volume 100, exactly the same as the unchanged source and the 1234.5/0.37 save.
