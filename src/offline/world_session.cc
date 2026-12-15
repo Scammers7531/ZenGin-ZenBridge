@@ -82,8 +82,8 @@ json rotation_json(const zenkit::Mat3& m) {
 
 std::string format_key(const zenkit::VirtualObject& obj) {
 	std::ostringstream os;
-	os.precision(3);
-	os << std::fixed << vob_type_name(vob_type_of(obj)) << '|' << obj.vob_name << '|' << obj.position.x << ','
+	os.precision(9); // ZB-08: pełna precyzja float, nie 3 miejsca po przecinku
+	os << vob_type_name(vob_type_of(obj)) << '|' << obj.vob_name << '|' << obj.position.x << ','
 	   << obj.position.y << ',' << obj.position.z;
 	return os.str();
 }
@@ -3178,6 +3178,26 @@ json WorldSession::compare(const std::filesystem::path& a, const std::filesystem
 			for (auto const& c : o.children) if (c) rec(*c);
 		};
 		for (auto const& r : w.world_vobs) if (r) rec(*r);
+		// ZB-08: węzły WayNet z pełnym stanem (pozycja, kierunek, flagi) i krawędzie; zmiana współrzędnej to inna sygnatura.
+		if (w.way_net) {
+			for (auto const& pt : w.way_net->points) {
+				if (!pt) continue;
+				std::ostringstream os;
+				os.precision(9);
+				os << "WP|" << pt->name << '|' << pt->position.x << ',' << pt->position.y << ',' << pt->position.z << '|'
+				   << pt->direction.x << ',' << pt->direction.y << ',' << pt->direction.z << '|' << pt->water_depth << '|'
+				   << pt->under_water << '|' << pt->free_point;
+				sig[os.str()]++;
+			}
+			for (auto const& e : w.way_net->edges) {
+				if (!e.first || !e.second) {
+					sig["EDGE|<niepełna>"]++;
+					continue;
+				}
+				auto x = e.first->name, y = e.second->name;
+				sig["EDGE|" + (x < y ? x + "|" + y : y + "|" + x)]++;
+			}
+		}
 		return sig;
 	};
 	auto sa = signatures(*wa);
@@ -3212,7 +3232,7 @@ json WorldSession::compare(const std::filesystem::path& a, const std::filesystem
 	    {"materials", {{"a", ma}, {"b", mb}}},
 	    {"only_in_a", only_a},
 	    {"only_in_b", only_b},
-	    {"note", "porównanie po typie, nazwie i pozycji (3 miejsca po przecinku); kolejność i dane pomocnicze nie są porównywane"},
+	    {"note", "porównanie po typie, nazwie i pozycji (pełna precyzja), węzłach WayNet (pozycja, kierunek, flagi) i krawędziach; kolejność i dane pomocnicze nie są porównywane"},
 	};
 }
 

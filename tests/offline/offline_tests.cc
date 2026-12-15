@@ -4444,3 +4444,39 @@ TEST_CASE("ZB-07: a WayNet changeset carries direction and other node fields, an
 	CHECK(gc.first == gb.first);
 	CHECK(gc.second == gb.second);
 }
+
+TEST_CASE("ZB-08: compare_worlds sees waypoint coordinates, directions and edges; identical means identical") {
+	auto src = make_fixture("zb08.zen", true);
+	auto out_a = temp_dir() / "zb08_a.ZEN";
+	auto out_b = temp_dir() / "zb08_b.ZEN";
+	fs::remove(out_a);
+	fs::remove(out_b);
+	{
+		auto s = WorldSession::open("zb08a", src);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		s->begin_edit();
+		s->add_waypoint("ZB08_A", {0, 0, 0}, {1, 0, 0}, true);
+		s->add_waypoint("ZB08_B", {10, 0, 0}, {1, 0, 0}, true);
+		s->connect_waypoints("ZB08_A", "ZB08_B");
+		s->commit_edit();
+		s->save_experimental(out_a);
+	}
+	{
+		// Ta sama baza, tylko współrzędna jednego waypointu jest inna (poprzednio compare dawał identical=true).
+		auto s = WorldSession::open("zb08b", out_a);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		s->begin_edit();
+		s->set_waypoint("ZB08_B", "position", {10.5, 0, 0});
+		s->commit_edit();
+		s->save_experimental(out_b);
+	}
+	auto same = WorldSession::compare(out_a, out_a);
+	CHECK(same["identical"] == true);
+	auto diff = WorldSession::compare(out_a, out_b);
+	CHECK(diff["identical"] == false);
+	bool shows_waypoint = false;
+	for (auto const& item : diff["only_in_a"]) {
+		if (item["key"].get<std::string>().find("ZB08_B") != std::string::npos) shows_waypoint = true;
+	}
+	CHECK(shows_waypoint);
+}
