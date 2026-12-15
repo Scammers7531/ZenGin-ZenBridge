@@ -7,7 +7,8 @@ on:
   push:
     tags: [ "v*" ]
     branches: [ "claude/project-thread-yuynq2", "claude/project-thread-eq9gdp" ]
-    paths: [ "scripts/package-portable.py", ".github/workflows/offline-portable-windows.yml" ]
+    # ZB-25: pakiet zawiera binarkę i źródła, więc każda zmiana, która na nie wpływa, wymusza nowy przebieg.
+    paths: [ "src/**", "include/**", "tests/**", "scripts/**", "patches/**", "examples/**", "docs/**", "CMakeLists.txt", "cmake/**", "THIRD_PARTY_NOTICES.md", "CHANGELOG*.md", ".github/workflows/offline-portable-windows.yml" ]
 
 permissions:
   contents: read
