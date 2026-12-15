@@ -4376,3 +4376,71 @@ TEST_CASE("ZB-06: changeset remove, reparent and waypoint changes check their pr
 	CHECK(failed["ok"] == false);
 	CHECK(failed["error"]["code"] == "changeset_conflict");
 }
+
+TEST_CASE("ZB-07: a WayNet changeset carries direction and other node fields, and applying it reproduces the target graph") {
+	CommandApi api;
+	auto cmd = [&](const std::string& ses, const char* name, json params) {
+		params["session"] = ses;
+		return api.execute({{"command", name}, {"params", params}});
+	};
+	auto open = [&]() {
+		auto ses = api.execute({{"command", "open_world"}, {"params", {{"path", make_fixture("zb07.zen", true).string()}}}})["result"]["session"].get<std::string>();
+		REQUIRE(api.execute({{"command", "begin_edit"}, {"params", {{"session", ses}}}})["ok"] == true);
+		return ses;
+	};
+	// Stan bazowy: trzy punkty w łańcuchu A-B-C.
+	auto setup = [&](const std::string& ses) {
+		REQUIRE(cmd(ses, "add_waypoint", {{"name", "ZB07_A"}, {"position", {0, 0, 0}}, {"direction", {1, 0, 0}}})["ok"] == true);
+		REQUIRE(cmd(ses, "add_waypoint", {{"name", "ZB07_B"}, {"position", {10, 0, 0}}, {"direction", {1, 0, 0}}})["ok"] == true);
+		REQUIRE(cmd(ses, "add_waypoint", {{"name", "ZB07_C"}, {"position", {20, 0, 0}}, {"direction", {1, 0, 0}}})["ok"] == true);
+		REQUIRE(cmd(ses, "connect_waypoints", {{"a", "ZB07_A"}, {"b", "ZB07_B"}})["ok"] == true);
+		REQUIRE(cmd(ses, "connect_waypoints", {{"a", "ZB07_B"}, {"b", "ZB07_C"}})["ok"] == true);
+	};
+	// Graf jako porównywalna postać: węzły z polami i zbiór nieskierowanych krawędzi.
+	auto graph = [&](const std::string& ses) {
+		auto w = cmd(ses, "waynet_export", json::object())["result"];
+		std::map<std::string, json> nodes;
+		for (auto const& n : w["nodes"]) {
+			nodes[n["name"].get<std::string>()] = json {{"position", n["position"]}, {"direction", n["direction"]}, {"water_depth", n["water_depth"]},
+			                                            {"under_water", n["under_water"]}, {"in_main_list", n["in_main_list"]}};
+		}
+		std::set<std::string> edges;
+		for (auto const& e : w["edges"]) {
+			auto x = e["a"].get<std::string>(), y = e["b"].get<std::string>();
+			edges.insert(x < y ? x + "|" + y : y + "|" + x);
+		}
+		return std::make_pair(nodes, edges);
+	};
+
+	auto a = open();
+	setup(a);
+	auto b = open();
+	setup(b);
+	// Zmiany na B: kierunek punktu A, pole wody B, usunięcie C z krawędziami, nowy punkt D poza listą główną.
+	REQUIRE(cmd(b, "set_waypoint", {{"name", "ZB07_A"}, {"field", "direction"}, {"value", {0, 1, 0}}})["ok"] == true);
+	REQUIRE(cmd(b, "set_waypoint", {{"name", "ZB07_B"}, {"field", "water_depth"}, {"value", 2}})["ok"] == true);
+	REQUIRE(cmd(b, "remove_waypoint", {{"name", "ZB07_C"}, {"remove_edges", true}})["ok"] == true);
+	REQUIRE(cmd(b, "add_waypoint", {{"name", "ZB07_D"}, {"position", {30, 0, 0}}, {"direction", {0, 0, 1}}, {"in_main_list", false}})["ok"] == true);
+	REQUIRE(cmd(b, "connect_waypoints", {{"a", "ZB07_B"}, {"b", "ZB07_D"}})["ok"] == true);
+	CHECK(graph(a) != graph(b));
+
+	// Różnica A->B: kierunek musi być w zestawie (wcześniej był gubiony), a stan zastosowany w C ma być równy B.
+	auto cs = api.execute({{"command", "changeset_create"}, {"params", {{"base_session", a}, {"target_session", b}}}});
+	REQUIRE(cs["ok"] == true);
+	auto changeset = cs["result"];
+	bool has_direction = false;
+	for (auto const& op : changeset["ops"]) {
+		if (op.value("op", "") == "wp_set" && op.value("field", "") == "direction") has_direction = true;
+	}
+	CHECK(has_direction);
+
+	auto c = open();
+	setup(c);
+	auto applied = api.execute({{"command", "changeset_apply"}, {"params", {{"session", c}, {"changeset", changeset}, {"on_conflict", "abort"}}}});
+	REQUIRE(applied["ok"] == true);
+	CHECK(applied["result"]["conflict_count"] == 0);
+	auto gc = graph(c);
+	auto gb = graph(b);
+	CHECK(gc.first == gb.first);
+	CHECK(gc.second == gb.second);
+}

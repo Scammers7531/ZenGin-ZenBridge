@@ -115,12 +115,21 @@ json WorldSession::changeset_create(const WorldSession& a, const WorldSession& b
 		};
 		edge_set(wa, xa);
 		edge_set(wb, xb);
+		// ZB-07: krawędzie znikające idą przed węzłami (usunięcie węzła usuwa jego krawędzie, wtedy edge_remove nie ma celu).
+		for (auto const& e : xa) if (!xb.count(e)) ops.push_back({{"op", "edge_remove"}, {"a", e.first}, {"b", e.second}});
 		for (auto const& [n, v] : pa) if (!pb.count(n)) ops.push_back({{"op", "wp_remove"}, {"name", n}});
 		for (auto const& [n, v] : pb) {
-			if (!pa.count(n)) { ops.push_back({{"op", "wp_add"}, {"name", n}, {"position", v["position"]}, {"direction", v.value("direction", json::array({0, 0, 1}))}}); continue; }
-			if (!near_equal(pa[n]["position"], v["position"], tolerance)) ops.push_back({{"op", "wp_set"}, {"name", n}, {"field", "position"}, {"old", pa[n]["position"]}, {"new", v["position"]}});
+			if (!pa.count(n)) {
+				ops.push_back({{"op", "wp_add"}, {"name", n}, {"position", v["position"]}, {"direction", v.value("direction", json::array({0, 0, 1}))}, {"in_main_list", v.value("in_main_list", true)}, {"water_depth", v.value("water_depth", 0)}, {"under_water", v.value("under_water", false)}});
+				continue;
+			}
+			// ZB-07: porównujemy wszystkie obsługiwane pola węzła, nie tylko pozycję (kierunek był gubiony).
+			for (const char* f : {"position", "direction", "water_depth", "under_water", "in_main_list"}) {
+				json ov = pa[n].value(f, json(nullptr));
+				json nv = v.value(f, json(nullptr));
+				if (!near_equal(ov, nv, tolerance)) ops.push_back({{"op", "wp_set"}, {"name", n}, {"field", f}, {"old", ov}, {"new", nv}});
+			}
 		}
-		for (auto const& e : xa) if (!xb.count(e)) ops.push_back({{"op", "edge_remove"}, {"a", e.first}, {"b", e.second}});
 		for (auto const& e : xb) if (!xa.count(e)) ops.push_back({{"op", "edge_add"}, {"a", e.first}, {"b", e.second}});
 	}
 	std::map<std::string, size_t> counts;
@@ -253,7 +262,10 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 						applied.push_back({{"index", i}, {"op", kind}, {"key", key}});
 					} else if (kind == "wp_add") {
 						add_waypoint(op["name"].get<std::string>(), {op["position"][0].get<float>(), op["position"][1].get<float>(), op["position"][2].get<float>()},
-						             {op["direction"][0].get<float>(), op["direction"][1].get<float>(), op["direction"][2].get<float>()}, true);
+						             {op["direction"][0].get<float>(), op["direction"][1].get<float>(), op["direction"][2].get<float>()}, op.value("in_main_list", true));
+						// ZB-07: pola inne niż pozycja i kierunek też trafiają do węzła (zgodnie z eksportem).
+						if (op.value("water_depth", 0) != 0) set_waypoint(op["name"].get<std::string>(), "water_depth", op["water_depth"]);
+						if (op.value("under_water", false)) set_waypoint(op["name"].get<std::string>(), "under_water", true);
 						applied.push_back({{"index", i}, {"op", kind}, {"key", key}});
 					} else if (kind == "wp_remove") {
 						remove_waypoint(op["name"].get<std::string>(), true);
