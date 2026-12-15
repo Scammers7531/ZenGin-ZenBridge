@@ -1713,7 +1713,9 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 		                                                   "script_load"};
 		for (size_t i = 0; i < commands.size(); ++i) {
 			auto const& c = commands[i];
-			if (!c.is_object() || !c.contains("command") || !c["command"].is_string()) continue; // błąd zgłosi execute
+			if (!c.is_object() || !c.contains("command") || !c["command"].is_string()) {
+				throw OfflineError("invalid_params", "każde polecenie wsadu atomowego musi być obiektem z tekstowym polem command", {{"index", i}});
+			}
 			auto name = c["command"].get<std::string>();
 			bool undoable = !kNotUndoable.count(name);
 			if (undoable) {
@@ -1733,9 +1735,36 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 	json results = json::array();
 	long failed = -1;
 	size_t journal_before = journal_.size();
+	// Strażnik przywracania (ZB-02): każdy wyjątek poza zatwierdzonym wynikiem cofa zmiany wsadu, stan pomocniczy
+	// i dziennik. Jeśli samo przywracanie się nie uda, sesja zostaje unieważniona, bo jej stan jest nieznany.
+	struct BatchRestore {
+		std::function<void()> fn;
+		bool armed = false;
+		~BatchRestore() {
+			if (armed && fn) {
+				try { fn(); } catch (...) {}
+			}
+		}
+	} restore;
+	if (atomic || dry_run) {
+		restore.fn = [this, session_id, mark, aux, journal_before]() {
+			auto it = sessions_.find(*session_id);
+			if (it == sessions_.end()) return;
+			try {
+				it->second->rollback_to(mark);
+				it->second->aux_restore(aux);
+				journal_.resize(journal_before);
+			} catch (...) {
+				sessions_.erase(it);
+			}
+		};
+		restore.armed = true;
+	}
 	for (size_t i = 0; i < commands.size(); ++i) {
 		auto const& c = commands[i];
-		if (c.is_object() && (c.value("command", "") == "batch" || c.value("command", "") == "replay")) {
+		const bool nested = c.is_object() && c.contains("command") && c["command"].is_string() &&
+			(c["command"].get<std::string>() == "batch" || c["command"].get<std::string>() == "replay");
+		if (nested) {
 			results.push_back(error_response("batch", "nested_batch", "zagnieżdżone wsady nie są dozwolone", json::object()));
 			if (failed < 0) failed = static_cast<long>(i);
 		} else {
@@ -1770,6 +1799,7 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 			out["rolled_back"] = false;
 		}
 	}
+	restore.armed = false;
 	return out;
 }
 

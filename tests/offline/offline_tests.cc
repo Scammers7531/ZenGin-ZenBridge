@@ -4156,3 +4156,36 @@ TEST_CASE("ZB-01: misspelled query keys, empty queries and count mismatches neve
 	s->rollback_edit();
 	CHECK(s->summary()["vob_count"] == before);
 }
+
+TEST_CASE("ZB-02: a malformed item in an atomic batch never leaves earlier changes behind") {
+	CommandApi api;
+	auto src = make_fixture("zb02.zen", true);
+	auto opened = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}});
+	REQUIRE(opened["ok"] == true);
+	auto sid = opened["result"]["session"].get<std::string>();
+	REQUIRE(api.execute({{"command", "begin_edit"}, {"params", {{"session", sid}}}})["ok"] == true);
+	const auto start = api.execute({{"command", "get_object"}, {"params", {{"session", sid}, {"id", "vob:2"}}}})["result"]["position"];
+	auto move = json {{"command", "move_object"}, {"params", {{"session", sid}, {"id", "vob:2"}, {"position", json::array({70, 80, 90})}}}};
+
+	// Element z liczbowym 'command' wcześniej rzucał wyjątek poza cofaniem i pierwsze przesunięcie zostawało.
+	json bad_number {{"command", "batch"}, {"params", {{"session", sid}, {"atomic", true}, {"commands", json::array({move, json {{"command", 7}}})}}}};
+	auto r1 = api.execute(bad_number);
+	CHECK(r1["ok"] == false);
+	CHECK(api.execute({{"command", "changes"}, {"params", {{"session", sid}}}})["result"]["changes"].size() == 0);
+	CHECK(api.execute({{"command", "get_object"}, {"params", {{"session", sid}, {"id", "vob:2"}}}})["result"]["position"] == start);
+
+	// Element bez obiektu polecenia (liczba zamiast obiektu) - ta sama ochrona przed wykonaniem.
+	json bad_shape {{"command", "batch"}, {"params", {{"session", sid}, {"atomic", true}, {"commands", json::array({move, json(5)})}}}};
+	auto r2 = api.execute(bad_shape);
+	CHECK(r2["ok"] == false);
+	CHECK(api.execute({{"command", "changes"}, {"params", {{"session", sid}}}})["result"]["changes"].size() == 0);
+	CHECK(api.execute({{"command", "get_object"}, {"params", {{"session", sid}, {"id", "vob:2"}}}})["result"]["position"] == start);
+
+	// Błąd semantyczny w środku wsadu nadal cofa wcześniejsze zmiany (dotychczasowe zachowanie).
+	json semantic {{"command", "batch"}, {"params", {{"session", sid}, {"atomic", true}, {"commands", json::array({move, json {{"command", "move_object"}, {"params", {{"session", sid}, {"id", "vob:99"}, {"position", json::array({1, 1, 1})}}}}})}}}};
+	auto r3 = api.execute(semantic);
+	REQUIRE(r3["ok"] == true);
+	CHECK(r3["result"]["rolled_back"] == true);
+	CHECK(api.execute({{"command", "changes"}, {"params", {{"session", sid}}}})["result"]["changes"].size() == 0);
+	CHECK(api.execute({{"command", "get_object"}, {"params", {{"session", sid}, {"id", "vob:2"}}}})["result"]["position"] == start);
+}
