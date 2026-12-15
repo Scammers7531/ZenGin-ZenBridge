@@ -3524,7 +3524,8 @@ TEST_CASE("stage 11: changeset A->B round-trips onto a copy of A, detects confli
 	auto tchest = target->find_vobs(std::string("CHEST"), std::nullopt, std::nullopt, 5, 0)["objects"][0]["id"].get<std::string>();
 	target->move_object(tchest, {-7, 0, 0}, false, false);
 	auto conflicted = target->changeset_apply(cs, false, "skip", nullptr);
-	CHECK(conflicted["conflict_count"] == 1);
+	// Jedno przesunięcie zmienia dwa pola: position i bbox (ZB-05). Każde różni się od bazy, więc są dwa konflikty.
+	CHECK(conflicted["conflict_count"] == 2);
 	CHECK_THROWS_AS(target->changeset_apply(json {{"format", "x"}, {"ops", json::array()}}, false, "skip", nullptr), OfflineError);
 }
 
@@ -4278,4 +4279,38 @@ TEST_CASE("ZB-04: renaming an object updates only VOb references, not a sound or
 	auto trigger = api.execute({{"command", "get_object"}, {"params", {{"session", ses}, {"id", trg_id}}}});
 	CHECK(trigger["result"]["properties"]["target"] == "ZB04_CRATE");
 	CHECK(api.execute({{"command", "get_object"}, {"params", {{"session", ses}, {"id", chest_id}}}})["result"]["name"] == "ZB04_CRATE");
+}
+
+TEST_CASE("ZB-05: moving or rotating an object moves or recomputes its world bounding box, and undo restores it") {
+	CommandApi api;
+	auto ses = api.execute({{"command", "open_world"}, {"params", {{"path", make_fixture("zb05.zen", true).string()}}}})["result"]["session"].get<std::string>();
+	REQUIRE(api.execute({{"command", "begin_edit"}, {"params", {{"session", ses}}}})["ok"] == true);
+	auto added = api.execute({{"command", "add_object"}, {"params", {{"session", ses}, {"type", "zCVob"}, {"name", "ZB05_BOX"}, {"position", {10, 0, 5}}}}});
+	REQUIRE(added["ok"] == true);
+	auto id = added["result"]["id"].get<std::string>();
+	// Bryła wyśrodkowana na pozycji: połówki 2 (X) i 1 (Z).
+	REQUIRE(api.execute({{"command", "set_property"}, {"params", {{"session", ses}, {"id", id}, {"field", "bbox"},
+		{"value", {{"min", {8, -1, 4}}, {"max", {12, 1, 6}}}}}}})["ok"] == true);
+	auto bbox = [&]() { return api.execute({{"command", "get_object"}, {"params", {{"session", ses}, {"id", id}}}})["result"]["bbox"]; };
+
+	// Przesunięcie: granica idzie za pozycją o ten sam wektor (wcześniej została w [8..12]).
+	REQUIRE(api.execute({{"command", "move_object"}, {"params", {{"session", ses}, {"id", id}, {"position", {110, 0, 5}}}}})["ok"] == true);
+	auto moved = bbox();
+	CHECK(moved["min"][0].get<double>() == doctest::Approx(108));
+	CHECK(moved["max"][0].get<double>() == doctest::Approx(112));
+	CHECK(moved["min"][2].get<double>() == doctest::Approx(4));
+	CHECK(moved["max"][2].get<double>() == doctest::Approx(6));
+
+	// Cofnięcie przywraca także granicę.
+	REQUIRE(api.execute({{"command", "undo"}, {"params", {{"session", ses}}}})["ok"] == true);
+	auto back = bbox();
+	CHECK(back["min"][0].get<double>() == doctest::Approx(8));
+	CHECK(back["max"][0].get<double>() == doctest::Approx(12));
+
+	// Obrót o 90 stopni wokół Y: pełne wymiary X 4 i Z 2 zamieniają się na X 2 i Z 4; środek zostaje na pozycji (10,0,5).
+	REQUIRE(api.execute({{"command", "rotate_object"}, {"params", {{"session", ses}, {"id", id}, {"axis", {0, 1, 0}}, {"degrees", 90}}}})["ok"] == true);
+	auto rot = bbox();
+	CHECK(rot["max"][0].get<double>() - rot["min"][0].get<double>() == doctest::Approx(2).epsilon(1e-3));
+	CHECK(rot["max"][2].get<double>() - rot["min"][2].get<double>() == doctest::Approx(4).epsilon(1e-3));
+	CHECK((rot["min"][0].get<double>() + rot["max"][0].get<double>()) / 2 == doctest::Approx(10).epsilon(1e-3));
 }

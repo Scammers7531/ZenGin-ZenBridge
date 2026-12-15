@@ -1906,6 +1906,13 @@ json WorldSession::move_object(const std::string& id, const std::array<float, 3>
 	}
 	require_finite(target, "move_object");
 	obj->position = target;
+	// ZB-05: granica świata przesuwa się o ten sam wektor co pozycja; stara bryła fałszowała kolizje i rozmieszczenie.
+	obj->bbox.min.x += target.x - before.x;
+	obj->bbox.min.y += target.y - before.y;
+	obj->bbox.min.z += target.z - before.z;
+	obj->bbox.max.x += target.x - before.x;
+	obj->bbox.max.y += target.y - before.y;
+	obj->bbox.max.z += target.z - before.z;
 	push_field_op(obj, fields_before);
 	record({"move_object", id, "position", vec_json(before), vec_json(target)});
 	return json {{"id", id}, {"before", vec_json(before)}, {"after", vec_json(target)}};
@@ -1945,6 +1952,27 @@ json WorldSession::rotate_object(const std::string& id, const std::array<float, 
 	}
 	validate_rotation_edit(next, obj->rotation, rotation_baseline_[obj.get()]);
 	obj->rotation = next;
+	// ZB-05: obrót zmienia zasięg świata. Narożniki granicy (względem pozycji) obracamy tą samą macierzą i bierzemy AABB.
+	// Obrócony obiekt mieści się w tej bryle, bo granica wejściowa zawierała go przed obrotem.
+	{
+		auto& bb = obj->bbox;
+		if (bb.min.x <= bb.max.x && bb.min.y <= bb.max.y && bb.min.z <= bb.max.z) {
+			const double p[3] = {obj->position.x, obj->position.y, obj->position.z};
+			double lo[3] = {1e300, 1e300, 1e300}, hi[3] = {-1e300, -1e300, -1e300};
+			for (int corner = 0; corner < 8; ++corner) {
+				const double v[3] = {(corner & 1) ? bb.max.x : bb.min.x, (corner & 2) ? bb.max.y : bb.min.y,
+				                     (corner & 4) ? bb.max.z : bb.min.z};
+				for (int i = 0; i < 3; ++i) {
+					double r = p[i];
+					for (int k = 0; k < 3; ++k) r += ra[i][k] * (v[k] - p[k]);
+					lo[i] = std::min(lo[i], r);
+					hi[i] = std::max(hi[i], r);
+				}
+			}
+			bb.min = zenkit::Vec3(static_cast<float>(lo[0]), static_cast<float>(lo[1]), static_cast<float>(lo[2]));
+			bb.max = zenkit::Vec3(static_cast<float>(hi[0]), static_cast<float>(hi[1]), static_cast<float>(hi[2]));
+		}
+	}
 	json after = rotation_json(next);
 	push_field_op(obj, fields_before);
 	record({"rotate_object", id, "rotation", before, after});
