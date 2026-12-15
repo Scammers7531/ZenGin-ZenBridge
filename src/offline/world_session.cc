@@ -4233,22 +4233,43 @@ json WorldSession::dependency_graph(const std::optional<std::string>& root, cons
 	                      "wyzwalanie przez skrypty, dotyk gracza czy kamery sekwencji fabularnych nie jest widoczne w analizie offline"}};
 }
 
+namespace {
+// ZB-04: tylko te właściwości tekstowe wskazują VOba. Identyczny tekst w innych polach (np. sound_name, instance)
+// nazywa zasób albo skrypt i nie jest odwołaniem do obiektu, więc nie wolno go przepisywać przy zmianie nazwy.
+const std::set<std::string>& vob_reference_properties() {
+	static const std::set<std::string> refs = {
+	    "VMessageFilter.target",       "VCodeMaster.target",         "VCodeMaster.failure_target", "VTrigger.target",
+	    "VTrigger.vob_target",         "VTriggerChangeLevel.start_vob", "VTriggerWorldStart.target", "VTriggerUntouch.target",
+	    "VMoverController.target",     "VCutsceneCamera.auto_focus_vob"};
+	return refs;
+}
+} // namespace
+
 json WorldSession::find_references(const std::string& id) const {
 	const auto& target = object(id);
 	json refs = json::array();
-	if (target.vob_name.empty()) return json {{"id", id}, {"name", ""}, {"references", refs}, {"note", "obiekt bez nazwy nie ma odwołań"}};
+	json texts = json::array();
+	if (target.vob_name.empty()) {
+		return json {{"id", id}, {"name", ""}, {"references", refs}, {"text_matches", texts}, {"note", "obiekt bez nazwy nie ma odwołań"}};
+	}
 	visit([&](const VirtualObject& o, const VirtualObject*, int) {
 		if (&o == &target) return;
 		for (auto const* p : class_properties_for(o)) {
 			if (p->kind != PropKind::String) continue;
 			auto v = p->get(o);
-			if (v.is_string() && v.get<std::string>() == target.vob_name) {
-				refs.push_back({{"id", id_of(&o)}, {"name", o.vob_name}, {"property", p->name}});
+			if (!v.is_string() || v.get<std::string>() != target.vob_name) continue;
+			json hit {{"id", id_of(&o)}, {"name", o.vob_name}, {"property", p->name}, {"class", p->owner_class}};
+			if (vob_reference_properties().count(p->owner_class + "." + p->name)) {
+				hit["relation"] = "vob_reference";
+				refs.push_back(hit);
+			} else {
+				hit["relation"] = "text";
+				texts.push_back(hit);
 			}
 		}
 	});
-	return json {{"id", id}, {"name", target.vob_name}, {"references", refs}, {"count", refs.size()},
-	             {"note", "odwołania wykrywane po tekstowych właściwościach klas równych nazwie obiektu (hipoteza: tak działają powiązania w ZenGin)"}};
+	return json {{"id", id}, {"name", target.vob_name}, {"references", refs}, {"count", refs.size()}, {"text_matches", texts},
+	             {"note", "references: właściwości wskazujące VOba (znana lista). text_matches: ten sam tekst bez relacji VOba; zmiana nazwy ich nie rusza"}};
 }
 
 json WorldSession::rename_object(const std::string& id, const std::string& new_name, bool update_references) {
@@ -4257,6 +4278,7 @@ json WorldSession::rename_object(const std::string& id, const std::string& new_n
 	std::string old_name = obj->vob_name;
 	return atomically([&]() {
 		json updated = json::array();
+		json unchanged = json::array();
 		if (update_references && !old_name.empty()) {
 			size_t same = 0;
 			visit([&](const VirtualObject& o, const VirtualObject*, int) { same += o.vob_name == old_name ? 1 : 0; });
@@ -4264,14 +4286,16 @@ json WorldSession::rename_object(const std::string& id, const std::string& new_n
 				throw OfflineError("ambiguous_name", "nazwa nie jest unikalna, więc odwołań nie da się jednoznacznie zaktualizować",
 				                   {{"name", old_name}, {"objects_with_name", same}});
 			}
-			auto refs = find_references(id)["references"];
-			for (auto const& r : refs) {
+			auto found = find_references(id);
+			for (auto const& r : found["references"]) {
 				set_property(r["id"].get<std::string>(), r["property"].get<std::string>(), json(new_name));
 				updated.push_back(r);
 			}
+			unchanged = found["text_matches"];
 		}
 		set_property(id, "name", json(new_name));
-		return json {{"id", id}, {"old_name", old_name}, {"new_name", new_name}, {"updated_references", updated}};
+		return json {{"id", id}, {"old_name", old_name}, {"new_name", new_name}, {"updated_references", updated},
+		             {"unchanged_text_matches", unchanged}};
 	});
 }
 

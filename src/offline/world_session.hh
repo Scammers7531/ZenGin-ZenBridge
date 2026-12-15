@@ -164,7 +164,7 @@ public:
 	nlohmann::json reparent_object(const std::string& id, const std::optional<std::string>& new_parent_id);
 	/// Obiekty odwołujące się do nazwy obiektu przez tekstowe właściwości klas.
 	[[nodiscard]] nlohmann::json find_references(const std::string& id) const;
-	/// Zmienia nazwę; z update_references=true aktualizuje odwołania (odmawia, gdy nazwa nie jest unikalna).
+	/// Zmienia nazwę; z update_references=true aktualizuje tylko właściwości wskazujące VOba (ZB-04); identyczny tekst w innych polach zostaje (raportowany w unchanged_text_matches). Odmawia, gdy nazwa nie jest unikalna.
 	nlohmann::json rename_object(const std::string& id, const std::string& new_name, bool update_references);
 	/// Tworzy zCVob-grupę w środku ciężkości obiektów i przenosi je pod nią.
 	nlohmann::json group_objects(const nlohmann::json& targets, const std::string& name);

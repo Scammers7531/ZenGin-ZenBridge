@@ -4241,3 +4241,41 @@ TEST_CASE("ZB-09: error responses carry the request identifier so clients can ma
 	CHECK(type_error["ok"] == false);
 	CHECK(type_error["id"] == "req-type");
 }
+
+TEST_CASE("ZB-04: renaming an object updates only VOb references, not a sound or script name that happens to match") {
+	CommandApi api;
+	auto ses = api.execute({{"command", "open_world"}, {"params", {{"path", make_fixture("zb04.zen", true).string()}}}})["result"]["session"].get<std::string>();
+	REQUIRE(api.execute({{"command", "begin_edit"}, {"params", {{"session", ses}}}})["ok"] == true);
+	auto add = [&](const char* type, const char* name, json props) {
+		json p {{"session", ses}, {"type", type}, {"name", name}, {"position", {0, 0, 0}}, {"properties", props}};
+		return api.execute({{"command", "add_object"}, {"params", p}});
+	};
+	auto chest = add("zCVob", "ZB04_BOX", json::object());
+	REQUIRE(chest["ok"] == true);
+	auto chest_id = chest["result"]["id"].get<std::string>();
+	auto snd = add("zCVobSound", "SND", {{"sound_name", "ZB04_BOX"}});
+	REQUIRE(snd["ok"] == true);
+	auto snd_id = snd["result"]["id"].get<std::string>();
+	auto trg = add("zCTrigger", "TRG", {{"target", "ZB04_BOX"}});
+	REQUIRE(trg["ok"] == true);
+	auto trg_id = trg["result"]["id"].get<std::string>();
+
+	auto refs = api.execute({{"command", "find_references"}, {"params", {{"session", ses}, {"id", chest_id}}}});
+	REQUIRE(refs["ok"] == true);
+	CHECK(refs["result"]["references"].size() == 1);
+	CHECK(refs["result"]["text_matches"].size() == 1);
+	CHECK(refs["result"]["text_matches"][0]["property"] == "sound_name");
+
+	auto ren = api.execute({{"command", "rename_object"}, {"params", {{"session", ses}, {"id", chest_id}, {"new_name", "ZB04_CRATE"}, {"update_references", true}}}});
+	INFO(ren.dump());
+	REQUIRE(ren["ok"] == true);
+	CHECK(ren["result"]["updated_references"].size() == 1);
+	CHECK(ren["result"]["updated_references"][0]["property"] == "target");
+	CHECK(ren["result"]["unchanged_text_matches"].size() == 1);
+
+	auto sound = api.execute({{"command", "get_object"}, {"params", {{"session", ses}, {"id", snd_id}}}});
+	CHECK(sound["result"]["properties"]["sound_name"] == "ZB04_BOX");
+	auto trigger = api.execute({{"command", "get_object"}, {"params", {{"session", ses}, {"id", trg_id}}}});
+	CHECK(trigger["result"]["properties"]["target"] == "ZB04_CRATE");
+	CHECK(api.execute({{"command", "get_object"}, {"params", {{"session", ses}, {"id", chest_id}}}})["result"]["name"] == "ZB04_CRATE");
+}
