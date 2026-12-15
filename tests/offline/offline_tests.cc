@@ -1652,7 +1652,8 @@ TEST_CASE("command interface: protocol, ids, dry run, atomic batch, journal and 
 	                                                     json {{"command", "move_object"}, {"params", {{"session", sid}, {"id", "vob:2"}, {"position", json::array({7, 0, 0})}}}}})}}}};
 	REQUIRE(api.execute(ok_batch)["result"]["rolled_back"] == false);
 	auto journal = api.execute({{"command", "journal"}, {"params", {{"session", sid}}}});
-	CHECK(journal["result"]["count"].get<int>() >= 3); // begin_edit + 2 zmiany
+	// ZB-10: begin_edit nie trafia do dziennika (sterowanie sesja, nie zmiana danych), zostaja 2 zmiany.
+	CHECK(journal["result"]["count"].get<int>() == 2);
 
 	auto opened2 = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}});
 	auto sid2 = opened2["result"]["session"].get<std::string>();
@@ -4825,4 +4826,37 @@ TEST_CASE("ZB-26: the README command count and the offline command reference mat
 		INFO("command: " << c.name);
 		CHECK(reference.find("## `" + c.name + "`") != std::string::npos);
 	}
+}
+
+TEST_CASE("ZB-10: a journal of an edit session replays as a whole; after an undo it says it is not complete") {
+	CommandApi api;
+	auto src = make_fixture("zb10_src.zen");
+	auto opened = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}});
+	REQUIRE(opened["ok"] == true);
+	auto sid = opened["result"]["session"].get<std::string>();
+	REQUIRE(api.execute({{"command", "begin_edit"}, {"params", {{"session", sid}}}})["ok"] == true);
+	REQUIRE(api.execute({{"command", "set_property"}, {"params", {{"session", sid}, {"id", "vob:2"}, {"field", "name"}, {"value", "ZB10"}}}})["ok"] == true);
+	REQUIRE(api.execute({{"command", "move_object"}, {"params", {{"session", sid}, {"id", "vob:2"}, {"position", json::array({3, 0, 0})}}}})["ok"] == true);
+
+	auto journal = api.execute({{"command", "journal"}, {"params", {{"session", sid}}}});
+	REQUIRE(journal["ok"] == true);
+	CHECK(journal["result"]["replayable"] == true);
+	json requests = journal["result"]["requests"];
+	for (auto const& r : requests) CHECK(r["command"] != "begin_edit");
+	REQUIRE(requests.size() == 2);
+
+	// Caly dziennik (bez begin_edit) odtwarza sie w innej sesji, po jej wlasnym begin_edit.
+	auto opened2 = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}});
+	auto sid2 = opened2["result"]["session"].get<std::string>();
+	REQUIRE(api.execute({{"command", "begin_edit"}, {"params", {{"session", sid2}}}})["ok"] == true);
+	auto rp = api.execute({{"command", "replay"}, {"params", {{"session", sid2}, {"requests", requests}}}});
+	REQUIRE(rp["ok"] == true);
+	CHECK(rp["result"]["failed_index"].is_null());
+	CHECK(api.execute({{"command", "get_object"}, {"params", {{"session", sid2}, {"id", "vob:2"}}}})["result"]
+	      == api.execute({{"command", "get_object"}, {"params", {{"session", sid}, {"id", "vob:2"}}}})["result"]);
+
+	// Po undo dziennik zawiera cofnieta zmiane, wiec nie jest kompletny.
+	REQUIRE(api.execute({{"command", "undo"}, {"params", {{"session", sid}}}})["ok"] == true);
+	auto after = api.execute({{"command", "journal"}, {"params", {{"session", sid}}}});
+	CHECK(after["result"]["replayable"] == false);
 }

@@ -130,7 +130,9 @@ std::vector<CommandSpec> build_commands() {
 			    if (p.has("session") && !(r.contains("params") && r["params"].value("session", "") == p.str("session"))) continue;
 			    items.push_back(r);
 		    }
-		    return json {{"count", items.size()}, {"requests", items}};
+		    // ZB-10: replayable=false, gdy po zapisie w dzienniku cofnieto zmiany (undo/redo/rollback_edit);
+	    // wtedy dziennik nie opisuje stanu i nie wolno go traktowac jak kopii zapasowej.
+	    return json {{"count", items.size()}, {"requests", items}, {"replayable", api.journal_complete()}};
 	    });
 
 	add("replay", "Odtwarza zapisane żądania (np. z dziennika) w podanej sesji, w aktywnej sesji edycji.",
@@ -1691,10 +1693,14 @@ json CommandApi::execute_unchecked(const json& request) {
 			response["planned_changes"] = dry_changes;
 			response["note"] = "dry_run: zmiany zostały wykonane i natychmiast cofnięte; stos redo został wyczyszczony";
 		} else {
+			// ZB-10: sterowanie sesja i historia nie sa zmianami danych; nie wchodza do dziennika.
+			if (command == "undo" || command == "redo" || command == "rollback_edit") journal_complete_ = false;
 			if (spec.requires_edit_session) {
 				response["note"] = "polecenie zmienia stan w sesji edycji; zatwierdź commit_edit, aby zachować raport";
 			}
-			if ((spec.requires_edit_session || command == "begin_edit") && params_json.contains("session")) {
+			const bool control = command == "begin_edit" || command == "commit_edit" || command == "rollback_edit"
+			                     || command == "undo" || command == "redo";
+			if (!control && (spec.requires_edit_session || command == "begin_edit") && params_json.contains("session")) {
 				journal_.push_back(request);
 			}
 		}

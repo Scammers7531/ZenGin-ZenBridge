@@ -124,6 +124,8 @@ public:
 	[[nodiscard]] bool scripts_have_function(const std::string& name) const;
 	[[nodiscard]] bool scripts_have_instance_of(const std::string& name, const std::string& class_name) const;
 	[[nodiscard]] const std::vector<nlohmann::json>& journal() const { return journal_; }
+	/// ZB-10: false, gdy dziennik zawiera zmiany, ktore pozniej cofnieto (undo/redo/rollback_edit).
+	[[nodiscard]] bool journal_complete() const noexcept { return journal_complete_; }
 	[[nodiscard]] const std::map<std::string, std::unique_ptr<WorldSession>>& session_map() const { return sessions_; }
 	[[nodiscard]] const std::vector<CommandSpec>& commands() const { return commands_; }
 
@@ -139,6 +141,7 @@ private:
 	[[nodiscard]] OfflineError unknown_session_error(const std::string& id) const;
 	std::filesystem::path verifier_;
 	std::vector<nlohmann::json> journal_;
+	bool journal_complete_ = true;
 	unsigned open_timeout_ms_ = 120000;
 	unsigned child_memory_mb_ = 0;
 	bool require_isolation_ = false;
