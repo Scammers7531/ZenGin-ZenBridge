@@ -83,6 +83,25 @@ def sha(path):
     return h.hexdigest()
 
 
+def assets_check(a):
+    """ZB-24: zasoby zaliczone tylko wtedy, gdy komenda się wykonała i nie brakuje żadnego pliku ani nieznane rozszerzenie.
+
+    Samo `ok` komendy oznacza tylko, że sprawdzenie zostało wykonane; wynik mówi, ile wizualizacji nie znaleziono.
+    """
+    res = (a.get("result") or {}) if a.get("ok") else {}
+    missing = res.get("missing", 0)
+    unknown = res.get("unknown_extension", 0)
+    return {"ok": bool(a.get("ok")) and missing == 0 and unknown == 0,
+            "found": res.get("found"), "missing": missing, "unknown_extension": unknown,
+            "missing_by_extension": res.get("missing_by_extension", {}),
+            "result": res if a.get("ok") else a.get("error")}
+
+
+def save_format(args):
+    """Format zapisu jak w CLI: domyślnie binsafe (format oryginalnych światów)."""
+    return "ascii" if args.ascii else args.format
+
+
 def run_world(cli, path, args):
     r = {"world": path, "checks": {}, "ok": True}
     before = sha(path)
@@ -107,7 +126,7 @@ def run_world(cli, path, args):
                                "informational": res.get("informational", {})}
     if args.vdf:
         a = cli.call("check_world_assets", session=sid, limit=50)
-        r["checks"]["assets"] = {"ok": a.get("ok"), "result": a.get("result") if a.get("ok") else a.get("error")}
+        r["checks"]["assets"] = assets_check(a)
     if args.save:
         # Unikalna nazwa: skrót pełnej ścieżki, bo światy z różnych katalogów mogą mieć tę samą nazwę pliku.
         tag = hashlib.sha1(os.path.abspath(path).encode("utf-8")).hexdigest()[:10]
@@ -116,7 +135,7 @@ def run_world(cli, path, args):
             os.remove(out)
         t = time.time()
         s = cli.call("save_experimental", session=sid, output=out, enabled=True,
-                     backup_dir=os.path.join(args.out_dir, "backup"), format="ascii" if args.ascii else "binary")
+                     backup_dir=os.path.join(args.out_dir, "backup"), format=save_format(args))
         diffs = (s.get("result") or {}).get("verification", {}).get("differences")
         r["checks"]["save_roundtrip"] = {"ok": bool(s.get("ok")) and diffs == 0, "differences": diffs,
                                          "seconds": round(time.time() - t, 2), "error": s.get("error"),
@@ -134,7 +153,8 @@ def main():
     ap.add_argument("--world-dir")
     ap.add_argument("--vdf", action="append", default=[])
     ap.add_argument("--save", action="store_true")
-    ap.add_argument("--ascii", action="store_true")
+    ap.add_argument("--ascii", action="store_true", help="skrót dla --format ascii")
+    ap.add_argument("--format", default="binsafe", choices=["binsafe", "binary", "ascii"], help="format zapisu (domyślnie binsafe, jak CLI)")
     ap.add_argument("--out-dir", default="zb_acceptance_out")
     ap.add_argument("--report", default="acceptance_report.json")
     ap.add_argument("--timeout", type=int, default=300, help="limit czasu odpowiedzi CLI na jedno polecenie (s)")
