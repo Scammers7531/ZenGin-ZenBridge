@@ -191,13 +191,24 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 						}
 						const json extra_fields = op.value("fields", json::object());
 						for (auto const& [fn, fv] : extra_fields.items()) {
-							try { set_property(nid, fn, fv); } catch (OfflineError const&) {}
+							try { set_property(nid, fn, fv); } catch (OfflineError const& e) { prop_errors.push_back({{"property", fn}, {"error", e.code()}}); }
 						}
-						id_of_key[key] = nid;
+						// ZB-06: każda właściwość, której nie udało się ustawić, jest konfliktem (nie znika po cichu).
+							for (auto const& pe : prop_errors) conflict(i, op, "właściwość nie została ustawiona: " + pe.dump().substr(0, 120));
+							id_of_key[key] = nid;
 						applied.push_back({{"index", i}, {"op", kind}, {"key", key}, {"id", nid}, {"property_errors", prop_errors}});
 					} else if (kind == "remove") {
 						auto it = id_of_key.find(key);
 						if (it == id_of_key.end()) { conflict(i, op, "obiekt nie istnieje w świecie docelowym"); continue; }
+						// ZB-06: usunięcie wymaga, by obiekt nadal miał bazową pozycję i wizualizację (nie tylko istniał pod kluczem).
+						if (op.contains("old") && op["old"].is_object()) {
+							auto cur = get_object(it->second);
+							if (!near_equal(cur.value("position", json(nullptr)), op["old"].value("position", json(nullptr)), 1e-3) ||
+							    !near_equal(cur.value("visual", json(nullptr)), op["old"].value("visual", json(nullptr)), 0)) {
+								conflict(i, op, "obiekt zmieniony względem bazy; nie usunięto");
+								continue;
+							}
+						}
 						remove_object(it->second, false);
 						id_of_key.erase(it);
 						applied.push_back({{"index", i}, {"op", kind}, {"key", key}});
@@ -224,7 +235,21 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 							if (pit == id_of_key.end()) { conflict(i, op, "brak nowego rodzica"); continue; }
 							np = pit->second;
 						}
-						reparent_object(it->second, np);
+						// ZB-06: przenoszenie wymaga, by bieżący rodzic był tym z bazy (null = brak rodzica).
+							{
+								auto cur = get_object(it->second);
+								json cur_pk = nullptr;
+								if (cur["parent_id"].is_string()) {
+									for (auto const& [k, v] : id_of_key) {
+										if (v == cur["parent_id"].get<std::string>()) cur_pk = k;
+									}
+								}
+								if (!near_equal(cur_pk, op.value("old", json(nullptr)), 0)) {
+									conflict(i, op, "rodzic różni się od bazowego");
+									continue;
+								}
+							}
+							reparent_object(it->second, np);
 						applied.push_back({{"index", i}, {"op", kind}, {"key", key}});
 					} else if (kind == "wp_add") {
 						add_waypoint(op["name"].get<std::string>(), {op["position"][0].get<float>(), op["position"][1].get<float>(), op["position"][2].get<float>()},
@@ -234,7 +259,31 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 						remove_waypoint(op["name"].get<std::string>(), true);
 						applied.push_back({{"index", i}, {"op", kind}, {"key", key}});
 					} else if (kind == "wp_set") {
-						set_waypoint(op["name"].get<std::string>(), op["field"].get<std::string>(), op["new"]);
+						// ZB-06: zmiana waypointu wymaga zgodnej wartości bazowej (jak set dla obiektów).
+							{
+								const std::string wname = op["name"].get<std::string>();
+								const std::string wfield = op["field"].get<std::string>();
+								const auto wn = waynet_export();
+								json cur_w = nullptr;
+								bool found = false;
+								for (auto const& n : wn["nodes"]) {
+									if (n["name"] == wname) {
+										cur_w = n.value(wfield, json(nullptr));
+										found = true;
+										break;
+									}
+								}
+								if (!found) {
+									conflict(i, op, "waypoint nie istnieje w świecie docelowym");
+									continue;
+								}
+								if (!near_equal(cur_w, op.value("old", json(nullptr)), 1e-3)) {
+									if (near_equal(cur_w, op.value("new", json(nullptr)), 1e-3)) { skipped.push_back(i); continue; }
+									conflict(i, op, "bieżąca wartość waypointu różni się od bazowej: " + cur_w.dump().substr(0, 80));
+									continue;
+								}
+								set_waypoint(wname, wfield, op["new"]);
+							}
 						applied.push_back({{"index", i}, {"op", kind}, {"key", key}});
 					} else if (kind == "edge_add") {
 						connect_waypoints(op["a"].get<std::string>(), op["b"].get<std::string>());

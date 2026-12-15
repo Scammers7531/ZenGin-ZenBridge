@@ -4314,3 +4314,65 @@ TEST_CASE("ZB-05: moving or rotating an object moves or recomputes its world bou
 	CHECK(rot["max"][2].get<double>() - rot["min"][2].get<double>() == doctest::Approx(4).epsilon(1e-3));
 	CHECK((rot["min"][0].get<double>() + rot["max"][0].get<double>()) / 2 == doctest::Approx(10).epsilon(1e-3));
 }
+
+TEST_CASE("ZB-06: changeset remove, reparent and waypoint changes check their preconditions; failed properties are reported") {
+	CommandApi api;
+	auto ses = api.execute({{"command", "open_world"}, {"params", {{"path", make_fixture("zb06.zen", true).string()}}}})["result"]["session"].get<std::string>();
+	REQUIRE(api.execute({{"command", "begin_edit"}, {"params", {{"session", ses}}}})["ok"] == true);
+	auto add = [&](const char* name, json pos, json extra = json::object()) {
+		json p {{"session", ses}, {"type", "zCVob"}, {"name", name}, {"position", pos}};
+		for (auto const& [k, v] : extra.items()) p[k] = v;
+		auto r = api.execute({{"command", "add_object"}, {"params", p}});
+		REQUIRE(r["ok"] == true);
+		return r["result"]["id"].get<std::string>();
+	};
+	auto a = add("ZB06_A", {1, 0, 1});
+	auto b = add("ZB06_B", {2, 0, 1}, {{"parent_id", a}});
+	REQUIRE(api.execute({{"command", "add_waypoint"}, {"params", {{"session", ses}, {"name", "ZB06_WP"}, {"position", {3, 0, 3}}}}})["ok"] == true);
+	// Zestaw zmian podajemy jako tekst JSON, żeby kształt operacji był jednoznaczny.
+	auto apply = [&](const char* ops_text, const char* on_conflict) {
+		json ops = json::parse(ops_text);
+		return api.execute({{"command", "changeset_apply"}, {"params", {{"session", ses},
+		    {"changeset", {{"format", "zenbridge-changeset-1"}, {"ops", ops}}}, {"on_conflict", on_conflict}}}});
+	};
+	auto get = [&](const std::string& id) { return api.execute({{"command", "get_object"}, {"params", {{"session", ses}, {"id", id}}}})["result"]; };
+
+	// 1) remove: obiekt przesunięty względem bazy nie może zostać usunięty (w abort: nic nie zastosowano).
+	REQUIRE(api.execute({{"command", "move_object"}, {"params", {{"session", ses}, {"id", a}, {"position", {50, 0, 1}}}}})["ok"] == true);
+	const char* remove_op = R"([{"op":"remove","key":"zCVob|ZB06_A","old":{"position":[1,0,1],"visual":null}}])";
+	auto abort = apply(remove_op, "abort");
+	CHECK(abort["ok"] == false);
+	CHECK(abort["error"]["code"] == "changeset_conflict");
+	CHECK(get(a)["position"][0].get<double>() == doctest::Approx(50));
+	auto skip = apply(remove_op, "skip");
+	REQUIRE(skip["ok"] == true);
+	CHECK(skip["result"]["conflict_count"] == 1);
+	CHECK(get(a)["position"][0].get<double>() == doctest::Approx(50));
+
+	// 2) reparent: bazowy rodzic to brak; B ma dziś rodzica A, więc przeniesienie jest konfliktem.
+	const char* reparent_op = R"([{"op":"reparent","key":"zCVob|ZB06_B","old":null,"new":null}])";
+	auto rp = apply(reparent_op, "skip");
+	REQUIRE(rp["ok"] == true);
+	CHECK(rp["result"]["conflict_count"] == 1);
+	CHECK(get(b)["parent_id"] == a);
+
+	// 3) wp_set: zła wartość bazowa i nieistniejący waypoint są konfliktami; wartość się nie zmienia.
+	const char* wp_bad_old = R"([{"op":"wp_set","name":"ZB06_WP","field":"position","old":[9,9,9],"new":[4,4,4]}])";
+	auto wpo = apply(wp_bad_old, "skip");
+	REQUIRE(wpo["ok"] == true);
+	CHECK(wpo["result"]["conflict_count"] == 1);
+	const char* wp_missing = R"([{"op":"wp_set","name":"ZB06_NOPE","field":"position","old":null,"new":[1,1,1]}])";
+	auto wpm = apply(wp_missing, "skip");
+	REQUIRE(wpm["ok"] == true);
+	CHECK(wpm["result"]["conflict_count"] == 1);
+
+	// 4) add: właściwość, której nie da się ustawić, jest zgłoszona jako konflikt (obiekt powstaje w skip, błąd nie znika).
+	const char* add_c = R"([{"op":"add","key":"zCVob|ZB06_C","type":"zCVob","name":"ZB06_C","position":[5,0,5],"rotation":null,"visual":null,"parent":null,"properties":{"no_such_property_zb06":1},"fields":{}}])";
+	auto ad = apply(add_c, "skip");
+	REQUIRE(ad["ok"] == true);
+	CHECK(ad["result"]["conflict_count"].get<size_t>() >= 1);
+	const char* add_d = R"([{"op":"add","key":"zCVob|ZB06_D","type":"zCVob","name":"ZB06_D","position":[6,0,6],"rotation":null,"visual":null,"parent":null,"properties":{"no_such_property_zb06":1},"fields":{}}])";
+	auto failed = apply(add_d, "abort");
+	CHECK(failed["ok"] == false);
+	CHECK(failed["error"]["code"] == "changeset_conflict");
+}
