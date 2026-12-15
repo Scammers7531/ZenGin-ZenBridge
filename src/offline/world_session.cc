@@ -886,6 +886,18 @@ json material_json(size_t index, const zenkit::Material& m) {
 }
 } // namespace
 
+json WorldSession::bsp_summary() const {
+	const auto& b = world_->world_bsp_tree;
+	json sectors = json::array();
+	for (size_t i = 0; i < b.sectors.size(); ++i) {
+		const auto& sc = b.sectors[i];
+		sectors.push_back({{"index", i}, {"name", sc.name}, {"nodes", sc.node_indices.size()},
+		                   {"portals", sc.portal_polygon_indices.size()}});
+	}
+	return {{"nodes", b.nodes.size()}, {"leaves", b.leaf_node_indices.size()},
+	        {"polygon_indices", b.polygon_indices.size()}, {"sector_count", sectors.size()}, {"sectors", sectors}};
+}
+
 json WorldSession::materials() const {
 	json items = json::array();
 	for (size_t i = 0; i < world_->world_mesh.materials.size(); ++i) {

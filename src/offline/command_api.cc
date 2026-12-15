@@ -255,6 +255,10 @@ std::vector<CommandSpec> build_commands() {
 	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).list_properties(p.str("id")); });
 
+	add("bsp_summary", "Drzewo BSP swiata: wezly, liscie i sektory (nazwa, wezly, portale).",
+	    {req("session", S, "Identyfikator sesji")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).bsp_summary(); });
+
 	add("list_materials", "Materiały świata (z siatki geometrii).", {req("session", S, "Identyfikator sesji")}, false,
 	    false, [](CommandApi& api, const Params& p) { return api.session(p).materials(); });
 
