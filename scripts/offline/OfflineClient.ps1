@@ -23,7 +23,9 @@ function New-OfflineClient {
     $psi.RedirectStandardError = $true
     $psi.CreateNoWindow = $true
     $p = [System.Diagnostics.Process]::Start($psi)
-    $client = [pscustomobject]@{ Process = $p; Next = 1; Root = $Root }
+    # stderr musi byc odczytywany od razu: backend pisze tu duzo (np. komunikaty VDF przy montazu). Niezaczytany
+    # potok zapelnia sie, backend blokuje sie na zapisie, a klient czeka na stdout (zawieszenie serii wywolan).
+    $client = [pscustomobject]@{ Process = $p; Next = 1; Root = $Root; StderrTask = $p.StandardError.ReadToEndAsync() }
     $client | Add-Member -MemberType ScriptMethod -Name Close -Value {
         if (-not $this.Process.HasExited) {
             try { $this.Process.StandardInput.Close() } catch {}
@@ -48,7 +50,7 @@ function Invoke-Offline {
     $Client.Process.StandardInput.Flush()
     $line = $Client.Process.StandardOutput.ReadLine()
     if ($null -eq $line) {
-        $err = $Client.Process.StandardError.ReadToEnd()
+        $err = $Client.StderrTask.Result
         throw "Backend offline zakonczyl dzialanie podczas '$Command'. stderr: $err"
     }
     $resp = $line | ConvertFrom-Json
