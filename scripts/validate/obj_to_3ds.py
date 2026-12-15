@@ -4,6 +4,7 @@
 # Normalne sa pomijane (silnik liczy je z geometrii). Materialy: grupy 'usemtl' z OBJ; kazdy material to MAT_ENTRY
 # z nazwa i (jesli jest w pliku .mtl przez 'mtllib') mapa tekstury (MAT_TEXMAP/MAT_MAPNAME). Bez .mtl: nazwa bez tekstury.
 import os
+import re
 import struct
 import sys
 
@@ -96,7 +97,14 @@ def build_groups(vs, vts, faces, limit=60000):
     return groups
 
 
-def write_3ds(path, name, groups, mtl=None):
+def safe_label(text):
+    """Nazwa w 3DS: bez dwukropkow i spacji (tryb 'texture' i zwykly): zostaja litery, cyfry, '_', '.', '-'."""
+    return re.sub(r'[^A-Za-z0-9_.\-]', '_', text)
+
+
+def write_3ds(path, name, groups, mtl=None, name_mode='material'):
+    """name_mode: 'material' - MAT_NAME z nazwy materialu; 'texture' - MAT_NAME z nazwy pliku tekstury (jak w
+    plikach 3DS Gothica). MAT_MAPNAME zawsze niesie pelna nazwe tekstury z .mtl."""
     mtl = mtl or {}
     # Materialy w kolejnosci pierwszego uzycia; jeden MAT_ENTRY na nazwe.
     names = []
@@ -104,11 +112,20 @@ def write_3ds(path, name, groups, mtl=None):
         for t in tris:
             if t[3] not in names:
                 names.append(t[3])
+
+    def label_of(mname):
+        tex = mtl.get(mname)
+        if name_mode == 'texture' and tex:
+            return safe_label(tex)
+        if name_mode == 'texture_unique' and tex:
+            return '%s_%d' % (safe_label(tex), names.index(mname))
+        return safe_label(mname) if mname else 'ZB_LEVEL'
+
     mat_entries = []
     for mname in names:
-        label = mname if mname else 'ZB_LEVEL'
-        body = chunk(0xA000, label.encode('ascii', 'replace') + b'\x00')
         tex = mtl.get(mname)
+        label = label_of(mname)
+        body = chunk(0xA000, label.encode('ascii', 'replace') + b'\x00')
         if tex:
             body += chunk(0xA200, chunk(0xA300, tex.encode('ascii', 'replace') + b'\x00'))
         mat_entries.append(chunk(0xAFFF, body))
@@ -125,7 +142,7 @@ def write_3ds(path, name, groups, mtl=None):
             idxs = [i for i, t in enumerate(tris) if t[3] == mname]
             if not idxs:
                 continue
-            label = mname if mname else 'ZB_LEVEL'
+            label = label_of(mname)
             payload = label.encode('ascii', 'replace') + b'\x00' + struct.pack('<H', len(idxs)) + b''.join(struct.pack('<H', i) for i in idxs)
             mats_here.append(chunk(0x4130, payload))
         trimesh = chunk(0x4100, chunk(0x4110, vbody) + chunk(0x4120, fbody + b''.join(mats_here)) + chunk(0x4140, mbody))
@@ -141,9 +158,10 @@ if __name__ == '__main__':
         raise SystemExit(__doc__)
     obj, out = sys.argv[1], sys.argv[2]
     name = sys.argv[3] if len(sys.argv) > 3 else 'LEVEL'
+    name_mode = sys.argv[4] if len(sys.argv) > 4 else 'material'
     vs, vts, faces, mtl = read_obj(obj)
     groups = build_groups(vs, vts, faces)
-    write_3ds(out, name, groups, mtl)
+    write_3ds(out, name, groups, mtl, name_mode)
     total_v = sum(len(g[0]) for g in groups)
     total_t = sum(len(g[1]) for g in groups)
     print('objects', len(groups), 'vertices', total_v, 'triangles', total_t, 'bytes', __import__('os').path.getsize(out))
