@@ -97,6 +97,9 @@ def build_groups(vs, vts, faces, limit=60000):
     return groups
 
 
+KEEP_WINDING = True  # domyslnie zachowana kolejnosc z OBJ; False odwraca trojkaty (zle: silnik odrzuca sciany)
+
+
 def safe_label(text):
     """Nazwa w 3DS: bez dwukropkow i spacji (tryb 'texture' i zwykly): zostaja litery, cyfry, '_', '.', '-'."""
     return re.sub(r'[^A-Za-z0-9_.\-]', '_', text)
@@ -134,7 +137,12 @@ def write_3ds(path, name, groups, mtl=None, name_mode='material'):
         # The engine's 3DS loader maps file (x, y, z) to world (x, z, y) (Z-up file). Write (x, z, y) so the world
         # coordinates match the OBJ; a swap of two axes mirrors the mesh, so the winding is reversed to keep the faces.
         vbody = struct.pack('<H', len(verts)) + b''.join(struct.pack('<3f', x, z, y) for x, y, z, _, _ in verts)
-        fbody = struct.pack('<H', len(tris)) + b''.join(struct.pack('<4H', a, c, b, 0x7) for a, b, c, _ in tris)
+        # Kolejnosc scian: zachowana z OBJ. Poprzednio odwracana po zamianie osi; to dawalo sciany zwrocone do wewnatrz,
+        # ktore silnik pomijal (widac byla tylko mgla). Test na OLDWORLD: po zachowaniu kolejnosci geometria jest widoczna.
+        if KEEP_WINDING:
+            fbody = struct.pack('<H', len(tris)) + b''.join(struct.pack('<4H', a, b, c, 0x7) for a, b, c, _ in tris)
+        else:
+            fbody = struct.pack('<H', len(tris)) + b''.join(struct.pack('<4H', a, c, b, 0x7) for a, b, c, _ in tris)
         mbody = struct.pack('<H', len(verts)) + b''.join(struct.pack('<2f', u, v) for _, _, _, u, v in verts)
         # TRI_MATERIAL (0x4130) w TRI_FACEL1: nazwa materialu, liczba scian, indeksy scian tego materialu.
         mats_here = []
@@ -159,6 +167,7 @@ if __name__ == '__main__':
     obj, out = sys.argv[1], sys.argv[2]
     name = sys.argv[3] if len(sys.argv) > 3 else 'LEVEL'
     name_mode = sys.argv[4] if len(sys.argv) > 4 else 'material'
+    KEEP_WINDING = not (len(sys.argv) > 5 and sys.argv[5] == 'reverse_winding')
     vs, vts, faces, mtl = read_obj(obj)
     groups = build_groups(vs, vts, faces)
     write_3ds(out, name, groups, mtl, name_mode)
