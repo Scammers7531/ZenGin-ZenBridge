@@ -314,6 +314,21 @@ int CountWorldVobs(oCWorld* world) {
   return n;
 }
 
+// ZB-17: silnik nie zgłasza błędu zapisu świata, więc o wyniku decyduje plik na dysku.
+// Ścieżka katalogu świata z silnika (DIR_WORLD) z końcowym separatorem.
+static std::string world_dir_path() {
+  std::string dir = zoptions->GetDirString(DIR_WORLD).ToChar();
+  if (!dir.empty() && dir.back() != '\\' && dir.back() != '/') dir += '\\';
+  return dir;
+}
+// Rozmiar pliku w bajtach albo -1, gdy go nie ma.
+static long long file_size_path(const std::string& path) {
+  WIN32_FILE_ATTRIBUTE_DATA data {};
+  if (!GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &data)) return -1;
+  return (static_cast<long long>(data.nFileSizeHigh) << 32) | static_cast<long long>(data.nFileSizeLow);
+}
+static bool file_exists_path(const std::string& path) { return file_size_path(path) >= 0; }
+
 void ProcessCommandOnEngineThread() {
   if (!g_commandsEnabled || g_inCommand) return;
   const DWORD now = GetTickCount();
@@ -669,6 +684,9 @@ void ProcessCommandOnEngineThread() {
     }
     if (!ogame || name.empty() || name.find_first_of("\\/:") != std::string::npos || name.find("..") != std::string::npos) {
       wsprintfA(resp, "{\"ok\":false,\"command\":\"save_world_compiled\",\"error\":\"bad_name\"}");
+    } else if (file_exists_path(world_dir_path() + name)) {
+      // ZB-17: silnik nadpisałby istniejący plik bez ostrzeżenia; odmowa przed jakąkolwiek zmianą świata.
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"save_world_compiled\",\"error\":\"file_exists\",\"file\":\"%s\"}", name.c_str());
     } else {
       zCVob* camVob = ogame->GetCamera() ? ogame->GetCamera()->connectedVob : nullptr;
       zCWorld* home = camVob ? camVob->GetHomeWorld() : nullptr;
@@ -679,9 +697,15 @@ void ProcessCommandOnEngineThread() {
       // Arguments as SpacerNET World.cpp (noMesh, binary): 0, 1 writes the binary archive, not ASCII.
       ogame->SaveWorld(target, zCWorld::zWLD_SAVE_EDITOR_COMPILED, flagA, flagB);
       if (removedCam) ogame->GetWorld()->AddVob(camVob);
-      std::snprintf(resp, sizeof(resp),
-                    "{\"ok\":true,\"command\":\"save_world_compiled\",\"file\":\"%s\",\"camera_vob_removed\":%s}",
-                    name.c_str(), removedCam ? "true" : "false");
+      // ZB-17: "ok" tylko gdy plik istnieje po zapisie i ma bajty.
+      const long long written = file_size_path(world_dir_path() + name);
+      if (written <= 0) {
+        std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"save_world_compiled\",\"error\":\"save_not_written\",\"file\":\"%s\"}", name.c_str());
+      } else {
+        std::snprintf(resp, sizeof(resp),
+                      "{\"ok\":true,\"command\":\"save_world_compiled\",\"file\":\"%s\",\"bytes\":%lld,\"camera_vob_removed\":%s}",
+                      name.c_str(), written, removedCam ? "true" : "false");
+      }
     }
   } else if (cmd.rfind("save_world ", 0) == 0) {
     // save_world <name.ZEN> : saves the loaded world as an uncompiled ZEN into the world directory
@@ -690,6 +714,9 @@ void ProcessCommandOnEngineThread() {
     const std::string name = cmd.substr(11);
     if (!ogame || name.empty() || name.find_first_of("\\/:") != std::string::npos || name.find("..") != std::string::npos) {
       wsprintfA(resp, "{\"ok\":false,\"command\":\"save_world\",\"error\":\"bad_name\"}");
+    } else if (file_exists_path(world_dir_path() + name)) {
+      // ZB-17: silnik nadpisałby istniejący plik bez ostrzeżenia; odmowa przed jakąkolwiek zmianą świata.
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"save_world\",\"error\":\"file_exists\",\"file\":\"%s\"}", name.c_str());
     } else {
       // As SpacerNET_Union HandleWorldBeforeSave / HandleWorldAfterSave: the camera's connected vob
       // is taken out of the world before saving and put back afterwards.
@@ -703,8 +730,14 @@ void ProcessCommandOnEngineThread() {
       if (removedCam) {
         ogame->GetWorld()->AddVob(camVob);
       }
-      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"save_world\",\"file\":\"%s\",\"camera_vob_removed\":%s}",
-                    name.c_str(), removedCam ? "true" : "false");
+      // ZB-17: "ok" tylko gdy plik istnieje po zapisie i ma bajty.
+      const long long written = file_size_path(world_dir_path() + name);
+      if (written <= 0) {
+        std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"save_world\",\"error\":\"save_not_written\",\"file\":\"%s\"}", name.c_str());
+      } else {
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"save_world\",\"file\":\"%s\",\"bytes\":%lld,\"camera_vob_removed\":%s}",
+                      name.c_str(), written, removedCam ? "true" : "false");
+      }
     }
   } else if (cmd.rfind("camera_farclip ", 0) == 0) {
     // camera_farclip <z> : sets vobFarClipZ of the game camera (0 clips all geometry).
