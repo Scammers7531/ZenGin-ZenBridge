@@ -22,6 +22,12 @@
 #include <set>
 #include <thread>
 
+// ZB-14: nazwy z plików mogą być w CP1250; każde wyjście zapisujemy jako poprawny UTF-8.
+static std::string dump_utf8(nlohmann::json j) {
+	zenbridge::offline::sanitize_json_text(j);
+	return j.dump();
+}
+
 int main(int argc, char** argv) {
 #if defined(_WIN32)
 	// Awaria procesu potomnego nie może blokować weryfikacji oknem błędu systemu.
@@ -35,7 +41,7 @@ int main(int argc, char** argv) {
 	// Tryb weryfikatora: odczyt pliku i wypisanie odcisku. Awaria odczytu zabija tylko ten proces.
 	if (argc >= 3 && std::string(argv[1]) == "--fingerprint") {
 		try {
-			std::cout << zenbridge::offline::WorldSession::fingerprint_file(argv[2]).dump() << '\n';
+			std::cout << dump_utf8(zenbridge::offline::WorldSession::fingerprint_file(argv[2])) << '\n';
 			return 0;
 		} catch (std::exception const& e) {
 			std::cerr << e.what() << '\n';
@@ -45,10 +51,10 @@ int main(int argc, char** argv) {
 	// Tryb potomny: wartości pól instancji skryptu (VM ZenKit). Awaria lub zawieszenie dotyczy tylko tego procesu.
 	if (argc >= 4 && std::string(argv[1]) == "--script-instance") {
 		try {
-			std::cout << zenbridge::offline::script_instance_fields(argv[2], argv[3]).dump() << '\n';
+			std::cout << dump_utf8(zenbridge::offline::script_instance_fields(argv[2], argv[3])) << '\n';
 			return 0;
 		} catch (zenbridge::offline::OfflineError const& e) {
-			std::cout << nlohmann::json {{"error", {{"code", e.code()}, {"message", e.what()}, {"details", e.details()}}}}.dump() << '\n';
+			std::cout << dump_utf8(nlohmann::json {{"error", {{"code", e.code()}, {"message", e.what()}, {"details", e.details()}}}}) << '\n';
 			return 3;
 		} catch (std::exception const& e) {
 			std::cerr << e.what() << '\n';
@@ -59,7 +65,7 @@ int main(int argc, char** argv) {
 	if (argc >= 3 && std::string(argv[1]) == "--fingerprint-corrupt-for-test") {
 		auto fp = zenbridge::offline::WorldSession::fingerprint_file(argv[2]);
 		if (fp.contains("vobs") && !fp["vobs"].empty() && fp["vobs"][0].size() > 9) fp["vobs"][0][8] = fp["vobs"][0][8].get<double>() + 1.0;
-		std::cout << fp.dump() << '\n';
+		std::cout << dump_utf8(fp) << '\n';
 		return 0;
 	}
 	// Hak testowy: symuluje awarię weryfikatora (używany tylko przez testy regresji).
@@ -90,7 +96,7 @@ int main(int argc, char** argv) {
 		return 0;
 	}
 	if (argc >= 2 && std::string(argv[1]) != "--worker") {
-		std::cout << api.execute_line(argv[1]).dump() << '\n';
+		std::cout << dump_utf8(api.execute_line(argv[1])) << '\n';
 		return 0;
 	}
 
@@ -107,7 +113,7 @@ int main(int argc, char** argv) {
 				*null_pointer = 1;
 			}
 			if (test_hooks && line.find("__hang_for_test__") != std::string::npos) std::this_thread::sleep_for(std::chrono::seconds(120));
-			std::cout << api.execute_line(line).dump() << '\n' << std::flush;
+			std::cout << dump_utf8(api.execute_line(line)) << '\n' << std::flush;
 		}
 		return 0;
 	}

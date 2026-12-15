@@ -4513,3 +4513,46 @@ TEST_CASE("ZB-12: a prefab with an unknown class is refused unless class loss is
 	auto imp = target->import_prefab(bad, std::nullopt, {0, 0, 0}, "ZB12_", "keep");
 	CHECK(imp["skipped_unknown_classes"].size() >= 1);
 }
+
+TEST_CASE("ZB-14: names with Windows-1250 letters are written as CP1250, found by name, saved, reopened and returned as UTF-8") {
+	const std::string lodz = "\xC5\x81\xC3\x93" "D\xC5\xB9"; // ŁÓDŹ w UTF-8
+	const std::string kanji = "\xE6\xBC\xA2\xE5\xAD\x97";     // znaki spoza Windows-1250
+	CommandApi api;
+	auto ses = api.execute({{"command", "open_world"}, {"params", {{"path", make_fixture("zb14.zen", true).string()}}}})["result"]["session"].get<std::string>();
+	REQUIRE(api.execute({{"command", "begin_edit"}, {"params", {{"session", ses}}}})["ok"] == true);
+	auto added = api.execute({{"command", "add_object"}, {"params", {{"session", ses}, {"type", "zCVob"}, {"name", lodz}, {"position", {1, 0, 1}}}}});
+	REQUIRE(added["ok"] == true);
+	auto id = added["result"]["id"].get<std::string>();
+	// Odczyt zwraca UTF-8, a wyszukiwanie po nazwie trafia w zapisane bajty CP1250.
+	CHECK(api.execute({{"command", "get_object"}, {"params", {{"session", ses}, {"id", id}}}})["result"]["name"] == lodz);
+	auto found = api.execute({{"command", "find_vobs"}, {"params", {{"session", ses}, {"name_contains", lodz}}}});
+	REQUIRE(found["ok"] == true);
+	CHECK(found["result"]["objects"].size() == 1);
+	// Znak spoza CP1250 to jawny błąd, a nie cicha zamiana na znak zapytania.
+	auto bad = api.execute({{"command", "add_object"}, {"params", {{"session", ses}, {"type", "zCVob"}, {"name", kanji}, {"position", {2, 0, 2}}}}});
+	CHECK(bad["ok"] == false);
+	CHECK(bad["error"]["code"] == "invalid_params");
+
+	// Zapis i ponowne otwarcie: w pliku są bajty CP1250 (Ł = 0xA3), a wynik API znów jest poprawnym UTF-8.
+	auto out = temp_dir() / "zb14_out.zen";
+	fs::remove(out);
+	{
+		auto s = WorldSession::open("zb14s", make_fixture("zb14.zen", true));
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		s->begin_edit();
+		s->add_object("zCVob", lodz, {1, 0, 1}, std::nullopt, std::nullopt, std::nullopt);
+		s->commit_edit();
+		s->save_experimental(out);
+	}
+	std::ifstream in(out, std::ios::binary);
+	std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	CHECK(bytes.find('\xA3') != std::string::npos);
+
+	auto reopened = api.execute({{"command", "open_world"}, {"params", {{"path", out.string()}}}});
+	REQUIRE(reopened["ok"] == true);
+	auto rs = reopened["result"]["session"].get<std::string>();
+	auto again = api.execute({{"command", "find_vobs"}, {"params", {{"session", rs}, {"name_contains", lodz}}}});
+	REQUIRE(again["ok"] == true);
+	REQUIRE(again["result"]["objects"].size() == 1);
+	CHECK(again["result"]["objects"][0]["name"] == lodz);
+}

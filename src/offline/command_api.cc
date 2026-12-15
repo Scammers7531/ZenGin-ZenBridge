@@ -1597,6 +1597,12 @@ WorldSession& CommandApi::session(const Params& params) {
 }
 
 json CommandApi::execute(const json& request) {
+	json response = execute_unchecked(request);
+	sanitize_json_text(response); // ZB-14: odpowiedź zawsze w poprawnym UTF-8, także przy nazwach z CP1250
+	return response;
+}
+
+json CommandApi::execute_unchecked(const json& request) {
 	std::string command;
 	try {
 		if (!request.is_object() || !request.contains("command") || !request["command"].is_string()) {

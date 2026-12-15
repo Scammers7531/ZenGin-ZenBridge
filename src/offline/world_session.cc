@@ -111,6 +111,151 @@ json creatable_types() {
 	return out;
 }
 
+} // namespace
+
+// ZB-14: tekst w grze to zwykle Windows-1250 (np. Ł = 0xA3), a API i JSON używają UTF-8.
+namespace {
+// Windows-1250 -> Unicode dla bajtów 0x80..0xFF (0 = bajt niezdefiniowany w CP1250).
+constexpr std::array<uint32_t, 128> kCp1250High = {
+    0x20AC, 0, 0x201A, 0, 0x201E, 0x2026, 0x2020, 0x2021, 0, 0x2030, 0x0160, 0x2039, 0x015A, 0x0164, 0x017D, 0x0179,
+    0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0, 0x2122, 0x0161, 0x203A, 0x015B, 0x0165, 0x017E, 0x017A,
+    0x00A0, 0x02C7, 0x02D8, 0x0141, 0x00A4, 0x0104, 0x00A6, 0x00A7, 0x00A8, 0x00A9, 0x015E, 0x00AB, 0x00AC, 0x00AD, 0x00AE, 0x017B,
+    0x00B0, 0x00B1, 0x02DB, 0x0142, 0x00B4, 0x00B5, 0x00B6, 0x00B7, 0x00B8, 0x0105, 0x015F, 0x00BB, 0x013D, 0x02DD, 0x013E, 0x017C,
+    0x0154, 0x00C1, 0x00C2, 0x0102, 0x00C4, 0x0139, 0x0106, 0x00C7, 0x010C, 0x00C9, 0x0118, 0x00CB, 0x011A, 0x00CD, 0x00CE, 0x010E,
+    0x0110, 0x0143, 0x0147, 0x00D3, 0x00D4, 0x0150, 0x00D6, 0x00D7, 0x0158, 0x016E, 0x00DA, 0x0170, 0x00DC, 0x00DD, 0x0162, 0x00DF,
+    0x0155, 0x00E1, 0x00E2, 0x0103, 0x00E4, 0x013A, 0x0107, 0x00E7, 0x010D, 0x00E9, 0x0119, 0x00EB, 0x011B, 0x00ED, 0x00EE, 0x010F,
+    0x0111, 0x0144, 0x0148, 0x00F3, 0x00F4, 0x0151, 0x00F6, 0x00F7, 0x0159, 0x016F, 0x00FA, 0x0171, 0x00FC, 0x00FD, 0x0163, 0x02D9};
+
+void append_utf8(std::string& out, uint32_t cp) {
+	if (cp < 0x80) {
+		out += static_cast<char>(cp);
+	} else if (cp < 0x800) {
+		out += static_cast<char>(0xC0 | (cp >> 6));
+		out += static_cast<char>(0x80 | (cp & 0x3F));
+	} else if (cp < 0x10000) {
+		out += static_cast<char>(0xE0 | (cp >> 12));
+		out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+		out += static_cast<char>(0x80 | (cp & 0x3F));
+	} else {
+		out += static_cast<char>(0xF0 | (cp >> 18));
+		out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+		out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+		out += static_cast<char>(0x80 | (cp & 0x3F));
+	}
+}
+
+// Dekoduje jeden znak UTF-8 zaczynający się na s[i]; false przy błędnej sekwencji (także surogaty i nadmiarowe kodowania).
+bool decode_utf8_at(std::string_view s, size_t& i, uint32_t& cp) {
+	auto c = static_cast<unsigned char>(s[i]);
+	if (c < 0x80) {
+		cp = c;
+		++i;
+		return true;
+	}
+	size_t len = 0;
+	uint32_t min = 0;
+	if ((c & 0xE0) == 0xC0) {
+		len = 2;
+		cp = c & 0x1F;
+		min = 0x80;
+	} else if ((c & 0xF0) == 0xE0) {
+		len = 3;
+		cp = c & 0x0F;
+		min = 0x800;
+	} else if ((c & 0xF8) == 0xF0) {
+		len = 4;
+		cp = c & 0x07;
+		min = 0x10000;
+	} else {
+		return false;
+	}
+	if (i + len > s.size()) return false;
+	for (size_t k = 1; k < len; ++k) {
+		auto cc = static_cast<unsigned char>(s[i + k]);
+		if ((cc & 0xC0) != 0x80) return false;
+		cp = (cp << 6) | (cc & 0x3F);
+	}
+	if (cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return false;
+	i += len;
+	return true;
+}
+
+bool is_valid_utf8(std::string_view s) {
+	size_t i = 0;
+	uint32_t cp = 0;
+	while (i < s.size()) {
+		if (!decode_utf8_at(s, i, cp)) return false;
+	}
+	return true;
+}
+
+std::string cp1250_bytes_to_utf8(std::string_view s) {
+	std::string out;
+	for (char ch : s) {
+		auto c = static_cast<unsigned char>(ch);
+		if (c < 0x80) {
+			out += ch;
+		} else {
+			uint32_t cp = kCp1250High[c - 0x80];
+			append_utf8(out, cp == 0 ? 0xFFFD : cp);
+		}
+	}
+	return out;
+}
+
+const std::map<uint32_t, unsigned char>& cp1250_reverse() {
+	static const std::map<uint32_t, unsigned char> table = [] {
+		std::map<uint32_t, unsigned char> m;
+		for (size_t k = 0; k < kCp1250High.size(); ++k) {
+			if (kCp1250High[k] != 0) m[kCp1250High[k]] = static_cast<unsigned char>(0x80 + k);
+		}
+		return m;
+	}();
+	return table;
+}
+} // namespace
+
+// Tekst z pliku -> UTF-8 na granicy API: poprawny UTF-8 zostaje, inne bajty są traktowane jak Windows-1250.
+std::string text_from_engine(std::string_view raw) {
+	return is_valid_utf8(raw) ? std::string(raw) : cp1250_bytes_to_utf8(raw);
+}
+
+// UTF-8 z API -> bajty zapisywane w świecie (CP1250). false, gdy któregoś znaku nie da się zapisać.
+bool text_to_engine(std::string_view utf8, std::string& out) {
+	out.clear();
+	size_t i = 0;
+	uint32_t cp = 0;
+	while (i < utf8.size()) {
+		if (!decode_utf8_at(utf8, i, cp)) return false;
+		if (cp < 0x80) {
+			out += static_cast<char>(cp);
+			continue;
+		}
+		auto it = cp1250_reverse().find(cp);
+		if (it == cp1250_reverse().end()) return false;
+		out += static_cast<char>(it->second);
+	}
+	return true;
+}
+
+void sanitize_json_text(json& j) {
+	if (j.is_string()) {
+		auto& s = j.get_ref<std::string&>();
+		if (!is_valid_utf8(s)) s = text_from_engine(s);
+	} else if (j.is_array()) {
+		for (auto& e : j) sanitize_json_text(e);
+	} else if (j.is_object()) {
+		json fixed = json::object();
+		for (auto& [k, v] : j.items()) {
+			sanitize_json_text(v);
+			fixed[text_from_engine(k)] = std::move(v);
+		}
+		j = std::move(fixed);
+	}
+}
+
+namespace {
+
 std::string checked_name(const json& value, const char* field) {
 	if (!value.is_string()) {
 		throw OfflineError("invalid_params", std::string(field) + " musi być tekstem");
@@ -124,7 +269,12 @@ std::string checked_name(const json& value, const char* field) {
 			throw OfflineError("invalid_params", std::string(field) + " zawiera znaki sterujące");
 		}
 	}
-	return name;
+	// ZB-14: nazwa trafia do świata w CP1250; znak spoza tej strony kodowej to jawny błąd, a nie cicha zamiana.
+	std::string engine;
+	if (!text_to_engine(name, engine)) {
+		throw OfflineError("invalid_params", std::string(field) + " zawiera znaki spoza Windows-1250 (gra zapisuje nazwy w CP1250)", {{"field", field}});
+	}
+	return engine;
 }
 
 void require_finite(const zenkit::Vec3& v, const char* what) {
@@ -290,7 +440,17 @@ std::unique_ptr<WorldSession> WorldSession::open(std::string session_id, const s
 		try {
 			std::ifstream in(table);
 			json t = json::parse(in);
-			s->id_report_ = s->apply_id_table(t);
+			// ZB-14: nazwy w tabeli są w UTF-8; porównanie z obiektami świata idzie w bajtach CP1250.
+				if (t.contains("entries") && t["entries"].is_array()) {
+					for (auto& e : t["entries"]) {
+						for (const char* f : {"name", "preset_name"}) {
+							if (!e.is_object() || !e.contains(f) || !e[f].is_string()) continue;
+							std::string engine;
+							if (text_to_engine(e[f].get<std::string>(), engine)) e[f] = engine;
+						}
+					}
+				}
+				s->id_report_ = s->apply_id_table(t);
 		} catch (std::exception const& e) {
 			s->id_report_ = json {{"error", "unreadable"}, {"detail", e.what()}};
 		}
@@ -700,7 +860,12 @@ json WorldSession::find_vobs(std::optional<std::string> name_contains,
 		for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 		return s;
 	};
-	std::optional<std::string> needle = name_contains ? std::optional(lower(*name_contains)) : std::nullopt;
+	// ZB-14: szukany tekst w UTF-8 porównujemy z bajtami świata (CP1250); gdy się nie da, zostaje oryginał.
+	std::optional<std::string> needle;
+	if (name_contains) {
+		std::string engine;
+		needle = lower(text_to_engine(*name_contains, engine) ? engine : *name_contains);
+	}
 	std::optional<std::string> vneedle = visual_contains ? std::optional(lower(*visual_contains)) : std::nullopt;
 	if (type && !vob_type_from_name(*type)) {
 		throw OfflineError("invalid_params", "nieznany typ VOb", {{"type", *type}});
@@ -1995,7 +2160,7 @@ json WorldSession::add_object(const std::string& type,
 		throw OfflineError("unsupported_type", "tego typu nie można jeszcze utworzyć w interfejsie",
 		                   {{"type", type}, {"creatable", creatable_types()}});
 	}
-	checked_name(json(name), "name");
+	const std::string stored_name = checked_name(json(name), "name");
 	if (name.empty()) throw OfflineError("invalid_params", "name nie może być pusty");
 	zenkit::Vec3 pos = to_vec3(position);
 	require_finite(pos, "position");
@@ -2004,7 +2169,7 @@ json WorldSession::add_object(const std::string& type,
 	if (parent_id) parent = shared_object(*parent_id);
 
 	auto obj = create_vob(*vtype);
-	obj->vob_name = name;
+	obj->vob_name = stored_name;
 	obj->position = pos;
 	if (rotation) {
 		auto m = to_mat3(*rotation);
@@ -2640,7 +2805,7 @@ json waypoint_json(const zenkit::WayPoint& p) {
 json WorldSession::add_waypoint(const std::string& name, const std::array<float, 3>& position,
                                 const std::array<float, 3>& direction, bool in_main_list) {
 	require_edit("add_waypoint");
-	checked_name(json(name), "name");
+	const std::string stored_name = checked_name(json(name), "name");
 	if (name.empty()) throw OfflineError("invalid_params", "name nie może być pusty");
 	auto pos = to_vec3(position);
 	auto dir = to_vec3(direction);
@@ -2659,7 +2824,7 @@ json WorldSession::add_waypoint(const std::string& name, const std::array<float,
 		created_net = true;
 	}
 	auto wp = std::make_shared<zenkit::WayPoint>();
-	wp->name = name;
+	wp->name = stored_name;
 	wp->position = pos;
 	wp->direction = dir;
 	wp->water_depth = 0;
@@ -3082,6 +3247,8 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	cleanup();
 
 	json expected = world_fingerprint(*world_);
+	// ZB-14: odcisk z pliku przychodzi jako UTF-8 (weryfikator sanityzuje wyjście), więc i stan z pamięci sprowadzamy do tej postaci.
+	sanitize_json_text(expected);
 	json all_diffs = diff_fingerprints(expected, actual, 100000, ascii ? 1e-5 : 0.0);
 	json diffs = json::array();
 	for (size_t i = 0; i < all_diffs.size() && i < 50; ++i) diffs.push_back(all_diffs[i]);
@@ -3118,7 +3285,12 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	const auto table_work = id_table_path(work);
 	{
 		std::ofstream out(table_work, std::ios::binary);
-		if (out) out << id_table().dump(2);
+		if (out) {
+			// ZB-14: plik JSON musi być w UTF-8; nazwy z CP1250 są tu zamieniane, a przy odczycie wracają do bajtów świata.
+			json table = id_table();
+			sanitize_json_text(table);
+			out << table.dump(2);
+		}
 		if (!out) {
 			std::filesystem::remove(work, ec);
 			throw OfflineError("write_failed", "nie udało się zapisać tabeli identyfikatorów", {{"path", table_work.string()}});

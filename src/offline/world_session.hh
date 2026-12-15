@@ -43,6 +43,13 @@ struct DuplicateOptions {
 	bool remap_references = false;                  // aktualizuj odwolania miedzy wezlami kopii
 };
 
+/// ZB-14: tekst z pliku (CP1250 albo UTF-8) -> UTF-8 na granicy API.
+std::string text_from_engine(std::string_view raw);
+/// ZB-14: UTF-8 z API -> bajty CP1250 zapisywane w świecie; false, gdy znaku nie ma w CP1250.
+bool text_to_engine(std::string_view utf8, std::string& out);
+/// ZB-14: zamienia wszystkie łańcuchy i klucze w odpowiedzi na poprawny UTF-8.
+void sanitize_json_text(nlohmann::json& j);
+
 class WorldSession {
 public:
 	/// Otwiera świat ZEN (tylko odczyt pliku). Rzuca OfflineError przy błędzie.

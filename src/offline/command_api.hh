@@ -87,6 +87,8 @@ public:
 
 	/// Wykonuje żądanie i zawsze zwraca obiekt odpowiedzi (sukces lub błąd strukturalny).
 	nlohmann::json execute(const nlohmann::json& request);
+	/// Wykonanie bez końcowej sanityzacji tekstu (używane przez execute).
+	nlohmann::json execute_unchecked(const nlohmann::json& request);
 
 	/// Wykonuje żądanie zapisane jako jedna linia tekstu JSON.
 	nlohmann::json execute_line(std::string_view line);
