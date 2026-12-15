@@ -23,6 +23,10 @@ std::string upper(std::string s) {
 	return s;
 }
 
+void rtrim(std::string& s) {
+	while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r')) s.pop_back();
+}
+
 bool parse_floats(std::istringstream& in, float* out, int n) {
 	for (int i = 0; i < n; ++i) {
 		std::string tok;
@@ -48,6 +52,7 @@ json import_obj_to_msh(const std::filesystem::path& obj, const std::filesystem::
 	std::vector<zenkit::Vec3> pos;
 	std::vector<zenkit::Vec2> uv;
 	std::vector<zenkit::Vec3> nrm;
+	std::vector<std::string> mtl_files;  // ZB-20: nazwy z linii mtllib (wzgledem katalogu OBJ)
 	struct Corner { long v, t, n; };
 	struct Face { std::vector<Corner> c; size_t material; };
 	std::vector<Face> faces;
@@ -76,6 +81,11 @@ json import_obj_to_msh(const std::filesystem::path& obj, const std::filesystem::
 			float f[3];
 			if (!parse_floats(ls, f, 3)) throw fail("błędna normalna");
 			nrm.push_back({f[0], f[1], f[2]});
+		} else if (tag == "mtllib") {
+			std::string name;
+			std::getline(ls >> std::ws, name);
+			rtrim(name);
+			if (!name.empty()) mtl_files.push_back(name);
 		} else if (tag == "usemtl") {
 			std::string name;
 			ls >> name;
@@ -117,6 +127,32 @@ json import_obj_to_msh(const std::filesystem::path& obj, const std::filesystem::
 			faces.push_back(std::move(f));
 		}
 	}
+	// ZB-20: tekstury z pliku MTL obok OBJ (map_Kd). Z linii map_Kd bierzemy ostatni token (nazwa pliku; opcje sa przed nim).
+	std::map<std::string, std::string> mtl_textures;
+	for (auto const& mf : mtl_files) {
+		std::ifstream mtlin(obj.parent_path() / mf);
+		if (!mtlin) continue;
+		std::string cur, ml;
+		while (std::getline(mtlin, ml)) {
+			if (!ml.empty() && ml.back() == '\r') ml.pop_back();
+			std::istringstream ms(ml);
+			std::string mtag;
+			if (!(ms >> mtag) || mtag[0] == '#') continue;
+			if (mtag == "newmtl") {
+				cur.clear();
+				std::getline(ms >> std::ws, cur);
+				rtrim(cur);
+			} else if (mtag == "map_Kd" && !cur.empty()) {
+				std::string rest, tok, last;
+				std::getline(ms, rest);
+				std::istringstream rs(rest);
+				while (rs >> tok) last = tok;
+				auto cut = last.find_last_of("/\\");
+				if (cut != std::string::npos) last = last.substr(cut + 1);
+				if (!last.empty()) mtl_textures[cur] = upper(last);
+			}
+		}
+	}
 	if (pos.empty() || faces.empty()) throw OfflineError("invalid_obj", "OBJ nie zawiera geometrii");
 
 	// Transformacja: oś, skala, wyśrodkowanie.
@@ -138,11 +174,22 @@ json import_obj_to_msh(const std::filesystem::path& obj, const std::filesystem::
 	zenkit::Mesh mesh;
 	mesh.name = p.mesh_name.empty() ? output.stem().string() : p.mesh_name;
 	mesh.vertices = pos;
+	json texture_sources = json::array();
 	for (auto const& n : mat_names) {
 		zenkit::Material m;
 		m.name = upper(n);
 		auto it = p.textures.find(n);
-		m.texture = it != p.textures.end() && it->is_string() ? it->get<std::string>() : (p.default_texture.empty() ? upper(n) + ".TGA" : p.default_texture);
+		std::string source = "default";
+		if (it != p.textures.end() && it->is_string()) {
+			m.texture = it->get<std::string>();
+			source = "textures";
+		} else if (auto mt = mtl_textures.find(n); mt != mtl_textures.end()) {
+			m.texture = mt->second;
+			source = "mtl";
+		} else {
+			m.texture = p.default_texture.empty() ? upper(n) + ".TGA" : p.default_texture;
+		}
+		texture_sources.push_back({{"material", n}, {"texture", m.texture}, {"source", source}});
 		m.color = {255, 255, 255, 255};
 		mesh.materials.push_back(std::move(m));
 	}
@@ -216,7 +263,7 @@ json import_obj_to_msh(const std::filesystem::path& obj, const std::filesystem::
 		throw OfflineError("verification_failed", std::string("weryfikacja zapisanego MSH nie powiodła się; plik usunięto: ") + e.what());
 	}
 	return json {{"output", output.string()}, {"vertices", mesh.vertices.size()}, {"triangles", mesh.geometry.size()}, {"features", mesh.features.size()},
-	             {"materials", mat_names}, {"skipped_degenerate_triangles", skipped_degenerate},
+	             {"materials", mat_names}, {"texture_sources", texture_sources}, {"skipped_degenerate_triangles", skipped_degenerate},
 	             {"bbox", {{"min", {lo.x, lo.y, lo.z}}, {"max", {hi.x, hi.y, hi.z}}}},
 	             {"status", "eksperymentalne: zweryfikowano tylko odczytem ZenKit; ładowanie przez silnik gry jest hipotezą (nie sprawdzono)"}};
 }

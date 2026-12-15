@@ -4701,3 +4701,36 @@ TEST_CASE("ZB-13: an ASCII archive writes byte and word values in a form the rea
 	CHECK(ar->read_word() == 60000);
 	CHECK(ar->read_object_end());
 }
+
+TEST_CASE("ZB-20: the material texture of an imported OBJ comes from its MTL file; an explicit mapping overrides it") {
+	auto dir = temp_dir();
+	auto obj = dir / "zb20.obj";
+	auto mtl = dir / "zb20.mtl";
+	{
+		std::ofstream f(obj);
+		f << "mtllib zb20.mtl\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
+		     "usemtl WATER\nf 1/1 2/2 3/3\nusemtl ROCK\nf 1/1 3/3 4/4\n";
+	}
+	{
+		std::ofstream f(mtl);
+		f << "newmtl WATER\nmap_Kd NW_WATER_LAKE01_A0.TGA\nnewmtl ROCK\nmap_Kd textures/rock_tex.tga\n";
+	}
+	auto out = dir / "zb20.msh";
+	fs::remove(out);
+	zenbridge::offline::CommandApi api;
+	auto r = api.execute({{"command", "import_obj_model"},
+	                      {"params", {{"path", obj.string()}, {"output", out.string()}, {"enabled", true}, {"textures", {{"ROCK", "CUSTOM.TGA"}}}}}});
+	REQUIRE(r["ok"] == true);
+	zenkit::Mesh back;
+	auto rd = zenkit::Read::from(out);
+	back.load(rd.get(), false);
+	std::map<std::string, std::string> tex;
+	for (auto const& m : back.materials) tex[m.name] = m.texture;
+	CHECK(tex["WATER"] == "NW_WATER_LAKE01_A0.TGA");  // z MTL, nie NAZWA.TGA
+	CHECK(tex["ROCK"] == "CUSTOM.TGA");               // jawne mapowanie ma pierwszenstwo nad MTL
+	bool water_from_mtl = false;
+	for (auto const& s : r["result"]["texture_sources"]) {
+		if (s["material"] == "WATER") water_from_mtl = s["source"] == "mtl";
+	}
+	CHECK(water_from_mtl);
+}
