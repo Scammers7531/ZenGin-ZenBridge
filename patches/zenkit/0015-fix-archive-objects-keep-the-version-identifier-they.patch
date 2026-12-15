@@ -1,0 +1,105 @@
+From 8a28e759e84ad805136b4621f03c342d607c9187 Mon Sep 17 00:00:00 2001
+From: zenbridge-fetch <zenbridge@localhost>
+Date: Tue, 15 Dec 2026 20:23:54 +0100
+Subject: [PATCH] fix(archive): objects keep the version identifier they were
+ read with and the bits of dataRaw that are not interpreted (ZB-27)
+
+Saving wrote every object with the fixed Gothic II version identifier (52224)
+instead of the identifier from the file, so an unchanged world changed the
+version of many objects. Saving also dropped bits of the dataRaw flags word that
+the reader does not interpret (bit 15 for Gothic II, bit 7 for Gothic I).
+
+- Object::source_version_identifier is set when an object is read and used by
+  WriteArchive::write_object; 0 keeps the previous default.
+- VirtualObject::source_flags keeps the flags word read from dataRaw; on save
+  only the bits that are not interpreted are taken from it.
+
+Local ZenBridge patch 0015; regression test in the ZenBridge offline suite
+("ZB-27"). Checked on Windows/MSVC only; the test is a round trip, not a
+comparison with a real world file.
+---
+ include/zenkit/Object.hh             | 3 +++
+ include/zenkit/vobs/VirtualObject.hh | 3 +++
+ src/Archive.cc                       | 3 ++-
+ src/vobs/VirtualObject.cc            | 3 +++
+ 4 files changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/include/zenkit/Object.hh b/include/zenkit/Object.hh
+index 5c77969..67d10e6 100644
+--- a/include/zenkit/Object.hh
++++ b/include/zenkit/Object.hh
+@@ -107,5 +107,8 @@ public:
+ 
+ 		virtual void load(ReadArchive& r, GameVersion version);
+ 		virtual void save(WriteArchive& w, GameVersion version) const;
++
++		/// ZB-27: identyfikator wersji obiektu z pliku (0 = nieznany). Zapis uzywa go zamiast wartosci domyslnej.
++		std::uint16_t source_version_identifier = 0;
+ 	};
+ } // namespace zenkit
+diff --git a/include/zenkit/vobs/VirtualObject.hh b/include/zenkit/vobs/VirtualObject.hh
+index 7beb8e4..061844d 100644
+--- a/include/zenkit/vobs/VirtualObject.hh
++++ b/include/zenkit/vobs/VirtualObject.hh
+@@ -402,6 +402,9 @@ namespace zenkit {
+ 		/// This makes this field unreliable, since it is only available for some VObjects.</p>
+ 		ZKREM("Unreliable. No alternative available yet.") bool physics_enabled = true;
+ 
++		/// ZB-27: bity bit1 z dataRaw, ktorych ZenKit nie interpretuje (G2: bit 15, G1: bit 7). Zachowywane przy zapisie.
++		std::uint16_t source_flags = 0;
++
+ 		/// \brief The type of wind animation to apply to the VObject.
+ 		/// \note This property is only available in Gothic II.
+ 		/// \see https://zk.gothickit.dev/engine/objects/zCVob/#visualanimode
+diff --git a/src/Archive.cc b/src/Archive.cc
+index 8797a87..d0ec046 100644
+--- a/src/Archive.cc
++++ b/src/Archive.cc
+@@ -515,6 +515,7 @@ namespace zenkit {
+ 			}
+ 
+ 			_m_cache.insert_or_assign(obj.index, syn);
++			syn->source_version_identifier = obj.version;  // ZB-27: wersja z naglowka obiektu
+ 			syn->load(*this, version);
+ 		}
+ 
+@@ -581,7 +582,7 @@ namespace zenkit {
+ 		}
+ 
+ 		std::string_view class_name = CLASS_NAMES.at(obj->get_object_type());
+-		uint16_t obj_version = obj->get_version_identifier(version);
++		uint16_t obj_version = obj->source_version_identifier != 0 ? obj->source_version_identifier : obj->get_version_identifier(version);
+ 
+ 		auto index = this->write_object_begin(name, class_name, obj_version);
+ 		_m_cache.insert_or_assign(obj, index);
+diff --git a/src/vobs/VirtualObject.cc b/src/vobs/VirtualObject.cc
+index b5cae8b..6889695 100644
+--- a/src/vobs/VirtualObject.cc
++++ b/src/vobs/VirtualObject.cc
+@@ -86,6 +86,7 @@ namespace zenkit {
+ 				bit1 = bin->read_ushort();
+ 			}
+ 
++			this->source_flags = bit1;  // ZB-27: zapamietaj bity, ktorych nie interpretujemy
+ 			this->show_visual = static_cast<bool>((bit0 & 0b00000001) >> 0);
+ 			this->sprite_camera_facing_mode = static_cast<SpriteAlignment>((bit0 & 0b00000110) >> 1);
+ 			this->cd_static = static_cast<bool>((bit0 & 0b00001000) >> 3);
+@@ -240,6 +241,7 @@ namespace zenkit {
+ 
+ 			if (version == GameVersion::GOTHIC_2) {
+ 				bit1 |= (static_cast<uint8_t>(this->anim_mode) & 3) << 7u;
++				bit1 |= this->source_flags & 0x8000u;  // ZB-27: bit 15 nieinterpretowany
+ 				bit1 |= (static_cast<uint8_t>(this->bias) & 0b11111) << 9u;
+ 				bit1 |= this->ambient << 14u;
+ 
+@@ -247,6 +249,7 @@ namespace zenkit {
+ 				pw->write_float(this->anim_strength);
+ 				pw->write_float(this->far_clip_scale);
+ 			} else {
++				bit1 |= this->source_flags & 0x80u;  // ZB-27: bit 7 nieinterpretowany (G1)
+ 				pw->write_ubyte(bit1 & 0xFF);
+ 			}
+ 
+-- 
+2.56.1.windows.2
+

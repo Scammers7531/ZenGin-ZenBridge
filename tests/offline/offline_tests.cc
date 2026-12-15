@@ -4762,3 +4762,29 @@ TEST_CASE("ZB-29: without vn, a corner shared by two perpendicular faces keeps t
 		}
 	}
 }
+
+TEST_CASE("ZB-27: an object keeps the version identifier it was read with, and the uninterpreted bit of dataRaw survives a save") {
+	// Zapis zapisuje wersje obiektu z pliku (nie wartosc domyslna) i bity bit1 dataRaw, ktorych ZenKit nie interpretuje.
+	zenkit::VirtualObject::enable_packed_save(true);
+	zenkit::VirtualObject vob;
+	vob.vob_name = "ZB27";
+	vob.source_version_identifier = 1234;
+	vob.source_flags = 0x8000;
+	std::vector<std::byte> buf;
+	{
+		auto w = zenkit::Write::to(&buf);
+		auto arc = zenkit::WriteArchive::to(w.get(), zenkit::ArchiveFormat::ASCII);
+		arc->write_header();
+		arc->write_object("vob", &vob, zenkit::GameVersion::GOTHIC_2);
+	}
+	auto r = zenkit::Read::from(&buf);
+	auto ar = zenkit::ReadArchive::from(r.get());
+	auto obj = ar->read_object(zenkit::GameVersion::GOTHIC_2);
+	auto back = std::dynamic_pointer_cast<zenkit::VirtualObject>(obj);
+	REQUIRE(back != nullptr);
+	CHECK(back->source_version_identifier == 1234);
+	// Bit 15 przetrwal. Pozostale bity sa wyliczane z pol (np. bit 1 = niepusta nazwa VOb), wiec ich nie porownujemy.
+	CHECK((back->source_flags & 0x8000) == 0x8000);
+	CHECK(back->vob_name == "ZB27");
+	zenkit::VirtualObject::enable_packed_save(false);
+}
