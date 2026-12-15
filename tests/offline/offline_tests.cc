@@ -4679,3 +4679,25 @@ TEST_CASE("ZB-28: a cycle of parents in the id table is reported, and its entrie
 	auto re = WorldSession::open("zb28d", out);
 	CHECK(re->id_report()["cycles"].size() == 2);
 }
+
+TEST_CASE("ZB-13: an ASCII archive writes byte and word values in a form the reader accepts") {
+	// Zapis ASCII zapisuje wartosci byte/word etykieta "byte"/"word", a czytnik oczekuje "int" (read_byte/read_word),
+	// wiec pliki z takimi polami nie przechodza weryfikacji. Prawdziwe pliki ASCII nie maja etykiet byte/word.
+	std::vector<std::byte> buf;
+	{
+		auto w = zenkit::Write::to(&buf);
+		auto arc = zenkit::WriteArchive::to(w.get(), zenkit::ArchiveFormat::ASCII);
+		arc->write_header();
+		arc->write_object_begin("obj", "zCTest", 0);
+		arc->write_byte("b", 200);
+		arc->write_word("w", 60000);
+		arc->write_object_end();
+	}
+	auto r = zenkit::Read::from(&buf);
+	auto ar = zenkit::ReadArchive::from(r.get());
+	zenkit::ArchiveObject obj;
+	REQUIRE(ar->read_object_begin(obj));
+	CHECK(ar->read_byte() == 200);
+	CHECK(ar->read_word() == 60000);
+	CHECK(ar->read_object_end());
+}

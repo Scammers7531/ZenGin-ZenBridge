@@ -1,0 +1,41 @@
+From c14edee1d33e0df6bbc972cdce05070ee27a8c87 Mon Sep 17 00:00:00 2001
+From: zenbridge-fetch <zenbridge@localhost>
+Date: Tue, 15 Dec 2026 18:19:22 +0100
+Subject: [PATCH] fix(archive): ASCII writer stores byte and word values with
+ the "int" label the reader expects
+
+WriteArchiveAscii::write_byte and write_word wrote the entry types "byte" and
+"word". ReadArchiveAscii::read_byte and read_word (and the real ASCII samples,
+which only use bool, color, enum, float, int, raw and string) expect "int", so
+a world with byte or word fields written as ASCII failed its own verification
+("expected int, got: byte").
+
+Local ZenBridge patch 0014; regression test in the ZenBridge offline suite
+("ZB-13").
+---
+ src/archive/ArchiveAscii.cc | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/archive/ArchiveAscii.cc b/src/archive/ArchiveAscii.cc
+index a77548c..94a62a8 100644
+--- a/src/archive/ArchiveAscii.cc
++++ b/src/archive/ArchiveAscii.cc
+@@ -313,12 +313,13 @@ namespace zenkit {
+ 
+ 	void WriteArchiveAscii::write_byte(std::string_view name, std::uint8_t v) {
+ 		std::array<char, std::numeric_limits<uint8_t>::digits10 + 1> buf {};
+-		this->write_entry(name, "byte", intosv(buf, v));
++		// ZB-13: etykieta "int" jak w prawdziwych plikach ASCII; czytnik (read_byte) oczekuje "int", nie "byte".
++		this->write_entry(name, "int", intosv(buf, v));
+ 	}
+ 
+ 	void WriteArchiveAscii::write_word(std::string_view name, std::uint16_t v) {
+ 		std::array<char, std::numeric_limits<uint16_t>::digits10 + 1> buf {};
+-		this->write_entry(name, "word", intosv(buf, v));
++		this->write_entry(name, "int", intosv(buf, v));  // ZB-13: jak write_byte (czytnik read_word oczekuje "int")
+ 	}
+ 
+ 	void WriteArchiveAscii::write_enum(std::string_view name, std::uint32_t v) {
+-- 
+2.56.1.windows.2
+
