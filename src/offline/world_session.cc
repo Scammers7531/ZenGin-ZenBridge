@@ -256,6 +256,13 @@ void sanitize_json_text(json& j) {
 
 namespace {
 
+// ZB-16: losowy znacznik dla plików tymczasowych jednego zapisu (równoległe zapisy nie kasują swoich plików).
+std::string unique_token() {
+	static unsigned long long seq = 0;
+	std::random_device rd;
+	return std::to_string(rd()) + "-" + std::to_string(++seq);
+}
+
 std::string checked_name(const json& value, const char* field) {
 	if (!value.is_string()) {
 		throw OfflineError("invalid_params", std::string(field) + " musi być tekstem");
@@ -3179,7 +3186,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 		                   {{"mesh_state", mesh_state_}, {"mesh_changed", mesh_changed()}, {"raw_available", raw_available}});
 	}
 	world_->preserve_raw_mesh_and_bsp = mesh_preserved_;
-	auto work = std::filesystem::path(output.string() + ".zbtmp"); // zapis i weryfikacja na pliku tymczasowym
+	auto work = std::filesystem::path(output.string() + ".zbtmp-" + unique_token()); // ZB-16: zapis i weryfikacja na własnym pliku tymczasowym
 	std::filesystem::remove(work, ec);
 	try {
 		// Plik ASCII Spacera ma VObe niespakowane (pack=0). Przełącznik ZenKit jest globalny, więc przywracamy go po zapisie.
@@ -3301,9 +3308,27 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	// błąd nigdy nie zostawia zapisanego świata bez tabeli. Awaria kroku 2 usuwa już przeniesioną tabelę.
 	// Osierocona tabela bez świata (zerwany proces) jest nieszkodliwa i zostanie nadpisana przy kolejnym zapisie.
 	const auto table_final = id_table_path(output);
+	// ZB-16: poprzednia tabela identyfikatorów (jeśli jest) zostaje odłożona na bok; wycofanie ją przywraca, a nie kasuje.
+	const auto table_prev = std::filesystem::path(table_final.string() + ".prev-" + unique_token());
 	std::error_code step_ec;
+	bool had_prev = false;
+	if (std::filesystem::exists(table_final, step_ec)) {
+		std::filesystem::rename(table_final, table_prev, step_ec);
+		if (step_ec) {
+			std::filesystem::remove(work, ec);
+			std::filesystem::remove(table_work, ec);
+			throw OfflineError("write_failed", "nie udało się odłożyć poprzedniej tabeli identyfikatorów; nic nie zapisano",
+			                   {{"step", 0}, {"error", step_ec.message()}});
+		}
+		had_prev = true;
+	}
+	step_ec.clear();
 	commit_rename(table_work, table_final, step_ec);
 	if (step_ec) {
+		if (had_prev) {
+			std::error_code restore_ec;
+			std::filesystem::rename(table_prev, table_final, restore_ec);
+		}
 		std::filesystem::remove(work, ec);
 		std::filesystem::remove(table_work, ec);
 		throw OfflineError("write_failed", "zatwierdzenie zapisu nie powiodło się (krok 1: tabela identyfikatorów); nic nie zapisano",
@@ -3311,14 +3336,16 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	}
 	commit_rename(work, output, step_ec);
 	if (step_ec) {
-		std::error_code rollback_ec;
+		std::error_code rollback_ec, restore_ec;
 		std::filesystem::remove(table_final, rollback_ec);
+		if (had_prev) std::filesystem::rename(table_prev, table_final, restore_ec);
 		std::filesystem::remove(work, ec);
-		json details = {{"step", 2}, {"output", output.string()}, {"error", step_ec.message()}, {"rolled_back", !rollback_ec}};
-		if (rollback_ec) details["leftover_table"] = table_final.string();
+		json details = {{"step", 2}, {"output", output.string()}, {"error", step_ec.message()}, {"rolled_back", !rollback_ec && !restore_ec}};
+		if (rollback_ec || restore_ec) details["leftover_table"] = table_final.string();
 		throw OfflineError("write_failed", "zatwierdzenie zapisu nie powiodło się (krok 2: plik świata); tabelę wycofano",
 		                   std::move(details));
 	}
+	if (had_prev) std::filesystem::remove(table_prev, ec);
 	return json {
 	    {"output", output.string()},
 	    {"experimental", true},

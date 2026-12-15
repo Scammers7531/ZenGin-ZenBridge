@@ -4556,3 +4556,33 @@ TEST_CASE("ZB-14: names with Windows-1250 letters are written as CP1250, found b
 	REQUIRE(again["result"]["objects"].size() == 1);
 	CHECK(again["result"]["objects"][0]["name"] == lodz);
 }
+
+TEST_CASE("ZB-16: a save never removes another writer's temporary file, and a refused save leaves the identity table alone") {
+	auto src = make_fixture("zb16.zen", true);
+	auto out = temp_dir() / "zb16_out.zen";
+	fs::remove(out);
+	fs::remove(WorldSession::id_table_path(out));
+	// Plik tymczasowy o dawnej stałej nazwie (.zbtmp) należy do innego zapisu i nie może zostać skasowany.
+	auto foreign = std::filesystem::path(out.string() + ".zbtmp");
+	{ std::ofstream f(foreign, std::ios::binary); f << "cudzy zapis"; }
+	{
+		auto s = WorldSession::open("zb16a", src);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		s->save_experimental(out);
+	}
+	CHECK(fs::exists(foreign));
+	CHECK(fs::exists(out));
+	fs::remove(foreign);
+
+	// Odmowa zapisu (wyjście już istnieje) nie rusza istniejącej tabeli identyfikatorów.
+	auto table = WorldSession::id_table_path(out);
+	{ std::ofstream f(table, std::ios::binary); f << "{\"marker\":\"zb16\"}"; }
+	{
+		auto s = WorldSession::open("zb16b", src);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		CHECK_THROWS_AS(s->save_experimental(out), OfflineError);
+	}
+	std::ifstream in(table, std::ios::binary);
+	std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	CHECK(text == "{\"marker\":\"zb16\"}");
+}
