@@ -4228,3 +4228,16 @@ TEST_CASE("ZB-03: a dry run or atomic batch never writes a file or changes globa
 	CHECK(fs::exists(out));
 	fs::remove(out);
 }
+
+TEST_CASE("ZB-09: error responses carry the request identifier so clients can match them") {
+	CommandApi api;
+	auto bad = api.execute({{"command", "open_world"}, {"id", "req-err"}, {"params", {{"path", "nie_ma_takiego_pliku.zen"}}}});
+	CHECK(bad["ok"] == false);
+	CHECK(bad["id"] == "req-err");
+	auto unknown = api.execute({{"command", "no_such_command"}, {"id", 42}});
+	CHECK(unknown["ok"] == false);
+	CHECK(unknown["id"] == 42);
+	auto type_error = api.execute({{"command", "open_world"}, {"id", "req-type"}, {"params", {{"path", 7}}}});
+	CHECK(type_error["ok"] == false);
+	CHECK(type_error["id"] == "req-type");
+}

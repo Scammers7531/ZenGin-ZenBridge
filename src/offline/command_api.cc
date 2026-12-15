@@ -65,6 +65,12 @@ json spec_json(const CommandSpec& spec) {
 	             {"experimental", spec.experimental}};
 }
 
+// ZB-09: odpowiedź błędu niesie identyfikator żądania, inaczej klient nie może jej dopasować do wywołania.
+json attach_id(json response, const json& request) {
+	if (request.is_object() && request.contains("id")) response["id"] = request["id"];
+	return response;
+}
+
 json error_response(const std::string& command, const std::string& code, const std::string& message, json details) {
 	return json {{"ok", false},
 	             {"command", command},
@@ -1683,11 +1689,11 @@ json CommandApi::execute(const json& request) {
 		}
 		return response;
 	} catch (OfflineError const& e) {
-		return error_response(command, e.code(), e.what(), e.details());
+		return attach_id(error_response(command, e.code(), e.what(), e.details()), request);
 	} catch (json::exception const& e) {
-		return error_response(command, "invalid_params", "niepoprawny typ wartości", {{"detail", e.what()}});
+		return attach_id(error_response(command, "invalid_params", "niepoprawny typ wartości", {{"detail", e.what()}}), request);
 	} catch (std::exception const& e) {
-		return error_response(command, "internal_error", e.what(), json::object());
+		return attach_id(error_response(command, "internal_error", e.what(), json::object()), request);
 	}
 }
 

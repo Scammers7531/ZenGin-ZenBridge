@@ -52,23 +52,46 @@ def _normalize_error(error):
 
 
 class StdioTransport:
-    def __init__(self, exe, timeout):
+    """Kanal JSON Lines do procesu. Kazda odpowiedz musi miec identyfikator wysylanego zadania (ZB-09).
+
+    Po przekroczeniu czasu albo odpowiedzi o obcym identyfikatorze nie wiadomo, do ktorego wywolania nalezy
+    kolejna linia. Kanal wtedy przechodzi w stan niezsynchronizowany i odmawia dalszych zadan; wynik ostatniego
+    wywolania jest nieznany, wiec mutacji nie wolno powtarzac bez odczytu stanu.
+    """
+
+    def __init__(self, exe, timeout, argv=None):
         self.timeout = timeout
-        self.p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
+        self.desynced = False
+        self.p = subprocess.Popen(argv or [exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
                                   errors="replace", bufsize=1)
         self.q = queue.Queue()
         threading.Thread(target=lambda: [self.q.put(line) for line in self.p.stdout] + [self.q.put(None)], daemon=True).start()
 
     def request(self, req):
+        if self.desynced:
+            raise BackendUnavailable("kanal jest niezsynchronizowany po wczesniejszym przekroczeniu czasu; "
+                                     "zamknij polaczenie i otworz ponownie, potem odczytaj stan")
         self.p.stdin.write(json.dumps(req) + "\n")
         self.p.stdin.flush()
         try:
             line = self.q.get(timeout=self.timeout)
         except queue.Empty:
-            raise BackendUnavailable("przekroczono czas odpowiedzi backendu offline")
+            self.desynced = True
+            raise BackendUnavailable("przekroczono czas odpowiedzi backendu offline; wynik nieznany, nie ponawiaj mutacji bez odczytu stanu")
         if line is None:
+            self.desynced = True
             raise BackendUnavailable("zenbridge-offline zakonczyl prace")
-        return json.loads(line)
+        try:
+            resp = json.loads(line)
+        except ValueError:
+            self.desynced = True
+            raise BackendUnavailable("odpowiedz backendu nie jest poprawnym JSON; kanal zablokowany")
+        if not isinstance(resp, dict) or resp.get("id") != req["id"]:
+            # Spozniona albo obca odpowiedz (takze bez identyfikatora): nie wolno jej przypisac do tego wywolania.
+            self.desynced = True
+            raise BackendUnavailable("odpowiedz o identyfikatorze %r zamiast %r; kanal zablokowany" % (
+                resp.get("id") if isinstance(resp, dict) else None, req["id"]))
+        return resp
 
     def close(self):
         try:
