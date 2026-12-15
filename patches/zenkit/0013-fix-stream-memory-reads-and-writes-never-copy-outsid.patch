@@ -1,0 +1,53 @@
+From d5552278d213ff687c31dbca151704dc78dc8722 Mon Sep 17 00:00:00 2001
+From: zenbridge-fetch <zenbridge@localhost>
+Date: Tue, 15 Dec 2026 17:41:38 +0100
+Subject: [PATCH] fix(stream): memory reads and writes never copy outside the
+ buffer or with a null pointer and zero length
+
+ReadMemory::read and WriteStatic::write computed the remaining length as
+_m_position + len > _m_length. For a large len the sum overflows and the
+clamp is skipped, so memcpy copies past the buffer. A zero-length read from
+an empty section (nullptr buffer) also calls memcpy with a null pointer,
+which UBSan reports (nonnull argument).
+
+The remaining length is now computed by subtraction, and a zero length returns
+before memcpy.
+
+Local ZenBridge patch 0013; regression test in the ZenBridge offline suite
+("ZB-21"). The UBSan result is confirmed only in the Linux ASan/UBSan CI job.
+---
+ src/Stream.cc | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/src/Stream.cc b/src/Stream.cc
+index 78dd3f7..b38a5ab 100644
+--- a/src/Stream.cc
++++ b/src/Stream.cc
+@@ -264,7 +264,11 @@ namespace zenkit {
+ 			ReadMemory(std::byte const* byte, size_t len) : _m_bytes(byte), _m_length(len) {}
+ 
+ 			size_t read(void* buf, size_t len) noexcept override {
+-				len = _m_position + len > _m_length ? _m_length - _m_position : len;
++				// ZB-21: pozostały zakres liczony odejmowaniem (_m_position + len mogło się przepełnić przy dużym len);
++				// zerowa długość nie trafia do memcpy (pusty bufor = nullptr z len 0 jest niezdefiniowany, UBSan).
++				const size_t left = _m_length - _m_position;
++				if (len > left) len = left;
++				if (len == 0) return 0;
+ 				memcpy(buf, _m_bytes + _m_position, len);
+ 				_m_position += len;
+ 				return len;
+@@ -371,7 +375,10 @@ namespace zenkit {
+ 			explicit WriteStatic(std::byte* buf, size_t len) : _m_bytes(buf), _m_length(len) {}
+ 
+ 			size_t write(void const* buf, size_t len) noexcept override {
+-				len = _m_position + len > _m_length ? _m_length - _m_position : len;
++				// ZB-21: jak w ReadMemory::read: zakres bez przepełnienia, zero bajtów nie trafia do memcpy.
++				const size_t left = _m_length - _m_position;
++				if (len > left) len = left;
++				if (len == 0) return 0;
+ 				memcpy(_m_bytes + _m_position, buf, len);
+ 				_m_position += len;
+ 				return len;
+-- 
+2.56.1.windows.2
+

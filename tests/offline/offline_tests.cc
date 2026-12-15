@@ -27,6 +27,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <random>
@@ -4597,4 +4598,22 @@ TEST_CASE("ZB-16: a save never removes another writer's temporary file, and a re
 	std::ifstream in(table, std::ios::binary);
 	std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 	CHECK(text == "{\"marker\":\"zb16\"}");
+}
+
+TEST_CASE("ZB-21: reading from an empty or short memory buffer never copies outside it") {
+	// Pusta sekcja (nullptr, 0 bajtow): odczyt zero bajtow nie wolno przekazac do memcpy (UBSan: nonnull).
+	auto empty = zenkit::Read::from(nullptr, 0);
+	std::byte buf[16] {};
+	CHECK(empty->read(buf, 0) == 0);
+	CHECK(empty->read(buf, 4) == 0);
+
+	// Krotki bufor: odczyt ponad koniec zwraca tylko pozostale bajty.
+	const std::byte data[8] = {std::byte {1}, std::byte {2}, std::byte {3}, std::byte {4},
+	                           std::byte {5}, std::byte {6}, std::byte {7}, std::byte {8}};
+	auto r = zenkit::Read::from(data, sizeof data);
+	CHECK(r->read(buf, 4) == 4);
+	// Po 4 bajtach dlugosc bliska SIZE_MAX: stara suma _m_position + len przepelnila sie i kopiowano poza bufor.
+	CHECK(r->read(buf, std::numeric_limits<size_t>::max()) == 4);
+	CHECK(buf[0] == std::byte {5});
+	CHECK(r->read(buf, 1) == 0);
 }
