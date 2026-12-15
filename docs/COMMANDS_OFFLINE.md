@@ -1061,3 +1061,18 @@ Porównuje dwa światy (tylko odczyt): typy, nazwy, pozycje, WayNet, geometria.
 
 - `path_a`* (string): Pierwszy plik .ZEN
 - `path_b`* (string): Drugi plik .ZEN
+
+## `bsp_summary`
+
+Drzewo BSP świata: węzły, liście i sektory (nazwa, węzły, portale).
+
+- `session`* (string): Identyfikator sesji
+
+## `model_preview`
+
+Podgląd modelu PRZED umieszczeniem (tylko odczyt, nic nie zapisuje): bbox zasobu MRM po obrocie i przesunięciu, brakujące tekstury, kolizje z VObami i wielokątami oraz podłoże w sesji. ready=true tylko gdy nic nie koliduje i wszystkie tekstury są dostępne.
+
+- `session`* (string): Identyfikator sesji
+- `visual`* (string): Nazwa wizualizacji, np. NW_CITY_TABLE_PEASANT_01.3DS
+- `position`* (vec3): Pozycja obiektu
+- `rotation` (mat3): Macierz obrotu 3x3 jak w get_object (domyślnie jednostkowa)

@@ -31,6 +31,7 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <regex>
 #include <set>
 #include <string>
 
@@ -4804,4 +4805,23 @@ TEST_CASE("ZB-30: backend_info lists exactly the commands the registry marks as 
 	CHECK(listed.count("asset_extract") == 1);
 	CHECK(listed.count("asset_thumbnail") == 1);
 	CHECK(listed.count("asset_create_archive") == 1);
+}
+
+TEST_CASE("ZB-26: the README command count and the offline command reference match the registry") {
+	zenbridge::offline::CommandApi api;
+	const size_t registered = api.commands().size();
+	const fs::path root = fs::path(ZENBRIDGE_EXAMPLES_DIR).parent_path().parent_path();
+	std::ifstream rf(root / "README.md", std::ios::binary);
+	REQUIRE(rf.good());
+	std::string readme((std::istreambuf_iterator<char>(rf)), std::istreambuf_iterator<char>());
+	std::smatch m;
+	REQUIRE(std::regex_search(readme, m, std::regex(R"(\((\d+) polece[^)]*\))")));
+	CHECK(std::stoul(m[1].str()) == registered);
+	std::ifstream cf(root / "docs" / "COMMANDS_OFFLINE.md", std::ios::binary);
+	REQUIRE(cf.good());
+	std::string reference((std::istreambuf_iterator<char>(cf)), std::istreambuf_iterator<char>());
+	for (auto const& c : api.commands()) {
+		INFO("command: " << c.name);
+		CHECK(reference.find("## `" + c.name + "`") != std::string::npos);
+	}
 }
