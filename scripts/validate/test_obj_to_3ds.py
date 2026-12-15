@@ -71,6 +71,61 @@ def names_in_3ds(blob):
     return mat_names, tri_mats, first_faces
 
 
+class Obj3dsIndices(unittest.TestCase):
+    """ZB-19: indeksy wzgledne OBJ i ochrona wyjscia."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _obj(self, name, text):
+        path = os.path.join(self.tmp.name, name)
+        with open(path, 'w', encoding='ascii') as f:
+            f.write(text)
+        return path
+
+    def test_relative_indices_point_at_the_last_defined_elements(self):
+        # f -3/-3 -2/-2 -1/-1 po czterech wierzcholkach i trzech UV: to wierzcholki 2, 3 i 4 (od 1), a nie -2, -3, -4.
+        path = self._obj('rel.obj', 'v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\n'
+                                    'vt 0 0\nvt 1 0\nvt 1 1\n'
+                                    'f -3/-3 -2/-2 -1/-1\n')
+        vs, vts, faces, mtl = conv.read_obj(path)
+        groups = conv.build_groups(vs, vts, faces)
+        verts = groups[0][0]
+        self.assertEqual([(x, y, z) for x, y, z, _, _ in verts], [(1, 0, 0), (1, 1, 0), (0, 1, 0)])
+        # UV: -3 -> vt 1 (0,0), -2 -> vt 2 (1,0), -1 -> vt 3 (1,1).
+        self.assertEqual([(u, v) for _, _, _, u, v in verts], [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)])
+
+    def test_index_out_of_range_is_refused(self):
+        path = self._obj('bad.obj', 'v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1 2 9\n')
+        with self.assertRaises(ValueError):
+            conv.read_obj(path)
+
+    def test_zero_index_is_refused(self):
+        path = self._obj('zero.obj', 'v 0 0 0\nv 1 0 0\nv 1 1 0\nf 0 1 2\n')
+        with self.assertRaises(ValueError):
+            conv.read_obj(path)
+
+    def test_existing_output_is_kept_unless_overwrite_is_given(self):
+        obj = self._obj('tri.obj', 'v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1 2 3\n')
+        out = os.path.join(self.tmp.name, 'tri.3ds')
+        with open(out, 'wb') as f:
+            f.write(b'PREVIOUS')
+        script = os.path.join(HERE, 'obj_to_3ds.py')
+        import subprocess
+        r = subprocess.run([sys.executable, script, obj, out], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        with open(out, 'rb') as f:
+            self.assertEqual(f.read(), b'PREVIOUS')
+        r = subprocess.run([sys.executable, script, obj, out, 'LEVEL', 'material', 'keep_winding', '--overwrite'],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(out, 'rb') as f:
+            self.assertNotEqual(f.read(), b'PREVIOUS')
+
+
 class Obj3dsRegression(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

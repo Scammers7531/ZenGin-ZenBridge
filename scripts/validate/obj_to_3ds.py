@@ -1,5 +1,6 @@
 # D5/5: konwersja OBJ -> 3DS (trojkaty, wierzcholki z UV) dla poziomu zCVobLevelCompo.
-# Uzycie: python obj_to_3ds.py <wejscie.obj> <wyjscie.3ds> [nazwa_obiektu]
+# Uzycie: python obj_to_3ds.py <wejscie.obj> <wyjscie.3ds> [nazwa_obiektu] [tryb] [reverse_winding] [--overwrite]
+# Bez --overwrite istniejacy plik wyjsciowy nie jest zastepowany (ZB-19); zapis idzie przez plik tymczasowy.
 # Wielokaty sa triangulowane wachlarzem. Wierzcholek 3DS = para (pozycja, UV) z OBJ, bo 3DS ma jedno UV na wierzcholek.
 # Normalne sa pomijane (silnik liczy je z geometrii). Materialy: grupy 'usemtl' z OBJ; kazdy material to MAT_ENTRY
 # z nazwa i (jesli jest w pliku .mtl przez 'mtllib') mapa tekstury (MAT_TEXMAP/MAT_MAPNAME). Bez .mtl: nazwa bez tekstury.
@@ -29,6 +30,20 @@ def read_mtl(path):
     return mats
 
 
+def _obj_index(raw, count, what, line):
+    """ZB-19: indeks OBJ od 1 (dodatni) albo wzgledny od konca listy w chwili odwolania (ujemny, -1 = ostatni).
+    Zwraca indeks 0-based; indeks spoza zakresu lub 0 to blad, a nie cichy fallback."""
+    if raw > 0:
+        idx = raw - 1
+    elif raw < 0:
+        idx = count + raw
+    else:
+        raise ValueError('indeks %s 0 jest niedozwolony w linii: %s' % (what, line.strip()))
+    if not 0 <= idx < count:
+        raise ValueError('indeks %s %d poza zakresem (%d) w linii: %s' % (what, raw, count, line.strip()))
+    return idx
+
+
 def read_obj(path):
     """Zwraca (wierzcholki, UV, wielokaty, mtl). Wielokat: (lista (vi, vti), nazwa_materialu lub '')."""
     vs, vts = [], []
@@ -54,8 +69,8 @@ def read_obj(path):
                 cs = []
                 for c in line.split()[1:]:
                     q = (c.split('/') + ['', ''])[:2]
-                    vi = int(q[0]) - 1
-                    vti = int(q[1]) - 1 if q[1] else -1
+                    vi = _obj_index(int(q[0]), len(vs), 'wierzcholka', line)
+                    vti = _obj_index(int(q[1]), len(vts), 'UV', line) if q[1] else -1
                     cs.append((vi, vti))
                 faces.append((cs, current))
     return vs, vts, faces, mtl
@@ -186,17 +201,28 @@ def write_3ds(path, name, groups, mtl=None, name_mode='material'):
         objects.append(chunk(0x4000, ('%s_%d' % (name, n)).encode('ascii', 'replace') + b'\x00' + trimesh))
     edit = chunk(0x3D3D, b''.join(mat_entries) + b''.join(objects))
     version = chunk(0x0002, struct.pack('<I', 3))
-    with open(path, 'wb') as f:
-        f.write(chunk(0x4D4D, version + edit))
+    # ZB-19: zapis do pliku tymczasowego i podmiana: blad w trakcie nie obcina istniejacego wyjscia.
+    tmp = path + '.tmp-%d' % os.getpid()
+    try:
+        with open(tmp, 'wb') as f:
+            f.write(chunk(0x4D4D, version + edit))
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 3:
+    overwrite = '--overwrite' in sys.argv[1:]
+    argv = [a for a in sys.argv if a != '--overwrite']
+    if len(argv) < 3:
         raise SystemExit(__doc__)
-    obj, out = sys.argv[1], sys.argv[2]
-    name = sys.argv[3] if len(sys.argv) > 3 else 'LEVEL'
-    name_mode = sys.argv[4] if len(sys.argv) > 4 else 'material'
-    KEEP_WINDING = not (len(sys.argv) > 5 and sys.argv[5] == 'reverse_winding')
+    obj, out = argv[1], argv[2]
+    if os.path.exists(out) and not overwrite:
+        raise SystemExit('wyjscie istnieje, nic nie zapisano (dodaj --overwrite, aby je zastapic): ' + out)
+    name = argv[3] if len(argv) > 3 else 'LEVEL'
+    name_mode = argv[4] if len(argv) > 4 else 'material'
+    KEEP_WINDING = not (len(argv) > 5 and argv[5] == 'reverse_winding')
     vs, vts, faces, mtl = read_obj(obj)
     groups = build_groups(vs, vts, faces)
     write_3ds(out, name, groups, mtl, name_mode)
