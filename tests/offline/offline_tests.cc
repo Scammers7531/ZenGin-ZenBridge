@@ -4061,3 +4061,30 @@ TEST_CASE("audit: mesh state separates modified and re-serialised geometry from 
 	CHECK(r3["mesh_state"] == "preserved");
 	CHECK(r3["mesh_preserved"] == true);
 }
+
+TEST_CASE("export: the OBJ references an MTL file whose material carries its texture map") {
+	auto w = make_floor_world();
+	zenkit::Material rock;
+	rock.name = "ROCK";
+	rock.texture = "ROCK.TGA";
+	w->world_mesh.materials.push_back(rock);
+	auto s = WorldSession::from_world("export_mtl", std::move(w));
+	auto obj = temp_dir() / "export_mtl_out.obj";
+	auto mtl = temp_dir() / "export_mtl_out.mtl";
+	fs::remove(obj);
+	fs::remove(mtl);
+	s->export_mesh_obj(obj, true, true);
+	REQUIRE(fs::exists(mtl));
+	auto read_text = [](const fs::path& p) {
+		std::ifstream in(p);
+		return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	};
+	const std::string obj_text = read_text(obj);
+	CHECK(obj_text.find("mtllib export_mtl_out.mtl") != std::string::npos);
+	const std::string mtl_text = read_text(mtl);
+	CHECK(mtl_text.find("newmtl ROCK_") != std::string::npos);
+	CHECK(mtl_text.find("map_Kd ROCK.TGA") != std::string::npos);
+	// Istniejący MTL nie jest nadpisywany.
+	fs::remove(obj);
+	CHECK_THROWS_AS(s->export_mesh_obj(obj, true, true), OfflineError);
+}

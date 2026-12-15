@@ -971,10 +971,29 @@ json WorldSession::export_mesh_obj(const std::filesystem::path& output, bool inc
 	if (!source_.empty() && std::filesystem::weakly_canonical(output, ec) == std::filesystem::weakly_canonical(source_, ec)) {
 		throw OfflineError("output_is_source", "eksport nie może nadpisać pliku źródłowego");
 	}
+	// Plik .mtl obok OBJ: nazwy materiałów z 'usemtl' oraz tekstura każdego materiału (map_Kd), żeby
+	// konwerter 3DS mógł zachować tekstury. Nie nadpisujemy istniejącego pliku.
+	auto mtl_path = output;
+	mtl_path.replace_extension(".mtl");
+	if (std::filesystem::exists(mtl_path, ec)) {
+		throw OfflineError("output_exists", "plik MTL już istnieje; eksport nie nadpisuje plików", {{"output", mtl_path.string()}});
+	}
 	std::ofstream f(output, std::ios::binary);
 	if (!f) throw OfflineError("write_failed", "nie można utworzyć pliku OBJ", {{"output", output.string()}});
 	f.imbue(std::locale::classic());
 	f << "# ZenBridge: eksport siatki swiata (tylko odczyt; swiat nie zostal zmieniony)\n";
+	f << "mtllib " << mtl_path.filename().string() << '\n';
+	{
+		std::ofstream m(mtl_path, std::ios::binary);
+		if (!m) throw OfflineError("write_failed", "nie można utworzyć pliku MTL", {{"output", mtl_path.string()}});
+		m.imbue(std::locale::classic());
+		m << "# ZenBridge: materialy eksportowanej siatki (tylko odczyt zrodla)\n";
+		for (size_t i = 0; i < mesh.materials.size(); ++i) {
+			const auto& mat = mesh.materials[i];
+			m << "newmtl " << mat.name << '_' << i << "\nKd 1 1 1\n";
+			if (!mat.texture.empty()) m << "map_Kd " << mat.texture << '\n';
+		}
+	}
 	for (const auto& v : mesh.vertices) f << "v " << v.x << ' ' << v.y << ' ' << v.z << '\n';
 	if (include_uv) for (const auto& ft : mesh.features) f << "vt " << ft.texture.x << ' ' << (1.0f - ft.texture.y) << '\n';
 	if (include_normals) for (const auto& ft : mesh.features) f << "vn " << ft.normal.x << ' ' << ft.normal.y << ' ' << ft.normal.z << '\n';
