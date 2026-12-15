@@ -4788,3 +4788,20 @@ TEST_CASE("ZB-27: an object keeps the version identifier it was read with, and t
 	CHECK(back->vob_name == "ZB27");
 	zenkit::VirtualObject::enable_packed_save(false);
 }
+
+TEST_CASE("ZB-30: backend_info lists exactly the commands the registry marks as experimental") {
+	zenbridge::offline::CommandApi api;
+	auto info = api.execute({{"command", "backend_info"}});
+	REQUIRE(info["ok"] == true);
+	std::set<std::string> listed;
+	for (auto const& n : info["result"]["experimental_commands"]) listed.insert(n.get<std::string>());
+	std::set<std::string> expected;
+	for (auto const& c : api.commands()) {
+		if (c.experimental) expected.insert(c.name);
+	}
+	CHECK(listed == expected);
+	// Polecenia, ktorych brakowalo w recznym wykazie (audyt ZB-30).
+	CHECK(listed.count("asset_extract") == 1);
+	CHECK(listed.count("asset_thumbnail") == 1);
+	CHECK(listed.count("asset_create_archive") == 1);
+}

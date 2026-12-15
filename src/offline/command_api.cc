@@ -177,6 +177,11 @@ std::vector<CommandSpec> build_commands() {
 	    false, false, [](CommandApi& api, const Params&) {
 		    json features = json::object();
 		    for (auto const& c : api.commands()) features[c.name] = true;
+		    // ZB-30: lista eksperymentalnych poleceń wynika z rejestru (flaga experimental), a nie z ręcznego wykazu.
+		    json experimental = json::array();
+		    for (auto const& c : api.commands()) {
+			    if (c.experimental) experimental.push_back(c.name);
+		    }
 		    return json {
 		        {"backend", "offline"},
 		        {"contract_version", "1.0-draft"},
@@ -186,7 +191,7 @@ std::vector<CommandSpec> build_commands() {
 		        // wywołanie zwraca błąd unsupported_by_backend.
 		        {"reserved_native_commands", json::array({"camera_get", "camera_set", "screenshot", "pick_object", "select_in_view",
 		                                                  "live_world_attach", "render_info"})},
-		        {"experimental_commands", json::array({"save_experimental", "export_prefab", "export_region_prefab", "asset_export", "import_obj_model", "generate_model"})},
+		        {"experimental_commands", experimental},
 		        {"notes", json::array({"offline: pliki .ZEN i archiwa VDF/MOD, bez gry",
 		                               "native: podgląd 3D, kamera, zaznaczanie i zrzuty wymagają ZenGin (nie zaimplementowano)"})}};
 	    });
