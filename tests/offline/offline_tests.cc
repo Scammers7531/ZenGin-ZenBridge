@@ -2120,6 +2120,16 @@ TEST_CASE("randomly mutated world files never crash or hang the main process") {
 	CommandApi api;
 	api.set_verifier_path(ZENBRIDGE_VERIFIER_EXE);
 	api.set_open_timeout_ms(2000);
+	{
+		// ZB-23: niezmieniona próbka musi się otworzyć i przejść walidację; inaczej cały test byłby pusty.
+		auto r0 = api.execute({{"command", "open_world"}, {"params", {{"path", good.string()}}}});
+		REQUIRE(r0["ok"] == true);
+		auto ses0 = r0["result"]["session"].get<std::string>();
+		auto v0 = api.execute({{"command", "validate_world"}, {"params", {{"session", ses0}}}});
+		REQUIRE(v0["ok"] == true);
+		CHECK(v0["result"]["ok"] == true);
+		api.execute({{"command", "close_world"}, {"params", {{"session", ses0}}}});
+	}
 	unsigned seed = 2026;
 	auto rnd = [&]() { seed = seed * 1664525u + 1013904223u; return seed >> 8; };
 	int opened = 0, rejected = 0;
@@ -2136,8 +2146,10 @@ TEST_CASE("randomly mutated world files never crash or hang the main process") {
 			++opened;
 			auto ses = r["result"]["session"].get<std::string>();
 			// Operacje odczytu na zmutowanym świecie zwracają wynik albo ustrukturyzowany błąd.
-			auto v = api.execute({{"command", "validate"}, {"params", {{"session", ses}}}});
-			CHECK(v.contains("ok"));
+			auto v = api.execute({{"command", "validate_world"}, {"params", {{"session", ses}}}});
+			// Transport: polecenie musi istnieć i się wykonać; wynik to wartość logiczna, a nie sama obecność pola.
+			REQUIRE(v["ok"] == true);
+			CHECK(v["result"]["ok"].is_boolean());
 			api.execute({{"command", "close_world"}, {"params", {{"session", ses}}}});
 		} else {
 			++rejected;

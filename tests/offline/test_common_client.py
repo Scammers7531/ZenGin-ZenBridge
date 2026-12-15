@@ -28,23 +28,24 @@ with connect("offline:" + exe) as zb:
 d = tempfile.mkdtemp()
 stop = False
 def fake_server():
-    cmd, resp = os.path.join(d, "zenbridge-command.json"), os.path.join(d, "zenbridge-response.json")
-    last = None
+    # Protokol ZenBridgeNative.dll (ZB-18): jedna linia w zenbridge-command.txt, odpowiedz JSON bez `id`.
+    cmd, resp = os.path.join(d, "zenbridge-command.txt"), os.path.join(d, "zenbridge-response.json")
     while not stop:
+        if not os.path.exists(cmd):
+            time.sleep(0.01); continue
         try:
             with open(cmd, encoding="utf-8") as f:
-                req = json.load(f)
-        except (OSError, ValueError):
+                line = f.read().strip()
+            os.remove(cmd)
+        except OSError:
             time.sleep(0.01); continue
-        if req["id"] == last:
-            time.sleep(0.01); continue
-        last = req["id"]
-        if req["command"] == "backend_info":
-            out = {"ok": True, "id": req["id"], "result": {"backend": "native", "features": {"ping": True}}}
-        elif req["command"] == "ping":
-            out = {"ok": True, "id": req["id"], "result": {"engine_thread": True}}
+        name = line.split(" ")[0]
+        if name == "backend_info":
+            out = {"ok": True, "command": name, "backend": "native", "features": {"ping": True}}
+        elif name == "ping":
+            out = {"ok": True, "command": name, "engine_thread": True}
         else:
-            out = {"ok": False, "id": req["id"], "error": "unknown_command"}  # prototyp: blad jako tekst
+            out = {"ok": False, "command": name, "error": "unknown_command"}  # DLL zwraca blad jako tekst
         tmp = resp + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(out, f)
