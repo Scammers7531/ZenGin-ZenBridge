@@ -2396,11 +2396,34 @@ std::vector<std::string> WorldSession::resolve_targets(const json& targets) cons
 	} else if (targets.contains("query")) {
 		const auto& q = targets["query"];
 		if (!q.is_object()) throw OfflineError("invalid_params", "query musi być obiektem");
+		// ZB-01: nieznany klucz (np. literówka name_contain) nie może być pominięty po cichu, bo zapytanie
+		// objęłoby cały świat. Dozwolone klucze są jawnie wymienione.
+		static const std::set<std::string> known_keys {"name_contains", "type", "visual_contains", "box", "sphere",
+			"top_level_only", "all", "expect_count"};
+		for (auto it = q.begin(); it != q.end(); ++it) {
+			if (!known_keys.count(it.key())) {
+				json allowed = json::array();
+				for (auto const& k : known_keys) allowed.push_back(k);
+				throw OfflineError("unknown_query_key", "nieznany klucz zapytania: " + it.key(), {{"key", it.key()}, {"allowed", allowed}});
+			}
+		}
 		auto opt = [&](const char* k) -> std::optional<std::string> {
-			if (q.contains(k) && q[k].is_string()) return q[k].get<std::string>();
-			return std::nullopt;
+			if (!q.contains(k)) return std::nullopt;
+			if (!q[k].is_string()) throw OfflineError("invalid_params", std::string(k) + " musi być tekstem");
+			return q[k].get<std::string>();
 		};
+		if (q.contains("all") && !q["all"].is_boolean()) throw OfflineError("invalid_params", "all musi być wartością logiczną");
+		if (q.contains("expect_count") && (!q["expect_count"].is_number_integer() || q["expect_count"].get<long long>() < 0)) {
+			throw OfflineError("invalid_params", "expect_count musi być nieujemną liczbą całkowitą");
+		}
+		const bool all = q.contains("all") && q["all"].get<bool>();
+		const bool filtered = opt("name_contains") || opt("type") || opt("visual_contains") || q.contains("box") || q.contains("sphere");
+		// Cały świat wymaga jawnego "all": true; pusty filtr nie może oznaczać wszystkich obiektów (ZB-01).
+		if (all && filtered) throw OfflineError("invalid_params", "all: true nie łączy się z filtrami");
+		if (!all && !filtered) throw OfflineError("empty_query", "zapytanie bez warunku; podaj filtr albo \"all\": true dla całego świata");
 		auto found = find_vobs(opt("name_contains"), opt("type"), opt("visual_contains"), 100000);
+		// Niepełny wynik nie może być cichym wyborem: zbyt szerokie zapytanie zgłaszamy przed jakąkolwiek zmianą.
+		if (found.value("has_more", false)) throw OfflineError("query_too_broad", "zapytanie przekracza 100000 obiektów; zawęź warunki");
 		// Filtry przestrzenne (pozycja obiektu): box {min,max} albo sphere {center,radius}; top_level_only pomija obiekty,
 		// których przodek też został wybrany (operacje na fragmencie świata nie przesuwają potomków dwa razy).
 		auto vec = [&](const json& v, const char* what) {
@@ -2452,6 +2475,14 @@ std::vector<std::string> WorldSession::resolve_targets(const json& targets) cons
 		}
 	} else {
 		throw OfflineError("invalid_params", "targets: dozwolone klucze to ids, selection, query");
+	}
+	// expect_count: liczba trafień musi zgadzać się z planem, zanim cokolwiek zostanie zmienione (ZB-01).
+	if (targets.contains("query") && targets["query"].is_object() && targets["query"].contains("expect_count")) {
+		const size_t expected = static_cast<size_t>(targets["query"]["expect_count"].get<long long>());
+		if (expected != out.size()) {
+			throw OfflineError("count_mismatch", "liczba trafień różni się od oczekiwanej; nic nie zmieniono",
+				{{"expected", expected}, {"matched", out.size()}});
+		}
 	}
 	return out;
 }

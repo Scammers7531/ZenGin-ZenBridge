@@ -4119,3 +4119,40 @@ TEST_CASE("export: portal and ghost material names are kept verbatim; only dupli
 	fs::remove(obj);
 	fs::remove(mtl);
 }
+
+TEST_CASE("ZB-01: misspelled query keys, empty queries and count mismatches never reach removal") {
+	auto s = WorldSession::from_world("zb01", make_floor_world());
+	s->begin_edit();
+	const size_t before = s->summary()["vob_count"].get<size_t>();
+	auto error_code = [](const std::function<void()>& fn) -> std::string {
+		try {
+			fn();
+		} catch (OfflineError const& e) {
+			return e.code();
+		}
+		return "none";
+	};
+	// Literowka w kluczu (name_contain zamiast name_contains) nie moze byc pominieta po cichu.
+	CHECK(error_code([&] { s->bulk_remove(json {{"query", {{"name_contain", "A"}}}}, true); }) == "unknown_query_key");
+	CHECK(s->summary()["vob_count"] == before);
+	// Pusty filtr nie oznacza calego swiata bez jawnego "all".
+	CHECK(error_code([&] { s->bulk_remove(json {{"query", json::object()}}, true); }) == "empty_query");
+	CHECK(s->summary()["vob_count"] == before);
+	// Warunek bez trafien nie usuwa niczego.
+	auto none = s->bulk_remove(json {{"query", {{"name_contains", "NIE_MA"}}}}, true);
+	CHECK(none["removed_objects"] == 0);
+	CHECK(s->summary()["vob_count"] == before);
+	// Plan z niezgodna liczba trafien blokuje zmiane przed wykonaniem.
+	CHECK(error_code([&] { s->bulk_remove(json {{"query", {{"name_contains", "A"}, {"expect_count", 5}}}}, true); }) == "count_mismatch");
+	CHECK(s->summary()["vob_count"] == before);
+	// Zgodny plan usuwa dokladnie zaplanowany obiekt.
+	auto ok = s->bulk_remove(json {{"query", {{"name_contains", "CHILD"}, {"expect_count", 1}}}}, true);
+	CHECK(ok["removed_objects"] == 1);
+	CHECK(s->summary()["vob_count"] == before - 1);
+	// Pelny zakres wymaga jawnego all; nieprawidlowy typ flagi jest odrzucany.
+	CHECK(s->resolve_targets(json {{"query", {{"all", true}}}}).size() == before - 1);
+	CHECK(error_code([&] { s->resolve_targets(json {{"query", {{"all", "yes"}}}}); }) == "invalid_params");
+	CHECK(error_code([&] { s->resolve_targets(json {{"query", {{"name_contains", 7}}}}); }) == "invalid_params");
+	s->rollback_edit();
+	CHECK(s->summary()["vob_count"] == before);
+}
