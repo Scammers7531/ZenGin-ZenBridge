@@ -8,9 +8,8 @@
 
 Adresy:
   offline:<plik wykonywalny>     proces zenbridge-offline (JSON Lines na stdin/stdout)
-  native:<katalog System>        TRANSPORT PLIKOWY (PROPOZYCJA, niezweryfikowana na prawdziwym backendzie natywnym):
-                                 zenbridge-command.json (zadanie) i zenbridge-response.json (odpowiedz z tym samym `id`).
-                                 Obecny prototyp wtyczki natywnej uzywa jeszcze starszego formatu tekstowego.
+  native:<katalog System>        protokol wtyczki ZenBridgeNative.dll: jedna linia tekstu w zenbridge-command.txt,
+                                 odpowiedz JSON w zenbridge-response.json (bez `id`; jedno zadanie naraz).
 
 Ta sama klasa obsluguje oba backendy; `info()` i `require()` wykrywaja mozliwosci zamiast je zgadywac.
 """
@@ -114,30 +113,69 @@ def replace_file(src, dst, attempts=100, delay=0.02):
             time.sleep(delay)
 
 
-class FileTransport:
-    """Transport plikowy: zadanie zapisywane atomowo (rename), odpowiedz czytana, gdy ma to samo `id`."""
+class TextFileTransport:
+    """Protokol wtyczki natywnej (ZenBridgeNative.dll), zgodny z jej kodem (ZB-18).
+
+    Zadanie: jedna linia tekstu (np. "save_world NAZWA.ZEN"), zapisana atomowo do System\\zenbridge-command.txt.
+    Silnik czyta ja co ok. 200 ms, kasuje i wykonuje na watku silnika (do 255 bajtow).
+    Odpowiedz: JSON w System\\zenbridge-response.json. Nie ma w niej `id`, wiec odpowiedz jest przypisywana do
+    zadania przez to, ze poprzednia odpowiedz jest kasowana przed wyslaniem, a zadanie idzie wylacznie po
+    odebraniu poprzedniego. Po przekroczeniu czasu wynik jest nieznany: kanal sie blokuje (jak przy stdio, ZB-09).
+    """
+
+    MAX_COMMAND_BYTES = 250
 
     def __init__(self, directory, timeout, poll=0.05):
-        self.cmd = os.path.join(directory, "zenbridge-command.json")
+        self.cmd = os.path.join(directory, "zenbridge-command.txt")
         self.resp = os.path.join(directory, "zenbridge-response.json")
         self.timeout, self.poll = timeout, poll
+        self.desynced = False
+
+    @staticmethod
+    def _to_text(command, params):
+        parts = [command]
+        for value in params.values():
+            if value is None:
+                continue
+            if isinstance(value, (list, tuple)):
+                parts.extend(str(x) for x in value)
+            else:
+                parts.append(str(value))
+        return " ".join(parts)
 
     def request(self, req):
+        if self.desynced:
+            raise BackendUnavailable("kanal natywny jest zablokowany po wczesniejszym przekroczeniu czasu; "
+                                     "wynik tamtego zadania nie jest znany, odczytaj stan przed kolejna zmiana")
+        text = self._to_text(req["command"], req["params"])
+        if len(text.encode("utf-8")) > self.MAX_COMMAND_BYTES:
+            raise ValueError("polecenie dluzsze niz %d bajtow (limit wtyczki)" % self.MAX_COMMAND_BYTES)
+        if os.path.exists(self.cmd):
+            raise BackendUnavailable("poprzednie zadanie nie zostalo jeszcze odebrane przez silnik")
+        try:
+            os.remove(self.resp)  # stara odpowiedz nie moze zostac wzieta za nowa
+        except OSError:
+            pass
         tmp = self.cmd + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(req, f)
+            f.write(text + "\n")
         replace_file(tmp, self.cmd)
         deadline = time.time() + self.timeout
         while time.time() < deadline:
             try:
                 with open(self.resp, encoding="utf-8") as f:
                     resp = json.load(f)
-                if resp.get("id") == req["id"]:
-                    return resp
+                # Kształt jak w stdio: ok / result / error; pola płaskie z DLL trafiają do result.
+                ok = bool(resp.get("ok"))
+                if ok:
+                    result = {k: v for k, v in resp.items() if k not in ("ok", "command")}
+                    return {"ok": True, "id": req["id"], "result": result}
+                return {"ok": False, "id": req["id"], "error": resp.get("error", "unknown")}
             except (OSError, ValueError):
                 pass  # brak pliku albo zapis w toku
             time.sleep(self.poll)
-        raise BackendUnavailable("przekroczono czas odpowiedzi backendu natywnego")
+        self.desynced = True
+        raise BackendUnavailable("przekroczono czas odpowiedzi wtyczki natywnej; wynik nieznany")
 
     def close(self):
         pass
@@ -192,5 +230,5 @@ def connect(address, timeout=300):
     if kind == "offline" or (kind not in ("native",) and os.path.isfile(address)):
         return ZenBridge(StdioTransport(target if kind == "offline" else address, timeout))
     if kind == "native":
-        return ZenBridge(FileTransport(target, timeout))
+        return ZenBridge(TextFileTransport(target, timeout))
     raise ValueError("adres: offline:<exe> albo native:<katalog>")
