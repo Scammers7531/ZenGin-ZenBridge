@@ -4655,7 +4655,8 @@ TEST_CASE("ZB-28: a duplicated identifier in the id table is reported, and neith
 	for (auto const& u : rep["unmatched"]) CHECK(u["id"] != dup_id);
 	// Powtorzony identyfikator nie trafia do zywego swiata wiecej niz raz.
 	size_t with_dup = 0;
-	for (auto const& e : re->id_table()["entries"]) {
+	const auto live_table = re->id_table();  // nazwana zmienna: referencja do elementu obiektu tymczasowego wisiałaby (ASan)
+	for (auto const& e : live_table["entries"]) {
 		if (e.value("id", std::string()) == dup_id) ++with_dup;
 	}
 	CHECK(with_dup <= 1);

@@ -602,7 +602,8 @@ json WorldSession::apply_id_table(const json& table) {
 	auto depth_of = [&](const std::string& id) {
 		size_t d = 0;
 		std::string cur = id;
-		while (!table_parent[cur].empty() && d < 100000) { cur = table_parent[cur]; ++d; }
+		// ZB-15/ZB-28: w cyklu rodzicow nie wiecej krokow niz wpisow tabeli.
+		while (!table_parent[cur].empty() && d <= table_parent.size()) { cur = table_parent[cur]; ++d; }
 		return d;
 	};
 	std::vector<const json*> ordered;
