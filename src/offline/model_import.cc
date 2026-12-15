@@ -193,10 +193,14 @@ json import_obj_to_msh(const std::filesystem::path& obj, const std::filesystem::
 		m.color = {255, 255, 255, 255};
 		mesh.materials.push_back(std::move(m));
 	}
-	std::map<std::tuple<long, long, long>, uint32_t> feature_of; // (v,t,n) -> cecha
+	// ZB-29: klucz cechy (v,t,n); bez vn dodatkowo zaokraglona normalna trojkata, wiec wierzcholek nie dzieli cechy
+	// z innej, prostopadlej sciany (bez tego dostawal jej normalna).
+	std::map<std::tuple<long, long, long, long, long, long>, uint32_t> feature_of;
 	size_t skipped_degenerate = 0;
 	auto feature = [&](const Corner& c, const zenkit::Vec3& face_normal) {
-		auto key = std::make_tuple(c.v, c.t, c.n);
+		auto key = c.n >= 0
+		    ? std::make_tuple(c.v, c.t, c.n, 0L, 0L, 0L)
+		    : std::make_tuple(c.v, c.t, -1L, std::lround(face_normal.x * 1e5f), std::lround(face_normal.y * 1e5f), std::lround(face_normal.z * 1e5f));
 		auto it = feature_of.find(key);
 		if (it != feature_of.end()) return it->second;
 		zenkit::VertexFeature f {};

@@ -4734,3 +4734,31 @@ TEST_CASE("ZB-20: the material texture of an imported OBJ comes from its MTL fil
 	}
 	CHECK(water_from_mtl);
 }
+
+TEST_CASE("ZB-29: without vn, a corner shared by two perpendicular faces keeps the normal of each face") {
+	auto dir = temp_dir();
+	auto obj = dir / "zb29.obj";
+	auto out = dir / "zb29.msh";
+	fs::remove(out);
+	{
+		// Sciana f 1 2 3 lezy w plaszczyznie z=0, sciana f 1 4 2 w plaszczyznie y=0 (prostopadla). Wspolne wierzcholki: 1 i 2.
+		std::ofstream f(obj);
+		f << "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 3\nf 1 4 2\n";
+	}
+	zenbridge::offline::CommandApi api;
+	auto r = api.execute({{"command", "import_obj_model"}, {"params", {{"path", obj.string()}, {"output", out.string()}, {"enabled", true}}}});
+	REQUIRE(r["ok"] == true);
+	zenkit::Mesh back;
+	auto rd = zenkit::Read::from(out);
+	back.load(rd.get(), false);
+	REQUIRE(back.geometry.size() == 2);
+	for (size_t p = 0; p < back.geometry.size(); ++p) {
+		const auto& poly = back.geometry[p];
+		for (size_t k = 0; k < 3; ++k) {
+			const auto& feat = back.features[back.polygon_feature_indices[poly.index_offset + k]];
+			CHECK(feat.normal.x == doctest::Approx(poly.plane_normal.x).epsilon(1e-4));
+			CHECK(feat.normal.y == doctest::Approx(poly.plane_normal.y).epsilon(1e-4));
+			CHECK(feat.normal.z == doctest::Approx(poly.plane_normal.z).epsilon(1e-4));
+		}
+	}
+}
