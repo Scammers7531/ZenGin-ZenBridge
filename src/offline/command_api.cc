@@ -1707,10 +1707,12 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 		// zapisują na dysk lub zmieniają stan poza sesją, nie dają się cofnąć, więc odrzucamy cały wsad przed wykonaniem.
 		static const std::set<std::string> kNotUndoable = {"close_world", "open_world", "asset_mount", "asset_mount_game", "asset_extract", "asset_export",
 		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "export_region_prefab", "export_mesh_obj", "import_obj_model", "generate_model", "changeset_create", "save_experimental",
+			                                                   // ZB-03: zapisy plikow poza sesja (tryb bez zapisu nie moze ich wykonac)
+			                                                   "light_presets_export", "waynet_export",
 		                                                   // sterowanie historią i sesją edycji: wsad atomowy sam nią zarządza
 		                                                   "begin_edit", "commit_edit", "rollback_edit", "undo", "redo",
 		                                                   // globalny stan API
-		                                                   "script_load"};
+		                                                   "script_load", "script_load_dir", "script_unload"};
 		for (size_t i = 0; i < commands.size(); ++i) {
 			auto const& c = commands[i];
 			if (!c.is_object() || !c.contains("command") || !c["command"].is_string()) {

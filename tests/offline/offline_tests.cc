@@ -4189,3 +4189,42 @@ TEST_CASE("ZB-02: a malformed item in an atomic batch never leaves earlier chang
 	CHECK(api.execute({{"command", "changes"}, {"params", {{"session", sid}}}})["result"]["changes"].size() == 0);
 	CHECK(api.execute({{"command", "get_object"}, {"params", {{"session", sid}, {"id", "vob:2"}}}})["result"]["position"] == start);
 }
+
+TEST_CASE("ZB-03: a dry run or atomic batch never writes a file or changes global script state") {
+	CommandApi api;
+	auto src = make_fixture("zb03.zen", true);
+	auto opened = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}});
+	REQUIRE(opened["ok"] == true);
+	auto sid = opened["result"]["session"].get<std::string>();
+	REQUIRE(api.execute({{"command", "begin_edit"}, {"params", {{"session", sid}}}})["ok"] == true);
+
+	// Eksport presetow do NOWEGO pliku w trybie bez zapisu nie moze utworzyc pliku (ZB-03).
+	auto out = temp_dir() / "zb03_presets_dry.json";
+	fs::remove(out);
+	auto dry = api.execute({{"command", "batch"}, {"params", {{"session", sid}, {"dry_run", true}, {"commands", json::array({
+		json {{"command", "light_presets_export"}, {"params", {{"session", sid}, {"path", out.string()}}}}})}}}});
+	CHECK(dry["ok"] == false);
+	CHECK(dry["error"]["code"] == "not_allowed_in_atomic_batch");
+	CHECK_FALSE(fs::exists(out));
+
+	// Eksport WayNetu do pliku w atomowym wsadzie jest tak samo odrzucany.
+	auto wn = temp_dir() / "zb03_waynet_atomic.json";
+	fs::remove(wn);
+	auto atomic = api.execute({{"command", "batch"}, {"params", {{"session", sid}, {"atomic", true}, {"commands", json::array({
+		json {{"command", "waynet_export"}, {"params", {{"session", sid}, {"path", wn.string()}}}}})}}}});
+	CHECK(atomic["ok"] == false);
+	CHECK(atomic["error"]["code"] == "not_allowed_in_atomic_batch");
+	CHECK_FALSE(fs::exists(wn));
+
+	// Zmiana globalnego stanu skryptow jest poza cofaniem sesji, wiec wsad atomowy ja odrzuca.
+	auto unload = api.execute({{"command", "batch"}, {"params", {{"session", sid}, {"atomic", true}, {"commands", json::array({
+		json {{"command", "script_unload"}, {"params", json::object()}}})}}}});
+	CHECK(unload["ok"] == false);
+	CHECK(unload["error"]["code"] == "not_allowed_in_atomic_batch");
+
+	// Poza wsadem sam eksport nadal dziala (zachowanie bez zmian).
+	auto direct = api.execute({{"command", "light_presets_export"}, {"params", {{"session", sid}, {"path", out.string()}}}});
+	CHECK(direct["ok"] == true);
+	CHECK(fs::exists(out));
+	fs::remove(out);
+}
