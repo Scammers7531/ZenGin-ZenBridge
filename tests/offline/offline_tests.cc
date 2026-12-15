@@ -4480,3 +4480,36 @@ TEST_CASE("ZB-08: compare_worlds sees waypoint coordinates, directions and edges
 	}
 	CHECK(shows_waypoint);
 }
+
+TEST_CASE("ZB-12: a prefab with an unknown class is refused unless class loss is allowed; nothing partial is inserted") {
+	auto good = make_fixture("unk_src.zen", true);
+	std::ifstream in(good, std::ios::binary);
+	std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	size_t pos = 0, found = std::string::npos;
+	while ((pos = bytes.find("zCVob", pos)) != std::string::npos) {
+		char next = pos + 5 < bytes.size() ? bytes[pos + 5] : ' ';
+		if (!std::isalpha(static_cast<unsigned char>(next))) { found = pos; break; }
+		pos += 5;
+	}
+	REQUIRE(found != std::string::npos);
+	bytes[found + 2] = 'X';
+	auto bad = temp_dir() / "zb12_unknown_prefab.zen";
+	{ std::ofstream o(bad, std::ios::binary); o << bytes; }
+
+	auto target = WorldSession::open("zb12", good);
+	target->begin_edit();
+	auto count = [&]() { return target->find_vobs(std::nullopt, std::nullopt, std::nullopt, 10000000, 0)["objects"].size(); };
+	auto before = count();
+	try {
+		target->import_prefab(bad, std::nullopt, {0, 0, 0}, "ZB12_", "keep");
+		FAIL("import of a prefab with unknown classes should have been refused");
+	} catch (OfflineError const& e) {
+		CHECK(e.code() == "unknown_classes_would_be_lost");
+	}
+	CHECK(count() == before);
+
+	// Po świadomej zgodzie import przechodzi, a wynik wymienia pominięte klasy.
+	target->set_allow_class_loss(true);
+	auto imp = target->import_prefab(bad, std::nullopt, {0, 0, 0}, "ZB12_", "keep");
+	CHECK(imp["skipped_unknown_classes"].size() >= 1);
+}

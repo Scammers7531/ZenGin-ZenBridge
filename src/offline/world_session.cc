@@ -3335,7 +3335,14 @@ json WorldSession::import_prefab(const std::filesystem::path& path, std::optiona
 	std::shared_ptr<VirtualObject> parent;
 	if (parent_id) parent = shared_object(*parent_id);
 	zenkit::GameVersion v = version_;
-	auto prefab = load_world(path, v);
+	std::vector<std::string> prefab_unknown;
+	auto prefab = load_world(path, v, &prefab_unknown);
+	// ZB-12: prefab z klasami nieznanymi ZenKit to niepełna hierarchia; bez zgody nie wolno jej dołączyć po cichu.
+	if (!prefab_unknown.empty() && !allow_class_loss_) {
+		throw OfflineError("unknown_classes_would_be_lost",
+		                   "prefab zawiera obiekty klas nieznanych ZenKit; import wstawiłby niepełną hierarchię (set_allow_class_loss=true, aby świadomie zaimportować bez nich)",
+		                   {{"classes", prefab_unknown}});
+	}
 	if (prefab->world_vobs.empty()) throw OfflineError("empty_prefab", "plik nie zawiera obiektów VOb");
 	std::vector<std::shared_ptr<VirtualObject>> roots;
 	for (auto const& r : prefab->world_vobs) {
@@ -3400,7 +3407,8 @@ json WorldSession::import_prefab(const std::filesystem::path& path, std::optiona
 			ids.push_back(id_of(root.get()));
 			record({"import_prefab", id_of(root.get()), "", nullptr, vob_json(*root, false)});
 		}
-		return json {{"root_ids", ids}, {"object_count", total}, {"name_conflicts", conflicts}, {"renamed", name_conflict == "rename" || !name_prefix.empty()}};
+		return json {{"root_ids", ids}, {"object_count", total}, {"name_conflicts", conflicts}, {"renamed", name_conflict == "rename" || !name_prefix.empty()},
+		             {"skipped_unknown_classes", prefab_unknown}};
 	});
 }
 
