@@ -403,29 +403,37 @@ json ChangeRecord::to_json() const {
 
 std::unique_ptr<zenkit::World> WorldSession::load_world(const std::filesystem::path& path,
                                                       zenkit::GameVersion& version,
-                                                      std::vector<std::string>* unknown_classes) {
+                                                      std::vector<std::string>* unknown_classes,
+                                                      std::vector<std::string>* partial_classes) {
 	std::error_code ec;
 	if (!std::filesystem::is_regular_file(path, ec)) {
 		throw OfflineError("file_not_found", "brak pliku świata", {{"path", path.string()}});
 	}
 	// ZenKit pomija obiekty nieznanych klas i tylko to loguje; przechwytujemy te komunikaty, aby ostrzec o utracie danych.
 	std::set<std::string> unknown;
+	// ZB-11: ZenKit zapisuje w logu, gdy obiekt nie zostal odczytany w calosci ("Object not fully loaded: <klasa>").
+	std::set<std::string> partial;
 	struct LogGuard {
-		explicit LogGuard(std::set<std::string>* sink) {
-			zenkit::Logger::set(zenkit::LogLevel::ERROR, [sink](zenkit::LogLevel, char const*, char const* msg) {
+		explicit LogGuard(std::set<std::string>* sink, std::set<std::string>* partial_sink) {
+			zenkit::Logger::set(zenkit::LogLevel::WARNING, [sink, partial_sink](zenkit::LogLevel lvl, char const*, char const* msg) {
 				static const std::string key = "Unknown object type: ";
+				static const std::string partial_key = "Object not fully loaded: ";
 				std::string m = msg ? msg : "";
 				auto pos = m.find(key);
 				if (pos != std::string::npos) sink->insert(m.substr(pos + key.size()));
+				auto ppos = m.find(partial_key);
+				if (ppos != std::string::npos) partial_sink->insert(m.substr(ppos + partial_key.size()));
+				(void)lvl;
 			});
 		}
 		~LogGuard() { zenkit::Logger::set_default(zenkit::LogLevel::ERROR); }
-	} guard(&unknown);
+	} guard(&unknown, &partial);
 	try {
 		auto reader = zenkit::Read::from(path);
 		auto world = std::make_unique<zenkit::World>();
 		version = world->load(reader.get());
 		if (unknown_classes) unknown_classes->assign(unknown.begin(), unknown.end());
+		if (partial_classes) partial_classes->assign(partial.begin(), partial.end());
 		return world;
 	} catch (OfflineError&) {
 		throw;
@@ -439,7 +447,7 @@ std::unique_ptr<WorldSession> WorldSession::open(std::string session_id, const s
 	std::unique_ptr<WorldSession> s(new WorldSession());
 	s->id_ = std::move(session_id);
 	s->source_ = path;
-	s->world_ = load_world(path, s->version_, &s->unknown_classes_);
+	s->world_ = load_world(path, s->version_, &s->unknown_classes_, &s->partial_classes_);
 	s->assign_ids_from_scratch();
 	const auto table = id_table_path(path);
 	std::error_code tec;
@@ -893,6 +901,7 @@ json WorldSession::summary() const {
 	    {"materials", world_->world_mesh.materials.size()},
 	    {"in_edit", edit_active_},
 	    {"unknown_classes", unknown_classes_},
+	    {"partial_classes", partial_classes_},
 	    {"pending_changes", [&] { size_t n = 0; (void)changes_report(&n); return n; }()},
 	};
 }
@@ -3160,6 +3169,12 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 		                   "brak programu weryfikującego (zenbridge-offline); zapis wymaga izolowanej weryfikacji",
 		                   {{"verifier", verifier_.string()}});
 	}
+	// Nieznane klasy maja pierwszenstwo: ich brak zwykle powoduje tez czesciowe odczyty rodzicow.
+	if (unknown_classes_.empty() && !partial_classes_.empty() && !allow_class_loss_) {
+		throw OfflineError("fields_would_be_lost",
+		                   "plik zawiera pola, ktorych ZenKit nie odczytal; zapis zgubilby je (set allow_class_loss=true, aby swiadomie zapisac bez nich)",
+		                   {{"classes", partial_classes_}});
+	}
 	if (!unknown_classes_.empty() && !allow_class_loss_) {
 		throw OfflineError("unknown_classes_would_be_lost",
 		                   "plik zawierał obiekty klas nieznanych ZenKit; zostały pominięte przy odczycie i zniknęłyby z zapisu "
@@ -3573,9 +3588,10 @@ json WorldSession::import_prefab(const std::filesystem::path& path, std::optiona
 	if (parent_id) parent = shared_object(*parent_id);
 	zenkit::GameVersion v = version_;
 	std::vector<std::string> prefab_unknown;
-	auto prefab = load_world(path, v, &prefab_unknown);
+	std::vector<std::string> prefab_partial;
+	auto prefab = load_world(path, v, &prefab_unknown, &prefab_partial);
 	// ZB-12: prefab z klasami nieznanymi ZenKit to niepełna hierarchia; bez zgody nie wolno jej dołączyć po cichu.
-	if (!prefab_unknown.empty() && !allow_class_loss_) {
+	if ((!prefab_unknown.empty() || !prefab_partial.empty()) && !allow_class_loss_) {
 		throw OfflineError("unknown_classes_would_be_lost",
 		                   "prefab zawiera obiekty klas nieznanych ZenKit; import wstawiłby niepełną hierarchię (set_allow_class_loss=true, aby świadomie zaimportować bez nich)",
 		                   {{"classes", prefab_unknown}});

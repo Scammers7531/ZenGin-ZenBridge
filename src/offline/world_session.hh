@@ -295,6 +295,8 @@ public:
 	/// Zezwala na zapis mimo pominiętych nieznanych klas (utrata danych!). Domyślnie false.
 	void set_allow_class_loss(bool allow) { allow_class_loss_ = allow; }
 	[[nodiscard]] const std::vector<std::string>& unknown_classes() const noexcept { return unknown_classes_; }
+	/// ZB-11: klasy z polami, których ZenKit nie odczytał; zapis je zgubi, dopóki allow_class_loss nie jest włączone.
+	[[nodiscard]] const std::vector<std::string>& partial_classes() const noexcept { return partial_classes_; }
 	/// `ascii`=true: zapis w wariancie ASCII (VObe niespakowane jak w plikach Spacera; liczby zaokrąglone do 6 miejsc,
 	/// weryfikacja z tolerancją 1e-5). Wymaga poprawki ZenKit 0004.
 	nlohmann::json save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir = {},
@@ -327,8 +329,10 @@ public:
 private:
 	WorldSession() = default;
 
+	/// partial_classes: klasy, których obiekty ZenKit odczytał tylko częściowo (pola niezrozumiane są pomijane).
 	static std::unique_ptr<zenkit::World> load_world(const std::filesystem::path& path, zenkit::GameVersion& version,
-	                                                 std::vector<std::string>* unknown_classes = nullptr);
+	                                                 std::vector<std::string>* unknown_classes = nullptr,
+	                                                 std::vector<std::string>* partial_classes = nullptr);
 	void reindex();
 	void index_subtree(const std::shared_ptr<zenkit::VirtualObject>& obj, const zenkit::VirtualObject* parent);
 	void unindex_subtree(const zenkit::VirtualObject* obj);
@@ -387,6 +391,8 @@ private:
 	mutable std::shared_ptr<TriGrid> grid_;
 	/// Klasy obiektów nieznane ZenKit przy odczycie: takie obiekty są pomijane i znikną przy zapisie.
 	std::vector<std::string> unknown_classes_;
+	/// ZB-11: klasy, których obiekty nie zostały odczytane w całości (nieznane pola znikną przy zapisie).
+	std::vector<std::string> partial_classes_;
 	bool allow_class_loss_ = false;
 	std::map<std::string, std::shared_ptr<zenkit::VLight>> light_presets_;
 	using UvEdits = std::vector<std::pair<size_t, std::vector<std::array<float, 2>>>>;
