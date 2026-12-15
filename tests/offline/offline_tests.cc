@@ -4617,3 +4617,65 @@ TEST_CASE("ZB-21: reading from an empty or short memory buffer never copies outs
 	CHECK(buf[0] == std::byte {5});
 	CHECK(r->read(buf, 1) == 0);
 }
+
+// ZB-28: tabela ID z powtorzonym identyfikatorem albo cyklem rodzicow jest zglaszana przed dopasowaniem.
+static void rewrite_id_table(const fs::path& world, const std::function<void(json&)>& edit) {
+	auto tp = WorldSession::id_table_path(world);
+	json t;
+	{
+		std::ifstream in(tp);
+		t = json::parse(in);
+	}
+	edit(t);
+	std::ofstream out(tp);
+	out << t.dump(2);
+}
+
+TEST_CASE("ZB-28: a duplicated identifier in the id table is reported, and neither of its entries is matched") {
+	auto src = make_fixture("zb28_src.zen", true);
+	auto out = temp_dir() / "zb28_out.zen";
+	fs::remove(out);
+	fs::remove(WorldSession::id_table_path(out));
+	{
+		auto s = WorldSession::open("zb28a", src);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		s->save_experimental(out);
+	}
+	std::string dup_id;
+	rewrite_id_table(out, [&](json& t) {
+		REQUIRE(t["entries"].size() >= 2);
+		dup_id = t["entries"][0]["id"].get<std::string>();
+		t["entries"][1]["id"] = dup_id;
+	});
+	auto re = WorldSession::open("zb28b", out);
+	const auto& rep = re->id_report();
+	CHECK(rep["duplicate_ids"].size() == 2);
+	for (auto const& d : rep["duplicate_ids"]) CHECK(d["id"] == dup_id);
+	for (auto const& u : rep["unmatched"]) CHECK(u["id"] != dup_id);
+	// Powtorzony identyfikator nie trafia do zywego swiata wiecej niz raz.
+	size_t with_dup = 0;
+	for (auto const& e : re->id_table()["entries"]) {
+		if (e.value("id", std::string()) == dup_id) ++with_dup;
+	}
+	CHECK(with_dup <= 1);
+}
+
+TEST_CASE("ZB-28: a cycle of parents in the id table is reported, and its entries are not matched") {
+	auto src = make_fixture("zb28c_src.zen", true);
+	auto out = temp_dir() / "zb28c_out.zen";
+	fs::remove(out);
+	fs::remove(WorldSession::id_table_path(out));
+	{
+		auto s = WorldSession::open("zb28c", src);
+		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+		s->save_experimental(out);
+	}
+	rewrite_id_table(out, [](json& t) {
+		REQUIRE(t["entries"].size() >= 2);
+		auto& e = t["entries"];
+		e[0]["parent_id"] = e[1]["id"];
+		e[1]["parent_id"] = e[0]["id"];
+	});
+	auto re = WorldSession::open("zb28d", out);
+	CHECK(re->id_report()["cycles"].size() == 2);
+}

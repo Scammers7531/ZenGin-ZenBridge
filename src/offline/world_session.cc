@@ -513,7 +513,8 @@ json WorldSession::id_table() const {
 
 json WorldSession::apply_id_table(const json& table) {
 	json report = {{"file_entries", 0}, {"matched", 0}, {"matched_by_name_only", json::array()},
-	               {"ambiguous", json::array()}, {"unmatched", json::array()}, {"duplicate_ids", json::array()}};
+	               {"ambiguous", json::array()}, {"unmatched", json::array()}, {"duplicate_ids", json::array()},
+	               {"cycles", json::array()}};
 	if (!table.is_object() || !table.contains("entries") || !table["entries"].is_array()) {
 		report["error"] = "bad_format";
 		return report;
@@ -559,12 +560,44 @@ json WorldSession::apply_id_table(const json& table) {
 			if (auto it = index_of.find(pit->second); it != index_of.end()) parent_idx[i] = static_cast<int>(it->second);
 		}
 	}
+	// ZB-28: powtorzone identyfikatory i cykle w rodzicach wykrywane PRZED dopasowaniem. Kazdy taki wpis jest
+	// konfliktowy: raportowany (duplicate_ids / cycles) i nie dopasowywany, wiec nie zajmuje ID ani nie nadpisuje
+	// innego wpisu w mapie rodzicow (wczesniej drugi wpis z tym samym ID zastepowal rodzica pierwszego).
+	std::map<std::string, size_t> id_count;
+	for (auto const& e : entries) ++id_count[e.value("id", std::string())];
+	std::set<std::string> duplicated;
+	for (auto const& [tid, n] : id_count) {
+		if (!tid.empty() && n > 1) duplicated.insert(tid);
+	}
 	std::map<std::string, std::string> table_parent;
 	for (auto const& e : entries) {
 		const std::string tid = e.value("id", std::string());
+		if (tid.empty() || duplicated.count(tid)) continue;
 		std::string pid;
 		if (e.contains("parent_id") && e["parent_id"].is_string()) pid = e["parent_id"].get<std::string>();
 		table_parent[tid] = pid;
+	}
+	std::set<std::string> cyclic;
+	{
+		std::map<std::string, int> state;  // 0 nieodwiedzony, 1 na biezacej sciezce, 2 gotowy
+		for (auto const& [start, unused] : table_parent) {
+			(void)unused;
+			std::vector<std::string> path;
+			std::string cur = start;
+			while (!cur.empty() && table_parent.count(cur) && state[cur] == 0) {
+				state[cur] = 1;
+				path.push_back(cur);
+				cur = table_parent[cur];
+			}
+			if (!cur.empty() && state[cur] == 1) {  // cykl: od cur do konca sciezki
+				bool on = false;
+				for (auto const& p : path) {
+					if (p == cur) on = true;
+					if (on) cyclic.insert(p);
+				}
+			}
+			for (auto const& p : path) state[p] = 2;
+		}
 	}
 	auto depth_of = [&](const std::string& id) {
 		size_t d = 0;
@@ -595,8 +628,12 @@ json WorldSession::apply_id_table(const json& table) {
 			report["unmatched"].push_back({{"id", tid}, {"reason", "bad_entry"}});
 			continue;
 		}
-		if (used_ids.count(tid)) {
+		if (duplicated.count(tid) || used_ids.count(tid)) {
 			report["duplicate_ids"].push_back({{"id", tid}, {"name", name}});
+			continue;
+		}
+		if (cyclic.count(tid)) {
+			report["cycles"].push_back({{"id", tid}, {"name", name}});
 			continue;
 		}
 		// Rodzic: korzen musi byc korzeniem. Gdy rodzic w tabeli zostal juz jednoznacznie dopasowany,
