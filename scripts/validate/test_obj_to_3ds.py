@@ -121,6 +121,30 @@ class Obj3dsRegression(unittest.TestCase):
         self.assertIn('PI_A_B', mats)
         self.assertNotIn('PI:A_B', mats)
 
+    def test_portal_mode_keeps_portals_and_sanitises_rest(self):
+        # Tryb 'portal': PI:/P:/PN:/GHOSTOCCLUDER zachowane, S: i spacje w nazwach tekstur - sanitizowane.
+        path = os.path.join(self.tmp.name, 'mix.obj')
+        with open(path, 'w', encoding='ascii') as f:
+            f.write('mtllib mix.mtl\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\n')
+            f.write('usemtl PI:A_B\nf 1 2 3\nusemtl S:OWCAVE01_STONE\nf 1 3 4\n')
+            f.write('usemtl GHOSTOCCLUDER\nf 2 3 4\n')
+        with open(os.path.join(self.tmp.name, 'mix.mtl'), 'w', encoding='ascii') as f:
+            f.write('newmtl PI:A_B\nnewmtl S:OWCAVE01_STONE\nmap_Kd OW_FIRE VOLCANO.TGA\nnewmtl GHOSTOCCLUDER\n')
+        vs, vts, faces, mtl = conv.read_obj(path)
+        groups = conv.build_groups(vs, vts, faces)
+        out = os.path.join(self.tmp.name, 'mix.3ds')
+        conv.write_3ds(out, 'LEVEL', groups, mtl, 'portal')
+        with open(out, 'rb') as f:
+            blob = f.read()
+        mats, tris, _ = names_in_3ds(blob)
+        self.assertIn('PI:A_B', mats)
+        self.assertIn('GHOSTOCCLUDER', mats)
+        self.assertNotIn('S:OWCAVE01_STONE', mats)
+        # Materialy bez portalu: nazwa z tekstury (bez dwukropka), z indeksem.
+        self.assertTrue(any(m.startswith('OW_FIRE_VOLCANO.TGA_') for m in mats))
+        self.assertIn(b'OW_FIRE_VOLCANO.TGA', blob)
+        self.assertNotIn(b'OW_FIRE VOLCANO.TGA', blob)
+
     def test_plain_variant_has_no_portal_prefix(self):
         mats, _, _ = self.convert('portal_plain.obj', 'keep')
         self.assertIn('PLAIN_DOOR', mats)

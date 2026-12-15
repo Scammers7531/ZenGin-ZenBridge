@@ -107,6 +107,15 @@ def safe_label(text, keep_colon=False):
     return re.sub(allowed, '_', text)
 
 
+PORTAL_PREFIXES = ('P:', 'PN:', 'PI:')  # portale ZenGin (zewnetrzne P:/PN:, wewnetrzne PI:)
+
+
+def is_semantic_name(text):
+    """Nazwy materialow, od ktorych ZenGin zalezy w kompilacji: portale i GHOSTOCCLUDER (bez S: i innych)."""
+    up = text.upper()
+    return up.startswith(PORTAL_PREFIXES) or up == 'GHOSTOCCLUDER'
+
+
 def keep_label(text):
     """Etykieta 3DS w trybie 'keep': nazwa materialu bez zmian semantycznych (':' i prefiksy zostaja),
     tylko znaki spoza ASCII i spacje sa zastepowane; limit 3DS to 63 bajty + NUL."""
@@ -128,6 +137,14 @@ def write_3ds(path, name, groups, mtl=None, name_mode='material'):
         tex = mtl.get(mname)
         if name_mode == 'keep':
             return keep_label(mname) if mname else 'ZB_LEVEL'
+        if name_mode == 'portal':
+            # Portale i GHOSTOCCLUDER dokladnie jak w zrodle; reszta bez dwukropkow (S: psuje LoadGame).
+            if mname and is_semantic_name(mname):
+                return keep_label(mname)
+            # Pozostale: nazwa tekstury z indeksem (jak 'texture_unique'), ktora przeszla wczytanie w silniku.
+            if tex:
+                return '%s_%d' % (safe_label(tex.replace(' ', '_')), names.index(mname))
+            return safe_label(mname) if mname else 'ZB_LEVEL'
         if name_mode == 'texture' and tex:
             return safe_label(tex)
         if name_mode == 'texture_unique' and tex:
@@ -137,6 +154,8 @@ def write_3ds(path, name, groups, mtl=None, name_mode='material'):
     mat_entries = []
     for mname in names:
         tex = mtl.get(mname)
+        if name_mode == 'portal' and tex:
+            tex = tex.replace(' ', '_')  # spacja w nazwie tekstury psuje wczytanie (LoadGame)
         label = label_of(mname)
         body = chunk(0xA000, label.encode('ascii', 'replace') + b'\x00')
         if tex:
