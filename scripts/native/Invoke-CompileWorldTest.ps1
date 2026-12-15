@@ -127,3 +127,8 @@ finally {
     $res | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outRoot 'result.json') -Encoding UTF8
 }
 Write-Host "Wynik: $(Join-Path $outRoot 'result.json')"
+# Kod wyjscia musi odzwierciedlac wynik silnika: blad w krokach (error) to niepowodzenie testu, nie sukces.
+$failedStep = $res.steps.Keys | Where-Object { $o = $res.steps[$_]; $o -and $o.PSObject.Properties['ok'] -and -not $o.ok } | Select-Object -First 1
+if ($res.error) { Write-Host "BLAD: $($res.error)"; exit 1 }
+if ($failedStep) { Write-Host "BLAD: krok '$failedStep' zwrocil ok=false"; exit 1 }
+exit 0

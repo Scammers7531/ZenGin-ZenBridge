@@ -3118,6 +3118,7 @@ TEST_CASE("stage 9: export_mesh_obj writes a new OBJ file, never overwrites, lea
 	auto before = s->fingerprint();
 	auto out = std::filesystem::temp_directory_path() / "zb_export_test.obj";
 	std::filesystem::remove(out);
+	std::filesystem::remove(std::filesystem::path(out).replace_extension(".mtl")); // MTL z poprzedniego przebiegu
 	auto r = s->export_mesh_obj(out, true, true);
 	CHECK(r["faces"].get<size_t>() > 0);
 	CHECK(r["skipped_polygons"].get<size_t>() == 0);
@@ -3132,6 +3133,7 @@ TEST_CASE("stage 9: export_mesh_obj writes a new OBJ file, never overwrites, lea
 	CHECK_THROWS_AS(s->export_mesh_obj(out, true, true), OfflineError); // output_exists
 	CHECK(s->fingerprint() == before);
 	std::filesystem::remove(out);
+	std::filesystem::remove(std::filesystem::path(out).replace_extension(".mtl"));
 }
 
 TEST_CASE("stage 10: dependency_graph links triggers, movers and code masters by name, finds cycles and dangling targets") {
@@ -4082,9 +4084,38 @@ TEST_CASE("export: the OBJ references an MTL file whose material carries its tex
 	const std::string obj_text = read_text(obj);
 	CHECK(obj_text.find("mtllib export_mtl_out.mtl") != std::string::npos);
 	const std::string mtl_text = read_text(mtl);
-	CHECK(mtl_text.find("newmtl ROCK_") != std::string::npos);
+	// Nazwa unikalna pozostaje dokladnie taka, jak w zrodle (semantyka portali P:/PI: zalezy od niej).
+	CHECK(mtl_text.find("newmtl ROCK\n") != std::string::npos);
 	CHECK(mtl_text.find("map_Kd ROCK.TGA") != std::string::npos);
 	// Istniejący MTL nie jest nadpisywany.
 	fs::remove(obj);
 	CHECK_THROWS_AS(s->export_mesh_obj(obj, true, true), OfflineError);
+}
+
+TEST_CASE("export: portal and ghost material names are kept verbatim; only duplicates get an index suffix") {
+	auto w = make_floor_world();
+	zenkit::Material portal_a, portal_b, ghost;
+	portal_a.name = "P:_ROOM";
+	portal_b.name = "P:_ROOM"; // duplikat nazwy -> sufiks
+	ghost.name = "GHOSTOCCLUDER";
+	w->world_mesh.materials.push_back(portal_a);
+	w->world_mesh.materials.push_back(portal_b);
+	w->world_mesh.materials.push_back(ghost);
+	auto s = WorldSession::from_world("export_names", std::move(w));
+	auto obj = temp_dir() / "export_names_out.obj";
+	auto mtl = temp_dir() / "export_names_out.mtl";
+	fs::remove(obj);
+	fs::remove(mtl);
+	s->export_mesh_obj(obj, true, true);
+	REQUIRE(fs::exists(mtl));
+	// Odczyt w osobnym zakresie: strumien zamkniety przed usunieciem pliku (blokada plikow w Windows).
+	const std::string mtl_text = [&] {
+		std::ifstream in(mtl);
+		return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	}();
+	CHECK(mtl_text.find("newmtl GHOSTOCCLUDER\n") != std::string::npos);
+	CHECK(mtl_text.find("newmtl P:_ROOM_") != std::string::npos);
+	CHECK(mtl_text.find("newmtl P:_ROOM\n") == std::string::npos);
+	fs::remove(obj);
+	fs::remove(mtl);
 }

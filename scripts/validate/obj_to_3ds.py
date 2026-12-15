@@ -100,9 +100,17 @@ def build_groups(vs, vts, faces, limit=60000):
 KEEP_WINDING = True  # domyslnie zachowana kolejnosc z OBJ; False odwraca trojkaty (zle: silnik odrzuca sciany)
 
 
-def safe_label(text):
-    """Nazwa w 3DS: bez dwukropkow i spacji (tryb 'texture' i zwykly): zostaja litery, cyfry, '_', '.', '-'."""
-    return re.sub(r'[^A-Za-z0-9_.\-]', '_', text)
+def safe_label(text, keep_colon=False):
+    """Nazwa w 3DS: bez dwukropkow i spacji (tryby 'material', 'texture'): zostaja litery, cyfry, '_', '.', '-'.
+    keep_colon=True (tryb 'keep') zachowuje ':' - to prefiks semantyczny ZenGin: P:, PN:, PI: (portale)."""
+    allowed = r'[^A-Za-z0-9_.\-:]' if keep_colon else r'[^A-Za-z0-9_.\-]'
+    return re.sub(allowed, '_', text)
+
+
+def keep_label(text):
+    """Etykieta 3DS w trybie 'keep': nazwa materialu bez zmian semantycznych (':' i prefiksy zostaja),
+    tylko znaki spoza ASCII i spacje sa zastepowane; limit 3DS to 63 bajty + NUL."""
+    return safe_label(text, keep_colon=True)[:63]
 
 
 def write_3ds(path, name, groups, mtl=None, name_mode='material'):
@@ -118,6 +126,8 @@ def write_3ds(path, name, groups, mtl=None, name_mode='material'):
 
     def label_of(mname):
         tex = mtl.get(mname)
+        if name_mode == 'keep':
+            return keep_label(mname) if mname else 'ZB_LEVEL'
         if name_mode == 'texture' and tex:
             return safe_label(tex)
         if name_mode == 'texture_unique' and tex:

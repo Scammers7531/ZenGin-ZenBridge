@@ -987,6 +987,21 @@ json WorldSession::export_mesh_obj(const std::filesystem::path& output, bool inc
 	// konwerter 3DS mógł zachować tekstury. Nie nadpisujemy istniejącego pliku.
 	auto mtl_path = output;
 	mtl_path.replace_extension(".mtl");
+	// Nazwy materialow sa semantyczne w ZenGin (P:, PN:, PI: - portale; GHOSTOCCLUDER; S: - sekcje/tekstury),
+	// wiec musza zostac dokladnie takie, jak w zrodle. Sufiks _<indeks> dodajemy tylko przy duplikacie nazwy,
+	// zeby 'usemtl' i 'newmtl' pozostaly jednoznaczne.
+	std::vector<std::string> mat_labels;
+	{
+		std::map<std::string, size_t> uses;
+		std::vector<std::string> base;
+		for (const auto& mat : mesh.materials) {
+			base.push_back(mat.name.empty() ? std::string("MAT") : mat.name);
+			++uses[base.back()];
+		}
+		for (size_t i = 0; i < base.size(); ++i) {
+			mat_labels.push_back(uses[base[i]] > 1 ? base[i] + '_' + std::to_string(i) : base[i]);
+		}
+	}
 	if (std::filesystem::exists(mtl_path, ec)) {
 		throw OfflineError("output_exists", "plik MTL już istnieje; eksport nie nadpisuje plików", {{"output", mtl_path.string()}});
 	}
@@ -1002,7 +1017,7 @@ json WorldSession::export_mesh_obj(const std::filesystem::path& output, bool inc
 		m << "# ZenBridge: materialy eksportowanej siatki (tylko odczyt zrodla)\n";
 		for (size_t i = 0; i < mesh.materials.size(); ++i) {
 			const auto& mat = mesh.materials[i];
-			m << "newmtl " << mat.name << '_' << i << "\nKd 1 1 1\n";
+			m << "newmtl " << mat_labels[i] << "\nKd 1 1 1\n";
 			if (!mat.texture.empty()) m << "map_Kd " << mat.texture << '\n';
 		}
 	}
@@ -1028,7 +1043,7 @@ json WorldSession::export_mesh_obj(const std::filesystem::path& output, bool inc
 		}
 		if (p.material != current) {
 			current = p.material;
-			f << "usemtl " << (current < mesh.materials.size() ? mesh.materials[current].name : std::string("mat")) << '_' << current << '\n';
+			f << "usemtl " << (current < mat_labels.size() ? mat_labels[current] : std::string("mat_") + std::to_string(current)) << '\n';
 		}
 		f << 'f';
 		for (size_t i = 0; i < p.index_count; ++i) {
