@@ -6,6 +6,25 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-16 — API dla agentów: kompletny katalog poleceń, percepcja świata, synchronizacja na żywo
+- **API:** 157 poleceń za jednym interfejsem, odkrywanych przez `describe` (grupy, grupa, pojedyncze polecenie). Każde polecenie `zenbridge-offline` i wtyczki jest udostępnione albo wyłączone z powodem (`src/app/zenbridge/catalog.py`); pilnują tego testy. Eksporty są ograniczone do katalogu roboczego programu, operacje złożone są jedną rewizją i jednym krokiem `undo`.
+- **Percepcja:** `observe` (klatka + kamera + rewizja + obiekty z identyfikatorami), `pick` i `project_points`, `object_visibility` (z pikseli), `frame_view`, `preview_model`, `evaluate_placement`, `measure_object`, `set_resolution`. Nowe polecenia wtyczki: `scan`, `vob_sync`.
+- **Synchronizacja:** przesunięcia, obroty, usunięcia i dodanie `zCVob` trafiają do działającego świata bez przeładowania ZEN, z kontrolą odczytem z silnika; pozostałe zmiany nadal idą pełną drogą.
+- **Zapis:** odcisk świata do weryfikacji nie dekoduje już lightmap (haszuje ich surowe bajty) i liczy się równolegle z weryfikacją w procesie potomnym. Zakres weryfikacji bez zmian.
+- **Pomiary** (`scripts/app/benchmark.py`, Khorinis, ten sam komputer, pojedyncze przebiegi, baza: `5680206`):
+
+| Operacja | Przed | Po |
+|---|---|---|
+| Odświeżenie podglądu po przesunięciu obiektu (średnia z 3) | 24,2 s | 0,21 s |
+| Zapis na dysk przy takim odświeżeniu | pełny eksport ZEN (ta sama droga co pełne wczytanie: 83 MB) | 0 MB |
+| Pełne wczytanie podglądu | 24,2 s | 22,3 s |
+| Zapis świata z weryfikacją | 79,6 s | 30,3 s |
+| Pierwszy podgląd (z uruchomieniem gry) | 43,3 s | 42,2 s |
+| Szczytowa pamięć backendu offline (praca / po zapisie) | 258 / 334 MB | 258 / 334 MB |
+| Uruchomienia gry w całym cyklu | 1 | 1 |
+
+- **Weryfikacja w Gothic II** (kopia Khorinis, `scripts/app/scenario_agent.py`): 68/68 sprawdzeń. Mapowanie piksel → punkt → piksel: mediana 0,00 px w 1600×900 (48 punktów, 4 kamery, p95 0,01 px), 1280×720 i 1024×768 (po 24 punkty, 2 kamery). Obiekt za przeszkodą: 0 widocznych pikseli (`occluded`), bez niej 5372. Pięć beczek postawionych automatycznie: bez przecięć, odstęp od podłoża 0,0.
+
 ### 2026-12-16 — integracja: jeden program ZenBridge
 - Nowy program `zenbridge.cmd` (`src/app/zenbridge/`, Python 3, tylko biblioteka standardowa): GUI w przeglądarce oraz ten sam interfejs poleceń po HTTP i stdio. Sam uruchamia i zamyka `zenbridge-offline` oraz Gothic II z wtyczką. Opis: [docs/APP.md](docs/APP.md).
 - Podgląd: bieżąca rewizja jest eksportowana (`export_preview`, nowe polecenie backendu offline) i wczytywana do działającej gry bez restartu. `status` mówi, czy podgląd jest aktualny.

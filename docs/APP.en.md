@@ -40,31 +40,57 @@ Request:
 {"command": "move_object", "params": {"id": "vob:12", "position": [0, 100, 0], "relative": true}}
 ```
 
-Response: `{"ok": true, "result": {...}}` or `{"ok": false, "error": {"code": "...", "message": "...", "details": {...}}}`. Error messages are in Polish; `code` values are stable.
+Response: `{"ok": true, "result": {...}}` or `{"ok": false, "error": {"code": "...", "message": "...", "details": {...}}}`. Error messages and descriptions are in Polish; `code` values and parameter names are stable.
 
-Over HTTP: `POST <url>api` with the `X-ZenBridge-Token` header. The `describe` command returns the full catalogue with parameters.
+Over HTTP: `POST <url>api` with the `X-ZenBridge-Token` header.
 
-| Group | Commands |
-|---|---|
-| Session | `status`, `open_world`, `close_world`, `save_world`, `shutdown`, `describe` |
-| History | `undo`, `redo` |
-| Objects | `find_objects`, `list_children`, `get_object`, `list_properties`, `add_object`, `move_object`, `rotate_object`, `delete_object`, `set_property` |
-| WayNet | `list_waypoints`, `get_waypoint`, `add_waypoint`, `set_waypoint`, `remove_waypoint`, `connect_waypoints`, `disconnect_waypoints` |
-| Preview | `refresh_preview`, `set_camera`, `move_camera`, `focus_object`, `screenshot`, `pick` |
-| State in the engine | `engine_object`, `engine_find`, `engine_waypoint` |
+### Discovering commands
+
+There are about 160 commands, so `describe` works at three levels: without parameters it returns the groups with one-sentence descriptions, `{"group": "perception"}` returns the commands of a group with their parameters, and `{"command": "evaluate_placement"}` the schema of one command.
+
+| Group | Contents | Examples |
+|---|---|---|
+| `session` | world, saving, history | `open_world`, `save_world`, `undo`, `redo`, `compare_with` |
+| `objects` | basic editing | `add_object`, `move_object`, `rotate_object`, `delete_object`, `copy_from_world` |
+| `waynet_basic` | WayNet points | `add_waypoint`, `connect_waypoints`, `get_waypoint` |
+| `preview` | engine and camera | `refresh_preview`, `set_camera`, `move_camera`, `screenshot`, `set_resolution` |
+| `perception` | image and space | `observe`, `pick`, `project_points`, `object_visibility`, `frame_view`, `preview_model`, `evaluate_placement` |
+| `queries` | queries | `find_near`, `find_in_box`, `raycast`, `surroundings`, `placement_check`, `waypoint_path`, `navigation_analysis` |
+| `editing` | compound operations | `bulk_move`, `reparent_object`, `import_prefab`, `scatter_objects`, `light_preset_apply`, `set_material` |
+| `exports` | auxiliary files | `export_prefab`, `export_mesh_obj`, `asset_thumbnail` (paths are relative to `sandbox/zenbridge/exports/`) |
+| `assets` | game assets | `asset_mount_game`, `asset_list`, `asset_info`, `check_world_assets` |
+| `scripts` | Daedalus | `script_load`, `script_find`, `script_instance`, `check_world_scripts` |
+| `helpers` | session state | `select`, `list_selections`, `light_preset_create` |
+| `simulation` | behaviour in the game | `engine_trigger_fire`, `engine_mover_state`, `engine_sound_state`, `engine_cutscene_trigger`, `engine_npc_spawn` |
+| `engine_state` | data versus engine | `engine_object`, `engine_find`, `engine_waypoint` |
+
+Every `zenbridge-offline` command and every plugin command is either exposed or excluded with a stated reason in `src/app/zenbridge/catalog.py`. A CI test rejects a new backend command without such a decision. Excluded are, among others, saving the world through the engine (it bypasses verification) and geometry compilation (a separate stage).
 
 ## A typical session
 
 1. `open_world` with a `.ZEN` file. The program works on a copy; the source file is not modified.
-2. `refresh_preview`. The program starts the engine (the first time) and loads the current revision into it.
-3. Edit: `add_object`, `move_object`, … and `undo` / `redo`.
-4. `refresh_preview` again. The engine loads the new revision **without a restart**.
-5. `save_world` with a name. A new file appears in `sandbox/zenbridge/saves/`, verified by reading it back; a backup of the source goes to `sandbox/zenbridge/backups/`.
-6. `shutdown`. The program ends the engine, the backend and itself.
+2. `refresh_preview`. The program starts the engine and loads the current revision into it.
+3. Look at the place: `frame_view`, `observe`, `find_near`, `raycast`.
+4. Choose a model: `asset_mount_game` + `asset_list`, then `preview_model`.
+5. Check the place: `evaluate_placement`. It returns the position on the ground and a list of problems.
+6. `add_object` with that position, `refresh_preview`, check with `object_visibility` or `observe`.
+7. `save_world` with a name: a new file in `sandbox/zenbridge/saves/`, verified by reading it back.
+8. `shutdown`.
+
+## Perception
+
+- **`observe`** returns a PNG frame, camera parameters (position, axes, field of view), resolution, world revision and the objects hit by a grid of rays: identifier, share of the frame, pixel rectangle, distance.
+- **`pick`** tells what is under a pixel: an object with its identifier, or world geometry with point, normal and material. **`project_points`** is the inverse. Pixel `(0, 0)` is the top-left corner.
+- **`object_visibility`** answers whether an object is actually visible (`visible`, `occluded`, `out_of_view`). The answer comes from pixels: the program compares a frame with the object and one without it.
+- **`frame_view`** points the camera at objects or an area, choosing the direction from which the target is least obstructed.
+- **`preview_model`** renders a model in the engine without adding it to the world and reports its size.
+- **`evaluate_placement`** checks a model at a given place and rotation: ground height and slope, support under the corners, overlaps with objects, distance to walls, headroom.
+
+None of these commands changes world data or the revision.
 
 ## Revisions and whether the preview is current
 
-Every data change creates a new revision. `undo` returns to the revision before the change. `status` reports `preview.state`:
+Every data change creates a new revision. `undo` returns to the revision before the change. Compound operations (`bulk_move`, `array_objects`, `import_prefab`, …) are one revision and one `undo` step; a call that changed nothing or had `dry_run` creates none. `status` reports `preview.state`:
 
 | State | Meaning |
 |---|---|
@@ -74,11 +100,18 @@ Every data change creates a new revision. `undo` returns to the revision before 
 | `failed` | the engine did not load the preview; the reason is in `preview.error` |
 | `engine_down` | the game process is not running; `refresh_preview` starts it again |
 
-`screenshot` also returns `world_revision`, `preview_revision` and `current`, so the agent knows whether the frame shows what it just changed.
+`screenshot` and `observe` also return `world_revision`, `preview_revision` and `current`.
+
+## How the preview refreshes
+
+`refresh_preview` has two paths and says in `sync` which one it used:
+
+- **live** (`"mode": "live"`, usually 0.1–0.4 s): when since the last preview objects were only moved, rotated, deleted, or plain `zCVob`s were added. The changes go into the running world and the program checks by reading back from the engine that the state matches the data.
+- **full reload** (`"mode": "full"`, about 22 s on Khorinis, with a `reason`): in every other case, e.g. after a WayNet or property change, compound operations, simulation commands, or when an object cannot be addressed unambiguously in the engine. `{"full": true}` forces this path.
 
 ## Identifiers and objects in the engine
 
-The engine does not know ZenBridge identifiers. After each `refresh_preview` the program reads the list of VOBs from the engine (plugin command `vob_dump`) and matches them by class, name and position. `engine_object` returns `matched`, `ambiguous` or `unmatched`, and `pick` returns an identifier only for an unambiguous match. On the original Khorinis, 99.7% of objects match unambiguously (23,229 of 23,288).
+The engine does not know ZenBridge identifiers. After a full reload the program reads the list of VOBs from the engine and matches them by class, name and position, and it updates the binding on live changes. On the original Khorinis 99.7% of objects match unambiguously. For the rest `pick` and `observe` return `id: null`, and commands that need to address the object fail with `not_addressable`.
 
 ## Failures
 
@@ -90,7 +123,9 @@ The engine does not know ZenBridge identifiers. After each `refresh_preview` the
 
 - One open world at a time.
 - `save_world` clears the `undo` history.
-- The preview refreshes on request, by loading the world again. On Khorinis: about 45 s the first time (game start), then about 25 s. A verified save takes about 80 s.
+- The first preview takes about 45 s (game start and world load), a full reload about 22 s. For the time of a verified Khorinis save see the measurements in [CHANGELOG.en.md](../CHANGELOG.en.md).
+- `evaluate_placement` computes overlaps on bounding boxes, not on model triangles: it will also report an overlap with the empty inside of a box (e.g. under a table top).
+- `observe` samples the frame with a grid of rays (96×54 by default), so very small or see-through objects may be missing from it. `object_visibility` is the authority.
 - The engine runs in an ordinary window. Do not minimise or close it by hand; it may be covered and unfocused.
 - The program does not edit level geometry (mesh, BSP, portals).
 - Saving remains experimental in the sense described in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) (Polish).
@@ -99,4 +134,6 @@ The engine does not know ZenBridge identifiers. After each `refresh_preview` the
 
 - `python tests/app/test_zenbridge_app.py`: program tests with fake backends (in CI via `ctest`).
 - `tests/app/test_real_offline.py`: the program with the real `zenbridge-offline` on a synthetic world (in CI, as a case of the C++ suite).
-- `python scripts/app/scenario.py`: the full scenario in Gothic II on a copy of Khorinis, including killing the backend and the game mid-session. Needs the test copy of the game. Result: `build/app-scenario/<stamp>/result.json`.
+- `python scripts/app/scenario.py`: the basic work cycle in Gothic II on a copy of Khorinis, including killing the backend and the game mid-session. Result: `build/app-scenario/<stamp>/result.json`.
+- `python scripts/app/scenario_agent.py`: perception, live sync, pixel mapping at three resolutions, occlusion, automatic placement, simulation. Result: `build/app-agent-scenario/<stamp>/result.json`.
+- `python scripts/app/benchmark.py <label>`: times, phases and memory for preview and save. The scenarios and the benchmark need the test copy of the game.

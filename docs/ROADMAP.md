@@ -8,6 +8,10 @@
 
 Etap integracji zlecony przez właściciela 2026-12-16 (jeden program z GUI i interfejsem dla agentów) jest zrealizowany; opis w [APP.md](APP.md), dowody w [PROJECT_STATUS.md](PROJECT_STATUS.md). Kolejne etapy wskazane przez właściciela jako osobne zadania: kompilacja geometrii i portale, zachowywanie nieznanych pól, rozbudowany system analizy obrazu.
 
+## Stan etapu API dla agentów (2026-12-16)
+
+Etap zlecony przez właściciela 2026-12-16 (kompletne API, percepcja świata, synchronizacja bez pełnego przeładowania) jest zrealizowany w programie z [APP.md](APP.md). Obejmuje pozycje A1–A6 poniżej na poziomie programu (`observe`, `object_visibility`, `frame_view`, `preview_model`, `evaluate_placement`, mapowanie w trzech rozdzielczościach) oraz C1–C2. Wpisy A i C zachowują historię prac na samej wtyczce.
+
 ## Kolejka zadań (obowiązująca od 2026-12-13)
 
 Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg [GOAL.md](../GOAL.md) sekcja 6. Każde zadanie kończy się wpisem w [CHANGELOG.md](../CHANGELOG.md), aktualizacją [PROJECT_STATUS.md](PROJECT_STATUS.md) i dowodem zgodnym z [AGENTS.md](../AGENTS.md). Po zakończeniu zadania agent przechodzi do następnego.

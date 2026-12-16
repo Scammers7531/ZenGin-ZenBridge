@@ -2,8 +2,12 @@
 
 Stan na 2026-12-12 (koniec etapu chmurowego). Najważniejsze i aktualne: [HANDOVER_PL.md](HANDOVER_PL.md) §8–§9. Pozycje poniżej pochodzą w części z 2026-12-11 i bywają historyczne.
 
-## Program ZenBridge (2026-12-16, etap integracji)
-- Podgląd odświeża się przez ponowne wczytanie całego świata (Khorinis: ok. 25 s), nie przyrostowo.
+## Program ZenBridge (2026-12-16, etap API dla agentów)
+- Bez przeładowania świata synchronizują się tylko przesunięcia, obroty, usunięcia i dodanie prostego `zCVob` (poleceniami z grupy `objects`). WayNet, właściwości, operacje złożone i symulacja wymagają pełnego wczytania (Khorinis: ok. 22 s).
+- `object_visibility` porównuje dwie klatki silnika. Animowane tło (woda, liście, ogień) jest maskowane szumem, więc obiekt widoczny wyłącznie na takim tle może zostać oceniony jako zasłonięty.
+- `evaluate_placement` liczy kolizje na bryłach otaczających, nie na trójkątach.
+- `preview_model` renderuje model nad bieżącą kamerą, w oświetleniu i na tle bieżącego świata; wymaga wczytanego podglądu.
+- `set_resolution` uruchamia grę ponownie (rozdzielczość jest odczytywana z `Gothic.ini` przy starcie).
 - ID z silnikiem wiąże dopasowanie po klasie, nazwie i pozycji. Na Khorinis 59 z 23 288 obiektów nie ma jednoznacznego odpowiednika (3 niejednoznaczne, 56 bez dopasowania); `pick` nie zwraca dla nich identyfikatora.
 - Silnik musi mieć zwykłe, niezminimalizowane okno. Minimalizacja gry pełnoekranowej blokowała ją, dlatego program uruchamia grę z `-zwindow`.
 - `save_world` zeruje historię `undo`. Jeden otwarty świat naraz.

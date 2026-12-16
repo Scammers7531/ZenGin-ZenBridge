@@ -8,6 +8,10 @@
 
 The integration stage ordered by the owner on 2026-12-16 (one program with a GUI and an agent interface) is done; see [APP.en.md](APP.en.md) and [PROJECT_STATUS.en.md](PROJECT_STATUS.en.md). Next stages, named by the owner as separate tasks: geometry compilation and portals, preserving unknown fields, an extended image-analysis system.
 
+## Agent API stage status (2026-12-16)
+
+The stage ordered by the owner on 2026-12-16 (complete API, world perception, syncing without a full reload) is done in the program described in [APP.en.md](APP.en.md). It covers items A1–A6 below at the program level (`observe`, `object_visibility`, `frame_view`, `preview_model`, `evaluate_placement`, mapping at three resolutions) and C1–C2. The A and C entries keep the history of the work on the plugin alone.
+
 ## Task queue (binding from 2026-12-13)
 
 Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GOAL.en.md](../GOAL.en.md) section 6. Each task ends with a [CHANGELOG.en.md](../CHANGELOG.en.md) entry, an update to [PROJECT_STATUS.md](PROJECT_STATUS.md) and evidence per [AGENTS.en.md](../AGENTS.en.md). After a task is finished, the agent moves on to the next one.

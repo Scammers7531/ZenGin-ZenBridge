@@ -6,6 +6,8 @@ import copy
 import http.client
 import io
 import json
+import math
+import re
 import shutil
 import struct
 import sys
@@ -21,14 +23,15 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "app"))
 
 from zenbridge import __main__ as entry  # noqa: E402
-from zenbridge import api as api_module  # noqa: E402
-from zenbridge.api import COMMANDS, Dispatcher  # noqa: E402
+from zenbridge import catalog, livesync, spatial  # noqa: E402
+from zenbridge.api import ZENBRIDGE, Dispatcher, Registry  # noqa: E402
 from zenbridge.binding import Binding, EngineVob, parse_dump  # noqa: E402
 from zenbridge.config import Config  # noqa: E402
 from zenbridge.core import Core  # noqa: E402
 from zenbridge.errors import BackendLost, EngineLost, ZbError  # noqa: E402
 from zenbridge.imaging import tga_to_png  # noqa: E402
 from zenbridge.server import AppServer  # noqa: E402
+from zenbridge.spatial import Camera  # noqa: E402
 
 
 def world_document():
@@ -53,6 +56,9 @@ class FakeOffline:
         self.calls = []
         self.pid = None
 
+    def sessionless(self):
+        return frozenset({"open_world"})
+
     def start(self):
         self.running = True
 
@@ -64,7 +70,7 @@ class FakeOffline:
 
     def _view(self, oid):
         o = self.doc["objects"][oid]
-        return {"id": oid, **copy.deepcopy(o)}
+        return {"id": oid, "rotation": [1, 0, 0, 0, 1, 0, 0, 0, 1], **copy.deepcopy(o)}
 
     def _change(self):
         if not self.editing:
@@ -165,6 +171,27 @@ class FakeOffline:
             if p["id"] not in self.doc["objects"]:
                 raise ZbError("unknown_object", "nieznany identyfikator obiektu")
             return self._view(p["id"])
+        if command == "changes":
+            return {"changes": [{}] * len(self.undo_stack)}
+        if command == "raycast":
+            origin, direction = p["origin"], p["direction"]
+            if direction[1] < 0:
+                distance = origin[1]
+                return {"hit": True, "distance": distance, "point": [origin[0], 0.0, origin[2]], "normal": [0, 1, 0], "material": "GROUND"}
+            return {"hit": False}
+        if command == "find_near":
+            return {"objects": [self._view(i) | {"visual": "X.3DS"} for i in sorted(self.doc["objects"])]}
+        if command == "select":
+            self.doc.setdefault("selections", {})[p["name"]] = p["targets"]
+            return {"name": p["name"]}
+        if command == "bulk_move":
+            if not p["targets"]:
+                return {"moved": 0}
+            self._change()
+            for oid in p["targets"]:
+                o = self.doc["objects"][oid]
+                o["position"] = [a + b for a, b in zip(o["position"], p["offset"])]
+            return {"moved": len(p["targets"])}
         if command == "waynet_export":
             return {"nodes": [{"name": n, "position": list(v)} for n, v in self.doc["waypoints"].items()],
                     "edges": [{"a": a, "b": b} for a, b in self.doc["edges"]]}
@@ -186,9 +213,13 @@ class FakeEngine:
         self.fail_opens = 0
         self.die_on_shot = False
         self.opens = 0
-        self.camera = None
+        self.last_camera = None
         self.pid = None
         self.starts = 0
+        self.resolution = None
+        self.synced = []
+        self.refuse_sync = False
+        self.wrong_sync_result = False
 
     def open_world(self, path):
         self.opens += 1
@@ -205,7 +236,37 @@ class FakeEngine:
         self.loaded = None
 
     def set_camera(self, position, target):
-        self.camera = (list(position), list(target))
+        self.last_camera = (list(position), list(target))
+
+    def camera(self):
+        position, target = self.last_camera
+        return Camera.from_view(position, [t - p for t, p in zip(target, position)], 90.0, 60.0, 400, 300)
+
+    def sync(self, operations):
+        if self.refuse_sync:
+            raise ZbError("engine_target_ambiguous", "injected")
+        out = []
+        for op in operations:
+            self.synced.append(op[0])
+            if op[0] == "M":
+                rotation, position = op[6:15], list(op[15:18])
+            elif op[0] == "A":
+                rotation, position = op[3:12], list(op[12:15])
+            else:
+                rotation, position = [1, 0, 0, 0, 1, 0, 0, 0, 1], list(op[3:6])
+            if self.wrong_sync_result:
+                position = [position[0] + 999, position[1], position[2]]
+            out.append({"op": op[0], "position": position, "right": [rotation[0], rotation[3], rotation[6]],
+                        "up": [rotation[1], rotation[4], rotation[7]], "at": [rotation[2], rotation[5], rotation[8]],
+                        "local_min": [-10.0, -10.0, -10.0], "local_max": [10.0, 10.0, 10.0]})
+        return out
+
+    def scan(self, columns, rows):
+        return list(self.samples)
+
+    def runtime(self, command, args):
+        self.synced.append((command, list(args)))
+        return {"found": True}
 
     def vob_dump(self):
         return [EngineVob(o["type"], o["name"], "", tuple(o["position"]), (1, 0, 0), (0, 1, 0)) for o in self.loaded["objects"].values()]
@@ -215,6 +276,11 @@ class FakeEngine:
             self.running = False
             raise EngineLost("injected")
         return b"\x89PNG fake", 4, 2
+
+    samples = ()
+
+    def settle(self):
+        pass
 
     def pick(self, x, y):
         return {"hit": True, "point": [1, 2, 3], "vob": "BUSH", "vob_class": "zCVob", "vob_pos": [10.0, 0.0, 10.0]}
@@ -437,7 +503,7 @@ class Preview(CoreTestCase):
         self.assertEqual(self.core.status()["camera"]["target"], [900, 0, 900])
 
     def assert_camera(self, position, target):
-        for actual, expected in zip(self.engine.camera, (position, target)):
+        for actual, expected in zip(self.engine.last_camera, (position, target)):
             for a, e in zip(actual, expected):
                 self.assertAlmostEqual(a, e, places=3)
 
@@ -459,7 +525,7 @@ class Preview(CoreTestCase):
         self.core.refresh_preview()
         self.core.set_camera([0, 0, 0], [0, 0, 500])
         self.core.move_camera(tilt=500)
-        target = self.engine.camera[1]
+        target = self.engine.last_camera[1]
         self.assertGreater(target[2], 1.0)
         self.assertGreater(target[1], 450.0)
 
@@ -469,7 +535,7 @@ class Preview(CoreTestCase):
     def test_focus_object_points_the_camera_at_it(self):
         self.core.refresh_preview()
         self.core.focus_object("vob:1", distance=500)
-        self.assertEqual(self.engine.camera[1], [10.0, 0.0, 10.0])
+        self.assertEqual(self.engine.last_camera[1], [10.0, 0.0, 10.0])
 
     def test_shutdown_stops_both_backends(self):
         self.core.refresh_preview()
@@ -554,10 +620,32 @@ class Imaging(unittest.TestCase):
             tga_to_png(bytes(header) + b"abc")
 
 
+FAKE_CATALOG = [
+    {"name": "bulk_move", "description": "Przesuwa wiele obiektów.", "requires_edit_session": True,
+     "params": [{"name": "session", "type": "string", "required": True, "description": ""},
+                {"name": "targets", "type": "any", "required": True, "description": "cele"},
+                {"name": "offset", "type": "vec3 [x,y,z]", "required": True, "description": "wektor"}]},
+    {"name": "select", "description": "Zapamiętuje zaznaczenie.", "requires_edit_session": False,
+     "params": [{"name": "session", "type": "string", "required": True, "description": ""},
+                {"name": "name", "type": "string", "required": True, "description": ""},
+                {"name": "targets", "type": "any", "required": True, "description": ""}]},
+    {"name": "find_near", "description": "Obiekty w promieniu.", "requires_edit_session": False,
+     "params": [{"name": "session", "type": "string", "required": True, "description": ""},
+                {"name": "center", "type": "vec3 [x,y,z]", "required": True, "description": ""},
+                {"name": "radius", "type": "number", "required": True, "description": ""}]},
+    {"name": "save_experimental", "description": "Nie powinno być widoczne.", "params": []},
+]
+
+
 class Api(CoreTestCase):
     def setUp(self):
         super().setUp()
-        self.api = Dispatcher(self.core)
+        self.api = Dispatcher(self.core, registry=Registry(lambda: FAKE_CATALOG))
+
+    def call(self, command, /, **params):
+        response = self.api.handle({"command": command, "params": params})
+        self.assertTrue(response["ok"], response)
+        return response["result"]
 
     def error_code(self, request):
         response = self.api.handle(request)
@@ -565,9 +653,10 @@ class Api(CoreTestCase):
         return response["error"]["code"]
 
     def test_every_command_is_implemented(self):
-        for name in COMMANDS:
-            if name not in ("describe", "shutdown"):
-                self.assertTrue(callable(getattr(self.core, name, None)), name)
+        for entries in ZENBRIDGE.values():
+            for name in entries:
+                if name not in ("describe", "shutdown"):
+                    self.assertTrue(callable(getattr(self.core, name, None)), name)
 
     def test_success_keeps_the_request_id(self):
         response = self.api.handle({"id": 7, "command": "get_object", "params": {"id": "vob:1"}})
@@ -592,9 +681,78 @@ class Api(CoreTestCase):
         with mock.patch.object(self.core, "status", side_effect=RuntimeError("boom")):
             self.assertEqual(self.error_code({"command": "status"}), "internal_error")
 
-    def test_describe_lists_all_commands(self):
-        listed = {c["command"] for c in self.api.handle({"command": "describe"})["result"]["commands"]}
-        self.assertEqual(listed, set(api_module.COMMANDS))
+    def test_describe_lists_zenbridge_engine_and_backend_commands(self):
+        described = self.call("describe")
+        listed = {name for group in described["groups"] for name in group["commands"]}
+        own = {name for entries in ZENBRIDGE.values() for name in entries}
+        self.assertTrue(own <= listed)
+        self.assertTrue(set(catalog.ENGINE) <= listed)
+        self.assertTrue({"bulk_move", "select", "find_near"} <= listed)
+        self.assertNotIn("save_experimental", listed)
+        self.assertEqual(described["command_count"], len(listed))
+
+    def test_describe_one_command_has_its_schema_without_the_session(self):
+        described = self.call("describe", command="bulk_move")
+        self.assertEqual(set(described["params"]), {"targets", "offset"})
+        self.assertEqual(described["params"]["offset"]["type"], "vec3")
+
+    def test_describe_group(self):
+        names = {c["command"] for c in self.call("describe", group="perception")["commands"]}
+        self.assertTrue({"observe", "pick", "evaluate_placement", "preview_model", "frame_view"} <= names)
+
+    def test_backend_command_that_changes_the_world_is_one_undoable_revision(self):
+        before = self.core.revision
+        result = self.call("bulk_move", targets=["vob:1", "vob:2"], offset=[0, 100, 0])
+        self.assertTrue(result["changed"])
+        self.assertNotEqual(self.core.revision, before)
+        self.call("undo")
+        self.assertEqual(self.core.revision, before)
+        self.assertEqual(self.core.get_object("vob:1")["position"], [10.0, 0.0, 10.0])
+
+    def test_backend_command_that_changed_nothing_creates_no_revision(self):
+        before = self.core.revision
+        result = self.call("bulk_move", targets=[], offset=[0, 1, 0])
+        self.assertFalse(result["changed"])
+        self.assertEqual(self.core.revision, before)
+
+    def test_session_state_command_survives_a_backend_crash(self):
+        self.call("select", name="mine", targets=["vob:1"])
+        self.offline.crash_on = "get_object"
+        self.core.get_object("vob:1")
+        self.assertEqual(self.offline.doc["selections"], {"mine": ["vob:1"]})
+
+    def test_parameters_of_backend_commands_are_validated(self):
+        self.assertEqual(self.error_code({"command": "find_near", "params": {"center": [1, 2], "radius": 5}}), "invalid_params")
+        self.assertEqual(self.error_code({"command": "find_near", "params": {"center": [1, 2, 3]}}), "invalid_params")
+
+    def test_excluded_backend_command_is_not_callable(self):
+        self.assertEqual(self.error_code({"command": "save_experimental"}), "unknown_command")
+
+    def test_output_paths_are_confined_to_the_exports_directory(self):
+        for path in ("../outside.obj", "C:/outside.obj", "a/../../outside.obj", "/outside.obj"):
+            with self.subTest(path=path):
+                with self.assertRaises(ZbError) as caught:
+                    self.core._export_path(path)
+                self.assertEqual(caught.exception.code, "invalid_path")
+        inside = self.core._export_path("prefabs/stol.ZEN")
+        self.assertEqual(inside, (self.tmp / "work" / "exports" / "prefabs" / "stol.ZEN").resolve())
+
+    def test_engine_command_needs_a_preview(self):
+        self.assertEqual(self.error_code({"command": "engine_trigger_fire", "params": {"name": "T"}}), "no_preview")
+
+    def test_simulation_marks_the_preview_and_forces_a_full_reload(self):
+        self.core.refresh_preview()
+        self.call("engine_trigger_fire", name="EVT_TEST")
+        self.assertIn(("trigger_fire", ["EVT_TEST"]), self.engine.synced)
+        self.assertTrue(self.core.status()["preview"]["simulated"])
+        self.core.move_object("vob:1", [1, 0, 0], relative=True)
+        self.assertEqual(self.core.refresh_preview()["sync"]["mode"], "full")
+        self.assertNotIn("simulated", self.core.status()["preview"])
+
+    def test_read_only_engine_command_does_not_mark_the_preview(self):
+        self.core.refresh_preview()
+        self.call("engine_trigger_state", name="EVT_TEST")
+        self.assertNotIn("simulated", self.core.status()["preview"])
 
 
 class Http(CoreTestCase):
@@ -641,11 +799,270 @@ class Http(CoreTestCase):
 
 class Gui(unittest.TestCase):
     def test_gui_only_calls_commands_that_exist(self):
-        import re
         page = (ROOT / "src" / "app" / "zenbridge" / "web" / "index.html").read_text(encoding="utf-8")
         used = set(re.findall(r'call\("([a-z_]+)"', page))
         self.assertGreater(len(used), 15)
-        self.assertEqual(used - set(COMMANDS), set())
+        self.assertEqual(used - {name for entries in ZENBRIDGE.values() for name in entries}, set())
+
+
+class Completeness(unittest.TestCase):
+    """Każde polecenie backendu jest udostępnione albo wyłączone z powodem. Katalog offline sprawdza test_real_offline.py."""
+
+    def test_every_plugin_command_is_classified(self):
+        source = (ROOT / "src" / "native" / "plugin" / "zenbridge_plugin.cc").read_text(encoding="utf-8")
+        found = set(re.findall(r'cmd\.rfind\("([a-z_0-9]+)', source)) | set(re.findall(r'cmd == "([a-z_0-9]+)', source))
+        self.assertGreater(len(found), 50)
+        self.assertEqual(sorted(found - catalog.plugin_commands_known()), [])
+
+    def test_no_stale_entries_in_the_plugin_classification(self):
+        source = (ROOT / "src" / "native" / "plugin" / "zenbridge_plugin.cc").read_text(encoding="utf-8")
+        for command in sorted(catalog.plugin_commands_known()):
+            self.assertIn(f'"{command}', source, command)
+
+    def test_offline_classes_do_not_overlap(self):
+        sets = [catalog.READ, catalog.STATE, catalog.MUTATE, set(catalog.EXPORT), set(catalog.OFFLINE_EXCLUDED)]
+        self.assertEqual(sum(len(s) for s in sets), len(set().union(*sets)))
+
+    def test_every_exclusion_states_a_reason(self):
+        for reasons in (catalog.OFFLINE_EXCLUDED, catalog.PLUGIN_EXCLUDED):
+            for command, reason in reasons.items():
+                self.assertGreater(len(reason), 10, command)
+
+
+class LiveSync(CoreTestCase):
+    def setUp(self):
+        super().setUp()
+        self.core.refresh_preview()
+        self.opens = self.engine.opens
+
+    def refresh(self):
+        return self.core.refresh_preview()["sync"]
+
+    def test_move_is_applied_without_reloading(self):
+        self.core.move_object("vob:1", [5, 0, 0], relative=True)
+        sync = self.refresh()
+        self.assertEqual((sync["mode"], sync["operations"]), ("live", 1))
+        self.assertEqual(self.engine.opens, self.opens)
+        self.assertEqual(self.core.engine_object("vob:1")["engine"]["position"], [15.0, 0.0, 10.0])
+        self.assertTrue(self.core.status()["preview"]["current"])
+
+    def test_add_then_delete(self):
+        added = self.core.add_object("zCVob", "NEW", [1, 2, 3], visual="A.3DS")["id"]
+        self.assertEqual(self.refresh()["mode"], "live")
+        self.assertEqual(self.core.engine_object(added)["status"], "matched")
+        self.core.delete_object(added)
+        self.assertEqual(self.refresh()["mode"], "live")
+        self.assertEqual(self.engine.synced, ["A", "D"])
+        self.assertEqual(self.core.engine_find("NEW")["count"], 0)
+
+    def test_add_and_undo_before_refreshing_needs_no_operation(self):
+        self.core.add_object("zCVob", "NEW", [1, 2, 3], visual="A.3DS")
+        self.core.undo()
+        self.assertEqual(self.refresh()["mode"], "none")
+        self.assertEqual(self.engine.synced, [])
+
+    def test_undo_of_a_synced_move_is_synced_back(self):
+        self.core.move_object("vob:1", [5, 0, 0], relative=True)
+        self.refresh()
+        self.core.undo()
+        self.assertEqual(self.refresh()["mode"], "live")
+        self.assertEqual(self.core.engine_object("vob:1")["engine"]["position"], [10.0, 0.0, 10.0])
+
+    def test_branching_history_is_followed_through_the_common_ancestor(self):
+        self.core.move_object("vob:1", [5, 0, 0], relative=True)
+        self.refresh()
+        self.core.undo()
+        self.core.move_object("vob:2", [0, 7, 0], relative=True)
+        sync = self.refresh()
+        self.assertEqual((sync["mode"], sync["operations"]), ("live", 2))
+
+    def test_waynet_change_reloads(self):
+        self.core.add_waypoint("WP_NEW", [1, 1, 1])
+        sync = self.refresh()
+        self.assertEqual(sync["mode"], "full")
+        self.assertEqual(self.engine.opens, self.opens + 1)
+
+    def test_property_change_reloads(self):
+        self.core.set_property("vob:2", "range", 500)
+        self.assertEqual(self.refresh()["mode"], "full")
+
+    def test_adding_a_class_that_cannot_be_synced_reloads(self):
+        self.core.add_object("zCVobLight", "LAMP", [1, 2, 3])
+        self.assertEqual(self.refresh()["mode"], "full")
+
+    def test_engine_refusal_falls_back_to_a_reload(self):
+        self.engine.refuse_sync = True
+        self.core.move_object("vob:1", [5, 0, 0], relative=True)
+        sync = self.refresh()
+        self.assertEqual(sync["mode"], "full")
+        self.assertIn("odmówił", sync["reason"])
+
+    def test_engine_state_that_does_not_match_the_data_falls_back_to_a_reload(self):
+        self.engine.wrong_sync_result = True
+        self.core.move_object("vob:1", [5, 0, 0], relative=True)
+        sync = self.refresh()
+        self.assertEqual(sync["mode"], "full")
+        self.assertIn("inaczej niż dane", sync["reason"])
+
+    def test_full_can_be_forced(self):
+        self.core.move_object("vob:1", [5, 0, 0], relative=True)
+        self.assertEqual(self.core.refresh_preview(full=True)["sync"]["mode"], "full")
+
+    def test_dead_engine_reloads(self):
+        self.core.move_object("vob:1", [5, 0, 0], relative=True)
+        self.engine.stop()
+        self.assertEqual(self.refresh()["mode"], "full")
+
+
+class HistoryTree(unittest.TestCase):
+    def test_union_of_both_sides(self):
+        h = livesync.History()
+        h.record(2, 1, {"a"})
+        h.record(3, 2, {"b"})
+        h.record(4, 2, {"c"})
+        self.assertEqual(h.touched_between(3, 4), {"b", "c"})
+        self.assertEqual(h.touched_between(1, 3), {"a", "b"})
+        self.assertEqual(h.touched_between(3, 3), set())
+
+    def test_unknown_change_on_the_path_refuses(self):
+        h = livesync.History()
+        h.record(2, 1, None)
+        with self.assertRaises(livesync.NeedsReload):
+            h.touched_between(1, 2)
+
+    def test_unrelated_revisions_refuse(self):
+        with self.assertRaises(livesync.NeedsReload):
+            livesync.History().touched_between(1, 9)
+
+
+class Spatial(unittest.TestCase):
+    camera = spatial.Camera.from_view([0, 0, 0], [0, 0, 1], 90.0, 60.0, 800, 600)
+
+    def assertVector(self, actual, expected, places=5):
+        for a, e in zip(actual, expected):
+            self.assertAlmostEqual(a, e, places=places)
+
+    def test_basis_is_left_handed_with_y_up(self):
+        self.assertVector(self.camera.right, [1, 0, 0])
+        self.assertVector(self.camera.up, [0, 1, 0])
+
+    def test_centre_ray_is_the_view_direction(self):
+        self.assertVector(self.camera.ray(400, 300), [0, 0, 1])
+
+    def test_project_inverts_ray(self):
+        camera = spatial.Camera.from_view([100, 50, -30], [0.4, -0.3, 0.87], 99.8, 67.5, 1600, 900)
+        for px, py in ((0, 0), (123, 456), (800, 450), (1599, 899)):
+            point = [c + d * 777.0 for c, d in zip(camera.position, camera.ray(px, py))]
+            x, y, _ = camera.project(point)
+            self.assertAlmostEqual(x, px, places=3)
+            self.assertAlmostEqual(y, py, places=3)
+
+    def test_point_behind_the_camera(self):
+        self.assertIsNone(self.camera.project([0, 0, -10]))
+
+    def test_looking_straight_down_still_has_a_basis(self):
+        camera = spatial.Camera.from_view([0, 100, 0], [0, -1, 0], 90, 60, 100, 100)
+        self.assertAlmostEqual(math.hypot(*camera.right), 1.0, places=5)
+
+    def test_yaw_matrix_matches_rotate_object(self):
+        m = spatial.yaw_matrix(40)
+        self.assertVector(m, [0.76604, 0, 0.64279, 0, 1, 0, -0.64279, 0, 0.76604], places=4)
+        self.assertAlmostEqual(spatial.yaw_of(m[2::3]), 40.0, places=3)
+
+    def box(self, yaw, position=(0, 0, 0)):
+        m = spatial.yaw_matrix(yaw)
+        return spatial.box_corners(list(position), m[0::3], m[1::3], m[2::3], [-100, 0, -20], [100, 80, 20])
+
+    def test_overlap_of_touching_and_separate_boxes(self):
+        self.assertEqual(spatial.footprint_overlap(self.box(0), [150, 0, -20], [250, 80, 20]), 0.0)
+        self.assertAlmostEqual(spatial.footprint_overlap(self.box(0), [90, 0, -20], [250, 80, 20]), 10.0, places=3)
+
+    def test_overlap_respects_rotation(self):
+        obstacle = ([-10, 0, 60], [10, 80, 90])
+        self.assertEqual(spatial.footprint_overlap(self.box(0), *obstacle), 0.0)
+        self.assertGreater(spatial.footprint_overlap(self.box(90), *obstacle), 0.0)
+
+    def test_no_overlap_above(self):
+        self.assertEqual(spatial.footprint_overlap(self.box(0), [-10, 200, -10], [10, 300, 10]), 0.0)
+
+    def test_framing_distance_grows_with_size(self):
+        self.assertGreater(spatial.framing_distance(500, 90, 60), spatial.framing_distance(100, 90, 60))
+
+
+class PerceptionTools(CoreTestCase):
+    def setUp(self):
+        super().setUp()
+        self.core.refresh_preview()
+        self.core.set_camera([10, 0, -500], [10, 0, 10])
+
+    def sample(self, px, py, cls="", name="", position=(0, 0, 0), distance=100.0):
+        return {"px": px, "py": py, "hit": True, "class": cls, "name": name, "vob_position": position, "point": (0, 0, 0), "distance": distance}
+
+    def test_observe_groups_samples_by_object_and_resolves_ids(self):
+        bush = dict(cls="zCVob", name="BUSH", position=(10.0, 0.0, 10.0))
+        self.engine.samples = [self.sample(10, 10, **bush), self.sample(30, 40, distance=80.0, **bush), self.sample(50, 50),
+                               {"px": 60, "py": 5, "hit": False}, self.sample(70, 70, cls="oCNpc", name="HERO", position=(9.0, 9.0, 9.0))]
+        seen = self.core.observe(columns=5, rows=1)
+        self.assertEqual(seen["share"], {"objects": 0.6, "world_geometry": 0.2, "no_hit": 0.2})
+        first = seen["objects"][0]
+        self.assertEqual((first["id"], first["samples"], first["bbox_px"], first["distance"]), ("vob:1", 2, [10, 10, 30, 40], 80.0))
+        self.assertEqual(seen["objects_without_id"], 1)
+        self.assertEqual(seen["camera"]["fov_x"], 90.0)
+        self.assertTrue(seen["current"])
+
+    def test_observe_needs_a_preview(self):
+        self.core.close_world(discard=True)
+        self.assertCode("no_world", self.core.observe)
+
+    def test_project_points(self):
+        out = self.core.project_points([[10, 0, 10], [10, 0, -900]])["points"]
+        self.assertEqual(out[0]["pixel"], [200.0, 150.0])
+        self.assertTrue(out[0]["in_frame"])
+        self.assertFalse(out[1]["in_front"])
+
+    def test_measure_object(self):
+        measured = self.core.measure_object("vob:1")
+        self.assertEqual(measured["size"], [20.0, 20.0, 20.0])
+        self.assertEqual(measured["world_bounds"], {"min": [0.0, -10.0, 0.0], "max": [20.0, 10.0, 20.0]})
+
+    def test_measure_unknown_object(self):
+        self.assertCode("not_addressable", self.core.measure_object, "vob:999")
+
+    def test_frame_view_needs_exactly_one_kind_of_target(self):
+        self.assertCode("invalid_params", self.core.frame_view)
+        self.assertCode("invalid_params", self.core.frame_view, ids=["vob:1"], box_min=[0, 0, 0], box_max=[1, 1, 1])
+
+    def test_frame_view_picks_a_direction_that_sees_the_target(self):
+        calls = {"n": 0}
+
+        def scan(columns, rows):
+            calls["n"] += 1
+            if calls["n"] == 3:
+                return [self.sample(1, 1, cls="zCVob", name="BUSH", position=(10.0, 0.0, 10.0))] * 10
+            return [self.sample(1, 1)] * 10
+
+        with mock.patch.object(self.engine, "scan", scan):
+            framed = self.core.frame_view(ids=["vob:1"], azimuths=4)
+        self.assertEqual((framed["azimuth"], framed["score"]), (180.0, 1.0))
+        self.assertTrue(framed["unobstructed"])
+
+    def test_evaluate_placement_snaps_to_the_ground_and_reports_overlaps(self):
+        report = self.core.evaluate_placement("BOX.3DS", [10, 300, 10])
+        self.assertEqual(report["position"], [10, 10.0, 10])
+        self.assertEqual(report["ground"]["height"], 0.0)
+        self.assertIn("object_overlap", [i["code"] for i in report["issues"]])
+        self.assertEqual(report["collisions"][0]["id"], "vob:1")
+        self.assertFalse(report["ok"])
+
+    def test_evaluate_placement_can_ignore_the_object_being_moved(self):
+        report = self.core.evaluate_placement("BOX.3DS", [10, 300, 10], ignore_ids=["vob:1"])
+        self.assertTrue(report["ok"], report["issues"])
+
+    def test_model_probe_leaves_nothing_behind(self):
+        self.engine.synced.clear()
+        self.core.evaluate_placement("BOX.3DS", [5000, 300, 5000])
+        kinds = [k for k in self.engine.synced if k in ("A", "D")]
+        self.assertEqual(kinds, ["A", "D"])
 
 
 class Stdio(CoreTestCase):

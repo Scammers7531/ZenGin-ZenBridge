@@ -370,8 +370,9 @@ def main():
         time.sleep(1.0)
         left = [pid for pid in pids if pid and process_exists(pid)]
         run.check("no_processes_left", not left, f"checked={pids} left={left}")
-        live = ROOT / "sandbox/native-regression/game/_work/Data/Worlds/ZB_LIVE.ZEN"
-        run.check("preview_file_removed_from_game", not live.exists())
+        worlds = ROOT / "sandbox/native-regression/game/_work/Data/Worlds"
+        left_files = [p.name for p in worlds.glob("ZB_LIVE*.ZEN")]
+        run.check("preview_file_removed_from_game", not left_files, str(left_files))
     except Exception as e:
         error = f"{type(e).__name__}: {e}"
         run.check("scenario_completed", False, error)

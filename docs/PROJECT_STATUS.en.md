@@ -6,6 +6,12 @@
 
 Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running engine or real data, with procedure), **static check** (code, build, validator), **hypothesis**.
 
+## State as of 2026-12-16 (agent API stage)
+
+- **Confirmed in the game** (copy of Khorinis, `scripts/app/scenario_agent.py`): a frame with camera, revision and object identifiers; pixel ↔ point mapping at four cameras and at 1600×900, 1280×720 and 1024×768; telling a visible object from an occluded and an out-of-frame one; automatic framing; model preview; placement evaluation and automatic placement of five objects on the ground; syncing simple changes without reloading the world; simulation commands. Measurements in [CHANGELOG.en.md](../CHANGELOG.en.md).
+- **Static check:** every offline-backend and plugin command is either exposed or excluded with a reason (`src/app/zenbridge/catalog.py`, tests in `tests/app/`, also in CI).
+- **Open for later stages:** geometry compilation and portals, preserving unknown fields, distribution, an independent modding test by another agent.
+
 ## State as of 2026-12-16 (integration stage)
 
 - **Confirmed:** ZenBridge runs as one program ([APP.en.md](APP.en.md)). The full agent scenario in Gothic II on a copy of Khorinis (open, preview, object and WayNet editing, undo/redo, save, reopen, backend and engine crash, shutdown) passes: `scripts/app/scenario.py`, 54/54. The GUI was checked by hand in a browser, including selecting an object by clicking the frame.

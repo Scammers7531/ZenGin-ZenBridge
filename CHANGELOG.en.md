@@ -6,6 +6,25 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-16 — agent API: complete command catalogue, world perception, live sync
+- **API:** 157 commands behind one interface, discovered through `describe` (groups, one group, one command). Every `zenbridge-offline` and plugin command is either exposed or excluded with a reason (`src/app/zenbridge/catalog.py`); tests enforce this. Exports are confined to the program's work directory, and compound operations are one revision and one `undo` step.
+- **Perception:** `observe` (frame + camera + revision + objects with identifiers), `pick` and `project_points`, `object_visibility` (from pixels), `frame_view`, `preview_model`, `evaluate_placement`, `measure_object`, `set_resolution`. New plugin commands: `scan`, `vob_sync`.
+- **Sync:** moves, rotations, deletions and adding a `zCVob` go into the running world without reloading the ZEN, checked by reading back from the engine; other changes still take the full path.
+- **Save:** the world fingerprint used for verification no longer decodes lightmaps (it hashes their raw bytes) and is computed in parallel with the verification in the child process. The scope of the verification is unchanged.
+- **Measurements** (`scripts/app/benchmark.py`, Khorinis, same machine, single runs, baseline: `5680206`):
+
+| Operation | Before | After |
+|---|---|---|
+| Preview refresh after moving an object (mean of 3) | 24.2 s | 0.21 s |
+| Disk writes for such a refresh | full ZEN export (same path as a full reload: 83 MB) | 0 MB |
+| Full preview reload | 24.2 s | 22.3 s |
+| Verified world save | 79.6 s | 30.3 s |
+| First preview (including game start) | 43.3 s | 42.2 s |
+| Peak memory of the offline backend (working / after save) | 258 / 334 MB | 258 / 334 MB |
+| Game starts over the whole cycle | 1 | 1 |
+
+- **Verification in Gothic II** (copy of Khorinis, `scripts/app/scenario_agent.py`): 68/68 checks. Pixel → point → pixel mapping: median 0.00 px at 1600×900 (48 points, 4 cameras, p95 0.01 px), 1280×720 and 1024×768 (24 points and 2 cameras each). Object behind an obstacle: 0 visible pixels (`occluded`), 5372 without it. Five barrels placed automatically: no overlaps, 0.0 gap to the ground.
+
 ### 2026-12-16 — integration: one ZenBridge program
 - New program `zenbridge.cmd` (`src/app/zenbridge/`, Python 3, standard library only): a browser GUI and the same command interface over HTTP and stdio. It starts and stops `zenbridge-offline` and Gothic II with the plugin by itself. Description: [docs/APP.en.md](docs/APP.en.md).
 - Preview: the current revision is exported (`export_preview`, a new offline-backend command) and loaded into the running game without a restart. `status` says whether the preview is current.

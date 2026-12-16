@@ -5,6 +5,7 @@ klatki. Gra jest przypięta do obiektu zadania Windows, więc kończy się razem
 """
 import ctypes
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -13,10 +14,12 @@ from pathlib import Path
 
 from .binding import parse_dump
 from .errors import EngineLost, ZbError
-from .imaging import tga_to_png
+from .imaging import bgra_to_tga, tga_to_bgra, tga_to_png
+from .spatial import Camera
 from .offline_backend import zenbridge_client
 
-LIVE_WORLD = "ZB_LIVE.ZEN"
+# Dwie nazwy używane na zmianę: silnik potrafi trzymać otwarty plik wczytanego świata, więc nowy nigdy go nie nadpisuje.
+LIVE_WORLDS = ("ZB_LIVE.ZEN", "ZB_LIVE2.ZEN")
 _SHOT_NAME = "zenbridge-app.tga"
 
 
@@ -91,8 +94,10 @@ class EngineBackend:
         self._job = None
         self._stop_watcher = None
         self._world_loaded = False
+        self._slot = 0
         self.dialogs_closed = 0
         self.starts = 0
+        self.resolution = None  # (szerokość, wysokość) albo None = ustawienie kopii testowej
 
     @property
     def running(self):
@@ -121,11 +126,50 @@ class EngineBackend:
         elif not target.is_file():
             raise ZbError("plugin_missing", "nie znaleziono ZenBridgeNative.dll; zbuduj wtyczkę albo ustaw ZENBRIDGE_PLUGIN_DLL", {"path": str(self.plugin_dll)})
 
+    # Rozdzielczość klatki to tryb wideo z Gothic.ini. Gothic.ini jest kopiowany przed każdym uruchomieniem i przywracany
+    # po zakończeniu gry: program zmienia w nim rozdzielczość, a sama gra też go przepisuje.
+    def _ini_paths(self):
+        ini = self.system / "Gothic.ini"
+        return ini, ini.with_name("Gothic.ini.zenbridge-backup")
+
+    def _restore_ini(self):
+        ini, backup = self._ini_paths()
+        if backup.is_file():
+            os.replace(backup, ini)
+
+    def _apply_resolution(self):
+        self._restore_ini()  # pozostałość po przerwanym przebiegu
+        ini, backup = self._ini_paths()
+        if not ini.is_file():
+            return
+        original = ini.read_bytes()
+        if self.resolution is None:
+            backup.write_bytes(original)
+            return
+        text = original.decode("latin-1")
+        for key, value in (("zVidResFullscreenX", self.resolution[0]), ("zVidResFullscreenY", self.resolution[1])):
+            text, found = re.subn(rf"(?mi)^({key}=)[^\r\n]*", rf"\g<1>{value}", text)
+            if not found:
+                raise ZbError("engine_config", f"w Gothic.ini kopii testowej nie ma klucza {key}")
+        backup.write_bytes(original)
+        ini.write_bytes(text.encode("latin-1"))
+
     def _remove(self, path):
         try:
             os.remove(path)
         except FileNotFoundError:
             pass
+
+    def _remove_after_exit(self, path, timeout=10.0):
+        """Po zabiciu gry Windows (albo antywirus) potrafi jeszcze chwilę trzymać jej pliki."""
+        deadline = time.time() + timeout
+        while True:
+            try:
+                return self._remove(path)
+            except PermissionError:
+                if time.time() > deadline:
+                    return  # zostanie nadpisany albo usunięty przy następnym uruchomieniu
+                time.sleep(0.25)
 
     def start(self):
         if self.running:
@@ -133,6 +177,7 @@ class EngineBackend:
         self.stop()
         self._check_installation()
         self._install_plugin()
+        self._apply_resolution()
         for name in ("zenbridge-command.txt", "zenbridge-response.json"):
             self._remove(self.system / name)
         self._process = subprocess.Popen([str(self.system / "Gothic2.exe"), "-zwindow"], cwd=str(self.system))
@@ -174,10 +219,13 @@ class EngineBackend:
             if process.poll() is None:
                 process.kill()
             process.wait(timeout=15)
-            for name in ("zenbridge-command.txt", "zenbridge-response.json"):
+            self._restore_ini()
+            for name in ("zenbridge-command.txt", "zenbridge-response.json", "zenbridge-patch.tsv",
+                         "zenbridge-patch-result.tsv", "zenbridge-scan.tsv"):
                 self._remove(self.system / name)
-            self._remove(self.game_dir / "_work" / "Data" / "Worlds" / LIVE_WORLD)
-            self._remove(self.system / "zenbridge-shots" / _SHOT_NAME)
+            for name in LIVE_WORLDS:
+                self._remove_after_exit(self.game_dir / "_work" / "Data" / "Worlds" / name)
+            self._remove_after_exit(self.system / "zenbridge-shots" / _SHOT_NAME)
         self._job = None
         self._world_loaded = False
 
@@ -214,15 +262,30 @@ class EngineBackend:
     def open_world(self, zen_path):
         """Wczytuje plik jako świat podglądu. Plik jest przenoszony do katalogu światów kopii testowej."""
         self.start()
-        target = self.game_dir / "_work" / "Data" / "Worlds" / LIVE_WORLD
-        target.parent.mkdir(parents=True, exist_ok=True)
-        self._remove(target)
+        folder = self.game_dir / "_work" / "Data" / "Worlds"
+        folder.mkdir(parents=True, exist_ok=True)
+        if self._world_loaded:
+            self._slot = 1 - self._slot
+        name = LIVE_WORLDS[self._slot]
+        target = folder / name
+        for attempt in range(20):
+            try:
+                self._remove(target)
+                break
+            except PermissionError:
+                if attempt == 19:
+                    raise ZbError("engine_file_busy", "plik podglądu jest trzymany przez inny proces", {"path": str(target)})
+                time.sleep(0.5)
         shutil.move(str(zen_path), str(target))
         first = not self._world_loaded
-        result = self._call("open", name=LIVE_WORLD)
+        result = self._call("open", name=name)
         loaded = str(result.get("loaded_world", "")).upper()
-        if loaded != LIVE_WORLD[:-4]:
+        if loaded != name[:-4]:
             raise ZbError("engine_open_failed", "silnik nie wczytał świata podglądu", {"loaded_world": loaded})
+        try:  # poprzedni plik nie jest już potrzebny; jeśli gra go jeszcze trzyma, zniknie przy następnej okazji
+            self._remove(folder / LIVE_WORLDS[1 - self._slot])
+        except PermissionError:
+            pass
         if first:
             self._call("suppress_menu", mode="on")
             self._call("screen_clear")
@@ -243,6 +306,73 @@ class EngineBackend:
         self._require_world()
         self._call("shot", file=_SHOT_NAME)
         return tga_to_png((self.system / "zenbridge-shots" / _SHOT_NAME).read_bytes())
+
+    def frame(self):
+        """Surowa klatka: (szerokość, wysokość, piksele BGRA)."""
+        self._require_world()
+        self._call("shot", file=_SHOT_NAME)
+        return tga_to_bgra((self.system / "zenbridge-shots" / _SHOT_NAME).read_bytes())
+
+    @staticmethod
+    def frame_as_tga(frame):
+        return bgra_to_tga(*frame)
+
+    def settle(self):
+        """Daje silnikowi chwilę na narysowanie klatek po zmianie kamery albo widoczności."""
+        time.sleep(0.35)
+
+    def camera(self):
+        self._require_world()
+        info = self._call("cam_info")
+        return Camera.from_view(info["pos"], info["at"], info["fov_x"], info["fov_y"], info["vp"]["xdim"], info["vp"]["ydim"])
+
+    def scan(self, columns, rows):
+        self._require_world()
+        self._call("scan", args=[int(columns), int(rows)])
+        path = self.system / "zenbridge-scan.tsv"
+        samples = []
+        for line in path.read_bytes().decode("cp1250", errors="replace").splitlines():
+            f = line.split("\t")
+            if len(f) == 3:
+                samples.append({"px": int(f[0]), "py": int(f[1]), "hit": False})
+            elif len(f) == 15:
+                samples.append({"px": int(f[0]), "py": int(f[1]), "hit": True, "class": f[3], "name": f[4],
+                                "vob_position": (float(f[5]), float(f[6]), float(f[7])),
+                                "point": (float(f[8]), float(f[9]), float(f[10])), "distance": float(f[14])})
+        self._remove(path)
+        return samples
+
+    def sync(self, operations):
+        """Stosuje operacje vob_sync w wczytanym świecie. Zwraca stan każdego obiektu odczytany z silnika."""
+        self._require_world()
+        lines = []
+        for op in operations:
+            fields = [format(v, ".6f") if isinstance(v, float) else str(v) for v in op]
+            if any(c in f for f in fields for c in "\t\r\n"):
+                raise ZbError("invalid_params", "nazwa obiektu albo modelu zawiera znak sterujący")
+            lines.append("\t".join(fields))
+        try:
+            payload = ("\n".join(lines) + "\n").encode("cp1250")
+        except UnicodeEncodeError:
+            raise ZbError("invalid_params", "nazwa obiektu albo modelu zawiera znaki spoza kodowania silnika (CP1250)")
+        (self.system / "zenbridge-patch.tsv").write_bytes(payload)
+        self._call("vob_sync")
+        path = self.system / "zenbridge-patch-result.tsv"
+        out = []
+        for line in path.read_bytes().decode("ascii").splitlines():
+            f = line.split("\t")
+            n = [float(x) for x in f[1:]]
+            out.append({"op": f[0], "position": n[0:3], "right": n[3:6], "up": n[6:9], "at": n[9:12],
+                        "local_min": n[12:15], "local_max": n[15:18]})
+        return out
+
+    def runtime(self, command, args):
+        """Polecenie symulacji (triggery, movery, dźwięki, ...) w wczytanym świecie."""
+        self._require_world()
+        for value in args:
+            if isinstance(value, str) and (not value or any(c.isspace() for c in value)):
+                raise ZbError("invalid_params", "argument polecenia silnika nie może być pusty ani zawierać spacji", {"value": value})
+        return self._call(command, args=list(args))
 
     def pick(self, x, y):
         self._require_world()

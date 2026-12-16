@@ -5,6 +5,26 @@ import zlib
 from .errors import ZbError
 
 
+def tga_to_bgra(data):
+    """Zwraca (szerokość, wysokość, piksele BGRA od górnego wiersza) z klatki wtyczki."""
+    if len(data) < 18 or data[2] != 2 or data[16] != 32 or not data[17] & 0x20:
+        raise ZbError("invalid_image", "oczekiwano nieskompresowanej klatki TGA 32 bity z początkiem u góry")
+    width, height = data[12] | data[13] << 8, data[14] | data[15] << 8
+    start = 18 + data[0]
+    pixels = data[start:start + width * height * 4]
+    if width == 0 or height == 0 or len(pixels) != width * height * 4:
+        raise ZbError("invalid_image", "plik TGA jest obcięty")
+    return width, height, bytes(pixels)
+
+
+def bgra_to_tga(width, height, pixels):
+    header = bytearray(18)
+    header[2] = 2
+    header[12], header[13], header[14], header[15] = width & 255, width >> 8, height & 255, height >> 8
+    header[16], header[17] = 32, 0x28
+    return bytes(header) + pixels
+
+
 def tga_to_png(data):
     """Zwraca (png_bytes, szerokość, wysokość)."""
     if len(data) < 18:

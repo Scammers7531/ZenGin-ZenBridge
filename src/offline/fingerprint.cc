@@ -153,9 +153,17 @@ json world_fingerprint(const zenkit::World& world) {
 			if (b < a) std::swap(a, b);
 			edges.push_back(json::array({a, b}));
 		}
-		auto by_first = [](const json& x, const json& y) { return x.dump() < y.dump(); };
-		std::sort(waypoints.begin(), waypoints.end(), by_first);
-		std::sort(edges.begin(), edges.end(), by_first);
+		// Klucz sortowania (tekst JSON) liczymy raz na element, a nie przy każdym porównaniu.
+		auto sort_by_text = [](json& list) {
+			std::vector<std::pair<std::string, json>> keyed;
+			keyed.reserve(list.size());
+			for (auto& item : list) keyed.emplace_back(item.dump(), std::move(item));
+			std::sort(keyed.begin(), keyed.end(), [](auto const& x, auto const& y) { return x.first < y.first; });
+			list = json::array();
+			for (auto& kv : keyed) list.push_back(std::move(kv.second));
+		};
+		sort_by_text(waypoints);
+		sort_by_text(edges);
 	}
 
 	json materials = json::array();
@@ -236,8 +244,13 @@ json world_fingerprint(const zenkit::World& world) {
 		for (auto const& l : m.lightmaps) {
 			lm.pod(l.normals[0]); lm.pod(l.normals[1]); lm.pod(l.origin);
 			if (l.image) {
+				// Skrót surowych bajtów wszystkich poziomów mipmap: dokładniejszy niż skrót obrazu po dekodowaniu DXT
+				// i bez kosztu dekodowania (na NEWWORLD dekodowanie zajmowało 21 z 28 s odcisku).
 				lm.pod(l.image->width()); lm.pod(l.image->height());
-				try { auto px = l.image->as_rgba8(0); lm.vec(px); } catch (std::exception const&) { lm.pod(0xDEADu); }
+				lm.pod(static_cast<std::uint32_t>(l.image->format()));
+				const std::uint32_t levels = l.image->mipmaps();
+				lm.pod(levels);
+				for (std::uint32_t level = 0; level < levels; ++level) lm.vec(l.image->data(level));
 			} else {
 				lm.pod(0u);
 			}

@@ -1,19 +1,32 @@
-"""Jednolity interfejs poleceń ZenBridge. Ten sam rejestr obsługuje HTTP, stdio i GUI."""
+"""Jednolity interfejs poleceń ZenBridge. Ten sam rejestr obsługuje HTTP, stdio i podgląd diagnostyczny.
+
+Rejestr składa się z trzech źródeł:
+  * polecenia ZenBridge (sesja, edycja, podgląd, percepcja) - zdefiniowane tutaj, implementowane w Core;
+  * polecenia backendu offline - schematy pochodzą z katalogu zenbridge-offline, klasyfikacja z catalog.py;
+  * polecenia symulacji w silniku - z catalog.ENGINE.
+"""
 import numbers
 
+from . import catalog as backends
 from .errors import ZbError
 
 
-def _vec3(value):
-    return isinstance(value, (list, tuple)) and len(value) == 3 and all(isinstance(x, numbers.Real) and not isinstance(x, bool) for x in value)
+def _is_number(x):
+    return isinstance(x, numbers.Real) and not isinstance(x, bool)
+
+
+def _vector(length):
+    return lambda v: isinstance(v, (list, tuple)) and len(v) == length and all(_is_number(x) for x in v)
 
 
 _TYPES = {
     "string": lambda v: isinstance(v, str),
     "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
-    "number": lambda v: isinstance(v, numbers.Real) and not isinstance(v, bool),
+    "number": _is_number,
     "boolean": lambda v: isinstance(v, bool),
-    "vec3": _vec3,
+    "vec3": _vector(3),
+    "mat9": _vector(9),
+    "array": lambda v: isinstance(v, (list, tuple)),
     "object": lambda v: isinstance(v, dict),
     "any": lambda v: True,
 }
@@ -29,70 +42,194 @@ def _opt(kind, text):
 
 ID = _req("string", "identyfikator obiektu, np. vob:12")
 
-# nazwa polecenia -> (opis, parametry). Każde polecenie jest metodą klasy Core o tej samej nazwie.
-COMMANDS = {
-    "status": ("Stan programu: otwarty świat, rewizja, aktualność podglądu, backendy.", {}),
-    "open_world": ("Otwiera kopię roboczą świata ZEN. Plik źródłowy nie jest zmieniany.",
-                   {"path": _req("string", "ścieżka do pliku .ZEN"), "discard": _opt("boolean", "porzuć niezapisane zmiany otwartego świata")}),
-    "close_world": ("Zamyka otwarty świat.", {"discard": _opt("boolean", "porzuć niezapisane zmiany")}),
-    "save_world": ("Zapisuje świat do nowego pliku z weryfikacją i kopią zapasową. Zeruje historię cofania.",
-                   {"name": _req("string", "nazwa zapisu bez rozszerzenia; plik powstaje w katalogu saves")}),
-    "undo": ("Cofa ostatnią zmianę.", {}),
-    "redo": ("Ponawia cofniętą zmianę.", {}),
-    "find_objects": ("Wyszukuje obiekty po fragmencie nazwy, typie lub wizualizacji.",
-                     {"name_contains": _opt("string", "fragment nazwy"), "type": _opt("string", "dokładny typ, np. zCVobLight"),
-                      "visual_contains": _opt("string", "fragment nazwy wizualizacji"),
-                      "limit": _opt("integer", "maks. 1000, domyślnie 100"), "offset": _opt("integer", "stronicowanie")}),
-    "list_children": ("Obiekty główne świata albo bezpośrednie dzieci wskazanego obiektu.", {"id": _opt("string", "rodzic; brak = korzenie")}),
-    "get_object": ("Pełny opis obiektu: pozycja, obrót, flagi, właściwości klasy.", {"id": ID}),
-    "list_properties": ("Edytowalne właściwości klasy obiektu.", {"id": ID}),
-    "add_object": ("Dodaje obiekt.",
-                   {"type": _req("string", "klasa, np. zCVob"), "name": _req("string", "nazwa obiektu"), "position": _req("vec3", "pozycja [x,y,z]"),
-                    "visual": _opt("string", "model, np. NW_NATURE_BUSH_300P.3DS"), "parent_id": _opt("string", "rodzic w hierarchii"),
-                    "properties": _opt("object", "właściwości klasy")}),
-    "move_object": ("Przesuwa obiekt.",
-                    {"id": ID, "position": _req("vec3", "pozycja albo wektor przesunięcia"), "relative": _opt("boolean", "traktuj position jako przesunięcie"),
-                     "with_children": _opt("boolean", "przesuń też potomków")}),
-    "rotate_object": ("Obraca obiekt wokół osi świata.", {"id": ID, "axis": _req("vec3", "oś obrotu"), "degrees": _req("number", "kąt w stopniach")}),
-    "delete_object": ("Usuwa obiekt.", {"id": ID, "recursive": _opt("boolean", "usuń także potomków")}),
-    "set_property": ("Ustawia pole obiektu (name, visual, show_visual, ... albo właściwość klasy).",
-                     {"id": ID, "field": _req("string", "nazwa pola"), "value": _req("any", "nowa wartość")}),
-    "list_waypoints": ("Punkty WayNet.", {"name_contains": _opt("string", "fragment nazwy"), "limit": _opt("integer", "domyślnie 200")}),
-    "get_waypoint": ("Punkt WayNet z listą sąsiadów.", {"name": _req("string", "nazwa punktu")}),
-    "add_waypoint": ("Dodaje punkt WayNet.", {"name": _req("string", "unikalna nazwa"), "position": _req("vec3", "pozycja"), "direction": _opt("vec3", "kierunek")}),
-    "set_waypoint": ("Zmienia pole punktu WayNet (name, position, direction, water_depth, under_water, in_main_list).",
-                     {"name": _req("string", "nazwa punktu"), "field": _req("string", "pole"), "value": _req("any", "nowa wartość")}),
-    "remove_waypoint": ("Usuwa punkt WayNet razem z jego połączeniami.", {"name": _req("string", "nazwa punktu")}),
-    "connect_waypoints": ("Łączy dwa punkty WayNet.", {"a": _req("string", "pierwszy punkt"), "b": _req("string", "drugi punkt")}),
-    "disconnect_waypoints": ("Rozłącza dwa punkty WayNet.", {"a": _req("string", "pierwszy punkt"), "b": _req("string", "drugi punkt")}),
-    "refresh_preview": ("Wczytuje bieżącą rewizję świata do silnika Gothic II (uruchamia go w razie potrzeby).", {}),
-    "set_camera": ("Ustawia kamerę podglądu.", {"position": _req("vec3", "pozycja kamery"), "target": _req("vec3", "punkt, na który kamera patrzy")}),
-    "move_camera": ("Porusza kamerą względem bieżącego widoku. Wszystkie parametry są opcjonalne i domyślnie równe 0.",
-                    {"forward": _opt("number", "naprzód w poziomie (ujemne: wstecz), jednostki świata"), "right": _opt("number", "w prawo (ujemne: w lewo)"),
-                     "up": _opt("number", "w górę (ujemne: w dół)"), "turn": _opt("number", "obrót w prawo w stopniach (ujemne: w lewo)"),
-                     "tilt": _opt("number", "pochylenie w górę w stopniach (ujemne: w dół)")}),
-    "focus_object": ("Ustawia kamerę tak, aby patrzyła na obiekt.",
-                     {"id": ID, "distance": _opt("number", "odległość; domyślnie z rozmiaru obiektu"), "azimuth": _opt("number", "stopnie, domyślnie 45"),
-                      "elevation": _opt("number", "stopnie, domyślnie 25")}),
-    "screenshot": ("Zapisuje klatkę z silnika jako PNG i podaje, czy przedstawia bieżącą rewizję.", {"name": _opt("string", "nazwa pliku bez rozszerzenia")}),
-    "pick": ("Obiekt widoczny w silniku pod pikselem klatki, z identyfikatorem offline, jeśli da się go wskazać jednoznacznie.",
-             {"x": _req("integer", "kolumna piksela"), "y": _req("integer", "wiersz piksela")}),
-    "engine_object": ("Jak silnik widzi obiekt o danym identyfikatorze (klasa, pozycja, orientacja).", {"id": ID}),
-    "engine_find": ("Obiekty o podanej nazwie w świecie wczytanym w silniku (stan z ostatniego refresh_preview).", {"name": _req("string", "nazwa obiektu")}),
-    "engine_waypoint": ("Jak silnik widzi punkt WayNet (pozycja, sąsiedzi).", {"name": _req("string", "nazwa punktu")}),
-    "describe": ("Katalog poleceń z parametrami.", {}),
-    "shutdown": ("Kończy pracę: zamyka silnik, backend offline i program. Niezapisane zmiany przepadają.", {}),
+# Polecenia ZenBridge: grupa -> {nazwa: (opis, parametry)}. Każde jest metodą klasy Core o tej samej nazwie.
+ZENBRIDGE = {
+    "session": {
+        "status": ("Stan programu: otwarty świat, rewizja, aktualność podglądu, backendy.", {}),
+        "open_world": ("Otwiera kopię roboczą świata ZEN. Plik źródłowy nie jest zmieniany.",
+                       {"path": _req("string", "ścieżka do pliku .ZEN"), "discard": _opt("boolean", "porzuć niezapisane zmiany otwartego świata")}),
+        "close_world": ("Zamyka otwarty świat.", {"discard": _opt("boolean", "porzuć niezapisane zmiany")}),
+        "save_world": ("Zapisuje świat do nowego pliku z weryfikacją i kopią zapasową. Zeruje historię cofania.",
+                       {"name": _req("string", "nazwa zapisu bez rozszerzenia; plik powstaje w katalogu saves")}),
+        "undo": ("Cofa ostatnią zmianę.", {}),
+        "redo": ("Ponawia cofniętą zmianę.", {}),
+        "compare_with": ("Zestaw zmian między innym plikiem świata (baza) a bieżącą rewizją. Niczego nie zmienia.",
+                         {"path": _req("string", "plik .ZEN traktowany jako baza"), "include_waynet": _opt("boolean", "uwzględnij WayNet (domyślnie true)")}),
+        "describe": ("Katalog poleceń. Bez parametrów: wszystkie grupy z opisami. group: polecenia grupy z parametrami. command: jedno polecenie.",
+                     {"group": _opt("string", "nazwa grupy"), "command": _opt("string", "nazwa polecenia")}),
+        "shutdown": ("Kończy pracę: zamyka silnik, backend offline i program. Niezapisane zmiany przepadają.", {}),
+    },
+    "objects": {
+        "find_objects": ("Wyszukuje obiekty po fragmencie nazwy, typie lub wizualizacji. Wyszukiwanie przestrzenne: find_near, find_in_box.",
+                         {"name_contains": _opt("string", "fragment nazwy"), "type": _opt("string", "dokładny typ, np. zCVobLight"),
+                          "visual_contains": _opt("string", "fragment nazwy wizualizacji"),
+                          "limit": _opt("integer", "maks. 1000, domyślnie 100"), "offset": _opt("integer", "stronicowanie")}),
+        "list_children": ("Obiekty główne świata albo bezpośrednie dzieci wskazanego obiektu.", {"id": _opt("string", "rodzic; brak = korzenie")}),
+        "get_object": ("Pełny opis obiektu: pozycja, obrót, flagi, właściwości klasy.", {"id": ID}),
+        "list_properties": ("Edytowalne właściwości klasy obiektu.", {"id": ID}),
+        "add_object": ("Dodaje obiekt.",
+                       {"type": _req("string", "klasa, np. zCVob"), "name": _req("string", "nazwa obiektu"), "position": _req("vec3", "pozycja [x,y,z]"),
+                        "visual": _opt("string", "model, np. NW_HARBOUR_BARREL_01.3DS"), "parent_id": _opt("string", "rodzic w hierarchii"),
+                        "properties": _opt("object", "właściwości klasy"), "yaw": _opt("number", "obrót wokół pionu w stopniach"),
+                        "rotation": _opt("mat9", "pełna macierz obrotu 3x3 wierszami (zamiast yaw)")}),
+        "move_object": ("Przesuwa obiekt.",
+                        {"id": ID, "position": _req("vec3", "pozycja albo wektor przesunięcia"), "relative": _opt("boolean", "traktuj position jako przesunięcie"),
+                         "with_children": _opt("boolean", "przesuń też potomków")}),
+        "rotate_object": ("Obraca obiekt wokół osi świata.", {"id": ID, "axis": _req("vec3", "oś obrotu"), "degrees": _req("number", "kąt w stopniach")}),
+        "delete_object": ("Usuwa obiekt.", {"id": ID, "recursive": _opt("boolean", "usuń także potomków")}),
+        "set_property": ("Ustawia pole obiektu (name, visual, show_visual, ... albo właściwość klasy).",
+                         {"id": ID, "field": _req("string", "nazwa pola"), "value": _req("any", "nowa wartość")}),
+        "copy_from_world": ("Kopiuje obiekty z innego pliku świata do bieżącego. Jedna rewizja.",
+                            {"path": _req("string", "plik .ZEN ze źródłowymi obiektami"), "ids": _req("array", "identyfikatory obiektów w tamtym świecie"),
+                             "offset": _opt("vec3", "przesunięcie kopii"), "parent_id": _opt("string", "rodzic w bieżącym świecie")}),
+    },
+    "waynet_basic": {
+        "list_waypoints": ("Punkty WayNet.", {"name_contains": _opt("string", "fragment nazwy"), "limit": _opt("integer", "domyślnie 200")}),
+        "get_waypoint": ("Punkt WayNet z listą sąsiadów.", {"name": _req("string", "nazwa punktu")}),
+        "add_waypoint": ("Dodaje punkt WayNet.", {"name": _req("string", "unikalna nazwa"), "position": _req("vec3", "pozycja"), "direction": _opt("vec3", "kierunek")}),
+        "set_waypoint": ("Zmienia pole punktu WayNet (name, position, direction, water_depth, under_water, in_main_list).",
+                         {"name": _req("string", "nazwa punktu"), "field": _req("string", "pole"), "value": _req("any", "nowa wartość")}),
+        "remove_waypoint": ("Usuwa punkt WayNet razem z jego połączeniami.", {"name": _req("string", "nazwa punktu")}),
+        "connect_waypoints": ("Łączy dwa punkty WayNet.", {"a": _req("string", "pierwszy punkt"), "b": _req("string", "drugi punkt")}),
+        "disconnect_waypoints": ("Rozłącza dwa punkty WayNet.", {"a": _req("string", "pierwszy punkt"), "b": _req("string", "drugi punkt")}),
+    },
+    "preview": {
+        "refresh_preview": ("Doprowadza podgląd w silniku do bieżącej rewizji. Proste zmiany są nanoszone na żywo (ułamek sekundy), pozostałe przez pełne wczytanie świata. Uruchamia grę w razie potrzeby.",
+                            {"full": _opt("boolean", "wymuś pełne wczytanie świata")}),
+        "set_camera": ("Ustawia kamerę podglądu.", {"position": _req("vec3", "pozycja kamery"), "target": _req("vec3", "punkt, na który kamera patrzy")}),
+        "move_camera": ("Porusza kamerą względem bieżącego widoku. Wszystkie parametry są opcjonalne i domyślnie równe 0.",
+                        {"forward": _opt("number", "naprzód w poziomie (ujemne: wstecz), jednostki świata"), "right": _opt("number", "w prawo (ujemne: w lewo)"),
+                         "up": _opt("number", "w górę (ujemne: w dół)"), "turn": _opt("number", "obrót w prawo w stopniach (ujemne: w lewo)"),
+                         "tilt": _opt("number", "pochylenie w górę w stopniach (ujemne: w dół)")}),
+        "focus_object": ("Ustawia kamerę tak, aby patrzyła na obiekt, z zadanego kierunku. Bez szukania widoku: do tego jest frame_view.",
+                         {"id": ID, "distance": _opt("number", "odległość; domyślnie z rozmiaru obiektu"), "azimuth": _opt("number", "stopnie, domyślnie 45"),
+                          "elevation": _opt("number", "stopnie, domyślnie 25")}),
+        "screenshot": ("Zapisuje klatkę z silnika jako PNG i podaje, czy przedstawia bieżącą rewizję.", {"name": _opt("string", "nazwa pliku bez rozszerzenia")}),
+        "set_resolution": ("Zmienia rozdzielczość klatek. Kończy działającą grę; nowa rozdzielczość obowiązuje od następnego refresh_preview.",
+                           {"width": _req("integer", "szerokość w pikselach"), "height": _req("integer", "wysokość w pikselach")}),
+    },
+    "perception": {
+        "observe": ("Klatka z opisem: plik PNG, parametry kamery, rozdzielczość, rewizje oraz lista obiektów widocznych w kadrze z identyfikatorami, udziałem w kadrze, prostokątem w pikselach i odległością.",
+                    {"name": _opt("string", "nazwa pliku PNG bez rozszerzenia"), "columns": _opt("integer", "kolumny siatki próbek, domyślnie 96"),
+                     "rows": _opt("integer", "wiersze siatki próbek, domyślnie 54"), "max_objects": _opt("integer", "ile obiektów wypisać, domyślnie 60")}),
+        "pick": ("Co jest pod pikselem klatki: obiekt z identyfikatorem albo geometria świata z punktem, normalną i materiałem.",
+                 {"x": _req("integer", "kolumna piksela"), "y": _req("integer", "wiersz piksela, 0 u góry")}),
+        "project_points": ("Gdzie na klatce leżą podane punkty świata (odwrotność pick).", {"points": _req("array", "lista punktów [[x,y,z], ...]")}),
+        "object_visibility": ("Czy obiekt jest faktycznie widoczny z bieżącej kamery, czy zasłonięty albo poza kadrem. Mierzone na pikselach: klatka z obiektem i bez niego.", {"id": ID}),
+        "measure_object": ("Rozmiar, orientacja i bryła obiektu odczytane z silnika.", {"id": ID}),
+        "frame_view": ("Automatyczny kadr na obiekty albo obszar: próbuje kilku kierunków i wybiera ten, w którym cel jest najmniej zasłonięty. Ustawia kamerę.",
+                       {"ids": _opt("array", "identyfikatory obiektów"), "box_min": _opt("vec3", "albo obszar: narożnik minimalny"), "box_max": _opt("vec3", "albo obszar: narożnik maksymalny"),
+                        "azimuths": _opt("integer", "liczba kierunków do sprawdzenia, domyślnie 8")}),
+        "preview_model": ("Renderuje model w silniku bez dodawania go do świata; zwraca PNG i rozmiary modelu.",
+                          {"visual": _req("string", "nazwa modelu, np. NW_HARBOUR_BARREL_01.3DS"), "yaw": _opt("number", "obrót wokół pionu w stopniach"),
+                           "name": _opt("string", "nazwa pliku PNG bez rozszerzenia")}),
+        "evaluate_placement": ("Ocena miejsca dla modelu przed dodaniem go: podłoże i nachylenie, pozycja po postawieniu na podłożu, przecięcia z obiektami, odstępy od ścian, wysokość do sufitu.",
+                               {"visual": _req("string", "nazwa modelu"), "position": _req("vec3", "proponowana pozycja; y służy jako punkt startu szukania podłoża"),
+                                "yaw": _opt("number", "obrót wokół pionu w stopniach"), "snap_to_ground": _opt("boolean", "postaw na podłożu (domyślnie true)"),
+                                "ignore_ids": _opt("array", "obiekty pomijane przy kolizjach, np. ten, który właśnie przestawiasz")}),
+    },
+    "engine_state": {
+        "engine_object": ("Jak silnik widzi obiekt o danym identyfikatorze (klasa, pozycja, orientacja).", {"id": ID}),
+        "engine_find": ("Obiekty o podanej nazwie w świecie wczytanym w silniku.", {"name": _req("string", "nazwa obiektu")}),
+        "engine_waypoint": ("Jak silnik widzi punkt WayNet (pozycja, sąsiedzi).", {"name": _req("string", "nazwa punktu")}),
+    },
+}
+
+GROUP_DESCRIPTIONS = {
+    "session": "otwieranie, zapis, historia zmian, porównanie światów",
+    "objects": "podstawowe operacje na obiektach świata",
+    "waynet_basic": "podstawowe operacje na punktach WayNet",
+    "preview": "podgląd w oryginalnym silniku i kamera",
+    "perception": "rozumienie obrazu i przestrzeni: co widać, gdzie, czy coś się zmieści",
+    "engine_state": "porównanie danych świata z tym, co wczytał silnik",
+    "simulation": "uruchamianie i odczyt zachowania w silniku: triggery, movery, dźwięki, cząsteczki, kamery fabularne, NPC",
+    "queries": "zapytania backendu: przestrzenne, kolizje, WayNet, geometria, materiały, walidacja",
+    "editing": "operacje masowe, hierarchia, prefaby, rozmieszczanie proceduralne, światła, materiały, UV",
+    "assets": "katalog zasobów gry: modele, tekstury, archiwa VDF",
+    "scripts": "skrypty Daedalus: symbole, instancje, zgodność świata ze skryptami",
+    "exports": "zapis plików pomocniczych (prefaby, OBJ, tekstury) do katalogu exports",
+    "helpers": "stan pomocniczy sesji: zaznaczenia i presety świateł",
 }
 
 
-def catalog():
-    return {"commands": [{"command": name, "description": text, "params": params} for name, (text, params) in COMMANDS.items()]}
+def _backend_group(name):
+    if name in backends.EXPORT:
+        return "exports"
+    if name.startswith("asset_") or name == "check_world_assets":
+        return "assets"
+    if name.startswith("script_") or name == "check_world_scripts":
+        return "scripts"
+    if name in backends.STATE or name in ("light_presets", "list_selections"):
+        return "helpers"
+    if name in backends.MUTATE:
+        return "editing"
+    return "queries"
+
+
+def _convert_type(text):
+    for prefix in ("vec3", "mat9"):
+        if text.startswith(prefix):
+            return prefix
+    return text if text in _TYPES else "any"
+
+
+class Registry:
+    """Pełny katalog poleceń. Schematy backendu offline są pobierane przy pierwszym użyciu."""
+
+    def __init__(self, offline_catalog):
+        self._offline_catalog = offline_catalog
+        self._commands = None
+
+    def commands(self):
+        if self._commands is None:
+            out = {}
+            for group, entries in ZENBRIDGE.items():
+                for name, (text, params) in entries.items():
+                    out[name] = {"group": group, "description": text, "params": params, "kind": "zenbridge"}
+            for name, (_, text, params, _simulates) in backends.ENGINE.items():
+                out[name] = {"group": "simulation", "description": text, "params": params, "kind": "engine"}
+            exposed = backends.offline_exposed()
+            for command in self._offline_catalog():
+                name = command["name"]
+                if name not in exposed:
+                    continue
+                params = {}
+                for p in command.get("params", []):
+                    if p["name"] == "session":
+                        continue
+                    params[p["name"]] = {"type": _convert_type(p["type"]), "required": bool(p.get("required")), "description": p.get("description", "")}
+                text = command["description"]
+                if name in backends.EXPORT:
+                    text += " Ścieżka wyjściowa jest względna do katalogu exports."
+                out[name] = {"group": _backend_group(name), "description": text, "params": params, "kind": "offline"}
+            self._commands = out
+        return self._commands
+
+    def describe(self, group=None, command=None):
+        commands = self.commands()
+        if command is not None:
+            if command not in commands:
+                raise ZbError("unknown_command", "nieznane polecenie", {"command": command})
+            entry = commands[command]
+            return {"command": command, "group": entry["group"], "description": entry["description"], "params": entry["params"]}
+        if group is not None:
+            selected = [{"command": n, "description": e["description"], "params": e["params"]} for n, e in commands.items() if e["group"] == group]
+            if not selected:
+                raise ZbError("unknown_group", "nieznana grupa poleceń", {"group": group, "groups": sorted(GROUP_DESCRIPTIONS)})
+            return {"group": group, "description": GROUP_DESCRIPTIONS.get(group, ""), "commands": selected}
+        groups = {}
+        for name, entry in commands.items():
+            groups.setdefault(entry["group"], {})[name] = entry["description"]
+        return {"command_count": len(commands),
+                "groups": [{"group": g, "description": GROUP_DESCRIPTIONS.get(g, ""), "commands": groups[g]} for g in GROUP_DESCRIPTIONS if g in groups],
+                "hint": "parametry: describe z polem group albo command"}
 
 
 class Dispatcher:
-    def __init__(self, core, on_shutdown=lambda: None):
+    def __init__(self, core, on_shutdown=lambda: None, registry=None):
         self.core = core
         self.on_shutdown = on_shutdown
+        self.registry = registry or Registry(lambda: core.offline.catalog())
 
     def handle(self, request):
         """Przyjmuje {"command": str, "params": {...}, "id"?: any}; zawsze zwraca obiekt odpowiedzi."""
@@ -110,19 +247,26 @@ class Dispatcher:
             response["error"] = {"code": "internal_error", "message": f"{type(e).__name__}: {e}", "details": {}}
         return response
 
+    def _spec(self, command):
+        for entries in ZENBRIDGE.values():
+            if command in entries:  # polecenia ZenBridge nie wymagają katalogu backendu
+                return "zenbridge", entries[command][1]
+        entry = self.registry.commands().get(command)
+        if entry is None:
+            raise ZbError("unknown_command", "nieznane polecenie; wywołaj describe", {"command": command})
+        return entry["kind"], entry["params"]
+
     def _run(self, request):
         if not isinstance(request, dict) or not isinstance(request.get("command"), str):
             raise ZbError("invalid_request", 'żądanie musi mieć postać {"command": "...", "params": {...}}')
         command = request["command"]
-        if command not in COMMANDS:
-            raise ZbError("unknown_command", "nieznane polecenie; wywołaj describe", {"command": command})
+        kind, spec = self._spec(command)
         params = request.get("params", {})
         if not isinstance(params, dict):
             raise ZbError("invalid_params", "params musi być obiektem")
-        spec = COMMANDS[command][1]
         unknown = sorted(set(params) - set(spec))
         if unknown:
-            raise ZbError("invalid_params", "nieznane parametry: " + ", ".join(unknown), {"unknown": unknown})
+            raise ZbError("invalid_params", "nieznane parametry: " + ", ".join(unknown), {"unknown": unknown, "allowed": sorted(spec)})
         for name, rule in spec.items():
             if name not in params or params[name] is None:
                 if rule["required"]:
@@ -131,8 +275,12 @@ class Dispatcher:
             if not _TYPES[rule["type"]](params[name]):
                 raise ZbError("invalid_params", f"parametr {name} musi mieć typ {rule['type']}", {"param": name, "type": rule["type"]})
         arguments = {k: v for k, v in params.items() if v is not None}
+        if kind == "offline":
+            return self.core.backend_command(command, arguments)
+        if kind == "engine":
+            return self.core.engine_command(command, arguments)
         if command == "describe":
-            return catalog()
+            return self.registry.describe(**arguments)
         if command == "shutdown":
             result = self.core.shutdown()
             self.on_shutdown()

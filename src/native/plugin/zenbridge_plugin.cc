@@ -352,6 +352,235 @@ static long long file_size_path(const std::string& path) {
 }
 static bool file_exists_path(const std::string& path) { return file_size_path(path) >= 0; }
 
+// ---------------------------------------------------------------------------
+// vob_sync: zmiany VObow w wczytanym swiecie bez jego przeladowania.
+// Wejscie: System\zenbridge-patch.tsv, jeden wiersz na operacje, pola rozdzielone tabulatorem:
+//   M klasa nazwa x y z  r00 r01 r02 r10 r11 r12 r20 r21 r22  nx ny nz   przesuniecie i obrot (macierz wierszami)
+//   D klasa nazwa x y z                                                  usuniecie
+//   A nazwa wizualizacja  r00 ... r22  x y z                             nowy zCVob z wizualizacja
+//   V klasa nazwa x y z  0|1                                             ukrycie albo pokazanie wizualizacji
+//   Q klasa nazwa x y z                                                  sam odczyt
+// Cel operacji M, D, V, Q jest wskazywany klasa, nazwa i pozycja. Najpierw rozwiazywane sa wszystkie cele; jezeli
+// ktoregokolwiek nie da sie wskazac jednoznacznie, nie jest stosowana zadna operacja.
+// Wyjscie: System\zenbridge-patch-result.tsv, jeden wiersz na operacje: pozycja, right, up, at, lokalny bbox (min, max),
+// odczytane z silnika po zastosowaniu (dla D: stan sprzed usuniecia).
+// ---------------------------------------------------------------------------
+std::vector<std::string> SplitTabs(const std::string& line) {
+  std::vector<std::string> out;
+  size_t start = 0;
+  for (;;) {
+    const size_t tab = line.find('\t', start);
+    if (tab == std::string::npos) {
+      out.push_back(line.substr(start));
+      return out;
+    }
+    out.push_back(line.substr(start, tab - start));
+    start = tab + 1;
+  }
+}
+
+struct SyncOp {
+  char kind = 0;
+  std::vector<std::string> f;
+  zCVob* target = nullptr;
+};
+
+float SyncFloat(const std::string& s) { return static_cast<float>(std::atof(s.c_str())); }
+
+zMAT4 SyncMatrix(const std::vector<std::string>& f, size_t rot, size_t pos) {
+  float r[9];
+  for (int i = 0; i < 9; ++i) r[i] = SyncFloat(f[rot + i]);
+  zMAT4 m;
+  m.MakeIdentity();
+  m.SetRightVector(zVEC3(r[0], r[3], r[6]));
+  m.SetUpVector(zVEC3(r[1], r[4], r[7]));
+  m.SetAtVector(zVEC3(r[2], r[5], r[8]));
+  m.SetTranslation(zVEC3(SyncFloat(f[pos]), SyncFloat(f[pos + 1]), SyncFloat(f[pos + 2])));
+  return m;
+}
+
+void SyncDescribe(std::FILE* out, char kind, zCVob* vob) {
+  float px = 0, py = 0, pz = 0;
+  vob->GetPositionWorld(px, py, pz);
+  zVEC3 r = vob->GetRightVectorWorld(), u = vob->GetUpVectorWorld(), a = vob->GetAtVectorWorld();
+  zTBBox3D bb = vob->GetBBox3DLocal();
+  std::fprintf(out, "%c\t%.3f\t%.3f\t%.3f\t%.5f\t%.5f\t%.5f\t%.5f\t%.5f\t%.5f\t%.5f\t%.5f\t%.5f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\n",
+               kind, px, py, pz, r[0], r[1], r[2], u[0], u[1], u[2], a[0], a[1], a[2],
+               bb.mins[0], bb.mins[1], bb.mins[2], bb.maxs[0], bb.maxs[1], bb.maxs[2]);
+}
+
+std::string RunVobSync(oCWorld* world) {
+  auto fail = [](const char* code, int line) {
+    char buf[192];
+    std::snprintf(buf, sizeof(buf), "{\"ok\":false,\"command\":\"vob_sync\",\"error\":\"%s\",\"line\":%d,\"applied\":0}", code, line);
+    return std::string(buf);
+  };
+  if (!world) return fail("no_world", 0);
+  std::vector<SyncOp> ops;
+  {
+    std::FILE* in = std::fopen(PluginFolderFile("zenbridge-patch.tsv").c_str(), "rb");
+    if (!in) return fail("no_patch_file", 0);
+    std::string text;
+    char chunk[4096];
+    for (size_t n; (n = std::fread(chunk, 1, sizeof(chunk), in)) > 0;) text.append(chunk, n);
+    std::fclose(in);
+    size_t start = 0;
+    while (start < text.size()) {
+      size_t end = text.find('\n', start);
+      if (end == std::string::npos) end = text.size();
+      std::string line = text.substr(start, end - start);
+      start = end + 1;
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      if (line.empty()) continue;
+      SyncOp op;
+      op.f = SplitTabs(line);
+      op.kind = op.f[0].empty() ? 0 : op.f[0][0];
+      const size_t want = op.kind == 'M' ? 18 : op.kind == 'D' || op.kind == 'Q' ? 6 : op.kind == 'V' ? 7 : op.kind == 'A' ? 15 : 0;
+      if (want == 0 || op.f.size() != want) return fail("bad_line", static_cast<int>(ops.size()) + 1);
+      ops.push_back(op);
+    }
+  }
+  if (ops.empty()) return fail("empty_patch", 0);
+
+  // Faza 1: rozwiazanie celow jednym przejsciem po drzewie.
+  std::vector<int> hits(ops.size(), 0);
+  std::vector<zCTree<zCVob>*> stack;
+  if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+  while (!stack.empty()) {
+    zCTree<zCVob>* node = stack.back();
+    stack.pop_back();
+    for (zCTree<zCVob>* n = node; n; n = n->next) {
+      if (n->firstChild) stack.push_back(n->firstChild);
+      zCVob* vob = n->data;
+      if (!vob) continue;
+      float px = 0, py = 0, pz = 0;
+      bool havePos = false;
+      for (size_t i = 0; i < ops.size(); ++i) {
+        SyncOp& op = ops[i];
+        if (op.kind == 'A') continue;
+        if (!havePos) {
+          vob->GetPositionWorld(px, py, pz);
+          havePos = true;
+        }
+        const float dx = px - SyncFloat(op.f[3]), dy = py - SyncFloat(op.f[4]), dz = pz - SyncFloat(op.f[5]);
+        if (dx * dx + dy * dy + dz * dz > 1.0f) continue;
+        zCClassDef* def = vob->_GetClassDef();
+        const char* cls = def ? def->className.ToChar() : nullptr;
+        if (!cls || op.f[1] != cls) continue;
+        const char* nm = vob->GetObjectName().ToChar();
+        if (op.f[2] != (nm ? nm : "")) continue;
+        op.target = vob;
+        ++hits[i];
+      }
+    }
+  }
+  for (size_t i = 0; i < ops.size(); ++i) {
+    if (ops[i].kind == 'A') continue;
+    if (hits[i] == 0) return fail("target_not_found", static_cast<int>(i) + 1);
+    if (hits[i] > 1) return fail("target_ambiguous", static_cast<int>(i) + 1);
+    for (size_t k = 0; k < i; ++k)
+      if (ops[k].target == ops[i].target && ops[k].target) return fail("target_repeated", static_cast<int>(i) + 1);
+  }
+
+  std::FILE* out = std::fopen(PluginFolderFile("zenbridge-patch-result.tsv").c_str(), "wb");
+  if (!out) return fail("result_file_failed", 0);
+  int applied = 0;
+  for (SyncOp& op : ops) {
+    switch (op.kind) {
+      case 'M': {
+        op.target->SetPhysicsEnabled(FALSE);
+        op.target->SetTrafoObjToWorld(SyncMatrix(op.f, 6, 15));
+        SyncDescribe(out, 'M', op.target);
+        break;
+      }
+      case 'D': {
+        SyncDescribe(out, 'D', op.target);
+        if (op.target == g_addedVob) g_addedVob = nullptr;
+        op.target->RemoveVobFromWorld();
+        break;
+      }
+      case 'V': {
+        op.target->showVisual = op.f[6] == "1";
+        SyncDescribe(out, 'V', op.target);
+        break;
+      }
+      case 'Q': {
+        SyncDescribe(out, 'Q', op.target);
+        break;
+      }
+      case 'A': {
+        zCVob* vob = dynamic_cast<zCVob*>(zCVob::_CreateNewInstance());
+        if (!vob) {
+          std::fclose(out);
+          return fail("create_failed", applied + 1);
+        }
+        vob->SetVobName(zSTRING(op.f[1].c_str()));
+        world->AddVob(vob);
+        vob->SetPhysicsEnabled(FALSE);
+        if (!op.f[2].empty()) {
+          vob->SetVisual(zSTRING(op.f[2].c_str()));
+          vob->showVisual = TRUE;
+        }
+        vob->SetTrafoObjToWorld(SyncMatrix(op.f, 3, 12));
+        SyncDescribe(out, 'A', vob);
+        break;
+      }
+    }
+    ++applied;
+  }
+  std::fclose(out);
+  char buf[160];
+  std::snprintf(buf, sizeof(buf), "{\"ok\":true,\"command\":\"vob_sync\",\"applied\":%d,\"file\":\"System\\\\zenbridge-patch-result.tsv\"}", applied);
+  return buf;
+}
+
+// scan: siatka promieni z kamery (PickScene, jak pick) do System\zenbridge-scan.tsv. Wiersz na probke:
+// px py trafienie klasa nazwa x y z (pozycja VOba) punkt(3) normalna(3) odleglosc. Pusta klasa = geometria swiata.
+std::string RunScan(oCWorld* world, zCCamera* cam, int cols, int rows) {
+  std::FILE* out = std::fopen(PluginFolderFile("zenbridge-scan.tsv").c_str(), "wb");
+  if (!out) return "{\"ok\":false,\"command\":\"scan\",\"error\":\"file_open_failed\"}";
+  cam->Activate();
+  zVEC3 cp;
+  cam->GetCamPos(cp);
+  int hitsVob = 0, hitsWorld = 0;
+  for (int r = 0; r < rows; ++r) {
+    for (int c = 0; c < cols; ++c) {
+      const int px = cam->vpData.xmin + (2 * c + 1) * cam->vpData.xdim / (2 * cols);
+      const int py = cam->vpData.ymin + (2 * r + 1) * cam->vpData.ydim / (2 * rows);
+      world->PickScene(*cam, px, py, 1000000.0f);
+      const zTTraceRayReport& rep = world->traceRayReport;
+      if (!rep.foundHit) {
+        std::fprintf(out, "%d\t%d\t0\n", px, py);
+        continue;
+      }
+      std::string cls, name;
+      float vx = 0, vy = 0, vz = 0;
+      if (rep.foundVob) {
+        ++hitsVob;
+        zCClassDef* def = rep.foundVob->_GetClassDef();
+        if (def && def->className.ToChar()) cls = def->className.ToChar();
+        const char* nm = rep.foundVob->GetObjectName().ToChar();
+        if (nm) name = nm;
+        for (char& ch : name) if (static_cast<unsigned char>(ch) < 0x20) ch = ' ';
+        rep.foundVob->GetPositionWorld(vx, vy, vz);
+      } else {
+        ++hitsWorld;
+      }
+      const zVEC3& hp = rep.foundIntersection;
+      const zVEC3& hn = rep.foundPolyNormal;
+      const float dx = hp[0] - cp[0], dy = hp[1] - cp[1], dz = hp[2] - cp[2];
+      std::fprintf(out, "%d\t%d\t1\t%s\t%s\t%.3f\t%.3f\t%.3f\t%.2f\t%.2f\t%.2f\t%.4f\t%.4f\t%.4f\t%.2f\n",
+                   px, py, cls.c_str(), name.c_str(), vx, vy, vz, hp[0], hp[1], hp[2], hn[0], hn[1], hn[2],
+                   std::sqrt(dx * dx + dy * dy + dz * dz));
+    }
+  }
+  std::fclose(out);
+  char buf[192];
+  std::snprintf(buf, sizeof(buf), "{\"ok\":true,\"command\":\"scan\",\"samples\":%d,\"vob_hits\":%d,\"world_hits\":%d,\"file\":\"System\\\\zenbridge-scan.tsv\"}",
+                cols * rows, hitsVob, hitsWorld);
+  return buf;
+}
+
 void ProcessCommandOnEngineThread() {
   if (!g_commandsEnabled || g_inCommand) return;
   const DWORD now = GetTickCount();
@@ -1936,6 +2165,18 @@ void ProcessCommandOnEngineThread() {
       }
       if (out) std::fclose(out);
       wsprintfA(resp, "{\"ok\":true,\"command\":\"list_vobs\",\"total\":%d,\"file\":\"System\\\\zenbridge-vobs.txt\"}", total);
+    }
+  } else if (cmd == "vob_sync") {
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    std::snprintf(resp, sizeof(resp), "%s", RunVobSync(world).c_str());
+  } else if (cmd.rfind("scan ", 0) == 0) {
+    int cols = 0, rows = 0;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
+    if (!world || !cam || sscanf(cmd.c_str() + 5, "%d %d", &cols, &rows) != 2 || cols < 1 || rows < 1 || cols * rows > 65536) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"scan\",\"error\":\"no_world_or_bad_args\"}");
+    } else {
+      std::snprintf(resp, sizeof(resp), "%s", RunScan(world, cam, cols, rows).c_str());
     }
   } else if (cmd == "vob_dump") {
     // vob_dump: tylko odczyt. Wszystkie VObe swiata do System\zenbridge-vobdump.tsv, po jednym w wierszu:

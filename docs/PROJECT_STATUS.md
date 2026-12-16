@@ -2,6 +2,12 @@
 
 **Cel nadrzędny: ukończenie ZenBridge 1.0 ([GOAL.md](../GOAL.md)). Wydanie 1.0 nie ogłoszone.** Etapy 1–5 wg GOAL.md; stan każdego poniżej. Znane błędy i plan: [HANDOVER_PL.md](HANDOVER_PL.md) oraz kolejka [ROADMAP.md](ROADMAP.md). Macierz zgodności: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
 
+## Stan na 2026-12-16 (etap API dla agentów)
+
+- **Potwierdzone w grze** (kopia Khorinis, `scripts/app/scenario_agent.py`): klatka z kamerą, rewizją i identyfikatorami obiektów; mapowanie piksel ↔ punkt przy czterech kamerach i rozdzielczościach 1600×900, 1280×720, 1024×768; rozróżnienie obiektu widocznego, zasłoniętego i poza kadrem; automatyczne kadrowanie; podgląd modelu; ocena miejsca i automatyczne postawienie pięciu obiektów na podłożu; synchronizacja prostych zmian bez przeładowania świata; polecenia symulacji. Pomiary w [CHANGELOG.md](../CHANGELOG.md).
+- **Test statyczny:** każde polecenie backendu offline i wtyczki jest udostępnione albo wyłączone z powodem (`src/app/zenbridge/catalog.py`, testy w `tests/app/`, także w CI).
+- **Otwarte na kolejne etapy:** kompilacja geometrii i portale, zachowanie nieznanych pól, dystrybucja, niezależny test modderski innym agentem.
+
 ## Stan na 2026-12-16 (etap integracji)
 
 - **Potwierdzone:** ZenBridge działa jako jeden program ([APP.md](APP.md)). Pełny scenariusz agenta w Gothic II na kopii Khorinis (otwarcie, podgląd, edycja obiektów i WayNetu, undo/redo, zapis, ponowne otwarcie, awaria backendu i silnika, zamknięcie) przechodzi: `scripts/app/scenario.py`, 54/54. GUI sprawdzone ręcznie w przeglądarce, łącznie z zaznaczaniem obiektu kliknięciem w klatkę.

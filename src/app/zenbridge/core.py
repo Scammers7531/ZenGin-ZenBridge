@@ -9,16 +9,19 @@ import os
 import re
 import shutil
 import threading
+import time
 from pathlib import Path
 
-from .binding import Binding
+from . import catalog, livesync, spatial
+from .binding import Binding, EngineVob
 from .errors import BackendLost, EngineLost, ZbError
+from .perception import Perception
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _PAGE = 1000
 
 
-class Core:
+class Core(Perception):
     def __init__(self, config, offline, engine):
         self.config = config
         self.offline = offline
@@ -42,6 +45,8 @@ class Core:
         self._preview_error = None
         self._binding = None
         self._camera = None
+        self._history_tree = livesync.History()
+        self._engine_dirty = False    # symulacja w silniku odeszła od wczytanej rewizji
 
     # ------------------------------------------------------------------ stan
 
@@ -69,6 +74,8 @@ class Core:
             out["error"] = self._preview_error
         if self._binding is not None and state in ("current", "stale"):
             out["binding"] = self._binding.summary()
+        if self._engine_dirty and state in ("current", "stale"):
+            out["simulated"] = True
         return out
 
     def status(self):
@@ -87,28 +94,43 @@ class Core:
 
     # ------------------------------------------- wywołania backendu offline
 
+    def _backend_call(self, command, params):
+        # Część poleceń backendu (zasoby, skrypty) działa poza sesją świata i nie przyjmuje parametru session.
+        if command in self.offline.sessionless():
+            return self.offline.call(command, **params)
+        return self.offline.call(command, session=self._session, **params)
+
     def _read(self, command, **params):
         """Zapytanie bez skutków ubocznych: po awarii backendu sesja jest odtwarzana i zapytanie powtarzane raz."""
         self._require_world()
         try:
-            return self.offline.call(command, session=self._session, **params)
+            return self._backend_call(command, params)
         except BackendLost as e:
             self._recover(str(e))
-            return self.offline.call(command, session=self._session, **params)
+            return self._backend_call(command, params)
 
-    def _mutate(self, command, **params):
+    def _call_changing(self, command, params):
+        """Polecenie, którego nie wolno powtarzać automatycznie: po awarii sesja jest odtwarzana, a agent dostaje błąd."""
         self._require_world()
         try:
-            result = self.offline.call(command, session=self._session, **params)
+            return self._backend_call(command, params)
         except BackendLost as e:
             self._recover(str(e))
             raise ZbError("backend_recovered",
                           "backend offline uległ awarii i został odtworzony do stanu sprzed tego polecenia; polecenie nie zostało wykonane",
                           {"command": command, "revision": self.revision})
-        self._log.append((command, params))
+
+    def _advance(self, touched):
+        parent = self.revision
         del self._revisions[self._cursor + 1:]
         self._revisions.append(self._new_revision())
         self._cursor += 1
+        self._history_tree.record(self.revision, parent, touched)
+
+    def _mutate(self, command, **params):
+        result = self._call_changing(command, params)
+        self._log.append((command, params))
+        self._advance(livesync.touched_by(command, params, result))
         return result
 
     def _new_revision(self):
@@ -123,7 +145,10 @@ class Core:
             self._session = self.offline.call("open_world", path=str(self._base))["session"]
             self.offline.call("begin_edit", session=self._session)
             for command, params in self._log:
-                self.offline.call(command, session=self._session, **params)
+                if command == "__copy_from_world__":
+                    self._copy_from(**params)
+                else:
+                    self._backend_call(command, params)
         except (BackendLost, ZbError) as e:
             self._session = None
             raise ZbError("recovery_failed", "backend offline uległ awarii, a sesji nie udało się odtworzyć; otwórz świat ponownie",
@@ -282,9 +307,15 @@ class Core:
         with self._lock:
             return self._read("list_properties", id=id)
 
-    def add_object(self, type, name, position, visual=None, parent_id=None, properties=None):
+    def add_object(self, type, name, position, visual=None, parent_id=None, properties=None, yaw=None, rotation=None):
         with self._lock:
+            if yaw is not None and rotation is not None:
+                raise ZbError("invalid_params", "podaj yaw albo rotation, nie oba")
             params = {"type": type, "name": name, "position": position}
+            if yaw is not None:
+                params["rotation"] = spatial.yaw_matrix(yaw)
+            elif rotation is not None:
+                params["rotation"] = rotation
             for key, value in (("visual", visual), ("parent_id", parent_id), ("properties", properties)):
                 if value:
                     params[key] = value
@@ -369,38 +400,87 @@ class Core:
                 return out
             offset += _PAGE
 
-    def refresh_preview(self):
+    def refresh_preview(self, full=False):
+        """Doprowadza podgląd do bieżącej rewizji: łatką w działającej grze, a gdy się nie da, pełnym wczytaniem."""
         with self._lock:
             self._require_world()
-            exported = self._session_dir / "preview.ZEN"
-            self._binding = None
-            self._preview_revision = None
-            self._preview_error = None
-            last = None
-            for _ in range(2):  # jedna ponowna próba z nowym procesem gry
-                _remove(exported)
-                self._read("export_preview", output=str(exported))
+            started = time.perf_counter()
+            sync = None
+            reason = "zażądano pełnego wczytania" if full else None
+            if not full:
                 try:
-                    self.engine.open_world(exported)
-                    if self._camera is None:
-                        self._camera = self._default_camera()
-                    self.engine.set_camera(self._camera["position"], self._camera["target"])
-                    vobs = self.engine.vob_dump()
-                    break
-                except EngineLost as e:
-                    last = str(e)
-                    self.engine.stop()
-                except ZbError as e:
-                    self._preview_error = e.to_json()
-                    raise
-            else:
-                error = ZbError("engine_failed", "silnik nie wczytał podglądu, także po ponownym uruchomieniu gry", {"reason": last})
-                self._preview_error = error.to_json()
-                raise error
+                    sync = self._live_refresh()
+                except livesync.NeedsReload as e:
+                    reason = str(e)
+            if sync is None:
+                self._full_refresh()
+                sync = {"mode": "full", "reason": reason}
+            sync["seconds"] = round(time.perf_counter() - started, 2)
+            return {"revision": self.revision, "sync": sync, "preview": self._preview_state()}
+
+    def _live_refresh(self):
+        if self._preview_revision is None or self._binding is None or self._preview_error is not None:
+            raise livesync.NeedsReload("w silniku nie ma wczytanego podglądu tego świata")
+        if not self.engine.running:
+            raise livesync.NeedsReload("proces gry nie działa")
+        if self._engine_dirty:
+            raise livesync.NeedsReload("symulacja w silniku zmieniła stan świata")
+        ids = self._history_tree.touched_between(self._preview_revision, self.revision)
+        ops = livesync.plan(ids, self._binding, lambda i: self._read("get_object", id=i))
+        if ops:
+            try:
+                results = self.engine.sync([op for _, op in ops])
+            except EngineLost as e:
+                self.engine.stop()
+                raise livesync.NeedsReload(f"silnik przestał odpowiadać: {e}")
+            except ZbError as e:
+                raise livesync.NeedsReload(f"silnik odmówił łatki: {e.message}")
+            for (obj_id, op), state in zip(ops, results):
+                if op[0] == "D":
+                    self._binding.remove(obj_id)
+                    continue
+                rotation, position = (op[6:15], op[15:18]) if op[0] == "M" else (op[3:12], op[12:15])
+                expected_right = [rotation[0], rotation[3], rotation[6]]
+                if not _close(state["position"], position, 0.5) or not _close(state["right"], expected_right, 0.01):
+                    raise livesync.NeedsReload(f"silnik po łatce pokazuje obiekt {obj_id} inaczej niż dane świata")
+                if op[0] == "M":
+                    cls, name, visual = op[1], op[2], self._binding.lookup(obj_id)["engine"]["visual"]
+                else:
+                    cls, name, visual = "zCVob", op[1], op[2]
+                self._binding.put(obj_id, EngineVob(cls, name, visual, tuple(state["position"]), tuple(state["right"]), tuple(state["up"])))
+        self._preview_revision = self.revision
+        return {"mode": "live" if ops else "none", "operations": len(ops)}
+
+    def _full_refresh(self):
+        exported = self._session_dir / "preview.ZEN"
+        self._binding = None
+        self._preview_revision = None
+        self._preview_error = None
+        last = None
+        for _ in range(2):  # jedna ponowna próba z nowym procesem gry
             _remove(exported)
-            self._binding = Binding(self._all_objects(), vobs)
-            self._preview_revision = self.revision
-            return {"revision": self.revision, "preview": self._preview_state()}
+            self._read("export_preview", output=str(exported))
+            try:
+                self.engine.open_world(exported)
+                if self._camera is None:
+                    self._camera = self._default_camera()
+                self.engine.set_camera(self._camera["position"], self._camera["target"])
+                vobs = self.engine.vob_dump()
+                break
+            except EngineLost as e:
+                last = str(e)
+                self.engine.stop()
+            except ZbError as e:
+                self._preview_error = e.to_json()
+                raise
+        else:
+            error = ZbError("engine_failed", "silnik nie wczytał podglądu, także po ponownym uruchomieniu gry", {"reason": last})
+            self._preview_error = error.to_json()
+            raise error
+        _remove(exported)
+        self._binding = Binding(self._all_objects(), vobs)
+        self._preview_revision = self.revision
+        self._engine_dirty = False
 
     def _default_camera(self):
         net = self._read("waynet_export")
@@ -488,18 +568,6 @@ class Core:
             return {"path": str(path), "width": width, "height": height, "world_revision": self.revision,
                     "preview_revision": state["revision"], "current": state["current"]}
 
-    def pick(self, x, y):
-        with self._lock:
-            self._require_preview()
-            hit = self._engine(self.engine.pick, x, y)
-            out = {"hit": bool(hit.get("hit")), "point": hit.get("point"), "id": None,
-                   "engine": None, "current": self._preview_state()["current"]}
-            if hit.get("vob_class"):
-                out["engine"] = {"class": hit["vob_class"], "name": hit.get("vob", ""), "position": hit.get("vob_pos")}
-                if self._binding is not None:
-                    out["id"] = self._binding.resolve_hit(hit["vob_class"], hit.get("vob", ""), hit.get("vob_pos") or (0, 0, 0))
-            return out
-
     def engine_object(self, id):
         with self._lock:
             self._require_preview()
@@ -512,7 +580,7 @@ class Core:
             self._require_preview()
             if self._binding is None:
                 raise ZbError("no_preview", "brak danych z silnika; wywołaj refresh_preview")
-            found = [v.to_json() for v in self._binding.vobs if v.name.upper() == name.upper()]
+            found = [v.to_json() for v in self._binding.vobs if v is not None and v.name.upper() == name.upper()]
             return {"count": len(found), "objects": found[:100], "current": self._preview_state()["current"]}
 
     def engine_waypoint(self, name):
@@ -521,6 +589,130 @@ class Core:
             info = self._engine(self.engine.waypoint_info, name)
             return {"found": bool(info.get("found")), "position": info.get("pos"), "neighbours": sorted(info.get("neighbors", [])),
                     "current": self._preview_state()["current"]}
+
+    # ------------------------------------- polecenia backendów w jednolitym API
+
+    def backend_command(self, command, params):
+        """Polecenie katalogu zenbridge-offline udostępnione pod własną nazwą; klasyfikacja w catalog.py."""
+        with self._lock:
+            self._require_world()
+            params = dict(params)
+            if command in catalog.EXPORT:
+                for key in catalog.EXPORT[command]:
+                    if params.get(key) is not None:
+                        params[key] = str(self._export_path(params[key]))
+                return self._read(command, **params)
+            if command in catalog.READ or (command == "suggest_waypoints" and not params.get("apply")):
+                return self._read(command, **params)
+            if command in catalog.STATE:
+                result = self._call_changing(command, params)
+                self._log.append((command, params))
+                return result
+            assert command in catalog.MUTATE, command
+            before = self._change_count()
+            result = self._call_changing(command, params)
+            if params.get("dry_run") or self._change_count() == before:
+                return {**result, "revision": self.revision, "changed": False}
+            self._log.append((command, params))
+            self._advance(livesync.touched_by(command, params, result))
+            return {**result, "revision": self.revision, "changed": True}
+
+    def _change_count(self):
+        return len(self._read("changes")["changes"])
+
+    def _export_path(self, name):
+        root = (Path(self.config.work_dir) / "exports").resolve()
+        path = Path(str(name))
+        if path.is_absolute() or path.drive or ".." in path.parts or ":" in str(name):
+            raise ZbError("invalid_path", "pliki wyjściowe powstają w katalogu exports; podaj ścieżkę względną bez ..", {"path": str(name)})
+        target = (root / path).resolve()
+        if target != root and root not in target.parents:
+            raise ZbError("invalid_path", "ścieżka wyjściowa wychodzi poza katalog exports", {"path": str(name)})
+        target.parent.mkdir(parents=True, exist_ok=True)
+        return target
+
+    def _source_path(self, path):
+        source = Path(path)
+        if not source.is_absolute():
+            source = self.config.root / source
+        if not source.is_file():
+            raise ZbError("file_not_found", "plik świata nie istnieje", {"path": str(source)})
+        return source
+
+    def compare_with(self, path, include_waynet=True):
+        """Zestaw zmian między podanym światem (baza) a bieżącą rewizją."""
+        with self._lock:
+            self._require_world()
+            source = self._source_path(path)
+            other = self._read_session_free("open_world", path=str(source))["session"]
+            try:
+                return self.offline.call("changeset_create", base_session=other, target_session=self._session, include_waynet=bool(include_waynet))
+            finally:
+                self.offline.call("close_world", session=other)
+
+    def _read_session_free(self, command, **params):
+        try:
+            return self.offline.call(command, **params)
+        except BackendLost as e:
+            self._recover(str(e))
+            return self.offline.call(command, **params)
+
+    def _copy_from(self, path, ids, offset, parent_id):
+        other = self.offline.call("open_world", path=path)["session"]
+        try:
+            params = {"source_session": other, "ids": ids}
+            if offset is not None:
+                params["offset"] = offset
+            if parent_id is not None:
+                params["parent_id"] = parent_id
+            return self.offline.call("copy_objects", session=self._session, **params)
+        finally:
+            self.offline.call("close_world", session=other)
+
+    def copy_from_world(self, path, ids, offset=None, parent_id=None):
+        """Kopiuje obiekty (z poddrzewami) z innego pliku świata do bieżącego. Jedna rewizja."""
+        with self._lock:
+            self._require_world()
+            params = {"path": str(self._source_path(path)), "ids": list(ids), "offset": offset, "parent_id": parent_id}
+            try:
+                result = self._copy_from(**params)
+            except BackendLost as e:
+                self._recover(str(e))
+                raise ZbError("backend_recovered", "backend offline uległ awarii i został odtworzony; polecenie nie zostało wykonane",
+                              {"command": "copy_from_world", "revision": self.revision})
+            self._log.append(("__copy_from_world__", params))
+            self._advance(None)
+            return {**result, "revision": self.revision}
+
+    def engine_command(self, command, params):
+        """Polecenie symulacji w silniku (catalog.ENGINE)."""
+        with self._lock:
+            self._require_preview()
+            plugin_command, _, spec, simulates = catalog.ENGINE[command]
+            if command == "engine_world_time":
+                args = ["on" if params["frozen"] else "off"]
+            else:
+                args = []
+                for key in spec:
+                    value = params[key]
+                    args.extend(round(float(v), 2) for v in value) if key == "position" else args.append(value)
+            result = self._engine(self.engine.runtime, plugin_command, args)
+            if simulates:
+                self._engine_dirty = True
+            return result
+
+    def set_resolution(self, width, height):
+        """Zmienia rozdzielczość klatek z silnika. Wymaga ponownego uruchomienia gry przy następnym refresh_preview."""
+        with self._lock:
+            if not (320 <= width <= 4096 and 240 <= height <= 4096):
+                raise ZbError("invalid_params", "rozdzielczość: szerokość 320..4096, wysokość 240..4096")
+            self.engine.stop()
+            self.engine.resolution = (int(width), int(height))
+            self._preview_revision = None
+            self._preview_error = None
+            self._binding = None
+            self.__dict__.pop("_model_bounds_cache", None)
+            return {"width": int(width), "height": int(height), "next": "wywołaj refresh_preview"}
 
     # --------------------------------------------------------------- zamknięcie
 
@@ -531,6 +723,10 @@ class Core:
             self.engine.stop()
             _remove(self._session_dir / "preview.ZEN")
             return {"stopped": True}
+
+
+def _close(a, b, tolerance):
+    return all(abs(x - y) <= tolerance for x, y in zip(a, b))
 
 
 def _remove(path):

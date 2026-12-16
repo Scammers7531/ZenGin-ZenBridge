@@ -95,8 +95,28 @@ class Binding:
                             found.append(i)
         return sorted(found)
 
+    def put(self, obj_id, vob):
+        """Zapisuje stan obiektu po synchronizacji na żywo (nowy albo przesunięty VOb)."""
+        self.remove(obj_id)
+        index = len(self.vobs)
+        self.vobs.append(vob)
+        self._grid.setdefault((vob.cls, vob.name.upper(), self._cell_of(vob.position)), []).append(index)
+        self._matched[obj_id] = index
+        self._id_of_vob[index] = obj_id
+
+    def remove(self, obj_id):
+        index = self._matched.pop(obj_id, None)
+        self._ambiguous.pop(obj_id, None)
+        self._unmatched.discard(obj_id)
+        if index is None:
+            return
+        vob = self.vobs[index]
+        self._grid[(vob.cls, vob.name.upper(), self._cell_of(vob.position))].remove(index)
+        self._id_of_vob.pop(index, None)
+        self.vobs[index] = None
+
     def summary(self):
-        return {"engine_objects": len(self.vobs), "matched": len(self._matched), "ambiguous": len(self._ambiguous),
+        return {"engine_objects": sum(1 for v in self.vobs if v is not None), "matched": len(self._matched), "ambiguous": len(self._ambiguous),
                 "unmatched": len(self._unmatched), "engine_only": self.engine_only, "tolerance": self.tolerance}
 
     def lookup(self, obj_id):

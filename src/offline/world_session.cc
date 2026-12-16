@@ -1,5 +1,6 @@
 #include <ctime>
 #include <map>
+#include <future>
 #include <limits>
 #include "offline/world_session.hh"
 
@@ -3519,6 +3520,9 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 		throw OfflineError("write_failed", std::string("zapis nie powiódł się: ") + e.what());
 	}
 
+	// Odcisk stanu w pamięci liczy się równolegle z weryfikacją w procesie potomnym: oba tylko czytają.
+	// Destruktor future czeka na wątek, więc każde wcześniejsze wyjście (błąd weryfikacji) jest bezpieczne.
+	auto expected_future = std::async(std::launch::async, [this]() { return world_fingerprint(*world_); });
 	// Ponowny odczyt w procesie potomnym: awaria odczytu nie zabija procesu ZenBridge.
 	auto tmp = std::filesystem::path(work.string() + ".fingerprint.tmp");
 	auto verifier_args = verifier_args_;
@@ -3564,7 +3568,12 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	}
 	cleanup();
 
-	json expected = world_fingerprint(*world_);
+	json expected;
+	try {
+		expected = expected_future.get();
+	} catch (std::exception const& e) {
+		fail("verification_failed", "nie udało się policzyć odcisku świata w pamięci; plik usunięto", {{"detail", e.what()}});
+	}
 	// ZB-14: odcisk z pliku przychodzi jako UTF-8 (weryfikator sanityzuje wyjście), więc i stan z pamięci sprowadzamy do tej postaci.
 	sanitize_json_text(expected);
 	json all_diffs = diff_fingerprints(expected, actual, 100000, ascii ? 1e-5 : 0.0);
