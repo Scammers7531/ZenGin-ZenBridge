@@ -112,12 +112,40 @@ function Invoke-OfflineEditPhase {
     $ops.removed_name = 'ZB_TEMP_DEL'
 
     # 5. WayNet: dwa nowe punkty polaczone krawedzia; punkt testowy dodany i usuniety.
-    Invoke-Offline $Client 'add_waypoint' @{ session = $s; name = 'ZB_WP_A'; position = @($p0[0], $p0[1], ($p0[2] + 200.0)) } | Out-Null
-    Invoke-Offline $Client 'add_waypoint' @{ session = $s; name = 'ZB_WP_B'; position = @($p0[0], $p0[1], ($p0[2] + 260.0)) } | Out-Null
+    # Wysokosc punktow WayNet: podloze + 50 na PLASKIM podlozu (normal_y >= 0,99). Wzorzec
+    # tests/native/waypoint-height-baseline.json: silnik nie zmienia waypointu na podlozu + 50 (ZB_HT_P50, delta 0).
+    # Nachylone powierzchnie pomijamy: silnik ich nie traktuje jak podloza (NEWWORLD: pomiar 5659,112 przy normal 0,957).
+    # Kandydaci przesuniecia Z sa wybierani w kolejnosci, a wybrany zapisywany w ops (wynik nie jest dopasowany do silnika).
+    $floorAt = {
+        param([double]$X, [double]$StartY, [double]$Z)
+        $y = $StartY
+        for ($k = 0; $k -lt 32; $k++) {
+            $r = Invoke-Offline $Client 'raycast' @{ session = $s; origin = @($X, $y, $Z); direction = @(0, -1, 0) }
+            if (-not $r.hit) { return $null }
+            $skip = ([string]$r.material) -match 'TREE|ALPHA'
+            if ([math]::Abs([double]$r.normal[1]) -ge 0.99 -and -not $skip) { return [double]$r.point[1] }
+            $y = [double]$r.point[1] - 0.01
+        }
+        return $null
+    }
+    $zA = $null; $zB = $null; $wpYA = $null; $wpYB = $null
+    foreach ($dz in @(200.0, 260.0, 140.0, 320.0, 380.0, 440.0, 500.0, 560.0)) {
+        $fA = & $floorAt $p0[0] ($p0[1] + 10.0) ($p0[2] + $dz)
+        $fB = & $floorAt $p0[0] ($p0[1] + 10.0) ($p0[2] + $dz + 60.0)
+        if ($null -ne $fA -and $null -ne $fB) {
+            $zA = $p0[2] + $dz; $zB = $p0[2] + $dz + 60.0
+            $wpYA = $fA + 50.0; $wpYB = $fB + 50.0
+            break
+        }
+    }
+    if ($null -eq $zA) { throw 'Nie znaleziono plaskiego podloza pod punktami WayNet testu (przeszukano przesuniecia Z 140..560).' }
+    $ops.waypoint_floor = [ordered]@{ a_floor = $fA; b_floor = $fB; a_z = $zA; b_z = $zB }
+    Invoke-Offline $Client 'add_waypoint' @{ session = $s; name = 'ZB_WP_A'; position = @($p0[0], $wpYA, $zA) } | Out-Null
+    Invoke-Offline $Client 'add_waypoint' @{ session = $s; name = 'ZB_WP_B'; position = @($p0[0], $wpYB, $zB) } | Out-Null
     Invoke-Offline $Client 'connect_waypoints' @{ session = $s; a = 'ZB_WP_A'; b = 'ZB_WP_B' } | Out-Null
     Invoke-Offline $Client 'add_waypoint' @{ session = $s; name = 'ZB_WP_DEL'; position = @($p0[0], $p0[1], ($p0[2] + 700.0)) } | Out-Null
     Invoke-Offline $Client 'remove_waypoint' @{ session = $s; name = 'ZB_WP_DEL'; remove_edges = $true } | Out-Null
-    $ops.waypoints = [ordered]@{ a = 'ZB_WP_A'; b = 'ZB_WP_B'; a_position = @($p0[0], $p0[1], ($p0[2] + 200.0)); removed = 'ZB_WP_DEL' }
+    $ops.waypoints = [ordered]@{ a = 'ZB_WP_A'; b = 'ZB_WP_B'; a_position = @($p0[0], $wpYA, $zA); removed = 'ZB_WP_DEL' }
     $ops.existing_wp = if ($namedWp) { [ordered]@{ name = [string]$namedWp.name; position = @($namedWp.position) } } else { $null }
 
     Invoke-Offline $Client 'commit_edit' @{ session = $s } | Out-Null
@@ -214,7 +242,11 @@ function Invoke-EngineEditPhase {
         $expW = $Ops.waypoints.a_position
         $gotW = if ($wa.found) { $wa.pos } else { @(0, 0, 0) }
         Write-Check $checks 'waypoint_found' ([bool]$wa.found) ("edges=$($wa.edge_count)")
-        Write-Check $checks 'waypoint_position' ([bool]($wa.found -and (Test-Near $gotW $expW $Tolerance))) ("engine=[$($gotW -join ',')]")
+        # Osobno: wspolrzedne XZ (zapis i odczyt silnika) oraz wysokosc. Wysokosc jest na plaskim podlozu na poziomie
+        # podloze + 50, gdzie wzorzec (ZB_HT_P50) zaklada brak korekty. Odchylenie = regresja wzgledem wzorca.
+        Write-Check $checks 'waypoint_xz_engine' ([bool]($wa.found -and [math]::Abs($gotW[0] - $expW[0]) -le $Tolerance -and [math]::Abs($gotW[2] - $expW[2]) -le $Tolerance)) ("engine=[$($gotW -join ',')] expected_xz=[$($expW[0]),$($expW[2])]")
+        $hDelta = if ($wa.found) { [double]$gotW[1] - [double]$expW[1] } else { $null }
+        Write-Check $checks 'waypoint_height_engine' ([bool]($wa.found -and [math]::Abs($hDelta) -le $Tolerance)) ("engine_y=$($gotW[1]) expected_y=$($expW[1]) delta=$hDelta baseline_P50_delta=0")
         Write-Check $checks 'waypoint_edge_to_partner' ([bool]($wa.found -and (@($wa.neighbors) -contains $Ops.waypoints.b))) ("neighbors=$(@($wa.neighbors) -join ',')")
 
         $wd = Send-EngineCommand $gameProc 'waypoint_info ZB_WP_DEL' $RunDir
