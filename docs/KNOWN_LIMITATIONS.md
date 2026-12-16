@@ -17,7 +17,7 @@ Stan: 2026-12-16, gałąź robocza po etapie geometrii i kompilacji (Public Beta
 - Warsztat geometrii pracuje na wypukłych ścianach odtworzonych z siatki. Poziomy LOD siatki nie wchodzą do warsztatu.
 - Sektor powstaje tylko wtedy, gdy ściany pomieszczenia łączą się krawędziami z portalem. Nieutworzony sektor jest zgłaszany jako `sector_not_created`; program nie naprawia szczelin innych niż T-złącza.
 - Semantykę `PN:` i `PI:` ustalono po wyniku kompilatora (oba tworzą sektor; flaga portalu 3 i 1). W oryginalnych światach NK te prefiksy nie występują, więc nie ma wzorca do porównania obrazu.
-- `disable_occlusion` i inne efekty widoczności zależne od occluderów sprawdzono na flagach poligonów, nie pomiarem renderowania.
+- `GHOSTOCCLUDER` sprawdzono w renderingu gry: płyta jest niewidzialna, a bryła za nią nie jest rysowana. Ile geometrii wycinają same portale między sektorami, nie mierzono.
 - Edycja siatki skompilowanej poleceniami niskiego poziomu (`set_polygon_uv` itp.) pozostaje w zapisie domyślnie zablokowana; drogą do zmian geometrii jest `compile_geometry`, a właściwości materiału podaje się w `geometry_set_material(properties=...)`.
 - Przy kompilacji można nadać materiałowi: kolizję, lightmapy, `dont_collapse`, occluder, `ignore_sun`, kąt wygładzania i FPS animacji tekstury (w grze sprawdzone: kolizja, `dont_collapse`, kąt wygładzania, FPS). Koloru materiału nie da się ustawić: silnik liczy go z tekstury.
 - Brakujące źródła `.3DS` obiektów `zCVobLevelCompo` są raportowane (`level_compo_sources`) i nie blokują pracy; kontrola zasobów nie mówi nic o możliwości ponownej kompilacji.

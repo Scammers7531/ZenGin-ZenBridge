@@ -10,6 +10,7 @@
   edits      - po każdej operacji kompilacja i kontrola skutku: materiał, UV, wierzchołki, przesunięcie, import i eksport OBJ,
                usunięcie (postać przechodzi tam, gdzie stała bryła), undo i nieaktualny warsztat.
   materials  - właściwości materiału (kolizja, animacja, wygładzanie) po rekompilacji i zapisie, zmiana tekstury istniejącego materiału.
+  occluder   - GHOSTOCCLUDER w renderingu gry: płyta jest niewidzialna, a bryła stojąca za nią nie jest rysowana.
 
   python scripts/app/scenario_geometry.py               -> build/app-geometry-scenario/<znacznik>/result.json + klatki PNG
   python scripts/app/scenario_geometry.py --only house
@@ -711,8 +712,48 @@ def part_materials(run, zb):
         path.unlink()
 
 
+# --------------------------------------------------- GHOSTOCCLUDER w renderingu gry
+
+
+def part_occluder(run, zb):
+    camera, target = [300, 300, -500], [300, 250, 2400]
+
+    def frame(label, box, occluder):
+        run.step(f"occluder: {label}")
+        source = run.out_dir / "occluder.ZEN"
+        source.write_text(UNCOMPILED_WORLD, encoding="ascii", newline="\n")
+        zb.call("open_world", path=str(source), discard=True)
+        zb.call("add_object", type="zCVobStartpoint", name="START", position=[-500, 120, 300])
+        light = zb.call("add_object", type="zCVobLight", name="ZB_LIGHT", position=[300, 1500, 500])["id"]
+        for field, value in (("light_type", 0), ("range", 9000), ("is_static", True), ("color", [240, 240, 240, 255])):
+            zb.call("set_property", id=light, field=field, value=value)
+        zb.call("geometry_open", empty=True)
+        zb.call("geometry_add_faces", faces=house_faces()[:64])
+        if box:
+            zb.call("geometry_add_box", min=[0, 0, 2200], max=[600, 500, 2500], material=WALL, skip=["-y"])
+        if occluder:
+            zb.call("geometry_add_faces", faces=[{"material": "GHOSTOCCLUDER", "facing": [0, 0, -1],
+                    "vertices": [[-900, 0, 1400], [1500, 0, 1400], [1500, 1300, 1400], [-900, 1300, 1400]]}])
+        zb.call("compile_geometry", lighting="low")
+        zb.call("refresh_preview")
+        return settled_shot(run, zb, label, camera, target, timeout=25)
+
+    empty = frame("occluder_terrain_only", False, False)
+    box = frame("occluder_box", True, False)
+    corners = [[x, y, 2200] for x in (60, 540) for y in (60, 440)]
+    pixels = [p["pixel"] for p in zb.call("project_points", points=corners)["points"]]
+    rect = (int(min(p[0] for p in pixels)), int(min(p[1] for p in pixels)), int(max(p[0] for p in pixels)), int(max(p[1] for p in pixels)))
+    hidden = frame("occluder_box_behind_ghostoccluder", True, True)
+    visible = changed_fraction(empty, box, rect=rect)
+    run.check("occluder_control_box_is_drawn", visible > 0.9, f"{visible} rect={rect}")
+    culled = changed_fraction(box, hidden, rect=rect)
+    run.check("occluder_box_behind_it_is_not_drawn", culled > 0.9, f"{culled} rect={rect}")
+    ground = changed_fraction(empty, hidden, rect=(400, 620, 1600, 900))
+    run.check("occluder_itself_is_invisible", ground < 0.02, f"{ground}")
+
+
 # Kolejność ma znaczenie: porównanie klatek OLDWORLD wymaga świeżej gry (po świecie bez stref mgły silnik rysuje inną mgłę).
-PARTS = [("oldworld", part_oldworld), ("house", part_house), ("uncompiled", part_uncompiled), ("edits", part_edits), ("materials", part_materials)]
+PARTS = [("oldworld", part_oldworld), ("house", part_house), ("uncompiled", part_uncompiled), ("edits", part_edits), ("materials", part_materials), ("occluder", part_occluder)]
 
 
 def main():
