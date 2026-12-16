@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-16 — level geometry and compilation
+- **API:** a `geometry` group (18 commands) and `engine_hero_walk`; 176 commands in total. Geometry is edited in a face workspace, and `compile_geometry` compiles the mesh, BSP, portals and lighting with the original engine and replaces only the MeshAndBsp section in the session. `compile_lighting` recomputes lighting alone. See [docs/APP.en.md](docs/APP.en.md).
+- **Offline backend:** `replace_world_geometry` (with undo/redo, raw section bytes preserved on save), `export_mesh_obj` with a source form, lightmap and flags in `get_polygon`. 130 commands.
+- **Plugin:** `mesh_compile`, `hero_walk`.
+- **ZenKit patch 0016:** the binary archive header reader skipped every newline after `END`, so a world whose mesh had 10, 266 or 522 materials could not be read. Regression test in `tests/offline`.
+- **Verified in Gothic II** (`scripts/app/scenario_geometry.py`): a copy of OLDWORLD with an added solid (86,927 faces, 38/38 sectors, 7,971 VObs and 1,408 waypoints unchanged, collision, frames from the same cameras, the game killed mid-compile), a house from scratch (2 sectors, portals, red and blue lights, a character walking through the doors, relighting to green), an uncompiled world with `P:`, `PN:`, `PI:` and `GHOSTOCCLUDER`.
+
 ### 2026-12-16 — Public Beta
 - Revision `1f65fc1` published on `main` as a development version to try out. No tag and no release.
 - New README (PL and EN) with instructions for running ZenBridge and connecting an agent, screenshots, test results and limitations; the Spacer II parity matrix and the limitations list rewritten for the current state; older handover documents marked as historical.

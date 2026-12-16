@@ -42,6 +42,11 @@ def _opt(kind, text):
 
 ID = _req("string", "identyfikator obiektu, np. vob:12")
 
+
+def _selection():
+    return {"ids": _opt("array", "identyfikatory ścian"), "material": _opt("string", "ściany o tym materiale"),
+            "box_min": _opt("vec3", "ściany w całości w bryle: narożnik minimalny"), "box_max": _opt("vec3", "narożnik maksymalny")}
+
 # Polecenia ZenBridge: grupa -> {nazwa: (opis, parametry)}. Każde jest metodą klasy Core o tej samej nazwie.
 ZENBRIDGE = {
     "session": {
@@ -128,6 +133,50 @@ ZENBRIDGE = {
                                 "yaw": _opt("number", "obrót wokół pionu w stopniach"), "snap_to_ground": _opt("boolean", "postaw na podłożu (domyślnie true)"),
                                 "ignore_ids": _opt("array", "obiekty pomijane przy kolizjach, np. ten, który właśnie przestawiasz")}),
     },
+    "geometry": {
+        "geometry_open": ("Otwiera warsztat geometrii: ściany poziomu w postaci źródłowej, do edycji poleceniami geometry_*. Świat zmienia się dopiero po compile_geometry.",
+                          {"empty": _opt("boolean", "zacznij od pustej geometrii zamiast od siatki otwartego świata")}),
+        "geometry_status": ("Stan warsztatu: liczba ścian, materiałów, sektory z portali, bryła.", {}),
+        "geometry_faces": ("Ściany warsztatu z materiałem, wierzchołkami, UV i stroną widoczną (facing). Bez filtra: wszystkie, stronicowane.",
+                           {**_selection(), "limit": _opt("integer", "maks. 2000, domyślnie 100"), "offset": _opt("integer", "stronicowanie")}),
+        "geometry_add_faces": ("Dodaje płaskie, wypukłe ściany. Każda: {material, vertices: [[x,y,z],...], facing: [x,y,z] strona widoczna, uv?: [[u,v],...], uv_scale?}. Bez uv: rzut płaski.",
+                               {"faces": _req("array", "lista ścian")}),
+        "geometry_add_box": ("Dodaje prostopadłościan. inward=true: ściany widoczne od środka (pomieszczenie), false: od zewnątrz (bryła).",
+                             {"min": _req("vec3", "narożnik minimalny"), "max": _req("vec3", "narożnik maksymalny"), "material": _req("string", "materiał, np. OW_OLDCAMP_WALL_10"),
+                              "inward": _opt("boolean", "ściany do środka"), "skip": _opt("array", "pominięte strony: -x +x -y +y -z +z"),
+                              "materials": _opt("object", "inny materiał dla wybranych stron, np. {\"-y\": \"OW_SURFACE_GRASSSTONES_06\"}"),
+                              "uv_scale": _opt("number", "jednostek świata na powtórzenie tekstury, domyślnie 256")}),
+        "geometry_add_portal": ("Dodaje portal (parę ścian P:) w otworze między dwoma obszarami. front: nazwa sektora po stronie wskazanej przez facing, back: po drugiej; pusta nazwa = na zewnątrz. Sektor powstaje przy kompilacji.",
+                                {"vertices": _req("array", "wierzchołki otworu"), "facing": _req("vec3", "kierunek w stronę obszaru front"),
+                                 "front": _opt("string", "sektor, np. ROOM1; puste = zewnątrz"), "back": _opt("string", "sektor po drugiej stronie; puste = zewnątrz")}),
+        "geometry_remove": ("Usuwa ściany wskazane przez ids, material albo bryłę box_min..box_max.", _selection()),
+        "geometry_set_material": ("Zmienia materiał wskazanych ścian.",
+                                  {"material": _req("string", "nowy materiał"), "ids": _opt("array", "identyfikatory ścian"), "from_material": _opt("string", "ściany o tym materiale"),
+                                   "box_min": _opt("vec3", "ściany w całości w bryle: narożnik minimalny"), "box_max": _opt("vec3", "narożnik maksymalny"),
+                                   "texture": _opt("string", "plik tekstury materiału, gdy inny niż <material>.TGA")}),
+        "geometry_set_uv": ("Ustawia UV wskazanych ścian: scale = nowy rzut płaski w tej skali, offset = przesunięcie [u,v].",
+                            {**_selection(), "scale": _opt("number", "jednostek świata na powtórzenie tekstury"), "offset": _opt("array", "[u, v]")}),
+        "geometry_transform": ("Przesuwa, obraca wokół pionu i skaluje wskazane ściany.",
+                               {**_selection(), "translate": _opt("vec3", "przesunięcie"), "yaw": _opt("number", "obrót w stopniach"),
+                                "scale": _opt("number", "skala"), "pivot": _opt("vec3", "środek obrotu i skali; domyślnie środek zaznaczenia")}),
+        "geometry_move_vertices": ("Przesuwa wierzchołki wskazane pozycją, we wszystkich ścianach naraz.",
+                                   {"moves": _req("array", "lista {from: [x,y,z], to: [x,y,z]}"), "tolerance": _opt("number", "dopuszczalna odległość od from, domyślnie 0.5")}),
+        "geometry_import_obj": ("Dodaje ściany z pliku Wavefront OBJ (nazwy materiałów z usemtl, tekstury z MTL).",
+                                {"path": _req("string", "plik .obj"), "offset": _opt("vec3", "przesunięcie"), "scale": _opt("number", "skala"),
+                                 "flip": _opt("boolean", "odwróć kolejność wierzchołków (pliki z programów 3D widoczne od złej strony)"),
+                                 "material_map": _opt("object", "zamiana nazw materiałów: {nazwa w pliku: materiał w świecie}"),
+                                 "default_material": _opt("string", "materiał ścian bez usemtl")}),
+        "geometry_export_obj": ("Zapisuje warsztat jako OBJ + MTL w katalogu exports. Ponowny import odtwarza ściany, materiały i UV.",
+                                {"output": _req("string", "ścieżka względna do katalogu exports, z rozszerzeniem .obj")}),
+        "geometry_validate": ("Sprawdza warsztat przed kompilacją: pary portali, nazwy sektorów, ściany bez pola, materiały bez tekstury.", {}),
+        "geometry_undo": ("Cofa ostatnią zmianę warsztatu (nie świata).", {}),
+        "geometry_discard": ("Zamyka warsztat bez kompilacji.", {}),
+        "compile_geometry": ("Kompiluje warsztat oryginalnym silnikiem (siatka, BSP, portale i sektory, oświetlenie ze świateł świata) i podmienia geometrię świata. VOby i WayNet bez zmian. Jedna rewizja; undo przywraca poprzednią geometrię.",
+                             {"lighting": _opt("string", "none, vertex, low (domyślnie), mid, hi"), "mode": _opt("string", "outdoor (domyślnie) albo indoor (świat bez nieba)"),
+                              "timeout": _opt("integer", "limit czasu jednego etapu w silniku, sekundy; domyślnie 900")}),
+        "compile_lighting": ("Przelicza oświetlenie statyczne skompilowanego świata oryginalnym silnikiem, ze świateł w bieżącej rewizji. Jedna rewizja.",
+                             {"quality": _opt("string", "vertex, low (domyślnie), mid, hi"), "timeout": _opt("integer", "limit czasu, sekundy; domyślnie 900")}),
+    },
     "engine_state": {
         "engine_object": ("Jak silnik widzi obiekt o danym identyfikatorze (klasa, pozycja, orientacja).", {"id": ID}),
         "engine_find": ("Obiekty o podanej nazwie w świecie wczytanym w silniku.", {"name": _req("string", "nazwa obiektu")}),
@@ -141,6 +190,7 @@ GROUP_DESCRIPTIONS = {
     "waynet_basic": "podstawowe operacje na punktach WayNet",
     "preview": "podgląd w oryginalnym silniku i kamera",
     "perception": "rozumienie obrazu i przestrzeni: co widać, gdzie, czy coś się zmieści",
+    "geometry": "geometria poziomu: edycja ścian, portale, kompilacja BSP i oświetlenia oryginalnym silnikiem",
     "engine_state": "porównanie danych świata z tym, co wczytał silnik",
     "simulation": "uruchamianie i odczyt zachowania w silniku: triggery, movery, dźwięki, cząsteczki, kamery fabularne, NPC",
     "queries": "zapytania backendu: przestrzenne, kolizje, WayNet, geometria, materiały, walidacja",

@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Scammers7531 <41554147+Scammers7531@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 22:28:28 +0100
+Subject: [PATCH] fix(archive): binary header reader skips only the empty line
+ after END
+
+---
+ src/archive/ArchiveBinary.cc | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/archive/ArchiveBinary.cc b/src/archive/ArchiveBinary.cc
+index e75f268..9c8d205 100644
+--- a/src/archive/ArchiveBinary.cc
++++ b/src/archive/ArchiveBinary.cc
+@@ -22,9 +22,13 @@ namespace zenkit {
+ 			}
+ 		}
+ 
+-		if (read->read_line_then_ignore("\n") != "END") {
++		if (read->read_line(false) != "END") {
+ 			throw ParserError {"ReadArchiveBinary", "second END missing"};
+ 		}
++
++		// The header ends with one empty line and binary data follows it. Skipping every newline here would also
++		// consume data which starts with 0x0A, such as the material count of a mesh with 10 materials.
++		if (!read->eof() && read->read_char() != '\n') read->seek(-1, Whence::CUR);
+ 	}
+ 
+ 	bool ReadArchiveBinary::read_object_begin(ArchiveObject& obj) {

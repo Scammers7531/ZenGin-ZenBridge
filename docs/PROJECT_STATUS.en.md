@@ -6,6 +6,12 @@
 
 Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running engine or real data, with procedure), **static check** (code, build, validator), **hypothesis**.
 
+## State as of 2026-12-16 (geometry and compilation stage, working branch)
+
+- **Confirmed in the game** (`scripts/app/scenario_geometry.py`): through the API an agent modifies level geometry, compiles the mesh, BSP, portals and lighting, saves the result and reopens it in the original Gothic II — on a copy of OLDWORLD, on a house built from scratch and on an uncompiled world. Scope and limits: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) (Polish).
+- **Static check:** source-geometry tests in `tests/app/`, a regression test for ZenKit patch 0016 in `tests/offline/`.
+- **Open for later stages:** preserving unknown classes and fields, distribution, an independent modding test by another agent.
+
 ## State as of 2026-12-16 (Public Beta)
 
 - Revision `1f65fc1` with cleaned-up documentation is published on `main` as a **Public Beta**: a development version to try out. No tag and no release; 1.0 is not declared.

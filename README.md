@@ -14,8 +14,9 @@ Agent otwiera świat, rozgląda się po nim, przestawia obiekty, sprawdza efekt 
 
 | | |
 |---|---|
-| **Jednolite API** | 157 poleceń za jednym interfejsem (stdio albo HTTP na `127.0.0.1`). Agent odkrywa je sam poleceniem `describe`. |
+| **Jednolite API** | 176 poleceń za jednym interfejsem (stdio albo HTTP na `127.0.0.1`). Agent odkrywa je sam poleceniem `describe`. |
 | **Edycja świata** | VOby (dodawanie, usuwanie, przesuwanie, obracanie, właściwości, hierarchia, prefaby, operacje masowe) i WayNet (punkty, połączenia, analiza, ścieżki). |
+| **Geometria poziomu** | Edycja ścian, materiałów, portali i sektorów; siatkę, BSP i oświetlenie kompiluje oryginalny silnik. |
 | **Podgląd 3D** | Renderuje oryginalny silnik Gothic II, nie przybliżenie. Zrzuty PNG z informacją, której rewizji świata dotyczą. |
 | **Kamera** | Programowe ustawianie i ruch kamery, automatyczne kadrowanie na obiekt albo obszar. |
 | **Rozpoznawanie obiektów na obrazie** | `observe` zwraca klatkę z listą widocznych obiektów i ich identyfikatorami, `pick` mówi, co jest pod pikselem, `object_visibility` — czy obiekt nie jest zasłonięty. |
@@ -178,7 +179,7 @@ Khorinis (ponad 23 000 obiektów), jeden komputer deweloperski, pojedyncze przeb
 ## Ograniczenia bety
 
 - **Zapis światów jest eksperymentalny.** Każdy zapis powstaje jako nowy plik i jest weryfikowany, ale nie wszystkie klasy obiektów i nie wszystkie światy sprawdzono w grze. Trzymaj kopie zapasowe.
-- **Geometrii poziomu (ścian, terenu, BSP, portali) ta wersja nie edytuje ani nie kompiluje.** Trwają nad tym prace.
+- **Edycja geometrii i kompilacja są nowe.** Sprawdzono je w grze na OLDWORLD i na małych światach testowych; kompilacja wymaga podglądu 3D (kopii gry z wtyczką).
 - Światy z modów zawierające klasy nieznane ZenKit nie dadzą się zapisać (program odmawia, zamiast zgubić dane).
 - Na żywo synchronizują się tylko proste zmiany; pozostałe wymagają pełnego wczytania podglądu (ok. 22 s na Khorinis).
 - Około 0,3% obiektów Khorinis nie da się jednoznacznie powiązać z obiektem w silniku; `pick` nie zwraca dla nich identyfikatora.
@@ -189,7 +190,6 @@ Pełna lista: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
 ## W przygotowaniu
 
-- edycja geometrii poziomu oraz kompilacja BSP, portali i oświetlenia oryginalnym silnikiem;
 - zachowywanie nieznanych klas i pól przy zapisie;
 - prostsza instalacja podglądu 3D i gotowa paczka;
 - niezależny test modderski i pozostałe obszary [macierzy zgodności ze Spacerem II](docs/SPACER_PARITY_MATRIX.md).
@@ -199,7 +199,7 @@ Celem jest wersja 1.0 o możliwościach Spacera II, obsługiwana programowo ([GO
 ## Jak to jest zbudowane
 
 - `src/app/` — program ZenBridge: jednolite API, sesja, podgląd, percepcja (Python, tylko biblioteka standardowa);
-- `src/offline/` — backend `zenbridge-offline`: odczyt, edycja i zapis plików ZEN (129 poleceń niskiego poziomu), C++20 i [ZenKit](https://github.com/GothicKit/ZenKit);
+- `src/offline/` — backend `zenbridge-offline`: odczyt, edycja i zapis plików ZEN (130 poleceń niskiego poziomu), C++20 i [ZenKit](https://github.com/GothicKit/ZenKit);
 - `src/native/` — wtyczka do oryginalnego silnika (C++, Union API).
 
 Agent rozmawia tylko z programem; pozostałych dwóch składników nie musi znać.

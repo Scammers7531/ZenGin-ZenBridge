@@ -15,13 +15,14 @@ from pathlib import Path
 from . import catalog, livesync, spatial
 from .binding import Binding, EngineVob
 from .errors import BackendLost, EngineLost, ZbError
+from .geometry_ops import GeometryCommands
 from .perception import Perception
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _PAGE = 1000
 
 
-class Core(Perception):
+class Core(GeometryCommands, Perception):
     def __init__(self, config, offline, engine):
         self.config = config
         self.offline = offline
@@ -47,6 +48,7 @@ class Core(Perception):
         self._camera = None
         self._history_tree = livesync.History()
         self._engine_dirty = False    # symulacja w silniku odeszła od wczytanej rewizji
+        self._reset_geometry()
 
     # ------------------------------------------------------------------ stan
 
@@ -256,6 +258,7 @@ class Core(Perception):
                 self._recover(str(e))
                 raise ZbError("backend_recovered", "backend offline uległ awarii przed zapisem i został odtworzony; powtórz zapis")
             # Od tego miejsca historia undo backendu jest pusta, niezależnie od wyniku zapisu.
+            self._geometry_of[self.revision] = self._geometry_id()
             self._revisions = [self.revision]
             self._cursor = 0
             self._log.append(("commit_edit", {}))

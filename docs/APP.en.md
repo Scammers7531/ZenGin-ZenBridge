@@ -46,7 +46,7 @@ Over HTTP: `POST <url>api` with the `X-ZenBridge-Token` header.
 
 ### Discovering commands
 
-There are 157 commands, so `describe` works at three levels: without parameters it returns the groups with one-sentence descriptions, `{"group": "perception"}` returns the commands of a group with their parameters, and `{"command": "evaluate_placement"}` the schema of one command.
+There are 176 commands, so `describe` works at three levels: without parameters it returns the groups with one-sentence descriptions, `{"group": "perception"}` returns the commands of a group with their parameters, and `{"command": "evaluate_placement"}` the schema of one command.
 
 | Group | Contents | Examples |
 |---|---|---|
@@ -55,6 +55,7 @@ There are 157 commands, so `describe` works at three levels: without parameters 
 | `waynet_basic` | WayNet points | `add_waypoint`, `connect_waypoints`, `get_waypoint` |
 | `preview` | engine and camera | `refresh_preview`, `set_camera`, `move_camera`, `screenshot`, `set_resolution` |
 | `perception` | image and space | `observe`, `pick`, `project_points`, `object_visibility`, `frame_view`, `preview_model`, `evaluate_placement` |
+| `geometry` | level geometry and compilation | `geometry_open`, `geometry_add_box`, `geometry_add_portal`, `compile_geometry`, `compile_lighting` |
 | `queries` | queries | `find_near`, `find_in_box`, `raycast`, `surroundings`, `placement_check`, `waypoint_path`, `navigation_analysis` |
 | `editing` | compound operations | `bulk_move`, `reparent_object`, `import_prefab`, `scatter_objects`, `light_preset_apply`, `set_material` |
 | `exports` | auxiliary files | `export_prefab`, `export_mesh_obj`, `asset_thumbnail` (paths are relative to `sandbox/zenbridge/exports/`) |
@@ -64,7 +65,7 @@ There are 157 commands, so `describe` works at three levels: without parameters 
 | `simulation` | behaviour in the game | `engine_trigger_fire`, `engine_mover_state`, `engine_sound_state`, `engine_cutscene_trigger`, `engine_npc_spawn` |
 | `engine_state` | data versus engine | `engine_object`, `engine_find`, `engine_waypoint` |
 
-Every `zenbridge-offline` command and every plugin command is either exposed or excluded with a stated reason in `src/app/zenbridge/catalog.py`. A CI test rejects a new backend command without such a decision. Excluded are, among others, saving the world through the engine (it bypasses verification) and geometry compilation (a separate stage).
+Every `zenbridge-offline` command and every plugin command is either exposed or excluded with a stated reason in `src/app/zenbridge/catalog.py`. A CI test rejects a new backend command without such a decision. Excluded is, among others, saving the world through the engine (it bypasses verification). Compilation is exposed as `compile_geometry` and `compile_lighting`, not as raw plugin commands.
 
 ## A typical session
 
@@ -87,6 +88,28 @@ Every `zenbridge-offline` command and every plugin command is either exposed or 
 - **`evaluate_placement`** checks a model at a given place and rotation: ground height and slope, support under the corners, overlaps with objects, distance to walls, headroom.
 
 None of these commands changes world data or the revision.
+
+## Level geometry and compilation
+
+The mesh of a compiled world is cut up by the BSP, so geometry is edited in a **workspace**: a list of flat, convex faces with a material and UVs. The original engine compiles it again, the way Spacer compiles a 3DS file.
+
+1. `geometry_open` opens the workspace from the mesh of the current world, or an empty one with `{"empty": true}`.
+2. Changes: `geometry_add_box`, `geometry_add_faces`, `geometry_add_portal`, `geometry_remove`, `geometry_set_material`, `geometry_set_uv`, `geometry_transform`, `geometry_move_vertices`, `geometry_import_obj`. `geometry_undo` reverts a change in the workspace, `geometry_export_obj` writes it to OBJ. The world in the session does not change yet.
+3. `geometry_validate` points out what would break the compile (a portal without its pair, a bad portal name, an `S:` prefix in the source).
+4. `compile_geometry` compiles the mesh, BSP, portals and sectors, computes lighting from the world's lights (`lighting`: `none`, `vertex`, `low`, `mid`, `hi`) and replaces only the MeshAndBsp section in the session. VObs and the WayNet do not change. The whole thing is one revision: `undo` brings the previous geometry back.
+5. `refresh_preview`, `screenshot`, `raycast`, `engine_hero_walk` to check the result, then `save_world`.
+
+After changing only lights, `compile_lighting` is enough.
+
+Rules the engine's compiler requires:
+
+- `facing` is the side from which a face is visible.
+- A portal is a pair of faces in an opening: `P:A_B` visible from sector A and `P:B_A` from sector B; outdoors is the empty name (`P:ROOM1_`, `P:_ROOM1`). `geometry_add_portal` creates both.
+- The compiler adds the `S:<SECTOR>_` prefix to interior materials. The source uses names without it.
+- A sector floods from its portal across shared face edges, so the faces of a room have to meet. The program closes T-junctions itself.
+- A material name means the texture `<NAME>.TGA` by default; another one is given in `geometry_set_material` (`texture`). Properties of materials that exist in the world are carried over by name.
+
+If the game crashes during compilation the result is `compile_failed` with the end of the engine log. The world, the revision and the workspace stay unchanged, and the compile can be repeated in the same session. Compiling OLDWORLD (87k faces, `low` lighting) takes about 3 minutes, a small house a few seconds.
 
 ## Revisions and whether the preview is current
 
@@ -127,7 +150,7 @@ The engine does not know ZenBridge identifiers. After a full reload the program 
 - `evaluate_placement` computes overlaps on bounding boxes, not on model triangles: it will also report an overlap with the empty inside of a box (e.g. under a table top).
 - `observe` samples the frame with a grid of rays (96×54 by default), so very small or see-through objects may be missing from it. `object_visibility` is the authority.
 - The engine runs in an ordinary window. Do not minimise or close it by hand; it may be covered and unfocused.
-- The program does not edit level geometry (mesh, BSP, portals).
+- After a world without fog zones, the engine may draw the previous world's fog in the next world loaded into the same game. Start from a fresh game to compare frames of two worlds.
 - Saving remains experimental in the sense described in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) (Polish).
 
 ## Tests
@@ -136,4 +159,5 @@ The engine does not know ZenBridge identifiers. After a full reload the program 
 - `tests/app/test_real_offline.py`: the program with the real `zenbridge-offline` on a synthetic world (in CI, as a case of the C++ suite).
 - `python scripts/app/scenario.py`: the basic work cycle in Gothic II on a copy of Khorinis, including killing the backend and the game mid-session. Result: `build/app-scenario/<stamp>/result.json`.
 - `python scripts/app/scenario_agent.py`: perception, live sync, pixel mapping at three resolutions, occlusion, automatic placement, simulation. Result: `build/app-agent-scenario/<stamp>/result.json`.
+- `python scripts/app/scenario_geometry.py`: geometry and compilation in Gothic II - modifying a copy of OLDWORLD (including a game crash mid-compile) and a house from scratch with two sectors, portals, lights and a character walking through it. Result: `build/app-geometry-scenario/<stamp>/result.json`.
 - `python scripts/app/benchmark.py <label>`: times, phases and memory for preview and save. The scenarios and the benchmark need the test copy of the game.

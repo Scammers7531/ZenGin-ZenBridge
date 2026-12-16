@@ -2,7 +2,7 @@
 
 [English version](SPACER_PARITY_MATRIX.en.md)
 
-Stan: 2026-12-16, Public Beta (program ZenBridge na rewizji `1f65fc1`). Kryterium wydania 1.0: równoważność funkcjonalna ze Spacerem II dla Gothic II Noc Kruka, z dostępem programowym dla agentów AI ([decyzja](DECISIONS.md)). Klasycznego GUI nie odtwarzamy.
+Stan: 2026-12-16, gałąź robocza po etapie geometrii i kompilacji. Kryterium wydania 1.0: równoważność funkcjonalna ze Spacerem II dla Gothic II Noc Kruka, z dostępem programowym dla agentów AI ([decyzja](DECISIONS.md)). Klasycznego GUI nie odtwarzamy.
 
 Lista obszarów powstała z eksportów `Extern_*` pluginu SpacerNET_Union (`5b83682d`). **Hipoteza:** Spacer.NET pokrywa funkcje Spacera II; lista nie była jeszcze porównana z dokumentacją oryginalnego Spacera.
 
@@ -15,10 +15,10 @@ Lista obszarów powstała z eksportów `Extern_*` pluginu SpacerNET_Union (`5b83
 
 Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że sprawdzono każdą klasę obiektu ani każdy świat.
 
-| # | Obszar | Status | Stan w Public Beta |
+| # | Obszar | Status | Stan |
 |---|---|---|---|
 | 1 | Otwieranie, zapis, scalanie świata | 🟡 | `open_world`, `save_world` z weryfikacją; cykl edycja–zapis–ponowne otwarcie w grze na trzech światach. Kopiowanie obiektów z innego świata: `copy_from_world`. Brak scalania siatek poziomu |
-| 2 | Kompilacja świata (BSP, portale) i światła | ⬜ | Niedostępna w API tej bety. Istnieją eksperymenty we wtyczce; prace trwają |
+| 2 | Kompilacja świata (BSP, portale) i światła | ✅ | `compile_geometry` i `compile_lighting` na oryginalnym silniku. W grze: modyfikacja OLDWORLD (38/38 sektorów), dom z portalami od zera, świat nieskompilowany (`scripts/app/scenario_geometry.py`) |
 | 3 | Tworzenie i usuwanie VObów, klasy | 🟡 | Dodawanie i usuwanie wielu klas offline. Brak klas z modów nieznanych ZenKit; `oCNpc` tylko w postaci minimalnej |
 | 4 | Edycja właściwości | 🟡 | `list_properties`, `set_property` dla obsługiwanych klas. Nie każde pole każdej klasy; nie każde sprawdzone w grze |
 | 5 | Zaznaczanie | 🟡 | Zbiory zaznaczeń (`select`) i wskazanie obiektu z obrazu (`pick`, `observe`). Filtry węższe niż w Spacerze |
@@ -27,7 +27,7 @@ Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że s
 | 8 | Wyszukiwanie VObów i nazwy | 🟢 | Wyszukiwanie po nazwie, typie, modelu, w promieniu i w prostopadłościanie; referencje, zmiana nazw. Gra niepotrzebna |
 | 9 | BBox | 🟢 | Odczyt i edycja przez właściwości, `measure_object` |
 | 10 | WayNet i freepointy | ✅ | Punkty, połączenia, analiza, ścieżki; zapis i odczyt w grze. Silnik koryguje wysokość punktu do podłoża |
-| 11 | Materiały i wybór poligonów | 🟡 | Odczyt i edycja materiałów, wyszukiwanie poligonów, materiał pod pikselem z `pick`. Zmiany siatki poziomu nie przechodzą jeszcze pełnej drogi do gry |
+| 11 | Materiały i wybór poligonów | 🟡 | Odczyt i edycja materiałów, wyszukiwanie poligonów, materiał pod pikselem z `pick`. Zmiana materiałów ścian poziomu przez `geometry_set_material` i kompilację; `P:`, `PN:`, `PI:`, `GHOSTOCCLUDER` zachowane. Brak edytora wszystkich właściwości materiału poziomu |
 | 12 | Kontrola wizualizacji, VDF | 🟢 | `check_world_assets`, `asset_mount_game`, `asset_list`, `asset_info` |
 | 13 | Światła i presety świateł | 🟡 | Właściwości świateł, własne presety ZenBridge. Pliki presetów Spacera nieobsługiwane; bez przeliczania oświetlenia statycznego |
 | 14 | Efekty cząsteczkowe | 🟡 | VOby z efektem, odczyt definicji z DAT, stan emisji w grze. Brak edytora definicji PFX |
@@ -36,7 +36,7 @@ Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że s
 | 17 | Podgląd 3D, tryby renderowania, zrzuty | 🟡 | Podgląd w oryginalnym silniku, zrzuty, percepcja, podgląd modelu. Tryby renderowania Spacera (siatka itp.) nie są udostępnione |
 | 18 | Triggery | 🟡 | Referencje, wyzwalanie w grze (`engine_trigger_fire`). Brak pełnego zestawu narzędzi kolizji triggerów |
 | 19 | Spawn i NPC | 🟡 | Postawienie NPC w działającej grze (`engine_npc_spawn`), skrypty Daedalus do odczytu. List spawnu Spacera brak |
-| 20 | UV i poligony siatki | 🟡 | Analiza i edycja danych offline. Zapis zmienionej siatki poziomu jest domyślnie zablokowany |
+| 20 | UV i poligony siatki | 🟡 | `geometry_set_uv`, `geometry_move_vertices` i kompilacja; analiza UV offline. Brak narzędzi dopasowywania UV na poziomie Spacera |
 | 21 | Dźwięk, muzyka, czas, deszcz, trawa | 🟡 | Strefy i źródła dźwięku w danych, stan dźwięku w grze. Sterowania deszczem i trawą brak |
 | 22 | Ustawienia i makra | 🟡 | Rolę makr pełni skrypt agenta oraz operacje złożone jako jedna rewizja. Brak odpowiednika wszystkich opcji Spacera |
 | 23 | Porównanie światów, raporty | 🟢 | `compare_with`, zestawy zmian, walidacja. Gra niepotrzebna |
@@ -47,9 +47,9 @@ Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że s
 
 | Status | Liczba obszarów | Obszary |
 |---|---|---|
-| ✅ | 3 | 6, 10, 24 |
+| ✅ | 4 | 2, 6, 10, 24 |
 | 🟢 | 5 | 7, 8, 9, 12, 23 |
 | 🟡 | 16 | 1, 3, 4, 5, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 25 |
-| ⬜ | 1 | 2 |
+| ⬜ | 0 | — |
 
-Do wersji 1.0 brakuje przede wszystkim geometrii i kompilacji (2, 11, 20), zachowania nieznanych klas i pól (3, 25) oraz domknięcia obszarów częściowych.
+Do wersji 1.0 brakuje przede wszystkim zachowania nieznanych klas i pól (3, 25) oraz domknięcia obszarów częściowych.

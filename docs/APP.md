@@ -46,7 +46,7 @@ Przez HTTP: `POST <url>api` z nagłówkiem `X-ZenBridge-Token`.
 
 ### Odkrywanie poleceń
 
-Poleceń jest 157, więc `describe` działa na trzech poziomach: bez parametrów zwraca grupy z jednozdaniowymi opisami, `{"group": "perception"}` polecenia grupy z parametrami, a `{"command": "evaluate_placement"}` schemat jednego polecenia.
+Poleceń jest 176, więc `describe` działa na trzech poziomach: bez parametrów zwraca grupy z jednozdaniowymi opisami, `{"group": "perception"}` polecenia grupy z parametrami, a `{"command": "evaluate_placement"}` schemat jednego polecenia.
 
 | Grupa | Zawartość | Przykłady |
 |---|---|---|
@@ -55,6 +55,7 @@ Poleceń jest 157, więc `describe` działa na trzech poziomach: bez parametrów
 | `waynet_basic` | punkty WayNet | `add_waypoint`, `connect_waypoints`, `get_waypoint` |
 | `preview` | silnik i kamera | `refresh_preview`, `set_camera`, `move_camera`, `screenshot`, `set_resolution` |
 | `perception` | obraz i przestrzeń | `observe`, `pick`, `project_points`, `object_visibility`, `frame_view`, `preview_model`, `evaluate_placement` |
+| `geometry` | geometria poziomu i kompilacja | `geometry_open`, `geometry_add_box`, `geometry_add_portal`, `compile_geometry`, `compile_lighting` |
 | `queries` | zapytania | `find_near`, `find_in_box`, `raycast`, `surroundings`, `placement_check`, `waypoint_path`, `navigation_analysis` |
 | `editing` | operacje złożone | `bulk_move`, `reparent_object`, `import_prefab`, `scatter_objects`, `light_preset_apply`, `set_material` |
 | `exports` | pliki pomocnicze | `export_prefab`, `export_mesh_obj`, `asset_thumbnail` (ścieżki względne do `sandbox/zenbridge/exports/`) |
@@ -64,7 +65,7 @@ Poleceń jest 157, więc `describe` działa na trzech poziomach: bez parametrów
 | `simulation` | zachowanie w grze | `engine_trigger_fire`, `engine_mover_state`, `engine_sound_state`, `engine_cutscene_trigger`, `engine_npc_spawn` |
 | `engine_state` | dane a silnik | `engine_object`, `engine_find`, `engine_waypoint` |
 
-Każde polecenie `zenbridge-offline` i każde polecenie wtyczki jest albo udostępnione, albo wyłączone z podanym powodem w `src/app/zenbridge/catalog.py`. Test w CI nie przepuści nowego polecenia backendu bez takiej decyzji. Wyłączone są m.in. zapis świata przez silnik (omija weryfikację) i kompilacja geometrii (osobny etap).
+Każde polecenie `zenbridge-offline` i każde polecenie wtyczki jest albo udostępnione, albo wyłączone z podanym powodem w `src/app/zenbridge/catalog.py`. Test w CI nie przepuści nowego polecenia backendu bez takiej decyzji. Wyłączony jest m.in. zapis świata przez silnik (omija weryfikację). Kompilację udostępniają `compile_geometry` i `compile_lighting`, a nie surowe polecenia wtyczki.
 
 ## Typowy przebieg
 
@@ -87,6 +88,28 @@ Każde polecenie `zenbridge-offline` i każde polecenie wtyczki jest albo udost�
 - **`evaluate_placement`** sprawdza model w danym miejscu i przy danym obrocie: wysokość i nachylenie podłoża, podparcie pod narożnikami, przecięcia z obiektami, odstępy od ścian, miejsce nad głową.
 
 Żadne z tych poleceń nie zmienia danych świata ani rewizji.
+
+## Geometria poziomu i kompilacja
+
+Siatka skompilowanego świata jest pocięta przez BSP, dlatego geometrię edytuje się w **warsztacie**: liście płaskich, wypukłych ścian z materiałem i UV. Kompiluje ją od nowa oryginalny silnik, tak jak Spacer kompiluje plik 3DS.
+
+1. `geometry_open` otwiera warsztat z siatki bieżącego świata, a `{"empty": true}` pusty.
+2. Zmiany: `geometry_add_box`, `geometry_add_faces`, `geometry_add_portal`, `geometry_remove`, `geometry_set_material`, `geometry_set_uv`, `geometry_transform`, `geometry_move_vertices`, `geometry_import_obj`. `geometry_undo` cofa zmianę w warsztacie, `geometry_export_obj` zapisuje go do OBJ. Świat w sesji się przy tym nie zmienia.
+3. `geometry_validate` wskazuje, co zepsułoby kompilację (portal bez pary, zła nazwa portalu, prefiks `S:` w źródle).
+4. `compile_geometry` kompiluje siatkę, BSP, portale i sektory, liczy oświetlenie ze świateł świata (`lighting`: `none`, `vertex`, `low`, `mid`, `hi`) i podmienia w sesji wyłącznie sekcję MeshAndBsp. VOby i WayNet się nie zmieniają. Całość jest jedną rewizją: `undo` przywraca poprzednią geometrię.
+5. `refresh_preview`, `screenshot`, `raycast`, `engine_hero_walk` do sprawdzenia wyniku, potem `save_world`.
+
+Po samej zmianie świateł wystarcza `compile_lighting`.
+
+Zasady, których wymaga kompilator silnika:
+
+- `facing` to strona, z której ściana jest widoczna.
+- Portal to para ścian w otworze: `P:A_B` widoczna od strony sektora A i `P:B_A` od strony B; zewnętrze to pusta nazwa (`P:ROOM1_`, `P:_ROOM1`). `geometry_add_portal` tworzy obie.
+- Prefiks `S:<SEKTOR>_` materiałom wnętrza nadaje kompilator. W źródle podaje się nazwy bez prefiksu.
+- Sektor rozlewa się od portalu po wspólnych krawędziach ścian, więc ściany pomieszczenia muszą się ze sobą stykać. T-złącza program zamyka sam.
+- Nazwa materiału domyślnie oznacza teksturę `<NAZWA>.TGA`; inną podaje się w `geometry_set_material` (`texture`). Właściwości materiałów istniejących w świecie są przenoszone po nazwie.
+
+Awaria gry w trakcie kompilacji daje błąd `compile_failed` z końcówką dziennika silnika. Świat, rewizja i warsztat zostają bez zmian, a kompilację można powtórzyć w tej samej sesji. Kompilacja OLDWORLD (87 tys. ścian, oświetlenie `low`) trwa około 3 minut, mały dom kilka sekund.
 
 ## Rewizje i aktualność podglądu
 
@@ -127,7 +150,7 @@ Silnik nie zna identyfikatorów ZenBridge. Po pełnym wczytaniu program pobiera 
 - `evaluate_placement` liczy kolizje na bryłach otaczających obiekty, nie na trójkątach modeli: zgłosi też przecięcie z pustym wnętrzem bryły (np. pod blatem stołu).
 - `observe` próbkuje kadr siatką promieni (domyślnie 96×54), więc bardzo małe albo ażurowe obiekty mogą w nim nie wystąpić. Rozstrzyga `object_visibility`.
 - Silnik działa w zwykłym oknie. Nie należy go minimalizować ani zamykać ręcznie; może być zasłonięty i bez fokusu.
-- Geometrii poziomu (siatka, BSP, portale) program nie edytuje.
+- Po wczytaniu do tej samej gry świata bez stref mgły silnik może rysować mgłę poprzedniego świata. Do porównywania klatek dwóch światów należy zacząć od świeżej gry.
 - Zapis pozostaje eksperymentalny w sensie opisanym w [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## Testy
@@ -136,4 +159,5 @@ Silnik nie zna identyfikatorów ZenBridge. Po pełnym wczytaniu program pobiera 
 - `tests/app/test_real_offline.py`: program z prawdziwym `zenbridge-offline` na syntetycznym świecie (w CI, jako przypadek zestawu C++).
 - `python scripts/app/scenario.py`: podstawowy cykl pracy w Gothic II na kopii Khorinis, łącznie z zabiciem backendu i gry w trakcie sesji. Wynik: `build/app-scenario/<znacznik>/result.json`.
 - `python scripts/app/scenario_agent.py`: percepcja, synchronizacja na żywo, mapowanie pikseli w trzech rozdzielczościach, zasłonięcia, automatyczne rozmieszczanie, symulacja. Wynik: `build/app-agent-scenario/<znacznik>/result.json`.
+- `python scripts/app/scenario_geometry.py`: geometria i kompilacja w Gothic II - modyfikacja kopii OLDWORLD (z awarią gry w trakcie kompilacji) i dom od zera z dwoma sektorami, portalami, światłami i przejściem postaci. Wynik: `build/app-geometry-scenario/<znacznik>/result.json`.
 - `python scripts/app/benchmark.py <etykieta>`: czasy, fazy i pamięć dla podglądu i zapisu. Scenariusze i benchmark wymagają kopii testowej gry.

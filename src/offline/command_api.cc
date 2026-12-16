@@ -281,10 +281,15 @@ std::vector<CommandSpec> build_commands() {
 
 	add("export_mesh_obj", "Eksportuje siatkę świata do NOWEGO pliku Wavefront OBJ (nie zmienia świata; nie nadpisuje plików).",
 	    {req("session", S, "Identyfikator sesji"), req("output", S, "Ścieżka nowego pliku .obj"),
-	     opt("uv", B, "Dołącz UV (domyślnie true)"), opt("normals", B, "Dołącz normalne (domyślnie true)")},
+	     opt("uv", B, "Dołącz UV (domyślnie true)"), opt("normals", B, "Dołącz normalne (domyślnie true)"),
+	     opt("source", B, "Postać źródłowa do ponownej kompilacji: bez wielokątów LOD, nazwy materiałów bez prefiksu sektora S:<nazwa>_ (domyślnie false)")},
 	    false, false, [](CommandApi& api, const Params& p) {
-		    return api.session(p).export_mesh_obj(p.str("output"), p.boolean("uv", true), p.boolean("normals", true));
+		    return api.session(p).export_mesh_obj(p.str("output"), p.boolean("uv", true), p.boolean("normals", true), p.boolean("source", false));
 	    });
+
+	add("replace_world_geometry", "Podmienia skompilowaną geometrię świata (MeshAndBsp: siatka, BSP, lightmapy) na geometrię z innego pliku ZEN, bajt w bajt. VOby i WayNet bez zmian; jeden krok undo.",
+	    {req("session", S, "Identyfikator sesji"), req("source", S, "Plik .ZEN ze skompilowaną geometrią (zapis oryginalnego silnika)")},
+	    true, false, [](CommandApi& api, const Params& p) { return api.session(p).replace_world_geometry(p.str("source")); });
 
 	add("dependency_graph", "Graf zależności: wyzwalacze, movery, mastery kodu i filtry wiadomości łączone nazwami (target*, slaves), cykle, cele bez obiektu, odwołania do skryptów (tylko odczyt).",
 	    {req("session", S, "Identyfikator sesji"), opt("id", S, "Obiekt początkowy (domyślnie cały świat)"),

@@ -14,8 +14,9 @@ An agent opens a world, looks around it, rearranges objects, checks the result i
 
 | | |
 |---|---|
-| **One API** | 157 commands behind a single interface (stdio, or HTTP on `127.0.0.1`). An agent discovers them itself with `describe`. |
+| **One API** | 176 commands behind a single interface (stdio, or HTTP on `127.0.0.1`). An agent discovers them itself with `describe`. |
 | **World editing** | VObs (add, remove, move, rotate, properties, hierarchy, prefabs, bulk operations) and the WayNet (points, connections, analysis, paths). |
+| **Level geometry** | Editing faces, materials, portals and sectors; the mesh, BSP and lighting are compiled by the original engine. |
 | **3D preview** | Rendered by the original Gothic II engine, not an approximation. PNG screenshots that state which world revision they show. |
 | **Camera** | Programmatic camera placement and movement, automatic framing of an object or area. |
 | **Object recognition in the image** | `observe` returns a frame with the visible objects and their ids, `pick` tells what is under a pixel, `object_visibility` tells whether an object is occluded. |
@@ -178,7 +179,7 @@ Khorinis (over 23,000 objects), one development machine, single runs of `scripts
 ## Beta limitations
 
 - **World saving is experimental.** Every save is a new file and is verified, but not every object class and not every world has been checked in the game. Keep backups.
-- **This version does not edit or compile level geometry (walls, terrain, BSP, portals).** Work on that is in progress.
+- **Geometry editing and compilation are new.** They have been checked in the game on OLDWORLD and on small test worlds; compiling needs the 3D preview (a game copy with the plugin).
 - Mod worlds containing classes unknown to ZenKit cannot be saved (the program refuses rather than lose data).
 - Only simple changes sync live; the rest need a full preview reload (about 22 s on Khorinis).
 - About 0.3% of Khorinis objects cannot be unambiguously matched to an object in the engine; `pick` returns no id for them.
@@ -189,7 +190,6 @@ Full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (Polish).
 
 ## In progress
 
-- level geometry editing and compilation of BSP, portals and lighting with the original engine;
 - preserving unknown classes and fields on save;
 - a simpler setup for the 3D preview and a ready-made package;
 - an independent modding test and the remaining areas of the [Spacer II parity matrix](docs/SPACER_PARITY_MATRIX.en.md).
@@ -199,7 +199,7 @@ The goal is a 1.0 with the capabilities of Spacer II, driven programmatically ([
 ## How it is built
 
 - `src/app/` — the ZenBridge program: unified API, session, preview, perception (Python, standard library only);
-- `src/offline/` — the `zenbridge-offline` backend: reading, editing and saving ZEN files (C++20, [ZenKit](https://github.com/GothicKit/ZenKit); 129 low-level commands, of which the program exposes the relevant ones in its API);
+- `src/offline/` — the `zenbridge-offline` backend: reading, editing and saving ZEN files (C++20, [ZenKit](https://github.com/GothicKit/ZenKit); 130 low-level commands, of which the program exposes the relevant ones in its API);
 - `src/native/` — the plugin for the original engine (C++, Union API).
 
 An agent only talks to the program; it does not need to know the other two components.

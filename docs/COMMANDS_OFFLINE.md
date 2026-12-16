@@ -150,6 +150,14 @@ Eksportuje siatkę świata do NOWEGO pliku Wavefront OBJ (nie zmienia świata; n
 - `output`* (string): Ścieżka nowego pliku .obj
 - `uv` (boolean): Dołącz UV (domyślnie true)
 - `normals` (boolean): Dołącz normalne (domyślnie true)
+- `source` (boolean): Postać źródłowa do ponownej kompilacji: bez wielokątów LOD, nazwy materiałów bez prefiksu sektora S:<nazwa>_ (domyślnie false)
+
+## `replace_world_geometry` [E]
+
+Podmienia skompilowaną geometrię świata (MeshAndBsp: siatka, BSP, lightmapy) na geometrię z innego pliku ZEN, bajt w bajt. VOby i WayNet bez zmian; jeden krok undo.
+
+- `session`* (string): Identyfikator sesji
+- `source`* (string): Plik .ZEN ze skompilowaną geometrią (zapis oryginalnego silnika)
 
 ## `dependency_graph`
 

@@ -2,7 +2,7 @@
 
 [Polish version (authoritative)](SPACER_PARITY_MATRIX.md)
 
-As of 2026-12-16, Public Beta (the ZenBridge program at revision `1f65fc1`). Release criterion for 1.0: functional equivalence with Spacer II for Gothic II Night of the Raven, available programmatically to AI agents. The classic GUI is not being recreated.
+As of 2026-12-16, working branch after the geometry and compilation stage. Release criterion for 1.0: functional equivalence with Spacer II for Gothic II Night of the Raven, available programmatically to AI agents. The classic GUI is not being recreated.
 
 The list of areas is derived from the `Extern_*` exports of the SpacerNET_Union plugin (`5b83682d`). **Hypothesis:** Spacer.NET covers the functions of Spacer II; the list has not been compared with the original Spacer documentation yet.
 
@@ -15,10 +15,10 @@ The list of areas is derived from the `Extern_*` exports of the SpacerNET_Union 
 
 A status describes the whole area compared with Spacer. ✅ does not mean that every object class or every world has been checked.
 
-| # | Area | Status | State in the Public Beta |
+| # | Area | Status | State |
 |---|---|---|---|
 | 1 | Open, save, merge worlds | 🟡 | `open_world`, verified `save_world`; edit–save–reopen in the game on three worlds. Copying objects from another world: `copy_from_world`. No level-mesh merging |
-| 2 | World (BSP, portals) and light compilation | ⬜ | Not available in this beta's API. Experiments exist in the plugin; work is in progress |
+| 2 | World (BSP, portals) and light compilation | ✅ | `compile_geometry` and `compile_lighting` on the original engine. In the game: modifying OLDWORLD (38/38 sectors), a house with portals from scratch, an uncompiled world (`scripts/app/scenario_geometry.py`) |
 | 3 | Create and remove VObs, classes | 🟡 | Adding and removing many classes offline. No mod classes unknown to ZenKit; `oCNpc` only in minimal form |
 | 4 | Property editing | 🟡 | `list_properties`, `set_property` for supported classes. Not every field of every class; not every one checked in the game |
 | 5 | Selection | 🟡 | Selection sets (`select`) and picking an object from the image (`pick`, `observe`). Fewer filters than in Spacer |
@@ -27,7 +27,7 @@ A status describes the whole area compared with Spacer. ✅ does not mean that e
 | 8 | VOb search and names | 🟢 | Search by name, type, model, radius and box; references, renaming. No game needed |
 | 9 | Bounding box | 🟢 | Read and edit through properties, `measure_object` |
 | 10 | WayNet and freepoints | ✅ | Points, connections, analysis, paths; saved and read back in the game. The engine corrects a point's height to the ground |
-| 11 | Materials and polygon selection | 🟡 | Reading and editing materials, finding polygons, the material under a pixel via `pick`. Level-mesh changes do not make it all the way into the game yet |
+| 11 | Materials and polygon selection | 🟡 | Reading and editing materials, finding polygons, the material under a pixel via `pick`. Changing the materials of level faces through `geometry_set_material` and compilation; `P:`, `PN:`, `PI:`, `GHOSTOCCLUDER` are preserved. No editor for every level-material property |
 | 12 | Visuals check, VDF | 🟢 | `check_world_assets`, `asset_mount_game`, `asset_list`, `asset_info` |
 | 13 | Lights and light presets | 🟡 | Light properties, ZenBridge's own presets. Spacer preset files are not supported; no static-light recomputation |
 | 14 | Particle effects | 🟡 | VObs with effects, reading definitions from DAT, emission state in the game. No PFX definition editor |
@@ -36,7 +36,7 @@ A status describes the whole area compared with Spacer. ✅ does not mean that e
 | 17 | 3D view, render modes, screenshots | 🟡 | Preview in the original engine, screenshots, perception, model preview. Spacer's render modes (wireframe etc.) are not exposed |
 | 18 | Triggers | 🟡 | References, firing in the game (`engine_trigger_fire`). No full trigger-collision tooling |
 | 19 | Spawn and NPCs | 🟡 | Spawning an NPC in the running game (`engine_npc_spawn`), read access to Daedalus scripts. No Spacer spawn lists |
-| 20 | UV and mesh polygons | 🟡 | Offline analysis and editing of the data. Saving a changed level mesh is blocked by default |
+| 20 | UV and mesh polygons | 🟡 | `geometry_set_uv`, `geometry_move_vertices` and compilation; offline UV analysis. No Spacer-level UV fitting tools |
 | 21 | Sound, music, time, rain, grass | 🟡 | Sound zones and sources in the data, sound state in the game. No rain or grass controls |
 | 22 | Settings and macros | 🟡 | An agent's own script and compound single-revision operations take the place of macros. No equivalent of every Spacer option |
 | 23 | World comparison, reports | 🟢 | `compare_with`, change sets, validation. No game needed |
@@ -47,9 +47,9 @@ A status describes the whole area compared with Spacer. ✅ does not mean that e
 
 | Status | Number of areas | Areas |
 |---|---|---|
-| ✅ | 3 | 6, 10, 24 |
+| ✅ | 4 | 2, 6, 10, 24 |
 | 🟢 | 5 | 7, 8, 9, 12, 23 |
 | 🟡 | 16 | 1, 3, 4, 5, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 25 |
-| ⬜ | 1 | 2 |
+| ⬜ | 0 | — |
 
-What separates this from 1.0 is mainly geometry and compilation (2, 11, 20), preserving unknown classes and fields (3, 25) and finishing the partial areas.
+What separates this from 1.0 is mainly preserving unknown classes and fields (3, 25) and finishing the partial areas.

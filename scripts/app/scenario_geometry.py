@@ -1,0 +1,568 @@
+#!/usr/bin/env python3
+"""Weryfikacja geometrii poziomu i kompilacji w prawdziwym Gothic II, wyłącznie przez publiczne HTTP ZenBridge.
+
+  house    - od pustej geometrii: dwa pokoje, drzwi, portale, materiały i światła; kompilacja, sektory, lightmapy,
+             chodzenie postaci w grze, zapis i ponowne otwarcie, przeliczenie samego oświetlenia;
+  oldworld - modyfikacja fragmentu istniejącego świata na kopii: porównanie klatek z tej samej kamery przed i po,
+             kolizja z nową bryłą, awaria gry w trakcie kompilacji, zapis i ponowne otwarcie.
+
+  uncompiled - świat bez MeshAndBsp: pierwsza kompilacja, materiały specjalne P:, PN:, PI: i GHOSTOCCLUDER, zapis i ponowne otwarcie.
+
+  python scripts/app/scenario_geometry.py               -> build/app-geometry-scenario/<znacznik>/result.json + klatki PNG
+  python scripts/app/scenario_geometry.py --only house
+"""
+import argparse
+import json
+import os
+import signal
+import struct
+import subprocess
+import sys
+import threading
+import time
+import zlib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from scenario_agent import ApiError, Client, INI, ROOT, Run, sha256  # noqa: E402
+
+WORLD = ROOT / "sandbox/worlds/extracted-gothicvdfs/Worlds_Addon/_WORK/DATA/WORLDS/OLDWORLD/OLDWORLD.ZEN"
+SAVES = ROOT / "sandbox/zenbridge/saves"
+
+GRASS, WALL = "OW_SURFACE_GRASSSTONES_06", "OW_OLDCAMP_WALL_10"
+WOOD1, FLOOR1 = "OW_OLDCAMP_WOOD_04", "OW_FIREDRAGON_GROUND_01"
+WOOD2, FLOOR2 = "OCODWABIGWOODMI", "OCODWABRETTERWAND"
+
+
+def read_png(path):
+    """(szerokość, wysokość, bajty RGB). Obsługuje 8-bitowe PNG RGB i RGBA bez przeplotu."""
+    data = Path(path).read_bytes()
+    pos, idat = 8, b""
+    while pos < len(data):
+        length, kind = struct.unpack_from(">I4s", data, pos)
+        body = data[pos + 8:pos + 8 + length]
+        if kind == b"IHDR":
+            width, height, _, colour = struct.unpack_from(">IIBB", body)
+        elif kind == b"IDAT":
+            idat += body
+        pos += 12 + length
+    channels = 4 if colour == 6 else 3
+    raw = zlib.decompress(idat)
+    stride = width * channels
+    out, previous = bytearray(), bytearray(stride)
+    for y in range(height):
+        start = y * (stride + 1)
+        kind, row = raw[start], bytearray(raw[start + 1:start + 1 + stride])
+        if kind == 1:
+            for i in range(channels, stride):
+                row[i] = (row[i] + row[i - channels]) & 255
+        elif kind == 2:
+            for i in range(stride):
+                row[i] = (row[i] + previous[i]) & 255
+        elif kind == 3:
+            for i in range(stride):
+                row[i] = (row[i] + ((row[i - channels] if i >= channels else 0) + previous[i]) // 2) & 255
+        elif kind == 4:
+            for i in range(stride):
+                a = row[i - channels] if i >= channels else 0
+                b = previous[i]
+                c = previous[i - channels] if i >= channels else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                row[i] = (row[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        previous = row
+        if channels == 4:
+            del row[3::4]
+        out += row
+    return width, height, bytes(out)
+
+
+def mean_rgb(path):
+    _, _, rgb = read_png(path)
+    n = len(rgb) // 3
+    return [round(sum(rgb[c::3]) / n, 1) for c in range(3)]
+
+
+def difference(a, b):
+    """Średnia bezwzględna różnica składowych piksela (0..255) między dwiema klatkami tej samej wielkości."""
+    wa, ha, pa = read_png(a)
+    wb, hb, pb = read_png(b)
+    assert (wa, ha) == (wb, hb)
+    sample = range(0, len(pa), 7)
+    return round(sum(abs(pa[i] - pb[i]) for i in sample) / len(sample), 2)
+
+
+def changed_fraction(a, b, threshold=15, rect=None):
+    """Odsetek próbkowanych pikseli, w których któraś składowa różni się o więcej niż threshold. rect: (x0, y0, x1, y1)."""
+    wa, ha, pa = read_png(a)
+    wb, hb, pb = read_png(b)
+    assert (wa, ha) == (wb, hb)
+    x0, y0, x1, y1 = rect or (0, 0, wa, ha)
+    seen = changed = 0
+    for y in range(y0, y1, 2):
+        for x in range(x0, x1, 3):
+            i = (y * wa + x) * 3
+            seen += 1
+            changed += max(abs(pa[i + c] - pb[i + c]) for c in range(3)) > threshold
+    return round(changed / seen, 4)
+
+
+def settled_shot(run, zb, label, position, target, timeout=60):
+    """Klatka po ustabilizowaniu obrazu: silnik po skoku kamery płynnie przechodzi między strefami mgły."""
+    zb.call("set_camera", position=position, target=target)
+    time.sleep(3)
+    previous, calm, deadline = None, 0, time.time() + timeout
+    while time.time() < deadline and calm < 2:
+        current = run.out_dir / "settle.png"
+        Path(current).write_bytes(Path(zb.call("screenshot", name="geometry-settle")["path"]).read_bytes())
+        if previous is not None:
+            calm = calm + 1 if difference(previous, current) < 0.5 else 0
+        previous = run.out_dir / "settle-previous.png"
+        os.replace(current, previous)
+        time.sleep(3)
+    if previous:
+        os.remove(previous)
+    return shot(run, zb, label, position, target)
+
+
+def shot(run, zb, label, position, target):
+    zb.call("set_camera", position=position, target=target)
+    time.sleep(2.5)
+    zb.call("screenshot", name="geometry-warmup")
+    time.sleep(0.8)
+    path = zb.call("screenshot", name=label.replace("_", "-"))["path"]
+    run.keep(path, label)
+    return run.out_dir / f"{label}.png"
+
+
+def walk(zb, start, waypoints, seconds):
+    """Stawia bohatera w start i każe mu iść przez kolejne punkty. Zwraca listę odczytanych pozycji."""
+    zb.call("engine_hero_teleport", position=start)
+    zb.call("engine_world_time", frozen=False)
+    time.sleep(1.5)
+    track = []
+    for point in waypoints:
+        zb.call("engine_hero_walk", position=point)
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            time.sleep(0.5)
+            pos = zb.call("engine_hero_position")["pos"]
+            track.append(pos)
+            if abs(pos[0] - point[0]) < 70 and abs(pos[2] - point[2]) < 70:
+                break
+    zb.call("engine_world_time", frozen=True)
+    return track
+
+
+# ----------------------------------------------------------------------- dom
+
+
+def rect(material, axis, value, sign, a, b):
+    """Ściana prostopadła do osi: axis 0/1/2, value - położenie, sign - strona widoczna, a i b - zakresy pozostałych osi."""
+    u, v = [i for i in range(3) if i != axis]
+    corners = []
+    for cu, cv in ((a[0], b[0]), (a[1], b[0]), (a[1], b[1]), (a[0], b[1])):
+        p = [0, 0, 0]
+        p[axis], p[u], p[v] = value, cu, cv
+        corners.append(p)
+    facing = [0, 0, 0]
+    facing[axis] = sign
+    return {"material": material, "vertices": corners, "facing": facing}
+
+
+def house_faces():
+    X, Y, Z = 0, 1, 2
+    faces = []
+    for i in range(8):
+        for k in range(8):
+            faces.append(rect(GRASS, Y, 0, 1, (-4000 + 1000 * i, -3000 + 1000 * i), (-4000 + 1000 * k, -3000 + 1000 * k)))
+    # bryła zewnętrzna z otworem drzwiowym w ścianie z = 1000
+    faces += [rect(WALL, Z, 1000, -1, (0, 400), (0, 450)), rect(WALL, Z, 1000, -1, (600, 2000), (0, 450)),
+              rect(WALL, Z, 1000, -1, (400, 600), (300, 450)), rect(WALL, Z, 1800, 1, (0, 2000), (0, 450)),
+              rect(WALL, X, 0, -1, (0, 450), (1000, 1800)), rect(WALL, X, 2000, 1, (0, 450), (1000, 1800)),
+              rect(WALL, Y, 450, 1, (0, 2000), (1000, 1800))]
+    # pokój 1
+    faces += [rect(FLOOR1, Y, 10, 1, (30, 985), (1030, 1770)), rect(WOOD1, Y, 420, -1, (30, 985), (1030, 1770)),
+              rect(WOOD1, Z, 1770, -1, (30, 985), (10, 420)), rect(WOOD1, X, 30, 1, (10, 420), (1030, 1770)),
+              rect(WOOD1, Z, 1030, 1, (30, 400), (10, 420)), rect(WOOD1, Z, 1030, 1, (600, 985), (10, 420)),
+              rect(WOOD1, Z, 1030, 1, (400, 600), (300, 420)),
+              rect(WOOD1, X, 985, -1, (10, 420), (1030, 1300)), rect(WOOD1, X, 985, -1, (10, 420), (1500, 1770)),
+              rect(WOOD1, X, 985, -1, (300, 420), (1300, 1500))]
+    # pokój 2
+    faces += [rect(FLOOR2, Y, 10, 1, (1015, 1970), (1030, 1770)), rect(WOOD2, Y, 420, -1, (1015, 1970), (1030, 1770)),
+              rect(WOOD2, Z, 1770, -1, (1015, 1970), (10, 420)), rect(WOOD2, Z, 1030, 1, (1015, 1970), (10, 420)),
+              rect(WOOD2, X, 1970, -1, (10, 420), (1030, 1770)),
+              rect(WOOD2, X, 1015, 1, (10, 420), (1030, 1300)), rect(WOOD2, X, 1015, 1, (10, 420), (1500, 1770)),
+              rect(WOOD2, X, 1015, 1, (300, 420), (1300, 1500))]
+    # ościeże drzwi wejściowych: połowa zewnętrzna i połowa pokoju
+    for material, floor, (z0, z1) in ((WALL, WALL, (1000, 1015)), (WOOD1, FLOOR1, (1015, 1030))):
+        faces += [rect(material, X, 400, 1, (10, 300), (z0, z1)), rect(material, X, 600, -1, (10, 300), (z0, z1)),
+                  rect(material, Y, 300, -1, (400, 600), (z0, z1)), rect(floor, Y, 10, 1, (400, 600), (z0, z1))]
+    faces.append(rect(WALL, Z, 1000, -1, (400, 600), (0, 10)))
+    # ościeże drzwi między pokojami: po połowie na każdy sektor
+    for material, floor, (x0, x1) in ((WOOD1, FLOOR1, (985, 1000)), (WOOD2, FLOOR2, (1000, 1015))):
+        faces += [rect(material, Z, 1300, 1, (x0, x1), (10, 300)), rect(material, Z, 1500, -1, (x0, x1), (10, 300)),
+                  rect(material, Y, 300, -1, (x0, x1), (1300, 1500)), rect(floor, Y, 10, 1, (x0, x1), (1300, 1500))]
+    return faces
+
+
+def part_house(run, zb):
+    run.step("dom: kopia świata bez obiektów, pusta geometria")
+    zb.call("open_world", path=str(WORLD), discard=True)
+    roots = [o["id"] for o in zb.call("list_children")["objects"]]
+    zb.call("bulk_remove", targets={"ids": roots}, recursive=True)
+    zb.call("add_object", type="zCVobStartpoint", name="START", position=[500, 120, 300])
+
+    def light(name, position, colour, light_range):
+        obj = zb.call("add_object", type="zCVobLight", name=name, position=position)["id"]
+        for field, value in (("light_type", 0), ("range", light_range), ("is_static", True), ("color", colour)):
+            zb.call("set_property", id=obj, field=field, value=value)
+        return obj
+
+    red = light("ZB_LIGHT_ROOM1", [500, 330, 1400], [255, 30, 30, 255], 1100)
+    light("ZB_LIGHT_ROOM2", [1500, 330, 1400], [30, 60, 255, 255], 1100)
+    light("ZB_LIGHT_OUT", [-600, 1200, -200], [240, 240, 240, 255], 6000)
+    original = zb.call("bsp_summary")
+
+    opened = zb.call("geometry_open", empty=True)
+    run.check("house_workspace_empty", opened["faces"] == 0)
+    zb.call("geometry_add_faces", faces=house_faces())
+
+    run.step("dom: błędny portal jest odrzucany przed uruchomieniem kompilatora")
+    zb.call("geometry_add_faces", faces=[{"material": "P:ROOM1_", "vertices": [[400, 10, 1015], [600, 10, 1015], [600, 300, 1015], [400, 300, 1015]], "facing": [0, 0, 1]}])
+    before = zb.call("status")["world"]["revision"]
+    try:
+        zb.call("compile_geometry")
+        run.check("house_unpaired_portal_refused", False)
+    except ApiError as e:
+        run.check("house_unpaired_portal_refused", e.code == "invalid_geometry", e.code)
+    run.check("house_refusal_keeps_revision", zb.call("status")["world"]["revision"] == before)
+    zb.call("geometry_undo")
+
+    door = [[400, 10, 1015], [600, 10, 1015], [600, 300, 1015], [400, 300, 1015]]
+    inner = [[1000, 10, 1300], [1000, 10, 1500], [1000, 300, 1500], [1000, 300, 1300]]
+    zb.call("geometry_add_portal", vertices=door, facing=[0, 0, 1], front="ROOM1", back="")
+    zb.call("geometry_add_portal", vertices=inner, facing=[1, 0, 0], front="ROOM2", back="ROOM1")
+    valid = zb.call("geometry_validate")
+    run.check("house_geometry_valid", valid["ok"], json.dumps(valid, ensure_ascii=False)[:400])
+
+    run.step("dom: kompilacja BSP, portali i oświetlenia w oryginalnym silniku")
+    report = zb.call("compile_geometry", lighting="mid")
+    run.measurements["house_compile"] = report
+    compiled = report["compiled"]
+    sectors = {s["name"]: s["portals"] for s in compiled["sectors"]}
+    run.check("house_two_sectors", set(sectors) == {"ROOM1", "ROOM2"}, json.dumps(sectors))
+    run.check("house_sectors_have_portals", sectors and all(n > 0 for n in sectors.values()), json.dumps(sectors))
+    run.check("house_has_lightmaps", compiled["lightmaps"] > 0, str(compiled["lightmaps"]))
+    run.check("house_has_bsp", compiled["bsp_nodes"] > 10, str(compiled["bsp_nodes"]))
+    run.check("house_no_sector_warnings", not [w for w in report["warnings"] if w.get("problem") == "sector_not_created"])
+    names = {m["name"] for m in zb.call("list_materials")["items"]}
+    run.check("house_interior_materials_in_sectors", {f"S:ROOM1_{WOOD1}", f"S:ROOM1_{FLOOR1}", f"S:ROOM2_{WOOD2}", f"S:ROOM2_{FLOOR2}"} <= names, str(sorted(names)))
+    run.check("house_portal_materials", {"P:ROOM1_", "P:_ROOM1", "P:ROOM2_ROOM1", "P:ROOM1_ROOM2"} <= names, str(sorted(names)))
+    run.check("house_exterior_stays_outdoor", WALL in names and GRASS in names)
+
+    run.step("dom: undo przywraca poprzednią geometrię, redo wraca do domu")
+    zb.call("undo")
+    run.check("house_undo_restores_bsp", zb.call("bsp_summary") == original)
+    zb.call("redo")
+    run.check("house_redo_restores_house", {s["name"] for s in zb.call("bsp_summary")["sectors"]} == {"ROOM1", "ROOM2"})
+
+    run.step("dom: zapis z weryfikacją i ponowne otwarcie zapisanego pliku")
+    name = f"geometry-house-{os.getpid()}"
+    saved = zb.call("save_world", name=name)
+    run.check("house_save_verified", saved["verified"], json.dumps(saved["verification"]))
+    reopened = zb.call("open_world", path=saved["path"], discard=True)
+    run.check("house_reopened_objects", reopened["objects"] == 4, str(reopened["objects"]))
+    run.check("house_reopened_sectors", {s["name"] for s in zb.call("bsp_summary")["sectors"]} == {"ROOM1", "ROOM2"})
+    preview = zb.call("refresh_preview")
+    run.check("house_gothic_opens_saved_world", preview["preview"]["current"], json.dumps(preview, ensure_ascii=False)[:300])
+
+    run.step("dom: klatki z gry")
+    shot(run, zb, "house_outside", [-1100, 650, -500], [900, 200, 1300])
+    room1 = mean_rgb(shot(run, zb, "house_room1", [900, 300, 1720], [200, 80, 1100]))
+    room2 = mean_rgb(shot(run, zb, "house_room2", [1900, 300, 1720], [1150, 80, 1100]))
+    run.check("house_room1_lit_red", room1[0] > 1.6 * room1[2] and room1[0] > 1.4 * room1[1], str(room1))
+    run.check("house_room2_lit_blue", room2[2] > 1.4 * room2[0], str(room2))
+    through = shot(run, zb, "house_through_door", [500, 190, 450], [500, 170, 1500])
+    size = read_png(through)
+    hit = zb.call("pick", x=size[0] // 2, y=size[1] // 2)
+    run.measurements["house_pick_through_door"] = hit
+    point = hit.get("point") or [0, 0, 0]
+    run.check("house_doorway_is_open_to_view", point[2] > 1100, json.dumps(hit, ensure_ascii=False)[:300])
+
+    run.step("dom: postać w grze przechodzi przez drzwi do obu pokoi")
+    track = walk(zb, [500, 110, 500], [[500, 110, 1400], [880, 110, 1400], [1500, 110, 1400]], seconds=25)
+    run.measurements["house_walk"] = [[round(c) for c in p] for p in track]
+    run.check("house_hero_entered_room1", any(100 < p[0] < 980 and 1100 < p[2] < 1760 for p in track))
+    run.check("house_hero_entered_room2", any(1100 < p[0] < 1960 and 1040 < p[2] < 1760 for p in track))
+    run.check("house_hero_stands_on_floor", track and all(40 < p[1] < 250 for p in track), str([round(p[1]) for p in track][:40]))
+    blocked = walk(zb, [1600, 110, 500], [[1600, 110, 1400]], seconds=7)
+    run.measurements["house_walk_into_wall"] = [[round(c) for c in p] for p in blocked]
+    # Postać idąca na ścianę może się po niej zsunąć aż do drzwi, więc warunkiem nie jest miejsce, w którym skończyła,
+    # tylko to, że płaszczyznę ściany (z = 1015) przekroczyła wyłącznie w otworze drzwiowym.
+    crossings = [a[0] + (b[0] - a[0]) * (1015 - a[2]) / (b[2] - a[2]) for a, b in zip(blocked, blocked[1:]) if (a[2] - 1015) * (b[2] - 1015) < 0]
+    run.check("house_hero_reached_wall", any(p[0] > 700 and 900 < p[2] < 1000 for p in blocked), str(blocked[:4]))
+    run.check("house_wall_blocks_hero", blocked and all(360 < x < 640 for x in crossings), str([round(x) for x in crossings]))
+
+    run.step("dom: zmiana koloru światła i samo przeliczenie oświetlenia")
+    red = zb.call("find_objects", name_contains="ZB_LIGHT_ROOM1")["objects"][0]["id"]
+    zb.call("set_property", id=red, field="color", value=[30, 255, 30, 255])
+    relit = zb.call("compile_lighting", quality="low")
+    run.check("house_relight_has_lightmaps", relit["lightmaps"] > 0, json.dumps(relit))
+    zb.call("refresh_preview")
+    green = mean_rgb(shot(run, zb, "house_room1_relit", [900, 300, 1720], [200, 80, 1100]))
+    run.check("house_room1_lit_green_after_relight", green[1] > 1.4 * green[0] and green[1] > 1.4 * green[2], str(green))
+    for path in SAVES.glob(f"{name}.ZEN*"):
+        path.unlink()
+
+
+# ------------------------------------------- fragment istniejącego świata
+
+
+def part_oldworld(run, zb):
+    run.step("OLDWORLD: stan przed zmianą")
+    info = zb.call("open_world", path=str(WORLD), discard=True)
+    before_bsp = zb.call("bsp_summary")
+    before_geometry = zb.call("geometry_summary")
+    wp = None
+    for node in zb.call("list_waypoints", name_contains="OW_PATH", limit=400)["waypoints"]:
+        x, y, z = node["position"]
+        heights = []
+        for dx, dz in ((250, -200), (250, 200), (650, -200), (650, 200), (0, 0)):
+            ray = zb.call("raycast", origin=[x + dx, y + 1500, z + dz], direction=[0, -1, 0])
+            if not ray.get("hit", True) or "point" not in ray:
+                break
+            heights.append(ray["point"][1])
+        if len(heights) == 5 and max(heights) - min(heights) < 60:
+            wp, ground = node, heights
+            break
+    run.check("oldworld_found_flat_site", wp is not None)
+    x, y, z = wp["position"]
+    g = sum(ground) / len(ground)
+    lo, hi = [x + 250, min(ground) - 80, z - 200], [x + 650, g + 330, z + 200]
+    centre = [(lo[0] + hi[0]) / 2, g + 150, z]
+    views = {"site": ([x - 450, g + 480, z - 750], centre),
+             "camp": ([-1500, 2600, -6500], [1500, 800, -1500]),
+             "hut_interior": ([-47200, 1925, 12600], [-47670, 1850, 12100])}
+    zb.call("refresh_preview")
+    before = {k: settled_shot(run, zb, f"oldworld_{k}_before", *v) for k, v in views.items()}
+
+    run.step("OLDWORLD: warsztat z siatki świata i nowa bryła")
+    opened = zb.call("geometry_open")
+    run.check("oldworld_workspace_from_world", opened["faces"] > 80000, str(opened["faces"]))
+    added = zb.call("geometry_add_box", min=lo, max=hi, material=WALL, skip=["-y"])
+    run.check("oldworld_box_added", added["faces_total"] == opened["faces"] + 5)
+
+    run.step("OLDWORLD: awaria gry w trakcie kompilacji")
+    revision = zb.call("status")["world"]["revision"]
+    failure = {}
+
+    def compile_in_background():
+        try:
+            zb.call("compile_geometry", lighting="low")
+        except ApiError as e:
+            failure["code"] = e.code
+
+    engine_pid = zb.call("status")["backends"]["engine_pid"]
+    worker = threading.Thread(target=compile_in_background)
+    worker.start()
+    mesh_in_game = ROOT / "sandbox/native-regression/game/_work/Data/Meshes/ZB_COMPILE.3DS"
+    deadline = time.time() + 240
+    while worker.is_alive() and not mesh_in_game.exists() and time.time() < deadline:
+        time.sleep(0.5)
+    time.sleep(6)
+    if worker.is_alive() and engine_pid:
+        os.kill(engine_pid, signal.SIGTERM)  # proces gry uruchomiony przez ten scenariusz
+    worker.join(timeout=300)
+    run.check("oldworld_engine_crash_is_reported", failure.get("code") == "compile_failed", json.dumps(failure))
+    run.check("oldworld_engine_crash_keeps_revision", zb.call("status")["world"]["revision"] == revision)
+    run.check("oldworld_engine_crash_keeps_geometry", zb.call("geometry_summary") == before_geometry)
+
+    run.step("OLDWORLD: kompilacja po awarii, w tej samej sesji")
+    report = zb.call("compile_geometry", lighting="low")
+    run.measurements["oldworld_compile"] = report
+    compiled = report["compiled"]
+    run.check("oldworld_sectors_preserved", sorted(s["name"] for s in compiled["sectors"]) == sorted(s["name"] for s in before_bsp["sectors"]),
+              f"{len(compiled['sectors'])} / {before_bsp['sector_count']}")
+    run.check("oldworld_has_lightmaps", compiled["lightmaps"] > 100, str(compiled["lightmaps"]))
+
+    run.step("OLDWORLD: zapis, ponowne otwarcie, porównanie klatek")
+    name = f"geometry-oldworld-{os.getpid()}"
+    saved = zb.call("save_world", name=name)
+    run.check("oldworld_save_verified", saved["verified"], json.dumps(saved["verification"]))
+    run.check("oldworld_waypoints_untouched", saved["verification"]["waypoints"] == info["waypoints"], f"{saved['verification']['waypoints']} / {info['waypoints']}")
+    reopened = zb.call("open_world", path=saved["path"], discard=True)
+    run.check("oldworld_objects_untouched", reopened["objects"] == info["objects"], f"{reopened['objects']} / {info['objects']}")
+    preview = zb.call("refresh_preview")
+    run.check("oldworld_gothic_opens_saved_world", preview["preview"]["current"])
+    after = {k: settled_shot(run, zb, f"oldworld_{k}_after", *v) for k, v in views.items()}
+    diffs = {k: changed_fraction(before[k], after[k]) for k in views}
+    zb.call("set_camera", position=views["site"][0], target=views["site"][1])
+    corners = [[(lo, hi)[i][0], (g + 40, hi[1])[j], (lo, hi)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)]
+    pixels = [p["pixel"] for p in zb.call("project_points", points=corners)["points"]]
+    xs, ys = sorted(p[0] for p in pixels), sorted(p[1] for p in pixels)
+    # środkowa część rzutu bryły: tam każdy piksel powinien pokazywać nową ścianę zamiast dawnego tła
+    rect = (int(xs[2]), int(ys[2]), int(xs[5]), int(ys[5]))
+    diffs["box"] = changed_fraction(before["site"], after["site"], rect=rect)
+    run.measurements["oldworld_changed_pixels"] = diffs
+    run.check("oldworld_box_is_visible", diffs["box"] > 0.5, f"{diffs} rect={rect}")
+    # tylko dolna część kadru: chmury płyną i zmieniają ok. 8% całej klatki także bez żadnej kompilacji
+    diffs["camp"] = changed_fraction(before["camp"], after["camp"], rect=(0, 450, 1600, 900))
+    run.check("oldworld_camp_unchanged", diffs["camp"] < 0.01, str(diffs))
+    run.check("oldworld_hut_interior_unchanged", diffs["hut_interior"] < 0.03, str(diffs))
+
+    run.step("OLDWORLD: nowa bryła ma teksturę i kolizję")
+    ray = zb.call("raycast", origin=[lo[0] - 120, g + 200, z], direction=[1, 0, 0])
+    run.check("oldworld_box_in_compiled_mesh", "point" in ray and abs(ray["point"][0] - lo[0]) < 15, json.dumps(ray)[:300])
+    track = walk(zb, [x, y + 60, z], [[x + 900, y + 60, z]], seconds=8)
+    run.measurements["oldworld_walk_into_box"] = [[round(c) for c in p] for p in track]
+    inside = [p for p in track if lo[0] + 40 < p[0] < hi[0] - 40 and lo[2] + 40 < p[2] < hi[2] - 40 and p[1] < hi[1]]
+    run.check("oldworld_box_blocks_hero", track and not inside, str(inside[:3]))
+    run.check("oldworld_hero_really_moved", track and max(abs(p[0] - x) + abs(p[2] - z) for p in track) > 80, str(track[-1:]))
+    for path in SAVES.glob(f"{name}.ZEN*"):
+        path.unlink()
+
+
+# ------------------------------------- świat nieskompilowany i materiały specjalne
+
+UNCOMPILED_WORLD = """ZenGin Archive
+ver 1
+zCArchiverGeneric
+ASCII
+saveGame 0
+date 1.1.2000 0:00:00
+user ZenBridge
+END
+objects 2        
+END
+
+[% oCWorld:zCWorld 64513 0]
+\t[VobTree % 0 0]
+\t\tchilds0=int:0
+\t[]
+\t[WayNet % 0 0]
+\t\t[% zCWayNet 0 1]
+\t\t\twaynetVersion=int:1
+\t\t\tnumWaypoints=int:0
+\t\t\tnumWays=int:0
+\t\t[]
+\t[]
+\t[EndMarker % 0 0]
+\t[]
+[]
+"""
+
+
+def material_flags(zb):
+    """Flagi, z jakimi kompilator oznaczył poligony każdego materiału: {nazwa: flags}."""
+    out = {}
+    for material in zb.call("list_materials")["items"]:
+        found = zb.call("find_polygons", material=material["index"])
+        ids = next((v for v in found.values() if isinstance(v, list)), [])
+        if ids:
+            first = ids[0]
+            if isinstance(first, dict):
+                first = first.get("polygon", first.get("index"))
+            out[material["name"]] = zb.call("get_polygon", polygon=first)["flags"]
+    return out
+
+
+def part_uncompiled(run, zb):
+    run.step("świat nieskompilowany: otwarcie")
+    source = run.out_dir / "uncompiled.ZEN"
+    source.write_text(UNCOMPILED_WORLD, encoding="ascii", newline="\n")
+    zb.call("open_world", path=str(source), discard=True)
+    run.check("uncompiled_opens_without_mesh", zb.call("geometry_summary")["polygons"] == 0 and zb.call("bsp_summary")["nodes"] == 0)
+    zb.call("add_object", type="zCVobStartpoint", name="START", position=[500, 120, 300])
+
+    def panel(material, z):
+        return {"material": material, "vertices": [[-900, 0, z], [-500, 0, z], [-500, 300, z], [-900, 300, z]], "facing": [0, 0, -1]}
+
+    zb.call("geometry_open", empty=True)
+    zb.call("geometry_add_faces", faces=house_faces() + [panel("GHOSTOCCLUDER", 1500), panel("PN:ROOM3_", 2000), panel("PI:ROOM4_", 2500)])
+    zb.call("geometry_add_portal", vertices=[[400, 10, 1015], [600, 10, 1015], [600, 300, 1015], [400, 300, 1015]], facing=[0, 0, 1], front="ROOM1", back="")
+    zb.call("geometry_add_portal", vertices=[[1000, 10, 1300], [1000, 10, 1500], [1000, 300, 1500], [1000, 300, 1300]], facing=[1, 0, 0], front="ROOM2", back="ROOM1")
+
+    run.step("świat nieskompilowany: pierwsza kompilacja")
+    report = zb.call("compile_geometry", lighting="none")
+    run.measurements["uncompiled_compile"] = report
+    sectors = {s["name"] for s in report["compiled"]["sectors"]}
+    run.check("uncompiled_compiles_mesh_and_bsp", report["compiled"]["polygons"] > 100 and report["compiled"]["bsp_nodes"] > 10)
+    run.check("uncompiled_sectors_from_P_PN_PI", sectors == {"ROOM1", "ROOM2", "ROOM3", "ROOM4"}, str(sorted(sectors)))
+
+    def check_flags(stage):
+        flags = material_flags(zb)
+        run.measurements[f"special_material_flags_{stage}"] = flags
+        portal = {name: flags.get(name, {}).get("portal") for name in ("P:ROOM1_", "PI:ROOM4_", "PN:ROOM3_", "OW_OLDCAMP_WALL_10")}
+        run.check(f"{stage}_portal_flags", portal == {"P:ROOM1_": 1, "PI:ROOM4_": 1, "PN:ROOM3_": 3, "OW_OLDCAMP_WALL_10": 0}, json.dumps(portal))
+        ghost = flags.get("GHOSTOCCLUDER", {})
+        run.check(f"{stage}_ghost_occluder", ghost.get("ghost_occluder") and ghost.get("occluder"), json.dumps(ghost))
+
+    check_flags("compiled")
+
+    run.step("świat nieskompilowany: zapis, ponowne otwarcie, gra")
+    name = f"geometry-uncompiled-{os.getpid()}"
+    saved = zb.call("save_world", name=name)
+    run.check("uncompiled_save_verified", saved["verified"], json.dumps(saved["verification"]))
+    zb.call("open_world", path=saved["path"], discard=True)
+    run.check("uncompiled_reopened_sectors", {s["name"] for s in zb.call("bsp_summary")["sectors"]} == sectors)
+    check_flags("reopened")
+    preview = zb.call("refresh_preview")
+    run.check("uncompiled_gothic_opens_saved_world", preview["preview"]["current"], json.dumps(preview, ensure_ascii=False)[:300])
+    for path in SAVES.glob(f"{name}.ZEN*"):
+        path.unlink()
+
+
+# Kolejność ma znaczenie: porównanie klatek OLDWORLD wymaga świeżej gry (po świecie bez stref mgły silnik rysuje inną mgłę).
+PARTS = [("oldworld", part_oldworld), ("house", part_house), ("uncompiled", part_uncompiled)]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--only", help="lista części po przecinku: " + ",".join(n for n, _ in PARTS))
+    args = parser.parse_args()
+    if os.name != "nt":
+        sys.exit("scenariusz wymaga Windows i kopii testowej Gothic II")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    selected = set(args.only.split(",")) if args.only else {n for n, _ in PARTS}
+
+    out_dir = ROOT / "build" / "app-geometry-scenario" / time.strftime("%Y%m%d-%H%M%S")
+    out_dir.mkdir(parents=True)
+    run = Run(out_dir)
+    source_hash, ini_hash = sha256(WORLD), sha256(INI)
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
+    program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    try:
+        hello = json.loads(program.stdout.readline())
+        zb = Client(hello["url"], hello["token"])
+        described = zb.call("describe", group="geometry")
+        run.check("describe_lists_geometry_group", {"compile_geometry", "compile_lighting", "geometry_open", "geometry_add_portal"} <= {c["command"] for c in described["commands"]},
+                  f"{len(described['commands'])} poleceń")
+        for name, part in PARTS:
+            if name not in selected:
+                continue
+            try:
+                part(run, zb)
+            except Exception as e:  # jedna część nie zatrzymuje pozostałych
+                run.check(f"{name}_completed", False, f"{type(e).__name__}: {e}")
+        zb.call("shutdown")
+        program.wait(timeout=60)
+        run.check("program_exited", program.returncode == 0, f"exit={program.returncode}")
+    except Exception as e:
+        run.check("scenario_completed", False, f"{type(e).__name__}: {e}")
+    finally:
+        if program.poll() is None:
+            program.kill()
+            program.wait(timeout=15)
+    run.check("source_world_unchanged", sha256(WORLD) == source_hash)
+    run.check("gothic_ini_restored", sha256(INI) == ini_hash)
+
+    failed = [c for c in run.checks if not c["passed"]]
+    result = {"passed": not failed, "seconds": round(time.time() - run.started, 1), "measurements": run.measurements, "checks": run.checks}
+    (out_dir / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"{'PASSED' if not failed else 'FAILED'}: {len(run.checks) - len(failed)}/{len(run.checks)} sprawdzeń, {result['seconds']} s -> {out_dir.relative_to(ROOT) / 'result.json'}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

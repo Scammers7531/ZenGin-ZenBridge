@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-16 — geometria poziomu i kompilacja
+- **API:** grupa `geometry` (18 poleceń) i `engine_hero_walk`; razem 176 poleceń. Geometrię edytuje się w warsztacie ścian, a `compile_geometry` kompiluje siatkę, BSP, portale i oświetlenie oryginalnym silnikiem i podmienia w sesji tylko sekcję MeshAndBsp. `compile_lighting` przelicza samo oświetlenie. Opis: [docs/APP.md](docs/APP.md).
+- **Backend offline:** `replace_world_geometry` (z undo/redo, surowe bajty sekcji zachowane w zapisie), `export_mesh_obj` z postacią źródłową, lightmapa i flagi w `get_polygon`. 130 poleceń.
+- **Wtyczka:** `mesh_compile`, `hero_walk`.
+- **ZenKit, łatka 0016:** czytnik nagłówka archiwum binarnego pomijał wszystkie znaki nowej linii po `END`, więc świat z siatką o 10, 266 albo 522 materiałach był nieczytelny. Test regresji w `tests/offline`.
+- **Weryfikacja w Gothic II** (`scripts/app/scenario_geometry.py`): kopia OLDWORLD z dodaną bryłą (86 927 ścian, 38/38 sektorów, 7971 VObów i 1408 waypointów bez zmian, kolizja, klatki z tych samych kamer, zabicie gry w trakcie kompilacji), dom od zera (2 sektory, portale, czerwone i niebieskie światło, przejście postaci przez drzwi, przeliczenie światła na zielone), świat nieskompilowany z `P:`, `PN:`, `PI:` i `GHOSTOCCLUDER`.
+
 ### 2026-12-16 — Public Beta
 - Stan rewizji `1f65fc1` opublikowany na `main` jako wersja rozwojowa do wypróbowania. Bez taga i bez wydania.
 - Nowe README (PL i EN) z instrukcją uruchomienia i podłączenia agenta, zrzutami ekranu, wynikami testów i ograniczeniami; macierz zgodności ze Spacerem II i lista ograniczeń przepisane do aktualnego stanu; starsze dokumenty przekazania oznaczone jako historyczne.

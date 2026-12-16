@@ -871,11 +871,55 @@ void WorldSession::push_mesh_op(std::function<void()> undo, std::function<void()
 }
 
 bool WorldSession::mesh_changed() const {
-	if (mesh_committed_ || mesh_uncertain_) return true;
+	if (mesh_uncertain_) return true;
+	// Podmiana calej sekcji przynosi wlasne bajty silnika, wiec wczesniejsze zmiany siatki przestaja sie liczyc.
+	bool changed = mesh_committed_;
 	for (size_t i = 0; i < cursor_; ++i) {
-		if (ops_[i].mesh) return true;
+		if (ops_[i].mesh_replace) changed = false;
+		else if (ops_[i].mesh) changed = true;
+	}
+	return changed;
+}
+
+bool WorldSession::mesh_replaced() const {
+	if (mesh_replaced_committed_) return true;
+	for (size_t i = 0; i < cursor_; ++i) {
+		if (ops_[i].mesh_replace) return true;
 	}
 	return false;
+}
+
+json WorldSession::replace_world_geometry(const std::filesystem::path& path) {
+	require_edit("replace_world_geometry");
+	std::error_code ec;
+	if (!std::filesystem::is_regular_file(path, ec)) throw OfflineError("file_not_found", "plik zrodlowy geometrii nie istnieje", {{"source", path.string()}});
+	zenkit::GameVersion donor_version {};
+	auto donor = load_world(path, donor_version);
+	if (donor->raw_mesh_and_bsp.empty() || donor->world_mesh.geometry.empty() || donor->world_bsp_tree.nodes.empty()) {
+		throw OfflineError("no_compiled_geometry", "plik nie zawiera skompilowanej geometrii (MeshAndBsp z siatka i drzewem BSP)",
+		                   {{"source", path.string()}, {"polygons", donor->world_mesh.geometry.size()}, {"bsp_nodes", donor->world_bsp_tree.nodes.size()}});
+	}
+	if (donor_version != version_) throw OfflineError("game_version_mismatch", "geometria pochodzi z innej wersji gry niz swiat", {{"source", path.string()}});
+	struct Section {
+		zenkit::Mesh mesh;
+		zenkit::BspTree bsp;
+		std::vector<std::byte> raw;
+	};
+	auto other = std::make_shared<Section>(Section {std::move(donor->world_mesh), std::move(donor->world_bsp_tree), std::move(donor->raw_mesh_and_bsp)});
+	const size_t before = world_->world_mesh.geometry.size();
+	// Zamiana jest wlasna odwrotnoscia: undo i redo to ta sama operacja.
+	auto swap_section = [this, other]() {
+		std::swap(world_->world_mesh, other->mesh);
+		std::swap(world_->world_bsp_tree, other->bsp);
+		std::swap(world_->raw_mesh_and_bsp, other->raw);
+	};
+	MeshMutationGuard guard(*this);
+	swap_section();
+	push_mesh_op(swap_section, swap_section);
+	ops_.back().mesh_replace = true;
+	guard.release();
+	record({"replace_world_geometry", "mesh", "geometry", json(before), json(world_->world_mesh.geometry.size())});
+	return json {{"geometry", geometry_summary()}, {"bsp", bsp_summary()}, {"polygons_before", before}};
 }
 
 void WorldSession::push_op(std::function<void()> undo, std::function<void()> redo) {
@@ -1351,7 +1395,7 @@ json WorldSession::camera_remove_frame(const std::string& id, bool target, size_
 	return json {{"id", id}, {"frames", list.size()}, {"target", target}};
 }
 
-json WorldSession::export_mesh_obj(const std::filesystem::path& output, bool include_uv, bool include_normals) const {
+json WorldSession::export_mesh_obj(const std::filesystem::path& output, bool include_uv, bool include_normals, bool source) const {
 	const auto& mesh = world_->world_mesh;
 	std::error_code ec;
 	if (std::filesystem::exists(output, ec)) {
@@ -1372,11 +1416,14 @@ json WorldSession::export_mesh_obj(const std::filesystem::path& output, bool inc
 		std::map<std::string, size_t> uses;
 		std::vector<std::string> base;
 		for (const auto& mat : mesh.materials) {
-			base.push_back(mat.name.empty() ? std::string("MAT") : mat.name);
+			auto name = mat.name.empty() ? std::string("MAT") : mat.name;
+			// Prefiks sektora nadaje kompilator silnika na podstawie portali; w zrodle podwoilby sie.
+			while (source && name.rfind("S:", 0) == 0 && name.find('_') != std::string::npos) name.erase(0, name.find('_') + 1);
+			base.push_back(name);
 			++uses[base.back()];
 		}
 		for (size_t i = 0; i < base.size(); ++i) {
-			mat_labels.push_back(uses[base[i]] > 1 ? base[i] + '_' + std::to_string(i) : base[i]);
+			mat_labels.push_back(uses[base[i]] > 1 && !source ? base[i] + '_' + std::to_string(i) : base[i]);
 		}
 	}
 	if (std::filesystem::exists(mtl_path, ec)) {
@@ -1404,6 +1451,7 @@ json WorldSession::export_mesh_obj(const std::filesystem::path& output, bool inc
 	size_t faces = 0, skipped = 0;
 	uint32_t current = UINT32_MAX;
 	for (const auto& p : mesh.geometry) {
+		if (source && p.flags.is_lod) continue;
 		if (p.index_count < 3 || p.index_offset + p.index_count > mesh.polygon_vertex_indices.size() ||
 		    p.index_offset + p.index_count > mesh.polygon_feature_indices.size()) {
 			++skipped;
@@ -1464,8 +1512,13 @@ json WorldSession::get_polygon(size_t polygon) const {
 			normals.push_back(nullptr);
 		}
 	}
+	json flags {{"portal", static_cast<int>(p.flags.is_portal)},       {"occluder", p.flags.is_occluder != 0},
+	            {"sector", p.flags.is_sector != 0},                    {"sector_index", static_cast<int>(p.flags.sector_index)},
+	            {"outdoor", p.flags.is_outdoor != 0},                  {"ghost_occluder", p.flags.is_ghost_occluder != 0},
+	            {"dynamically_lit", p.flags.is_dynamically_lit != 0},  {"lod", p.flags.is_lod != 0}};
 	return json {{"polygon", polygon}, {"material", p.material}, {"vertex_count", p.index_count}, {"vertices", verts},
-	             {"uv", uvs}, {"normals", normals}, {"feature_indices", features}};
+	             {"uv", uvs}, {"normals", normals}, {"feature_indices", features},
+	             {"lightmap", p.lightmap < 0 ? json(nullptr) : json(p.lightmap)}, {"flags", flags}};
 }
 
 json WorldSession::apply_uv_edits(const UvEdits& edits) {
@@ -2044,9 +2097,8 @@ json WorldSession::begin_edit() {
 
 json WorldSession::commit_edit() {
 	require_edit("commit_edit");
-	for (size_t i = 0; i < cursor_; ++i) {
-		if (ops_[i].mesh) mesh_committed_ = true;
-	}
+	mesh_committed_ = mesh_changed() && !mesh_uncertain_;
+	mesh_replaced_committed_ = mesh_replaced();
 	size_t count = 0;
 	json report = changes_report(&count);
 	edit_active_ = false;
@@ -3348,7 +3400,7 @@ json WorldSession::export_preview(const std::filesystem::path& output) {
 	// Te same warunki co przy zapisie bez allow_mesh_reserialization: silnik nie wczyta siatki zserializowanej ponownie.
 	const bool raw_available = !world_->raw_mesh_and_bsp.empty();
 	const bool mesh_present = raw_available || !world_->world_mesh.geometry.empty();
-	if (mesh_changed() || (mesh_present && (!raw_available || source_.empty()))) {
+	if (mesh_changed() || (mesh_present && (!raw_available || (source_.empty() && !mesh_replaced())))) {
 		throw OfflineError("mesh_reserialization_blocked", "siatka lub BSP zostałyby zserializowane ponownie (niezgodne z silnikiem)",
 		                   {{"mesh_changed", mesh_changed()}, {"raw_available", raw_available}});
 	}
@@ -3488,9 +3540,10 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	const bool mesh_present = raw_available || !world_->world_mesh.geometry.empty();
 	if (mesh_changed()) mesh_state_ = "modified";
 	else if (!mesh_present) mesh_state_ = "absent";
+	else if (raw_available && mesh_replaced()) mesh_state_ = "replaced";
 	else if (raw_available && !source_.empty()) mesh_state_ = "preserved";
 	else mesh_state_ = "reserialized";
-	mesh_preserved_ = mesh_state_ == "preserved";
+	mesh_preserved_ = mesh_state_ == "preserved" || mesh_state_ == "replaced";
 	const bool needs_consent = mesh_state_ == "modified" || mesh_state_ == "reserialized";
 	if (needs_consent && !allow_mesh_reserialization) {
 		throw OfflineError("mesh_reserialization_blocked",

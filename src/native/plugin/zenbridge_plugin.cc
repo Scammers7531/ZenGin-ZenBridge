@@ -13,6 +13,8 @@
 //
 // Commands so far: "ping", "state" (priority 2: pointers and counters from the engine).
 
+#include <map>
+#include <set>
 #include <Union/Hook.h>
 #include <ZenGin/zGothicAPI.h>
 
@@ -806,6 +808,175 @@ void ProcessCommandOnEngineThread() {
         std::snprintf(resp, sizeof(resp),
                       "{\"ok\":true,\"command\":\"save_world_nohero\",\"file\":\"%s\",\"camera_removed\":%s,\"hero_removed\":%s}",
                       name.c_str(), removedCam ? "true" : "false", removedHero ? "true" : "false");
+      }
+    }
+  } else if (cmd.rfind("mesh_compile ", 0) == 0) {
+    // mesh_compile <siatka.3DS> <indoor|outdoor> <none|vertex|low|mid|hi> <wynik.ZEN> [swiatla.ZEN]
+    // Kolejnosc jak w SpacerNET_Union: LoadMesh (LoadWorld pliku 3DS w trybie EDITOR_UNCOMPILED z DIR_MESHES tworzy
+    // zCVobLevelCompo ze zrodlowa geometria poziomu), DoCompileWorld (DisposeStaticWorld + CompileWorld), MergeZen
+    // (VOby ze swiatla.ZEN: bez nich nie ma czym oswietlic lightmap), DoCompileLight, SaveWorld
+    // EDITOR_COMPILED. Wszystko w jednym poleceniu: miedzy krokami gra nie rysuje swiata bez BSP albo bez oswietlenia.
+    char meshBuf[64] = {}, modeBuf[16] = {}, lightBuf[16] = {}, outBuf[64] = {}, vobsBuf[64] = {};
+    const int fields = sscanf(cmd.c_str() + 13, "%63s %15s %15s %63s %63s", meshBuf, modeBuf, lightBuf, outBuf, vobsBuf);
+    const std::string mesh = meshBuf, mode = modeBuf, light = lightBuf, out = outBuf, vobs = vobsBuf;
+    auto badName = [](const std::string& n) {
+      return n.empty() || n.find_first_of("\\/:") != std::string::npos || n.find("..") != std::string::npos;
+    };
+    zCWorld* world = ogame ? ogame->GetWorld() : nullptr;
+    const bool modeOk = mode == "indoor" || mode == "outdoor";
+    const bool lightOk = light == "none" || light == "vertex" || light == "low" || light == "mid" || light == "hi";
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"mesh_compile\",\"error\":\"no_world\"}");
+    } else if (fields < 4 || badName(mesh) || badName(out) || (fields == 5 && badName(vobs)) || !modeOk || !lightOk) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"mesh_compile\",\"error\":\"bad_args\"}");
+    } else if (!world_dir_exists()) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"mesh_compile\",\"error\":\"world_dir_unresolved\"}");
+    } else if (file_exists_path(world_dir_path() + out)) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"mesh_compile\",\"error\":\"file_exists\"}");
+    } else {
+      g_inCommand = true;
+      const DWORD t0 = GetTickCount();
+      g_ownCamVob = nullptr;
+      g_ownCamWorld = nullptr;
+      g_addedVob = nullptr;
+      oCNpc::SetNpcAIDisabled(TRUE);
+      if (oCSpawnManager* sm = ogame->GetSpawnManager()) sm->SetSpawningEnabled(FALSE);
+      // Bohater i kamera przezywaja wymiane swiata poza drzewem VObow: oba trzymaja wskazniki na liscie BSP.
+      zCVob* hero = oCNpc::player;
+      if (hero && hero->GetHomeWorld()) {
+        hero->AddRef();
+        hero->GetHomeWorld()->RemoveVob(hero);
+      } else {
+        hero = nullptr;
+      }
+      zCVob* camVob = ogame->GetCamera() ? ogame->GetCamera()->connectedVob : nullptr;
+      if (camVob && camVob->GetHomeWorld()) {
+        camVob->AddRef();
+        camVob->GetHomeWorld()->RemoveVob(camVob);
+      } else {
+        camVob = nullptr;
+      }
+      // Plik 3DS niesie tylko nazwe materialu i teksture. Wlasciwosci (grupa, kolizja, lightmapy, animacja) bierzemy
+      // z materialow o tej samej nazwie w swiecie wczytanym przed kompilacja.
+      auto baseName = [](zCMaterial* m) {
+        std::string n = m->GetName().ToChar();
+        while (n.rfind("S:", 0) == 0 && n.find('_') != std::string::npos) n.erase(0, n.find('_') + 1);
+        return n;
+      };
+      auto polyOf = [](zCMesh* m, int i) { return m->polyList ? m->polyList[i] : m->polyArray + i; };
+      std::map<std::string, zCMaterial*> hostMaterials;
+      if (world->compiled && world->bspTree.mesh) {
+        zCMesh* hostMesh = world->bspTree.mesh;
+        std::set<zCMaterial*> seen;
+        for (int i = 0; i < hostMesh->numPoly; ++i) {
+          zCMaterial* m = polyOf(hostMesh, i)->material;
+          if (!m || !seen.insert(m).second) continue;
+          if (hostMaterials.emplace(baseName(m), m).second) m->AddRef();
+        }
+      }
+      int materialsKept = 0;
+      AppendLog("zenbridge-native: mesh_compile dispose world");
+      world->DisposeWorld();
+      AppendLog("zenbridge-native: mesh_compile load mesh enter");
+      zoptions->ChangeDir(DIR_MESHES);
+      zSTRING meshFile(mesh.c_str());
+      world->LoadWorld(meshFile, zCWorld::zWLD_LOAD_EDITOR_UNCOMPILED);
+      AppendLog("zenbridge-native: mesh_compile load mesh exit");
+      if (!hostMaterials.empty() && world->globalVobTree.firstChild) {
+        std::set<zCMaterial*> seen;
+        for (zCTree<zCVob>* n = world->globalVobTree.firstChild; n; n = n->next) {
+          zCVisual* vis = n->data ? n->data->GetVisual() : nullptr;
+          zCClassDef* cd = vis ? vis->_GetClassDef() : nullptr;
+          const char* cn = cd ? cd->className.ToChar() : nullptr;
+          if (!cn || std::strcmp(cn, "zCMesh") != 0) continue;
+          zCMesh* sourceMesh = static_cast<zCMesh*>(vis);
+          for (int i = 0; i < sourceMesh->numPoly; ++i) {
+            zCMaterial* m = polyOf(sourceMesh, i)->material;
+            if (!m || !seen.insert(m).second) continue;
+            auto found = hostMaterials.find(baseName(m));
+            if (found == hostMaterials.end() || found->second == m) continue;
+            zSTRING name(m->GetName());
+            m->InitThisByMaterial(*found->second);
+            m->SetObjectName(name);
+            ++materialsKept;
+          }
+        }
+      }
+      for (auto& kv : hostMaterials) kv.second->Release();
+      LevelCompoScan scan;
+      ScanLevelCompos(world, scan);
+      for (const auto& row : scan.visualRows) AppendLog(row.c_str());
+      if (scan.levelCompos == 0) {
+        g_inCommand = false;
+        std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"mesh_compile\",\"error\":\"no_level_geometry\",\"vobs\":%d}", scan.vobs);
+      } else {
+        const DWORD t1 = GetTickCount();
+        AppendLog("zenbridge-native: mesh_compile bsp enter");
+        world->DisposeStaticWorld();
+        world->CompileWorld(mode == "outdoor" ? zBSP_MODE_OUTDOOR : zBSP_MODE_INDOOR, 1.0f, FALSE, 0, nullptr);
+        AppendLog("zenbridge-native: mesh_compile bsp exit");
+        const DWORD t2 = GetTickCount();
+        const int nodes = world->bspTree.numNodes, leafs = world->bspTree.numLeafs;
+        const int sectors = world->bspTree.sectorList.GetNumInList();
+        const int polys = world->bspTree.mesh ? world->bspTree.mesh->numPoly : 0;
+        // Swiatla wchodza do swiata dopiero tutaj: AddVob wpisuje je do lisci gotowego BSP, a tam szuka ich kalkulator lightmap.
+        if (!vobs.empty()) {
+          AppendLog("zenbridge-native: mesh_compile merge vobs enter");
+          zoptions->ChangeDir(DIR_WORLD);
+          zSTRING vobsFile(vobs.c_str());
+          world->MergeVobSubtree(vobsFile, nullptr, zCWorld::zWLD_LOAD_MERGE_ADD);
+          AppendLog("zenbridge-native: mesh_compile merge vobs exit");
+        }
+        if (light != "none") {
+          AppendLog("zenbridge-native: mesh_compile light enter");
+          if (light != "vertex") world->worldRenderMode = zWLD_RENDER_MODE_LIGHTMAPS;
+          zCWorld::zTStaticWorldLightMode lightMode =
+              light == "vertex" ? zCWorld::zWLD_LIGHT_VERTLIGHT_ONLY
+              : light == "hi" ? zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_HI_QUAL
+              : light == "mid" ? zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_MID_QUAL
+              : zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_LOW_QUAL;
+          world->GenerateStaticWorldLighting(lightMode, nullptr);
+          AppendLog("zenbridge-native: mesh_compile light exit");
+        }
+        const DWORD t3 = GetTickCount();
+        // Jak SpacerNET RemoveBadLevelCompoVisual: zapisany swiat nie moze wskazywac pliku 3DS, ktorego gra nie ma.
+        {
+          std::vector<zCTree<zCVob>*> pending;
+          if (world->globalVobTree.firstChild) pending.push_back(world->globalVobTree.firstChild);
+          while (!pending.empty()) {
+            zCTree<zCVob>* node = pending.back();
+            pending.pop_back();
+            for (zCTree<zCVob>* n = node; n; n = n->next) {
+              if (n->firstChild) pending.push_back(n->firstChild);
+              zCClassDef* cd = n->data ? n->data->_GetClassDef() : nullptr;
+              const char* cn = cd ? cd->className.ToChar() : nullptr;
+              if (cn && std::strcmp(cn, "zCVobLevelCompo") == 0) n->data->SetVisual(static_cast<zCVisual*>(nullptr));
+            }
+          }
+        }
+        // Swiat z samej siatki nie ma WayNetu, a LoadGame wywoluje na nim zCWayNet::CorrectHeight.
+        if (!world->wayNet) world->wayNet = new zCWayNet(world);
+        AppendLog("zenbridge-native: mesh_compile save enter");
+        zoptions->ChangeDir(DIR_WORLD);
+        zSTRING outFile(out.c_str());
+        ogame->SaveWorld(outFile, zCWorld::zWLD_SAVE_EDITOR_COMPILED, 0, 1);
+        AppendLog("zenbridge-native: mesh_compile save exit");
+        if (hero) ogame->GetWorld()->AddVob(hero);
+        if (camVob) ogame->GetWorld()->AddVob(camVob);
+        ogame->CamInit();
+        if (ogame->GetCamera() && ogame->GetCamera()->connectedVob) ogame->GetCamera()->connectedVob->SetAI(0);
+        g_inCommand = false;
+        const long long written = file_size_path(world_dir_path() + out);
+        if (written <= 0) {
+          wsprintfA(resp, "{\"ok\":false,\"command\":\"mesh_compile\",\"error\":\"save_not_written\"}");
+        } else {
+          std::snprintf(resp, sizeof(resp),
+                        "{\"ok\":true,\"command\":\"mesh_compile\",\"file\":\"%s\",\"bytes\":%lld,\"mode\":\"%s\",\"light\":\"%s\","
+                        "\"polygons\":%d,\"bsp_nodes\":%d,\"bsp_leafs\":%d,\"bsp_sectors\":%d,\"materials_kept\":%d,"
+                        "\"seconds_load\":%.1f,\"seconds_bsp\":%.1f,\"seconds_light\":%.1f}",
+                        out.c_str(), written, mode.c_str(), light.c_str(), polys, nodes, leafs, sectors, materialsKept,
+                        (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (t3 - t2) / 1000.0);
+        }
       }
     }
   } else if (cmd.rfind("compile_world", 0) == 0) {
@@ -1659,6 +1830,25 @@ void ProcessCommandOnEngineThread() {
       float px = 0, py = 0, pz = 0;
       heroNpc->GetPositionWorld(px, py, pz);
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"hero_teleport\",\"pos\":[%.3f,%.3f,%.3f]}", px, py, pz);
+    }
+  } else if (cmd.rfind("hero_walk ", 0) == 0) {
+    // hero_walk <x> <y> <z>: gracz dostaje silnikowy rozkaz EV_GOTOPOS (chodzenie z kolizjami swiata). Polecenie tylko
+    // go zleca; postep czyta sie przez hero_pos.
+    oCNpc* heroNpc = oCNpc::player;
+    float tx = 0, ty = 0, tz = 0;
+    if (!heroNpc) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"hero_walk\",\"error\":\"no_hero\"}");
+    } else if (std::sscanf(cmd.c_str() + 10, "%f %f %f", &tx, &ty, &tz) != 3) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"hero_walk\",\"error\":\"bad_args\"}");
+    } else {
+      oCNpc::SetNpcAIDisabled(FALSE);
+      heroNpc->SetSleeping(FALSE);
+      zCEventManager* em = heroNpc->GetEM(FALSE);
+      em->Clear();
+      em->OnMessage(new oCMsgMovement(oCMsgMovement::EV_GOTOPOS, zVEC3(tx, ty, tz)), heroNpc);
+      float px = 0, py = 0, pz = 0;
+      heroNpc->GetPositionWorld(px, py, pz);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"hero_walk\",\"pos\":[%.3f,%.3f,%.3f]}", px, py, pz);
     }
   } else if (cmd.rfind("sound_state_at ", 0) == 0) {
     // sound_state_at <x> <y> <z>: read-only. Nearest zCVobSound within 5 units (position, not name:

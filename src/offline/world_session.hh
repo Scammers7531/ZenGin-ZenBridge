@@ -200,7 +200,11 @@ public:
 	/// Graf zależności wyzwalaczy/moverów/masterów kodu po nazwach (pola target*, slaves) + odwołania do skryptów.
 	[[nodiscard]] nlohmann::json dependency_graph(const std::optional<std::string>& root, const std::string& direction, size_t max_depth, size_t limit) const;
 	/// Eksport siatki świata do nowego pliku Wavefront OBJ (tylko odczyt świata; bez nadpisywania).
-	[[nodiscard]] nlohmann::json export_mesh_obj(const std::filesystem::path& output, bool include_uv, bool include_normals) const;
+	/// source=true: postac zrodlowa do ponownej kompilacji (bez wielokatow LOD, nazwy materialow bez prefiksu sektora S:<nazwa>_).
+	[[nodiscard]] nlohmann::json export_mesh_obj(const std::filesystem::path& output, bool include_uv, bool include_normals,
+	                                             bool source = false) const;
+	/// Podmienia skompilowana geometrie swiata (MeshAndBsp: siatka, BSP i oryginalne bajty sekcji) na geometrie z innego pliku ZEN.
+	nlohmann::json replace_world_geometry(const std::filesystem::path& path);
 	[[nodiscard]] nlohmann::json validate() const;
 
 	// --- Sesja edycji ---
@@ -394,6 +398,8 @@ private:
 	void push_mesh_op(std::function<void()> undo, std::function<void()> redo);
 	// Czy bieżący stan (po wszystkich zastosowanych operacjach) różni się od pliku źródłowego w części siatki/BSP.
 	bool mesh_changed() const;
+	/// Czy biezaca geometria pochodzi z replace_world_geometry (jej bajty sa oryginalnym zapisem silnika).
+	bool mesh_replaced() const;
 	void undo_all();
 	[[nodiscard]] nlohmann::json changes_report(size_t* count = nullptr) const;
 	/// Wykonuje `fn` atomowo: przy wyjątku cofa wszystkie operacje wykonane w ramach wywołania.
@@ -440,6 +446,7 @@ private:
 	// Stan siatki dla zapisu MeshAndBsp: trwałe zatwierdzone zmiany siatki i mutacja przerwana w połowie.
 	bool mesh_committed_ = false;
 	bool mesh_uncertain_ = false;
+	bool mesh_replaced_committed_ = false;
 	friend class MeshMutationGuard;
 	// Operacje odwrotne bieżącej sesji edycji (wykonywane od końca przy rollback_edit).
 	/// Operacje bieżącej sesji edycji; [0, cursor_) są zastosowane, reszta czeka na redo.
@@ -449,6 +456,7 @@ private:
 		std::optional<ChangeRecord> change;
 		unsigned group = 0;
 		bool mesh = false; // operacja zmienia siatkę lub materiały
+		bool mesh_replace = false; // operacja podmienia cala sekcje MeshAndBsp razem z jej bajtami
 	};
 	std::vector<Op> ops_;
 	size_t cursor_ = 0;

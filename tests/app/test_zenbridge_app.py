@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "app"))
 
 from zenbridge import __main__ as entry  # noqa: E402
-from zenbridge import catalog, livesync, spatial  # noqa: E402
+from zenbridge import catalog, geometry, livesync, spatial  # noqa: E402
 from zenbridge.api import ZENBRIDGE, Dispatcher, Registry  # noqa: E402
 from zenbridge.binding import Binding, EngineVob, parse_dump  # noqa: E402
 from zenbridge.config import Config  # noqa: E402
@@ -1063,6 +1063,165 @@ class PerceptionTools(CoreTestCase):
         self.core.evaluate_placement("BOX.3DS", [5000, 300, 5000])
         kinds = [k for k in self.engine.synced if k in ("A", "D")]
         self.assertEqual(kinds, ["A", "D"])
+
+
+class SourceGeometry(unittest.TestCase):
+    """Geometria źródłowa poziomu: orientacja, portale, T-złącza, OBJ i 3DS. Bez gry i bez backendów."""
+
+    def setUp(self):
+        self.mesh = geometry.SourceMesh()
+
+    def square(self, material="STONE", facing=(0, 1, 0)):
+        return self.mesh.add_face(material, [[0, 0, 0], [100, 0, 0], [100, 0, 100], [0, 0, 100]], list(facing))
+
+    def test_facing_decides_the_visible_side(self):
+        up = self.mesh.faces[self.square(facing=(0, 1, 0))]
+        down = self.mesh.faces[self.square(facing=(0, -1, 0))]
+        self.assertEqual(geometry.facing_of(up.points), (0, 1, 0))
+        self.assertEqual(geometry.facing_of(down.points), (0, -1, 0))
+
+    def test_uv_follows_the_vertices_when_the_order_is_reversed(self):
+        points = [[0, 0, 0], [100, 0, 0], [100, 0, 100], [0, 0, 100]]
+        uv = [[0, 0], [1, 0], [1, 1], [0, 1]]
+        for facing in ([0, 1, 0], [0, -1, 0]):
+            face = self.mesh.faces[self.mesh.add_face("STONE", points, facing, uv)]
+            pairs = {tuple(p): tuple(c) for p, c in zip(face.points, face.uv)}
+            self.assertEqual(pairs[(100, 0, 100)], (1, 1))
+            self.assertEqual(pairs[(0, 0, 100)], (0, 1))
+
+    def test_faces_that_cannot_be_compiled_are_refused(self):
+        cases = {"two vertices": [[0, 0, 0], [1, 0, 0]],
+                 "no area": [[0, 0, 0], [1, 0, 0], [2, 0, 0]],
+                 "not planar": [[0, 0, 0], [100, 0, 0], [100, 50, 100], [0, 0, 100]],
+                 "not convex": [[0, 0, 0], [100, 0, 0], [20, 0, 20], [0, 0, 100]]}
+        for label, vertices in cases.items():
+            with self.subTest(label), self.assertRaises(ZbError) as caught:
+                self.mesh.add_face("STONE", vertices)
+            self.assertEqual(caught.exception.code, "invalid_geometry")
+        self.assertFalse(self.mesh.faces)
+
+    def test_box_faces_point_outward_or_inward(self):
+        for inward, sign in ((False, 1), (True, -1)):
+            ids = self.mesh.add_box([0, 0, 0], [10, 20, 30], "STONE", inward=inward)
+            self.assertEqual(geometry.facing_of(self.mesh.faces[ids["+x"]].points), (sign, 0, 0))
+            self.assertEqual(geometry.facing_of(self.mesh.faces[ids["-y"]].points), (0, -sign, 0))
+
+    def test_portal_is_a_pair_of_opposite_faces(self):
+        a, b = self.mesh.add_portal([[0, 0, 0], [0, 0, 100], [0, 100, 100], [0, 100, 0]], [1, 0, 0], "room1", "")
+        self.assertEqual(self.mesh.faces[a].material, "P:ROOM1_")
+        self.assertEqual(self.mesh.faces[b].material, "P:_ROOM1")
+        self.assertEqual(geometry.facing_of(self.mesh.faces[a].points), (1, 0, 0))
+        self.assertEqual(geometry.facing_of(self.mesh.faces[b].points), (-1, 0, 0))
+        self.assertEqual(self.mesh.summary()["portal_sectors"], ["ROOM1"])
+        self.assertEqual(self.mesh.validate(), [])
+
+    def test_validation_names_what_would_break_the_compile(self):
+        self.square("P:ROOM1_")
+        self.square("S:ROOM1_WOOD")
+        self.square("P:BROKEN")
+        found = {p["problem"] for p in self.mesh.validate() if p["severity"] == "error"}
+        self.assertEqual(found, {"portal_without_pair", "sector_prefix", "portal_name"})
+
+    def test_empty_geometry_is_an_error(self):
+        self.assertEqual([p["problem"] for p in self.mesh.validate()], ["empty_geometry"])
+
+    def test_special_materials_have_no_texture(self):
+        for name in ("P:A_B", "PN:A_B", "PI:A_B", "GHOSTOCCLUDER", "ghostoccluder"):
+            self.assertEqual(geometry.texture_for(name), "", name)
+        self.assertEqual(geometry.texture_for("OW_WALL"), "OW_WALL.TGA")
+
+    def test_materials_that_never_have_a_texture_are_not_warned_about(self):
+        for name in ("PN:ROOM3_", "PI:ROOM4_", "GHOSTOCCLUDER"):
+            self.square(name)
+        self.assertEqual(self.mesh.validate(), [])
+
+    def test_undo_restores_faces_and_textures(self):
+        self.square()
+        self.mesh.checkpoint()
+        self.mesh.set_material(self.mesh.select(material="STONE"), "WOOD")
+        self.mesh.undo()
+        self.assertEqual([f.material for f in self.mesh.faces.values()], ["STONE"])
+        self.assertNotIn("WOOD", self.mesh.textures)
+
+    def test_select_by_box_takes_only_faces_fully_inside(self):
+        inside = self.square()
+        self.mesh.add_face("STONE", [[90, 0, 0], [400, 0, 0], [400, 0, 100]])
+        self.assertEqual([f.id for f in self.mesh.select(box_min=[-1, -1, -1], box_max=[101, 1, 101])], [inside])
+        with self.assertRaises(ZbError):
+            self.mesh.select()
+
+    def test_transform_translates_and_turns(self):
+        face = self.square()
+        self.mesh.transform(self.mesh.select(ids=[face]), translate=[5, 10, 0], yaw=90, pivot=[0, 0, 0])
+        points = {tuple(round(c, 3) for c in p) for p in self.mesh.faces[face].points}
+        self.assertEqual(points, {(5, 10, 0), (5, 10, -100), (105, 10, -100), (105, 10, 0)})
+
+    def test_moving_a_shared_vertex_keeps_neighbours_joined(self):
+        self.mesh.add_face("STONE", [[0, 0, 0], [100, 0, 0], [0, 0, 100]], [0, 1, 0])
+        self.mesh.add_face("STONE", [[100, 0, 0], [100, 0, 100], [0, 0, 100]], [0, 1, 0])
+        self.assertEqual(self.mesh.move_vertices([{"from": [100, 0, 0], "to": [120, 0, 0]}]), 2)
+        for face in self.mesh.faces.values():
+            self.assertIn((120, 0, 0), face.points)
+
+    def test_move_that_would_bend_a_quad_changes_nothing(self):
+        face = self.square()
+        before = self.mesh.faces[face].points
+        with self.assertRaises(ZbError):
+            self.mesh.move_vertices([{"from": [100, 0, 100], "to": [100, 80, 100]}])
+        self.assertEqual(self.mesh.faces[face].points, before)
+
+    def test_t_junction_gets_a_vertex_on_the_long_edge(self):
+        self.mesh.add_face("A", [[0, 0, 0], [200, 0, 0], [200, 0, 100], [0, 0, 100]], [0, 1, 0], [[0, 0], [2, 0], [2, 1], [0, 1]])
+        self.mesh.add_face("B", [[0, 0, 100], [100, 0, 100], [100, 0, 200], [0, 0, 200]], [0, 1, 0])
+        prepared, inserted = geometry.close_t_junctions(list(self.mesh.faces.values()))
+        self.assertEqual(inserted, 1)
+        points, uv = prepared[0][1], prepared[0][2]
+        where = points.index((100, 0, 100))
+        self.assertAlmostEqual(uv[where][0], 1.0)
+        self.assertAlmostEqual(uv[where][1], 1.0)
+        self.assertEqual(len(prepared[1][1]), 4)
+
+    def test_triangulation_keeps_collinear_vertices(self):
+        points = [(0, 0, 0), (100, 0, 0), (200, 0, 0), (200, 0, 100), (0, 0, 100)]
+        triangles, centre = geometry._triangles(points)
+        self.assertTrue(centre)
+        self.assertEqual({i for t in triangles for i in t}, set(range(6)))
+
+    def test_obj_round_trip(self):
+        self.square("OW WITH SPACE")
+        self.mesh.add_box([0, 0, 0], [50, 50, 50], "WOOD")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "level.obj"
+            geometry.write_obj(path, self.mesh)
+            back = geometry.SourceMesh()
+            self.assertEqual(geometry.read_obj(path, back), (7, 0))
+        for old, new in zip(self.mesh.faces.values(), back.faces.values()):
+            self.assertEqual(old.material, new.material)
+            self.assertEqual(geometry.facing_of(old.points), geometry.facing_of(new.points))
+            for a, b in zip(old.uv, new.uv):
+                self.assertAlmostEqual(a[0], b[0], places=4)
+                self.assertAlmostEqual(a[1], b[1], places=4)
+        self.assertEqual(back.textures["WOOD"], "WOOD.TGA")
+
+    def test_obj_without_material_needs_a_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bare.obj"
+            path.write_text("v 0 0 0\nv 1 0 0\nv 0 0 1\nf 1 2 3\n", encoding="ascii")
+            with self.assertRaises(ZbError):
+                geometry.read_obj(path, self.mesh)
+            self.assertEqual(geometry.read_obj(path, self.mesh, default_material="STONE"), (1, 0))
+
+    def test_3ds_chunk_lengths_and_axes(self):
+        self.mesh.add_face("STONE", [[1, 2, 3], [101, 2, 3], [1, 2, 103]])
+        prepared, _ = geometry.close_t_junctions(list(self.mesh.faces.values()))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "level.3DS"
+            self.assertEqual(geometry.write_3ds(path, prepared, self.mesh.textures), 1)
+            data = path.read_bytes()
+        self.assertEqual(struct.unpack_from("<HI", data), (0x4D4D, len(data)))
+        self.assertIn(b"STONE.TGA\0", data)
+        at = data.index(struct.pack("<HI", 0x4110, 6 + 2 + 36)) + 8
+        self.assertEqual(struct.unpack_from("<3f", data, at), (1.0, 3.0, 2.0))
 
 
 class Stdio(CoreTestCase):

@@ -70,6 +70,7 @@ OFFLINE_EXCLUDED = {
     "save_experimental": "polecenie ZenBridge save_world (kopia zapasowa, weryfikacja, katalog saves)",
     "changeset_create": "polecenie ZenBridge compare_with (druga sesja jest otwierana i zamykana automatycznie)",
     "copy_objects": "polecenie ZenBridge copy_from_world (druga sesja jest otwierana i zamykana automatycznie)",
+    "replace_world_geometry": "używane przez compile_geometry i compile_lighting; geometrię wolno podmienić tylko na wynik kompilatora silnika",
     # Odpowiedniki o tej samej funkcji pod nazwą ZenBridge:
     "find_vobs": "polecenie ZenBridge find_objects",
     "get_object": "polecenie ZenBridge get_object",
@@ -119,6 +120,7 @@ ENGINE = {
                              {**_xyz(), "state": {"type": "integer", "required": True, "description": "numer stanu"}}, True),
     "engine_hero_position": ("hero_pos", "Pozycja postaci gracza w silniku.", {}, False),
     "engine_hero_teleport": ("hero_teleport", "Teleportuje postać gracza w silniku.", _xyz(), True),
+    "engine_hero_walk": ("hero_walk", "Każe postaci gracza przejść do punktu, z kolizjami silnika (sprawdzian, czy da się tam dojść). Postęp: engine_hero_position; zegar świata musi chodzić (engine_world_time frozen=false).", _xyz(), True),
     "engine_npc_spawn": ("npc_spawn", "Wstawia NPC do działającej gry przy punkcie WayNet. Nie trafia do zapisu świata.",
                          {"instance": {"type": "string", "required": True, "description": "instancja C_NPC, np. BAU_901_BAUER"},
                           "waypoint": {"type": "string", "required": True, "description": "nazwa punktu WayNet"}}, True),
@@ -133,6 +135,8 @@ PLUGIN_INTERNAL = {
     "cam_look": "set_camera", "cam_info": "observe", "shot": "screenshot i observe", "pick": "pick", "scan": "observe",
     "vob_dump": "refresh_preview (powiązanie identyfikatorów)", "vob_sync": "refresh_preview, object_visibility, preview_model",
     "waypoint_info": "engine_waypoint",
+    "mesh_compile": "compile_geometry", "compile_light": "compile_geometry i compile_lighting",
+    "save_world_compiled": "compile_geometry i compile_lighting (zapis pliku pośredniego; do sesji trafia tylko MeshAndBsp)",
 }
 PLUGIN_EXCLUDED = {
     "render": "klatka jest renderowana przez screenshot",
@@ -144,9 +148,7 @@ PLUGIN_EXCLUDED = {
     "active_copy_matrix": "narzędzie diagnostyczne wtyczki", "vob_in_front": "narzędzie diagnostyczne wtyczki",
     "save_world": "silnik zapisuje z pominięciem weryfikacji; zapis świata to save_world ZenBridge",
     "save_world_nohero": "silnik zapisuje z pominięciem weryfikacji; zapis świata to save_world ZenBridge",
-    "save_world_compiled": "silnik zapisuje z pominięciem weryfikacji; kompilacja świata jest poza zakresem",
-    "compile_world": "kompilacja geometrii jest zadaniem osobnego etapu (dziś daje niepoprawny BSP)",
-    "compile_light": "przeliczenie oświetlenia zmienia siatkę świata; należy do etapu kompilacji geometrii",
+    "compile_world": "zastąpione przez compile_geometry: kompiluje ze źródłowej geometrii, a nie ze świata już skompilowanego",
     "export_bsp_3ds": "kończy się awarią silnika na światach skompilowanych; siatkę eksportuje export_mesh_obj",
     "camera_farclip": "narzędzie diagnostyczne wtyczki", "camera_matrix": "zastąpione przez observe (parametry kamery)",
     "camera_pos": "zastąpione przez observe", "camera_move": "zastąpione przez move_camera",

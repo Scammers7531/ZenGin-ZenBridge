@@ -1,0 +1,360 @@
+"""Polecenia geometrii poziomu: edycja postaci źródłowej i kompilacja w oryginalnym silniku.
+
+Przebieg: geometry_open daje warsztat (listę ścian), polecenia geometry_* go zmieniają, a compile_geometry
+  1. zapisuje ściany jako 3DS i każe silnikowi skompilować z nich siatkę i BSP (z portalami i sektorami),
+  2. wkłada wynik do kopii bieżącego świata i każe silnikowi policzyć oświetlenie ze świateł tego świata,
+  3. podmienia w sesji wyłącznie sekcję MeshAndBsp; VOby i WayNet zostają takie, jakie były.
+Całość jest jedną rewizją (jeden undo). Dopóki krok 3 się nie wykona, świat w sesji się nie zmienia.
+"""
+import os
+import time
+from pathlib import Path
+
+from . import geometry
+from .errors import BackendLost, EngineLost, ZbError
+
+LIGHTING = ("none", "vertex", "low", "mid", "hi")
+MODES = ("outdoor", "indoor")
+
+
+class GeometryCommands:
+    def _reset_geometry(self):
+        self._workspace = None
+        self._workspace_base = None   # identyfikator geometrii świata, z którą zgodny jest warsztat
+        self._geometry_of = {}        # rewizja -> identyfikator geometrii świata (brak wpisu = geometria z pliku)
+        for path in getattr(self, "_geometry_files", []):
+            _remove(path)
+        self._geometry_files = []
+
+    def _geometry_id(self):
+        for revision in reversed(self._revisions[:self._cursor + 1]):
+            if revision in self._geometry_of:
+                return self._geometry_of[revision]
+        return 0
+
+    def _ws(self):
+        self._require_world()
+        if self._workspace is None:
+            raise ZbError("no_geometry_workspace", "warsztat geometrii nie jest otwarty; wywołaj geometry_open")
+        return self._workspace
+
+    def _edit(self, change):
+        ws = self._ws()
+        ws.checkpoint()
+        try:
+            out = change(ws)
+        except Exception:
+            ws.undo()
+            raise
+        return {**(out or {}), "faces_total": len(ws.faces)}
+
+    # ------------------------------------------------------- warsztat
+
+    def geometry_open(self, empty=False):
+        with self._lock:
+            self._require_world()
+            mesh = geometry.SourceMesh()
+            if not empty:
+                obj = self._session_dir / "geometry-source.obj"
+                _remove(obj)
+                _remove(obj.with_suffix(".mtl"))
+                try:
+                    self._read("export_mesh_obj", output=str(obj), normals=False, source=True)
+                    geometry.read_obj(obj, mesh)
+                finally:
+                    _remove(obj)
+                    _remove(obj.with_suffix(".mtl"))
+            self._workspace = mesh
+            self._workspace_base = self._geometry_id()
+            return {**mesh.summary(), "from": "empty" if empty else "world", "revision": self.revision}
+
+    def geometry_status(self):
+        with self._lock:
+            ws = self._ws()
+            return {**ws.summary(), "stale": self._workspace_base != self._geometry_id(), "revision": self.revision}
+
+    def geometry_discard(self):
+        with self._lock:
+            self._ws()
+            self._workspace = None
+            return {"discarded": True}
+
+    def geometry_undo(self):
+        with self._lock:
+            ws = self._ws()
+            ws.undo()
+            return {"faces_total": len(ws.faces)}
+
+    def geometry_faces(self, ids=None, material=None, box_min=None, box_max=None, limit=100, offset=0):
+        with self._lock:
+            ws = self._ws()
+            if ids is None and material is None and box_min is None and box_max is None:
+                faces = list(ws.faces.values())
+            else:
+                faces = ws.select(ids, material, box_min, box_max)
+            limit = max(1, min(int(limit), 2000))
+            page = faces[offset:offset + limit]
+            return {"total_matches": len(faces), "has_more": offset + len(page) < len(faces), "faces": [f.to_json() for f in page]}
+
+    def geometry_validate(self):
+        with self._lock:
+            problems = self._ws().validate()
+            errors = sum(1 for p in problems if p["severity"] == "error")
+            return {"ok": errors == 0, "errors": errors, "warnings": len(problems) - errors, "problems": problems[:200]}
+
+    # --------------------------------------------------------- edycja
+
+    def geometry_add_faces(self, faces):
+        def change(ws):
+            ids = []
+            for spec in faces:
+                if not isinstance(spec, dict) or not {"material", "vertices"} <= set(spec) or set(spec) - {"material", "vertices", "facing", "uv", "uv_scale"}:
+                    raise ZbError("invalid_params", "ściana: {material, vertices, facing?, uv?, uv_scale?}", {"face": spec})
+                ids.append(ws.add_face(spec["material"], spec["vertices"], spec.get("facing"), spec.get("uv"), spec.get("uv_scale", geometry.DEFAULT_UV_SCALE)))
+            return {"ids": ids}
+        with self._lock:
+            return self._edit(change)
+
+    def geometry_add_box(self, min, max, material, inward=False, skip=None, materials=None, uv_scale=geometry.DEFAULT_UV_SCALE):
+        with self._lock:
+            return self._edit(lambda ws: {"ids": ws.add_box(min, max, material, bool(inward), skip or (), materials, uv_scale)})
+
+    def geometry_add_portal(self, vertices, facing, front="", back=""):
+        with self._lock:
+            return self._edit(lambda ws: {"ids": ws.add_portal(vertices, facing, front, back)})
+
+    def geometry_remove(self, ids=None, material=None, box_min=None, box_max=None):
+        def change(ws):
+            selected = ws.select(ids, material, box_min, box_max)
+            ws.remove(selected)
+            return {"removed": len(selected)}
+        with self._lock:
+            return self._edit(change)
+
+    def geometry_set_material(self, material, ids=None, from_material=None, box_min=None, box_max=None, texture=None):
+        def change(ws):
+            selected = ws.select(ids, from_material, box_min, box_max)
+            ws.set_material(selected, material)
+            if texture is not None:
+                ws.textures[material] = texture
+            return {"changed": len(selected)}
+        with self._lock:
+            return self._edit(change)
+
+    def geometry_set_uv(self, ids=None, material=None, box_min=None, box_max=None, scale=None, offset=None):
+        def change(ws):
+            if scale is None and offset is None:
+                raise ZbError("invalid_params", "podaj scale (rzut płaski o tej skali) albo offset (przesunięcie UV)")
+            if scale is not None and scale <= 0:
+                raise ZbError("invalid_params", "scale musi być dodatnie")
+            selected = ws.select(ids, material, box_min, box_max)
+            ws.set_uv(selected, scale, tuple(offset or (0.0, 0.0)))
+            return {"changed": len(selected)}
+        with self._lock:
+            return self._edit(change)
+
+    def geometry_transform(self, ids=None, material=None, box_min=None, box_max=None, translate=None, yaw=0.0, scale=1.0, pivot=None):
+        def change(ws):
+            selected = ws.select(ids, material, box_min, box_max)
+            ws.transform(selected, translate or (0.0, 0.0, 0.0), yaw, scale, pivot)
+            return {"changed": len(selected)}
+        with self._lock:
+            return self._edit(change)
+
+    def geometry_move_vertices(self, moves, tolerance=0.5):
+        def change(ws):
+            if not moves or any(not isinstance(m, dict) or set(m) != {"from", "to"} for m in moves):
+                raise ZbError("invalid_params", "moves: lista {from: [x,y,z], to: [x,y,z]}")
+            return {"changed": ws.move_vertices(moves, tolerance)}
+        with self._lock:
+            return self._edit(change)
+
+    def geometry_import_obj(self, path, offset=None, scale=1.0, flip=False, material_map=None, default_material=None):
+        def change(ws):
+            source = self._source_path(path)
+            try:
+                added, skipped = geometry.read_obj(source, ws, offset or (0.0, 0.0, 0.0), float(scale), bool(flip), material_map, default_material)
+            except (ValueError, IndexError) as e:
+                raise ZbError("invalid_geometry", "nie można odczytać pliku OBJ", {"path": str(source), "error": f"{type(e).__name__}: {e}"})
+            return {"added": added, "skipped_without_area": skipped}
+        with self._lock:
+            return self._edit(change)
+
+    def geometry_export_obj(self, output):
+        with self._lock:
+            ws = self._ws()
+            target = self._export_path(output)
+            if target.suffix.lower() != ".obj":
+                raise ZbError("invalid_path", "plik wynikowy musi mieć rozszerzenie .obj", {"path": output})
+            if target.exists() or target.with_suffix(".mtl").exists():
+                raise ZbError("output_exists", "plik OBJ albo MTL już istnieje; eksport nie nadpisuje plików", {"path": str(target)})
+            geometry.write_obj(target, ws)
+            return {"path": str(target), "faces": len(ws.faces)}
+
+    # ----------------------------------------------------- kompilacja
+
+    def compile_geometry(self, lighting="low", mode="outdoor", timeout=900):
+        with self._lock:
+            ws = self._ws()
+            _check_choice("lighting", lighting, LIGHTING)
+            _check_choice("mode", mode, MODES)
+            if self._workspace_base != self._geometry_id():
+                raise ZbError("stale_geometry", "geometria świata zmieniła się od otwarcia warsztatu (undo albo inna kompilacja); otwórz warsztat ponownie przez geometry_open")
+            problems = ws.validate()
+            errors = [p for p in problems if p["severity"] == "error"]
+            if errors:
+                raise ZbError("invalid_geometry", "geometria ma błędy, które zepsułyby kompilację; świat nie został zmieniony", {"problems": errors[:50]})
+            seconds = {}
+            clock = time.perf_counter()
+
+            def lap(name):
+                nonlocal clock
+                now = time.perf_counter()
+                seconds[name] = round(now - clock, 1)
+                clock = now
+
+            prepared, inserted = geometry.close_t_junctions(list(ws.faces.values()))
+            mesh_file = self._session_dir / "compile.3DS"
+            triangles = geometry.write_3ds(mesh_file, prepared, ws.textures)
+            lap("prepare")
+
+            compiled = self._geometry_file("compiled")
+            host = self._session_dir / "compile-host.ZEN"
+            _remove(host)
+            self._read("export_preview", output=str(host))
+            self._invalidate_preview()
+            try:
+                engine_report = self._compile_stage("geometry", lambda: self.engine.compile_mesh(host, mesh_file, mode, compiled, timeout))
+            finally:
+                _remove(mesh_file)
+                _remove(host)
+            lap("compile")
+
+            result_file = compiled
+            if lighting != "none":
+                combined = self._session_dir / "compile-combined.ZEN"
+                _remove(combined)
+                self._combine(compiled, combined)
+                result_file = self._geometry_file("lit")
+                try:
+                    self._compile_stage("lighting", lambda: self.engine.compile_lighting(combined, lighting, result_file, timeout))
+                finally:
+                    _remove(combined)
+                    self._drop_geometry_file(compiled)
+                lap("lighting")
+
+            report = self._install_geometry(result_file)
+            self._geometry_of[self.revision] = self.revision
+            self._workspace_base = self.revision
+            lap("install")
+
+            expected = set(ws.summary()["portal_sectors"])
+            found = {s["name"].upper() for s in report["bsp"]["sectors"]}
+            warnings = [p for p in problems if p["severity"] == "warning"][:50]
+            for name in sorted(expected - found):
+                warnings.append({"severity": "warning", "problem": "sector_not_created", "sector": name,
+                                 "hint": "portal nazywa ten sektor, ale kompilator go nie utworzył; sprawdź orientację portalu i czy ściany pomieszczenia łączą się krawędziami"})
+            return {"revision": self.revision, "mode": mode, "lighting": lighting,
+                    "source": {"faces": len(ws.faces), "triangles": triangles, "t_junction_vertices": inserted},
+                    "compiled": {"polygons": report["geometry"]["polygons"], "vertices": report["geometry"]["vertices"],
+                                 "lightmaps": report["geometry"]["lightmaps"], "materials": report["geometry"]["materials"],
+                                 "bsp_nodes": report["bsp"]["nodes"], "bsp_leaves": report["bsp"]["leaves"],
+                                 "sectors": [{"name": s["name"], "portals": s["portals"]} for s in report["bsp"]["sectors"]],
+                                 "materials_kept": engine_report.get("materials_kept")},
+                    "warnings": warnings, "seconds": seconds}
+
+    def compile_lighting(self, quality="low", timeout=900):
+        with self._lock:
+            self._require_world()
+            _check_choice("quality", quality, LIGHTING[1:])
+            if not self._read("geometry_summary")["polygons"]:
+                raise ZbError("no_compiled_geometry", "świat nie ma skompilowanej geometrii; najpierw compile_geometry")
+            started = time.perf_counter()
+            host = self._session_dir / "compile-combined.ZEN"
+            _remove(host)
+            self._read("export_preview", output=str(host))
+            self._invalidate_preview()
+            lit = self._geometry_file("lit")
+            try:
+                self._compile_stage("lighting", lambda: self.engine.compile_lighting(host, quality, lit, timeout))
+            finally:
+                _remove(host)
+            geometry_id = self._geometry_id()
+            report = self._install_geometry(lit)
+            self._geometry_of[self.revision] = geometry_id  # postać źródłowa się nie zmienia, warsztat zostaje aktualny
+            return {"revision": self.revision, "quality": quality, "lightmaps": report["geometry"]["lightmaps"],
+                    "seconds": round(time.perf_counter() - started, 1)}
+
+    # ------------------------------------------------------- pomocnicze
+
+    def _geometry_file(self, kind):
+        self._session_dir.mkdir(parents=True, exist_ok=True)
+        path = self._session_dir / f"geometry-{kind}-{self._next_revision}.ZEN"
+        _remove(path)
+        self._geometry_files.append(path)
+        return path
+
+    def _drop_geometry_file(self, path):
+        _remove(path)
+        if path in self._geometry_files:
+            self._geometry_files.remove(path)
+
+    def _invalidate_preview(self):
+        self._binding = None
+        self._preview_revision = None
+        self._preview_error = None
+
+    def _compile_stage(self, stage, action):
+        try:
+            return action()
+        except EngineLost as e:
+            self.engine.stop()
+            raise ZbError("compile_failed", "silnik przerwał pracę podczas kompilacji; świat w sesji nie został zmieniony, a gra uruchomi się ponownie przy następnym poleceniu",
+                          {"stage": stage, "reason": str(e), "engine_log": self.engine.log_tail()})
+        except ZbError as e:
+            self.engine.stop()
+            raise ZbError("compile_failed", "kompilacja nie powiodła się; świat w sesji nie został zmieniony",
+                          {"stage": stage, "reason": e.message, "cause": e.code, "engine_log": self.engine.log_tail()})
+
+    def _combine(self, compiled, output):
+        """Kopia bieżącego świata z podmienioną geometrią, w osobnej sesji backendu: sesja agenta zostaje nietknięta."""
+        base = self._session_dir / "compile-base.ZEN"
+        _remove(base)
+        self._read("export_preview", output=str(base))
+        other = None
+        try:
+            other = self.offline.call("open_world", path=str(base))["session"]
+            self.offline.call("begin_edit", session=other)
+            self.offline.call("replace_world_geometry", session=other, source=str(compiled))
+            self.offline.call("export_preview", session=other, output=str(output))
+        except BackendLost as e:
+            other = None
+            self._recover(str(e))
+            raise ZbError("backend_recovered", "backend offline uległ awarii podczas składania świata do oświetlenia i został odtworzony; świat nie został zmieniony")
+        finally:
+            if other is not None:
+                self.offline.call("rollback_edit", session=other)
+                self.offline.call("close_world", session=other)
+            _remove(base)
+
+    def _install_geometry(self, path):
+        try:
+            result = self._call_changing("replace_world_geometry", {"source": str(path)})
+        except ZbError:
+            self._drop_geometry_file(path)
+            raise
+        self._log.append(("replace_world_geometry", {"source": str(path)}))
+        self._advance(None)
+        return result
+
+
+def _check_choice(name, value, allowed):
+    if value not in allowed:
+        raise ZbError("invalid_params", f"{name}: jedna z wartości {', '.join(allowed)}", {"param": name, "allowed": list(allowed)})
+
+
+def _remove(path):
+    try:
+        os.remove(Path(path))
+    except FileNotFoundError:
+        pass

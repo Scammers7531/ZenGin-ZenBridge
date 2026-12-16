@@ -2,6 +2,12 @@
 
 **Cel nadrzędny: ukończenie ZenBridge 1.0 ([GOAL.md](../GOAL.md)). Wydanie 1.0 nie ogłoszone.** Etapy 1–5 wg GOAL.md; stan każdego poniżej. Znane błędy i plan: [HANDOVER_PL.md](HANDOVER_PL.md) oraz kolejka [ROADMAP.md](ROADMAP.md). Macierz zgodności: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
 
+## Stan na 2026-12-16 (etap geometrii i kompilacji, gałąź robocza)
+
+- **Potwierdzone w grze** (`scripts/app/scenario_geometry.py`): agent przez API modyfikuje geometrię poziomu, kompiluje siatkę, BSP, portale i oświetlenie, zapisuje wynik i otwiera go ponownie w oryginalnym Gothic II — na kopii OLDWORLD, na domu zbudowanym od zera i na świecie nieskompilowanym. Zakres i granice: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+- **Test statyczny:** testy geometrii źródłowej w `tests/app/`, regresja łatki ZenKit 0016 w `tests/offline/`.
+- **Otwarte na kolejne etapy:** zachowanie nieznanych klas i pól, dystrybucja, niezależny test modderski innym agentem.
+
 ## Stan na 2026-12-16 (Public Beta)
 
 - Stan rewizji `1f65fc1` wraz z uporządkowaną dokumentacją jest publikowany na `main` jako **Public Beta**: wersja rozwojowa do wypróbowania. Bez taga i bez wydania; 1.0 nie jest ogłoszone.

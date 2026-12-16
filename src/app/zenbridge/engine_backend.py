@@ -21,6 +21,9 @@ from .offline_backend import zenbridge_client
 # Dwie nazwy używane na zmianę: silnik potrafi trzymać otwarty plik wczytanego świata, więc nowy nigdy go nie nadpisuje.
 LIVE_WORLDS = ("ZB_LIVE.ZEN", "ZB_LIVE2.ZEN")
 _SHOT_NAME = "zenbridge-app.tga"
+# Pliki wymiany z kompilatorem silnika w kopii testowej; powstają na czas jednej kompilacji.
+_COMPILE_MESH = "ZB_COMPILE.3DS"
+_COMPILE_OUTPUT = "ZB_COMPILED.ZEN"
 
 
 def _kill_on_close_job(process):
@@ -223,8 +226,9 @@ class EngineBackend:
             for name in ("zenbridge-command.txt", "zenbridge-response.json", "zenbridge-patch.tsv",
                          "zenbridge-patch-result.tsv", "zenbridge-scan.tsv"):
                 self._remove(self.system / name)
-            for name in LIVE_WORLDS:
+            for name in (*LIVE_WORLDS, _COMPILE_OUTPUT):
                 self._remove_after_exit(self.game_dir / "_work" / "Data" / "Worlds" / name)
+            self._remove_after_exit(self.game_dir / "_work" / "Data" / "Meshes" / _COMPILE_MESH)
             self._remove_after_exit(self.system / "zenbridge-shots" / _SHOT_NAME)
         self._job = None
         self._world_loaded = False
@@ -292,6 +296,57 @@ class EngineBackend:
         self._call("cam_own")
         self._call("freeze_world", mode="on")
         self._world_loaded = True
+
+    # ------------------------------------------------ kompilatory silnika
+
+    def compile_mesh(self, host, mesh_file, mode, output, timeout):
+        """Kompiluje plik 3DS do siatki i BSP. host: świat do wczytania przed kompilacją (źródło właściwości materiałów).
+
+        Plik host jest przenoszony. Wynik (ZEN bez oświetlenia) trafia do output."""
+        meshes = self.game_dir / "_work" / "Data" / "Meshes"
+        meshes.mkdir(parents=True, exist_ok=True)
+        produced = self.game_dir / "_work" / "Data" / "Worlds" / _COMPILE_OUTPUT
+        self.open_world(host)
+        self._remove(produced)
+        shutil.copyfile(mesh_file, meshes / _COMPILE_MESH)
+        previous, self.command_timeout = self.command_timeout, max(self.command_timeout, timeout)
+        try:
+            report = self._call("mesh_compile", args=[_COMPILE_MESH, mode, "none", _COMPILE_OUTPUT])
+        finally:
+            self.command_timeout = previous
+            self._remove_after_exit(meshes / _COMPILE_MESH)
+        if not produced.is_file():
+            raise ZbError("engine_no_output", "silnik zgłosił kompilację, ale nie zapisał wyniku")
+        shutil.move(str(produced), str(output))
+        return report
+
+    def compile_lighting(self, world, quality, output, timeout):
+        """Liczy oświetlenie statyczne skompilowanego świata (plik jest przenoszony) i zapisuje wynik do output."""
+        produced = self.game_dir / "_work" / "Data" / "Worlds" / _COMPILE_OUTPUT
+        self.open_world(world)
+        self._remove(produced)
+        previous, self.command_timeout = self.command_timeout, max(self.command_timeout, timeout)
+        try:
+            report = self._call("compile_light", args=[quality])
+            self._call("save_world_compiled", args=[_COMPILE_OUTPUT])
+        finally:
+            self.command_timeout = previous
+        if not produced.is_file():
+            raise ZbError("engine_no_output", "silnik zgłosił oświetlenie, ale nie zapisał wyniku")
+        shutil.move(str(produced), str(output))
+        return report
+
+    def log_tail(self, lines=12):
+        """Ostatnie istotne wiersze dziennika wtyczki, do diagnozy awarii."""
+        try:
+            with open(self.system / "zenbridge-native.log", "rb") as f:
+                f.seek(0, os.SEEK_END)
+                f.seek(max(0, f.tell() - 65536))
+                text = f.read().decode("latin-1")
+        except OSError:
+            return []
+        relevant = [l[:300] for l in text.splitlines() if "406d1388" not in l]
+        return relevant[-lines:]
 
     def _require_world(self):
         if not self.running or not self._world_loaded:

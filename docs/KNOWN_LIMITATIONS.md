@@ -1,6 +1,6 @@
 # Znane ograniczenia
 
-Stan: 2026-12-16, Public Beta (rewizja `1f65fc1`). Obszary funkcjonalne porównane ze Spacerem II: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Starsze ustalenia: [CHANGELOG.md](../CHANGELOG.md) i historia Git.
+Stan: 2026-12-16, gałąź robocza po etapie geometrii i kompilacji (Public Beta na `main` nie zawiera jeszcze geometrii). Obszary funkcjonalne porównane ze Spacerem II: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Starsze ustalenia: [CHANGELOG.md](../CHANGELOG.md) i historia Git.
 
 ## Zapis światów
 
@@ -12,8 +12,13 @@ Stan: 2026-12-16, Public Beta (rewizja `1f65fc1`). Obszary funkcjonalne porówna
 
 ## Geometria i kompilacja
 
-- API tej bety nie edytuje geometrii poziomu ani nie kompiluje BSP, portali i oświetlenia. Prace trwają.
-- Zapis świata ze zmienioną siatką poziomu jest w backendzie offline domyślnie zablokowany.
+- Kompilacja wymaga Gothic II z wtyczką. Sprawdzona w grze na OLDWORLD (87 tys. ścian, 38 sektorów) i na małych światach testowych; NEWWORLD i ADDONWORLD nie były przekompilowywane przez to API.
+- `compile_geometry` kompiluje **całą** siatkę świata od nowa. Wygląd niezmienionych miejsc się zachowuje, ale podział poligonów, drzewo BSP i lightmapy są nowe, a oświetlenie jest liczone ponownie w wybranej jakości. OLDWORLD: około 3 minut.
+- Warsztat geometrii pracuje na wypukłych ścianach odtworzonych z siatki. Poziomy LOD siatki nie wchodzą do warsztatu.
+- Sektor powstaje tylko wtedy, gdy ściany pomieszczenia łączą się krawędziami z portalem. Nieutworzony sektor jest zgłaszany jako `sector_not_created`; program nie naprawia szczelin innych niż T-złącza.
+- Semantykę `PN:` i `PI:` ustalono po wyniku kompilatora (oba tworzą sektor; flaga portalu 3 i 1). W oryginalnych światach NK te prefiksy nie występują, więc nie ma wzorca do porównania obrazu.
+- `disable_occlusion` i inne efekty widoczności zależne od occluderów sprawdzono na flagach poligonów, nie pomiarem renderowania.
+- Edycja siatki skompilowanej poleceniami niskiego poziomu (`set_polygon_uv` itp.) pozostaje w zapisie domyślnie zablokowana; drogą do zmian geometrii jest `compile_geometry`.
 - Brakujące źródła `.3DS` obiektów `zCVobLevelCompo` są raportowane (`level_compo_sources`) i nie blokują pracy; kontrola zasobów nie mówi nic o możliwości ponownej kompilacji.
 
 ## Podgląd 3D i percepcja
@@ -27,6 +32,7 @@ Stan: 2026-12-16, Public Beta (rewizja `1f65fc1`). Obszary funkcjonalne porówna
 - `evaluate_placement` liczy kolizje na bryłach otaczających, nie na trójkątach.
 - `preview_model` renderuje model w oświetleniu i na tle bieżącego świata; wymaga wczytanego podglądu.
 - `set_resolution` uruchamia grę ponownie.
+- Po świecie bez stref mgły silnik może rysować jego mgłę w następnym świecie wczytanym do tej samej gry.
 
 ## Dane i silnik
 

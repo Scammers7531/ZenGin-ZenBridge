@@ -5312,3 +5312,15 @@ TEST_CASE("ZB-11: a MSH whose material section is shorter than ZenKit reads is r
 	auto errors = zenbridge::offline::msh_read_errors(bad);
 	CHECK_FALSE(errors.empty());
 }
+
+TEST_CASE("ZenKit patch 0016: a binary archive header does not swallow data that starts with a newline byte") {
+	// Siatka swiata z 10 materialami: po naglowku archiwum stoi licznik 0x0000000A.
+	for (std::uint32_t count : {9u, 10u, 11u, 13u, 32u, 266u}) {
+		INFO("materials: " << count);
+		std::string bytes = "ZenGin Archive\nver 1\nzCArchiverGeneric\nBINARY\nsaveGame 0\nEND\nobjects 1        \nEND\n\n";
+		for (int i = 0; i < 4; ++i) bytes.push_back(static_cast<char>((count >> (8 * i)) & 0xFF));
+		auto read = zenkit::Read::from(reinterpret_cast<std::byte const*>(bytes.data()), bytes.size());
+		auto archive = zenkit::ReadArchive::from(read.get());
+		CHECK(read->read_uint() == count);
+	}
+}
