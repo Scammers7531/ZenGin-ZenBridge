@@ -80,25 +80,31 @@ class Face:
                 "uv": [list(t) for t in self.uv], "facing": [round(c, 4) for c in f] if f else None}
 
 
+# Właściwości materiału, które kompilator może nadać: typ logiczny albo zakres liczby. Koloru tu nie ma: silnik liczy go z tekstury.
+MATERIAL_PROPERTIES = {"disable_collision": bool, "disable_lightmap": bool, "dont_collapse": bool, "force_occluder": bool, "ignore_sun": bool,
+                       "smooth_angle": (0, 360), "texture_anim_fps": (0, 1000)}
+
+
 class SourceMesh:
     """Geometria źródłowa z historią zmian. Ściany są niemodyfikowalne: zmiana tworzy nowy obiekt Face o tym samym id."""
 
     def __init__(self):
         self.faces = {}
         self.textures = {}  # materiał -> nazwa pliku tekstury
+        self.properties = {}  # materiał (wielkimi literami) -> właściwości nadawane przy kompilacji
         self._next_id = 1
         self._undo = []
 
     # ------------------------------------------------------------- historia
 
     def checkpoint(self):
-        self._undo.append((dict(self.faces), dict(self.textures), self._next_id))
+        self._undo.append((dict(self.faces), dict(self.textures), dict(self.properties), self._next_id))
         del self._undo[:-20]
 
     def undo(self):
         if not self._undo:
             raise ZbError("nothing_to_undo", "nie ma zmian geometrii do cofnięcia")
-        self.faces, self.textures, self._next_id = self._undo.pop()
+        self.faces, self.textures, self.properties, self._next_id = self._undo.pop()
 
     # ------------------------------------------------------------ tworzenie
 
@@ -212,6 +218,23 @@ class SourceMesh:
         self.textures.setdefault(material, texture_for(material))
         for f in faces:
             self.faces[f.id] = Face(f.id, material, f.points, f.uv)
+
+    def set_properties(self, material, properties):
+        if not isinstance(properties, dict) or not properties:
+            raise ZbError("invalid_params", "properties musi być niepustym obiektem {pole: wartość}")
+        for field, value in properties.items():
+            kind = MATERIAL_PROPERTIES.get(field)
+            number = isinstance(value, (int, float)) and not isinstance(value, bool)
+            if kind is None:
+                raise ZbError("invalid_params", "nieobsługiwana właściwość materiału", {"field": field, "supported": sorted(MATERIAL_PROPERTIES)})
+            if kind is bool:
+                valid = isinstance(value, bool)
+            else:
+                valid = number and kind[0] <= value <= kind[1]
+            if not valid:
+                raise ZbError("invalid_params", "niepoprawna wartość właściwości materiału", {"field": field, "value": value})
+        key = material.upper()
+        self.properties[key] = {**self.properties.get(key, {}), **properties}
 
     def set_uv(self, faces, scale=None, offset=(0.0, 0.0)):
         for f in faces:

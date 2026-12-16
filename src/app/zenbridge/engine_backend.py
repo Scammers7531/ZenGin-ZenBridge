@@ -23,6 +23,7 @@ LIVE_WORLDS = ("ZB_LIVE.ZEN", "ZB_LIVE2.ZEN")
 _SHOT_NAME = "zenbridge-app.tga"
 # Pliki wymiany z kompilatorem silnika w kopii testowej; powstają na czas jednej kompilacji.
 _COMPILE_MESH = "ZB_COMPILE.3DS"
+_COMPILE_MATERIALS = "ZENBRIDGE_MATERIALS.TXT"
 _COMPILE_OUTPUT = "ZB_COMPILED.ZEN"
 
 
@@ -299,15 +300,23 @@ class EngineBackend:
 
     # ------------------------------------------------ kompilatory silnika
 
-    def compile_mesh(self, host, mesh_file, mode, output, timeout):
+    def compile_mesh(self, host, mesh_file, mode, output, timeout, properties=None):
         """Kompiluje plik 3DS do siatki i BSP. host: świat do wczytania przed kompilacją (źródło właściwości materiałów).
 
         Plik host jest przenoszony. Wynik (ZEN bez oświetlenia) trafia do output."""
         meshes = self.game_dir / "_work" / "Data" / "Meshes"
         meshes.mkdir(parents=True, exist_ok=True)
         produced = self.game_dir / "_work" / "Data" / "Worlds" / _COMPILE_OUTPUT
+        overrides = produced.parent / _COMPILE_MATERIALS
         self.open_world(host)
         self._remove(produced)
+        self._remove(overrides)
+        if properties:
+            lines = []
+            for name, fields in properties.items():
+                for field, value in fields.items():
+                    lines.append(f"{name} {field} {int(value) if isinstance(value, bool) else value}")
+            overrides.write_text("\n".join(lines) + "\n", encoding="latin-1", newline="\n")
         shutil.copyfile(mesh_file, meshes / _COMPILE_MESH)
         previous, self.command_timeout = self.command_timeout, max(self.command_timeout, timeout)
         try:
@@ -315,6 +324,10 @@ class EngineBackend:
         finally:
             self.command_timeout = previous
             self._remove_after_exit(meshes / _COMPILE_MESH)
+            self._remove_after_exit(overrides)
+        if properties and "materials_overridden" not in report:
+            self._remove(produced)
+            raise ZbError("plugin_outdated", "wtyczka w kopii gry nie obsługuje właściwości materiałów; zbuduj i zainstaluj aktualną ZenBridgeNative.dll")
         if not produced.is_file():
             raise ZbError("engine_no_output", "silnik zgłosił kompilację, ale nie zapisał wyniku")
         shutil.move(str(produced), str(output))

@@ -1065,6 +1065,9 @@ class PerceptionTools(CoreTestCase):
         self.assertEqual(kinds, ["A", "D"])
 
 
+MATERIAL_FOR_PROPERTIES = "OCODWABIGWOODMI"
+
+
 class SourceGeometry(unittest.TestCase):
     """Geometria źródłowa poziomu: orientacja, portale, T-złącza, OBJ i 3DS. Bez gry i bez backendów."""
 
@@ -1134,6 +1137,18 @@ class SourceGeometry(unittest.TestCase):
         for name in ("PN:ROOM3_", "PI:ROOM4_", "GHOSTOCCLUDER"):
             self.square(name)
         self.assertEqual(self.mesh.validate(), [])
+
+    def test_material_properties_are_validated_and_undone_with_the_workspace(self):
+        self.square(MATERIAL_FOR_PROPERTIES)
+        self.mesh.checkpoint()
+        self.mesh.set_properties(MATERIAL_FOR_PROPERTIES, {"disable_collision": True, "texture_anim_fps": 7})
+        self.mesh.set_properties(MATERIAL_FOR_PROPERTIES, {"smooth_angle": 30})
+        self.assertEqual(self.mesh.properties[MATERIAL_FOR_PROPERTIES], {"disable_collision": True, "texture_anim_fps": 7, "smooth_angle": 30})
+        for bad in ({}, {"unknown": 1}, {"disable_collision": 1}, {"smooth_angle": 999}, {"smooth_angle": True}, {"color": [1, 2, 3, 255]}):
+            with self.assertRaises(geometry.ZbError):
+                self.mesh.set_properties(MATERIAL_FOR_PROPERTIES, bad)
+        self.mesh.undo()
+        self.assertEqual(self.mesh.properties, {})
 
     def test_undo_restores_faces_and_textures(self):
         self.square()

@@ -9,6 +9,7 @@
   uncompiled - świat bez MeshAndBsp: pierwsza kompilacja, materiały specjalne P:, PN:, PI: i GHOSTOCCLUDER, zapis i ponowne otwarcie.
   edits      - po każdej operacji kompilacja i kontrola skutku: materiał, UV, wierzchołki, przesunięcie, import i eksport OBJ,
                usunięcie (postać przechodzi tam, gdzie stała bryła), undo i nieaktualny warsztat.
+  materials  - właściwości materiału (kolizja, animacja, wygładzanie) po rekompilacji i zapisie, zmiana tekstury istniejącego materiału.
 
   python scripts/app/scenario_geometry.py               -> build/app-geometry-scenario/<znacznik>/result.json + klatki PNG
   python scripts/app/scenario_geometry.py --only house
@@ -638,8 +639,80 @@ def part_edits(run, zb):
         path.unlink()
 
 
+# ------------------------------------------ właściwości materiału przez rekompilację
+
+
+def part_materials(run, zb):
+    run.step("materiały: dwie bryły, właściwości ustawione na materiale pierwszej")
+    source = run.out_dir / "materials.ZEN"
+    source.write_text(UNCOMPILED_WORLD, encoding="ascii", newline="\n")
+    zb.call("open_world", path=str(source), discard=True)
+    zb.call("add_object", type="zCVobStartpoint", name="START", position=[-500, 120, 300])
+    zb.call("geometry_open", empty=True)
+    zb.call("geometry_add_faces", faces=house_faces()[:64])  # sam teren
+    zb.call("geometry_add_box", min=[0, 0, 1000], max=[400, 400, 1300], material=WOOD2, skip=["-y"])
+    zb.call("geometry_add_box", min=[1500, 0, 1000], max=[1900, 400, 1300], material=WALL, skip=["-y"])
+    zb.call("compile_geometry", lighting="none")
+
+    def material(name):
+        return next(m for m in zb.call("list_materials")["items"] if m["name"].upper() == name)
+
+    wanted = {"disable_collision": True, "texture_anim_fps": 7.0, "smooth_angle": 33.0, "dont_collapse": True}
+
+    run.step("materiały: zmiana skompilowanej siatki poza warsztatem jest odrzucana z podpowiedzią")
+    zb.call("set_material", index=material(WOOD2)["index"], field="smooth_angle", value=12.0)
+    zb.call("geometry_open")
+    try:
+        zb.call("compile_geometry", lighting="none")
+        run.check("materials_low_level_edit_is_refused_with_hint", False)
+    except ApiError as e:
+        run.check("materials_low_level_edit_is_refused_with_hint", e.code == "mesh_reserialization_blocked" and "geometry_set_material" in str(e), str(e))
+    zb.call("undo")
+
+    run.step("materiały: właściwości nadawane przy kompilacji")
+    zb.call("geometry_open")
+    zb.call("geometry_set_material", material=WOOD2, from_material=WOOD2, properties=wanted)
+    zb.call("compile_geometry", lighting="none")
+
+    def check_properties(label):
+        found = {k: material(WOOD2)[k] for k in wanted}
+        run.check(label, found == wanted, json.dumps(found))
+
+    check_properties("materials_properties_set")
+
+    run.step("materiały: rekompilacja ze świata, bez podawania właściwości")
+    zb.call("geometry_open")
+    zb.call("compile_geometry", lighting="low")
+    check_properties("materials_properties_survive_compilation")
+
+    run.step("materiały: zapis, gra, kolizja")
+    save = f"geometry-materials-{os.getpid()}"
+    saved = zb.call("save_world", name=save)
+    run.check("materials_save_verified", saved["verified"], json.dumps(saved["verification"]))
+    zb.call("open_world", path=saved["path"], discard=True)
+    check_properties("materials_properties_survive_save")
+    run.check("materials_gothic_opens_saved_world", zb.call("refresh_preview")["preview"]["current"])
+
+    def crossings(x):
+        track = walk(zb, [x, 110, 500], [[x, 110, 1900]], seconds=10)
+        return [round(a[0] + (b[0] - a[0]) * (1150 - a[2]) / (b[2] - a[2])) for a, b in zip(track, track[1:]) if (a[2] - 1150) * (b[2] - 1150) < 0]
+
+    through = crossings(200)
+    run.check("materials_no_collision_lets_hero_through", any(20 < x < 380 for x in through), str(through))
+    around = crossings(1700)
+    run.check("materials_control_box_blocks_hero", not any(1540 < x < 1860 for x in around), str(around))
+
+    run.step("materiały: nowa tekstura dla istniejącego materiału")
+    zb.call("geometry_open")
+    zb.call("geometry_set_material", material=WALL, from_material=WALL, texture=f"{WOOD1}.TGA")
+    zb.call("compile_geometry", lighting="none")
+    run.check("materials_texture_change_survives_compilation", material(WALL)["texture"].upper() == f"{WOOD1}.TGA", material(WALL)["texture"])
+    for path in SAVES.glob(f"{save}.ZEN*"):
+        path.unlink()
+
+
 # Kolejność ma znaczenie: porównanie klatek OLDWORLD wymaga świeżej gry (po świecie bez stref mgły silnik rysuje inną mgłę).
-PARTS = [("oldworld", part_oldworld), ("house", part_house), ("uncompiled", part_uncompiled), ("edits", part_edits)]
+PARTS = [("oldworld", part_oldworld), ("house", part_house), ("uncompiled", part_uncompiled), ("edits", part_edits), ("materials", part_materials)]
 
 
 def main():

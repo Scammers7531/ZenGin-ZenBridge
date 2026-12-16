@@ -12,6 +12,7 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - **Wtyczka:** `mesh_compile`, `hero_walk`.
 - **ZenKit, łatka 0016:** czytnik nagłówka archiwum binarnego pomijał wszystkie znaki nowej linii po `END`, więc świat z siatką o 10, 266 albo 522 materiałach był nieczytelny. Test regresji w `tests/offline`.
 - **Weryfikacja w Gothic II** (`scripts/app/scenario_geometry.py`): kopia OLDWORLD z dodaną bryłą (86 927 ścian, 38/38 sektorów, 7971 VObów i 1408 waypointów bez zmian, kolizja, klatki z tych samych kamer, zabicie gry w trakcie kompilacji), dom od zera (2 sektory, portale, czerwone i niebieskie światło, przejście postaci przez drzwi, przeliczenie światła na zielone), świat nieskompilowany z `P:`, `PN:`, `PI:` i `GHOSTOCCLUDER`. Osobna część (2026-12-17, 26/26) kompiluje po każdej operacji: zmianie materiału, UV, przesunięciu wierzchołków i bryły, imporcie OBJ i usunięciu.
+- **Właściwości materiałów przy kompilacji:** `geometry_set_material(properties=...)`. Wcześniej po `set_material` na siatce poziomu nie dało się skompilować świata; teraz odmowa podaje właściwą drogę. W grze: materiał bez kolizji przepuszcza postać, właściwości przeżywają rekompilację i zapis (13/13).
 
 ### 2026-12-16 — Public Beta
 - Stan rewizji `1f65fc1` opublikowany na `main` jako wersja rozwojowa do wypróbowania. Bez taga i bez wydania.

@@ -13,6 +13,7 @@
 //
 // Commands so far: "ping", "state" (priority 2: pointers and counters from the engine).
 
+#include <fstream>
 #include <map>
 #include <set>
 #include <Union/Hook.h>
@@ -903,6 +904,46 @@ void ProcessCommandOnEngineThread() {
         }
       }
       for (auto& kv : hostMaterials) kv.second->Release();
+      // Wlasciwosci podane jawnie (geometry_set_material properties) maja pierwszenstwo przed skopiowanymi.
+      int materialsOverridden = 0;
+      if (world->globalVobTree.firstChild) {
+        std::map<std::string, std::vector<std::string>> overrides;
+        std::ifstream file(world_dir_path() + "ZENBRIDGE_MATERIALS.TXT");
+        for (std::string line; std::getline(file, line);) {
+          const size_t space = line.find(' ');
+          if (space != std::string::npos) overrides[line.substr(0, space)].push_back(line.substr(space + 1));
+        }
+        std::set<zCMaterial*> seen;
+        for (zCTree<zCVob>* node = world->globalVobTree.firstChild; node && !overrides.empty(); node = node->next) {
+          zCVisual* vis = node->data ? node->data->GetVisual() : nullptr;
+          zCClassDef* cd = vis ? vis->_GetClassDef() : nullptr;
+          const char* cn = cd ? cd->className.ToChar() : nullptr;
+          if (!cn || std::strcmp(cn, "zCMesh") != 0) continue;
+          zCMesh* sourceMesh = static_cast<zCMesh*>(vis);
+          for (int i = 0; i < sourceMesh->numPoly; ++i) {
+            zCMaterial* m = polyOf(sourceMesh, i)->material;
+            if (!m || !seen.insert(m).second) continue;
+            auto found = overrides.find(baseName(m));
+            if (found == overrides.end()) continue;
+            for (const std::string& row : found->second) {
+              char field[32] = {};
+              float value = 0.0f;
+              if (sscanf(row.c_str(), "%31s %f", field, &value) != 2) continue;
+              const std::string f = field;
+              const bool on = value != 0.0f;
+              if (f == "disable_collision") m->noCollDet = on;
+              else if (f == "disable_lightmap") m->dontUseLightmaps = on;
+              else if (f == "dont_collapse") m->lodDontCollapse = on;
+              else if (f == "force_occluder") m->forceOccluder = on;
+              else if (f == "ignore_sun") m->m_bIgnoreSun = on;
+              else if (f == "smooth_angle") m->smoothAngle = value;
+              else if (f == "texture_anim_fps") m->texAniCtrl.aniFPS = value / 1000.0f;
+              else continue;
+              ++materialsOverridden;
+            }
+          }
+        }
+      }
       LevelCompoScan scan;
       ScanLevelCompos(world, scan);
       for (const auto& row : scan.visualRows) AppendLog(row.c_str());
@@ -972,9 +1013,9 @@ void ProcessCommandOnEngineThread() {
         } else {
           std::snprintf(resp, sizeof(resp),
                         "{\"ok\":true,\"command\":\"mesh_compile\",\"file\":\"%s\",\"bytes\":%lld,\"mode\":\"%s\",\"light\":\"%s\","
-                        "\"polygons\":%d,\"bsp_nodes\":%d,\"bsp_leafs\":%d,\"bsp_sectors\":%d,\"materials_kept\":%d,"
+                        "\"polygons\":%d,\"bsp_nodes\":%d,\"bsp_leafs\":%d,\"bsp_sectors\":%d,\"materials_kept\":%d,\"materials_overridden\":%d,"
                         "\"seconds_load\":%.1f,\"seconds_bsp\":%.1f,\"seconds_light\":%.1f}",
-                        out.c_str(), written, mode.c_str(), light.c_str(), polys, nodes, leafs, sectors, materialsKept,
+                        out.c_str(), written, mode.c_str(), light.c_str(), polys, nodes, leafs, sectors, materialsKept, materialsOverridden,
                         (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (t3 - t2) / 1000.0);
         }
       }

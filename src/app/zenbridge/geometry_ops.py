@@ -131,8 +131,10 @@ class GeometryCommands:
         with self._lock:
             return self._edit(change)
 
-    def geometry_set_material(self, material, ids=None, from_material=None, box_min=None, box_max=None, texture=None):
+    def geometry_set_material(self, material, ids=None, from_material=None, box_min=None, box_max=None, texture=None, properties=None):
         def change(ws):
+            if properties is not None:
+                ws.set_properties(material, properties)
             selected = ws.select(ids, from_material, box_min, box_max)
             ws.set_material(selected, material)
             if texture is not None:
@@ -221,10 +223,19 @@ class GeometryCommands:
             compiled = self._geometry_file("compiled")
             host = self._session_dir / "compile-host.ZEN"
             _remove(host)
-            self._read("export_preview", output=str(host))
+            try:
+                self._read("export_preview", output=str(host))
+            except ZbError as e:
+                _remove(mesh_file)
+                if e.code != "mesh_reserialization_blocked":
+                    raise
+                raise ZbError(e.code, "skompilowana siatka została zmieniona poleceniem niskiego poziomu (np. set_material), więc kompilator nie może jej wczytać; "
+                              "cofnij tę zmianę (undo), a właściwości materiału podaj w geometry_set_material(properties=...)", e.details) from None
+            used = {f.material.upper() for f in ws.faces.values()}
+            properties = {name: fields for name, fields in ws.properties.items() if name in used}
             self._invalidate_preview()
             try:
-                engine_report = self._compile_stage("geometry", lambda: self.engine.compile_mesh(host, mesh_file, mode, compiled, timeout))
+                engine_report = self._compile_stage("geometry", lambda: self.engine.compile_mesh(host, mesh_file, mode, compiled, timeout, properties))
             finally:
                 _remove(mesh_file)
                 _remove(host)
