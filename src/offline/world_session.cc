@@ -426,7 +426,7 @@ std::unique_ptr<zenkit::World> WorldSession::load_world(const std::filesystem::p
 				auto ppos = m.find(partial_key);
 				if (ppos != std::string::npos) partial_sink->insert(m.substr(ppos + partial_key.size()));
 				// ZB-11: bledy parsera (ERROR) nie moga zniknac po cichu; zbieramy je wszystkie z kodem poziomu.
-				if (errors && lvl == zenkit::LogLevel::ERROR) errors->push_back(m);
+				if (errors && lvl == zenkit::LogLevel::ERROR && std::find(errors->begin(), errors->end(), m) == errors->end()) errors->push_back(m);
 			});
 		}
 		~LogGuard() { zenkit::Logger::set_default(zenkit::LogLevel::ERROR); }
@@ -2649,6 +2649,16 @@ std::map<std::string, size_t> WorldSession::visual_names() const {
 		if (o.visual && !o.visual->name.empty()) out[o.visual->name]++;
 	});
 	return out;
+}
+
+void WorldSession::visual_names_split(std::map<std::string, size_t>& objects, std::map<std::string, size_t>& level) const {
+	objects.clear();
+	level.clear();
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		if (!o.visual || o.visual->name.empty()) return;
+		auto& dst = vob_type_of(o) == zenkit::VirtualObjectType::zCVobLevelCompo ? level : objects;
+		dst[o.visual->name]++;
+	});
 }
 
 json WorldSession::geometry_analysis() const {

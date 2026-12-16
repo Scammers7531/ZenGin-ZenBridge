@@ -486,7 +486,16 @@ std::vector<CommandSpec> build_commands() {
 	    [](CommandApi& api, const Params& p) {
 		    if (api.assets().empty()) throw OfflineError("catalog_empty", "najpierw zamontuj zasoby (asset_mount)");
 		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 5000));
-		    return api.assets().check_visuals(api.session(p).visual_names(), limit);
+		    // ZB-24: brak zasobu wizualizacji obiektu blokuje. Zrodla geometrii poziomu (zCVobLevelCompo, np. *_PART_*.3DS)
+		    // sa wkompilowane w MeshAndBsp i ich brak nie blokuje; sa raportowane osobno w level_compo_sources.
+		    std::map<std::string, size_t> objects, level;
+		    api.session(p).visual_names_split(objects, level);
+		    auto res = api.assets().check_visuals(objects, limit);
+		    auto lc = api.assets().check_visuals(level, limit);
+		    res["level_compo_sources"] = {{"distinct", lc["distinct_visuals"]}, {"found", lc["found"]}, {"missing", lc["missing"]},
+		                                  {"missing_list", lc["missing_list"]},
+		                                  {"note", "zrodla geometrii poziomu (zCVobLevelCompo) sa w bloku MeshAndBsp; brak plikow 3DS nie blokuje"}};
+		    return res;
 	    });
 
 	add("set_material", "Edytuje materiał siatki świata (indeks z list_materials): name, texture, color, smooth_angle, flagi.",

@@ -159,6 +159,9 @@ public:
 	nlohmann::json run_atomic(const std::function<nlohmann::json()>& fn);
 	/// Wszystkie niepuste nazwy wizualizacji VOb wraz z liczbą użyć.
 	[[nodiscard]] std::map<std::string, size_t> visual_names() const;
+	/// Wizualizacje obiektow podzielone na: zwykle VObY (objects) i zrodla geometrii poziomu zCVobLevelCompo (level).
+	/// Zrodla poziomu (np. NEWWORLD_PART_CITY_P01.3DS) sa wkompilowane w blok MeshAndBsp, wiec ich brak w zasobach nie blokuje.
+	void visual_names_split(std::map<std::string, size_t>& objects, std::map<std::string, size_t>& level) const;
 
 	// --- Zaznaczenia i operacje masowe (atomowe: błąd cofa całe wywołanie) ---
 	nlohmann::json select_set(const std::string& name, const nlohmann::json& targets);
