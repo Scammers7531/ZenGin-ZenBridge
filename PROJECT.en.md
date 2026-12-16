@@ -58,16 +58,11 @@ They may complement each other in the future, but **neither may strictly depend 
 
 ## Current status
 
-**Stage: preparation complete, implementation not started.** Details: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
-
-- No ZenBridge code, command interface, parser or ZEN writer.
-- The shared x86 toolchain works (verified by `scripts/verify-toolchain.ps1`).
-- A byte-identical Gothic II 2.6 test copy exists, and full NotR and G2 worlds are extracted into `sandbox/worlds/` (SHA-256, provenance).
-- Local copies of reference projects and engine APIs are collected (no code audit yet).
+**Stage: Public Beta.** ZenBridge is a working program for editing Gothic II: Night of the Raven worlds with AI agents; 1.0 has not been released. Getting started: [README.en.md](README.en.md). Details: [docs/PROJECT_STATUS.en.md](docs/PROJECT_STATUS.en.md), parity with Spacer II: [docs/SPACER_PARITY_MATRIX.en.md](docs/SPACER_PARITY_MATRIX.en.md).
 
 ## Possible future capabilities
 
-All items are **plans**, not features. See [docs/FEATURES.md](docs/FEATURES.md).
+This catalogue describes the target scope; the [parity matrix](docs/SPACER_PARITY_MATRIX.en.md) says what works today. See [docs/FEATURES.md](docs/FEATURES.md).
 
 1. Reading ZEN (ASCII/binary/binsafe), detecting variant and version, exporting structure to JSON.
 2. Queries: VOb search by class, name, position, property; world statistics.

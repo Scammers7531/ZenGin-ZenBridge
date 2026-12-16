@@ -4,7 +4,12 @@
 
 Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
-## Niewydane — etap przygotowawczy
+## Niewydane
+
+### 2026-12-16 — Public Beta
+- Stan rewizji `1f65fc1` opublikowany na `main` jako wersja rozwojowa do wypróbowania. Bez taga i bez wydania.
+- Nowe README (PL i EN) z instrukcją uruchomienia i podłączenia agenta, zrzutami ekranu, wynikami testów i ograniczeniami; macierz zgodności ze Spacerem II i lista ograniczeń przepisane do aktualnego stanu; starsze dokumenty przekazania oznaczone jako historyczne.
+- CI uruchamia się także na `main`.
 
 ### 2026-12-16 — API dla agentów: kompletny katalog poleceń, percepcja świata, synchronizacja na żywo
 - **API:** 157 poleceń za jednym interfejsem, odkrywanych przez `describe` (grupy, grupa, pojedyncze polecenie). Każde polecenie `zenbridge-offline` i wtyczki jest udostępnione albo wyłączone z powodem (`src/app/zenbridge/catalog.py`); pilnują tego testy. Eksporty są ograniczone do katalogu roboczego programu, operacje złożone są jedną rewizją i jednym krokiem `undo`.

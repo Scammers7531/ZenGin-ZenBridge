@@ -1,10 +1,16 @@
 # Project status (English mirror)
 
-[Wersja polska](PROJECT_STATUS.md) — the Polish version is authoritative. This mirror covers the current state of 2026-12-13 (stages from GOAL.md). The historical sections of the Polish file are not mirrored.
+[Wersja polska](PROJECT_STATUS.md) — the Polish version is authoritative. This mirror covers the current state and the recent history; older sections of the Polish file are not mirrored.
 
 **Overarching goal: completing ZenBridge 1.0 ([GOAL.en.md](../GOAL.en.md)). Release 1.0 not declared.** Known problems and plan: [HANDOVER_EN.md](HANDOVER_EN.md) and the queue [ROADMAP.en.md](ROADMAP.en.md). Parity matrix: [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md).
 
 Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running engine or real data, with procedure), **static check** (code, build, validator), **hypothesis**.
+
+## State as of 2026-12-16 (Public Beta)
+
+- Revision `1f65fc1` with cleaned-up documentation is published on `main` as a **Public Beta**: a development version to try out. No tag and no release; 1.0 is not declared.
+- How to run it: [README.en.md](../README.en.md). Limitations: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) (Polish).
+- Further work (level geometry and compilation) happens on the working branch and is not part of the beta.
 
 ## State as of 2026-12-16 (agent API stage)
 
@@ -25,7 +31,9 @@ Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running e
 - **Audit ZB-01–ZB-30:** every finding has a fix; details in [CHANGELOG.en.md](../CHANGELOG.en.md), 2026-12-16, limits in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) (Polish).
 - **Open for later stages:** preserving unknown classes and fields on save, level-geometry compilation and portals, full backend integration, the AI preview, a portable environment, the remaining areas of the parity matrix.
 
-## State as of 2026-12-13 (stages from GOAL.md)
+## History: state as of 2026-12-13 (stages from GOAL.md)
+
+> Historical record. Some of the gaps listed here have been closed since.
 
 **Stage 1 — stabilisation of the offline backend (in progress)**
 - Backend `zenbridge-offline`: 126 commands. Offline test set: 99 cases, 99/99 PASS, 43,060/43,060 assertions, re-run after the default-format change to BIN_SAFE (**static check**; see [CHANGELOG.en.md](../CHANGELOG.en.md), 2026-12-13).

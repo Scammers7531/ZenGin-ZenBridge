@@ -1,5 +1,7 @@
 # Kolejka zadań backendu offline
 
+> **Dokument historyczny.** Opisuje wcześniejszy etap projektu i nie jest aktualną instrukcją. Aktualny stan: [README](../README.md), [PROJECT_STATUS.md](PROJECT_STATUS.md), [APP.md](APP.md).
+
 Stan: 2026-12-11. Status: **W** wykonane, **C** częściowe, **N** niewykonane, **B** zablokowane (wymaga prawdziwych danych/instalacji Gothica). „Wykonane" oznacza przetestowane na danych syntetycznych, nie na prawdziwych światach.
 
 | Pkt | Zadanie | Status | Uwagi |

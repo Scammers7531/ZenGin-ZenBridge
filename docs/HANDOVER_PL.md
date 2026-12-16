@@ -1,5 +1,7 @@
 # ZenBridge: dokument przekazania projektu (backend offline)
 
+> **Dokument historyczny.** Opisuje wcześniejszy etap projektu i nie jest aktualną instrukcją. Aktualny stan: [README](../README.md), [PROJECT_STATUS.md](PROJECT_STATUS.md), [APP.md](APP.md).
+
 [English version](HANDOVER_EN.md) — wersja polska jest obowiązująca.
 
 Stan: koniec etapu chmurowego, 2026-12-12. Gałąź: `claude/project-thread-eq9gdp`. Dokładny końcowy commit i pakiet Windows podaje raport końcowy oraz plik `REVISION.txt` w pakiecie. Ten dokument ma pozwolić kolejnemu agentowi AI (lub człowiekowi) kontynuować pracę **bez dostępu do dotychczasowych rozmów**; jedynym źródłem ciągłości jest repozytorium. Najpierw przeczytaj [AGENTS.md](../AGENTS.md), [PROJECT_VISION.md](PROJECT_VISION.md) i [SAFETY.md](SAFETY.md).

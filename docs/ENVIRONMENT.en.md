@@ -12,13 +12,14 @@ The whole ZenBridge environment lives in one folder (except the system toolchain
 |---|---|---|---|
 | `docs/` | Project documentation (PL and EN) | yes | ready |
 | `scripts/` | Environment and build scripts | yes | `verify-toolchain.ps1` |
-| `src/` | ZenBridge source code | yes | empty — implementation not started |
-| `tests/` | Automated tests | yes | empty |
+| `src/` | ZenBridge source code | yes | `app/` program, `offline/` backend, `native/` plugin |
+| `tests/` | Automated tests | yes | `offline/`, `app/`, `native/` |
 | `third_party/` | Approved bundled dependencies | yes | empty — none approved |
-| `examples/` | Public examples (no game data) | yes | empty |
+| `examples/` | Public examples (no game data) | yes | `agent/` |
 | `config/` | Local config (`config/local.*` ignored) | partly | none |
 | `tools/` | Future ZenBridge client tools | yes | empty; ignored `tools/local/` holds GothicVDFS 2.6 (research tool) |
-| `research/` | Limited research prototypes (not product code) | yes | `zenkit-probe/` |, engine APIs, G2MDK installers | no | ~0.50 GB |
+| `research/` | Limited research prototypes (not product code) | yes | `zenkit-probe/` |
+| `reference/` | Reference material, engine APIs, G2MDK installers | no | ~0.50 GB |
 | `game/` | Gothic II 2.6 test copy (read-only) | no | ~3.99 GB |
 | `sandbox/` | Test worlds and experiment outputs | no | `worlds/` ~0.51 GB (originals 236 MB + round-trip 270 MB) |
 | `backups/` | Backups before writes | no | empty |
@@ -65,7 +66,8 @@ It loads the x86 environment, generates a temporary C++20 program in `build/tool
 
 ## Tests
 
-There are no functional tests because there is no implementation. Only the toolchain check runs today. Future test rules: [TEST_ENVIRONMENT.en.md](TEST_ENVIRONMENT.en.md).
+- Automated tests (offline backend and program): `ctest --test-dir build -C Release --output-on-failure`; CI runs the same.
+- Scenarios in Gothic II: [APP.en.md, Tests](APP.en.md#tests). Rules: [TEST_ENVIRONMENT.en.md](TEST_ENVIRONMENT.en.md).
 
 ## Moving to another computer
 

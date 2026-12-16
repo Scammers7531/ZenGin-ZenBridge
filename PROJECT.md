@@ -60,16 +60,11 @@ Oba projekty mogą się w przyszłości uzupełniać (np. ZenBridge zmienia świ
 
 ## Aktualny stan projektu
 
-**Etap: przygotowanie zakończone, implementacja nie rozpoczęta.** Szczegóły: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
-
-- Brak kodu ZenBridge, interfejsu poleceń, parsera i zapisu ZEN.
-- Działa współdzielony toolchain x86 (zweryfikowany skryptem `scripts/verify-toolchain.ps1`).
-- Istnieje bajtowo zgodna kopia testowa Gothic II 2.6, a pełne światy NK i G2 są wypakowane do `sandbox/worlds/` (SHA-256, pochodzenie).
-- Zgromadzono lokalne kopie projektów referencyjnych i API silnika (bez audytu kodu).
+**Etap: Public Beta.** ZenBridge jest działającym programem do edycji światów Gothic II Noc Kruka dla agentów AI; wydanie 1.0 nie zostało ogłoszone. Jak zacząć: [README.md](README.md). Stan szczegółowy: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), ograniczenia: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md), zgodność ze Spacerem II: [docs/SPACER_PARITY_MATRIX.md](docs/SPACER_PARITY_MATRIX.md).
 
 ## Potencjalny katalog przyszłych funkcjonalności
 
-Wszystkie pozycje są **planami**, nie funkcjami. Szczegóły: [docs/FEATURES.md](docs/FEATURES.md).
+Katalog opisuje zakres docelowy. Co z niego działa dzisiaj, podaje [macierz zgodności](docs/SPACER_PARITY_MATRIX.md). Szczegóły: [docs/FEATURES.md](docs/FEATURES.md).
 
 1. Odczyt: otwieranie ZEN (ASCII/binarny/binsafe), rozpoznanie wariantu i wersji, eksport struktury do JSON.
 2. Zapytania: wyszukiwanie VObów po klasie, nazwie, pozycji, właściwości; statystyki świata.

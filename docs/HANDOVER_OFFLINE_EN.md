@@ -1,5 +1,7 @@
 # Offline backend handover for the local agent (summary)
 
+> **Historical document.** It describes an earlier stage of the project and is not a current guide. Current state: [README](../README.en.md), [PROJECT_STATUS.en.md](PROJECT_STATUS.en.md), [APP.en.md](APP.en.md).
+
 > **Historical document (2026-12-11).** Current handover: [HANDOVER_EN.md](HANDOVER_EN.md).
 
 [Polish version (binding)](HANDOVER_OFFLINE_PL.md)

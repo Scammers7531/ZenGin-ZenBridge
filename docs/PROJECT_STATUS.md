@@ -2,6 +2,12 @@
 
 **Cel nadrzędny: ukończenie ZenBridge 1.0 ([GOAL.md](../GOAL.md)). Wydanie 1.0 nie ogłoszone.** Etapy 1–5 wg GOAL.md; stan każdego poniżej. Znane błędy i plan: [HANDOVER_PL.md](HANDOVER_PL.md) oraz kolejka [ROADMAP.md](ROADMAP.md). Macierz zgodności: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
 
+## Stan na 2026-12-16 (Public Beta)
+
+- Stan rewizji `1f65fc1` wraz z uporządkowaną dokumentacją jest publikowany na `main` jako **Public Beta**: wersja rozwojowa do wypróbowania. Bez taga i bez wydania; 1.0 nie jest ogłoszone.
+- Instrukcja uruchomienia: [README.md](../README.md). Ograniczenia: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+- Dalsza praca (geometria poziomu i kompilacja) toczy się na gałęzi roboczej i nie jest częścią bety.
+
 ## Stan na 2026-12-16 (etap API dla agentów)
 
 - **Potwierdzone w grze** (kopia Khorinis, `scripts/app/scenario_agent.py`): klatka z kamerą, rewizją i identyfikatorami obiektów; mapowanie piksel ↔ punkt przy czterech kamerach i rozdzielczościach 1600×900, 1280×720, 1024×768; rozróżnienie obiektu widocznego, zasłoniętego i poza kadrem; automatyczne kadrowanie; podgląd modelu; ocena miejsca i automatyczne postawienie pięciu obiektów na podłożu; synchronizacja prostych zmian bez przeładowania świata; polecenia symulacji. Pomiary w [CHANGELOG.md](../CHANGELOG.md).
@@ -21,7 +27,9 @@
 - **Audyt ZB-01–ZB-30:** każde ustalenie ma poprawkę; szczegóły w [CHANGELOG.md](../CHANGELOG.md) z 2026-12-16, granice w [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 - **Otwarte na kolejne etapy:** zachowanie nieznanych klas i pól przy zapisie, kompilacja geometrii poziomu i portale, pełna integracja backendów, podgląd dla AI, środowisko przenośne, pozostałe obszary macierzy zgodności.
 
-## Stan na 2026-12-13 (etapy GOAL.md)
+## Historia: stan na 2026-12-13 (etapy GOAL.md)
+
+> Zapis historyczny. Część opisanych tu braków została od tego czasu usunięta.
 
 Oznaczenia dowodów zgodnie z [AGENTS.md](../AGENTS.md): **potwierdzone** (działający silnik lub prawdziwe dane, z procedurą), **test statyczny** (kod, build, walidator), **hipoteza**.
 

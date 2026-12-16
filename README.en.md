@@ -1,70 +1,221 @@
-# ZenGin ZenBridge
+# ZenGin ZenBridge — Public Beta
 
-[Wersja polska](README.md) — the Polish version is authoritative.
+[Polski](README.md) · **English** (translation; the Polish version is authoritative)
 
-**An independent world editor for Gothic II (ZenGin) designed for AI agents.**
+**A world editor for Gothic II: Night of the Raven, designed first and foremost for AI agents.**
 
-ZenBridge is an independent project meant to let AI agents and modders inspect, edit and check Gothic worlds — ZEN files — through a predictable, documented interface, similar in purpose to the Spacer editor but designed for automation. The first target is Gothic II: Night of the Raven. It is not a fork of Spacer.NET or any other editor.
+An agent opens a world, looks around it, rearranges objects, checks the result in the original game engine and saves it — through a single JSON command interface, with no clicking and no simulated mouse. A human can watch the agent work in an optional GUI.
 
-## Project status
+> **This is a public beta: a working development version you can try.** 1.0 has not been released, world saving is experimental and the interface may still change. Work on copies only. See [beta limitations](#beta-limitations).
 
-**The offline backend (`zenbridge-offline`) works; 1.0 has not been announced.** It edits Gothic II: Night of the Raven `.ZEN` files without the game through a JSON interface for AI agents (129 commands): queries, editing with undo/redo and atomic batches, WayNet, navigation, procedural placement, VDF/MOD assets, Daedalus scripts, prefabs, simple models, change sets independent of ZEN saving, validation and repair. **World saving is experimental and off by default** — not confirmed on real worlds (see [known limitations](docs/KNOWN_LIMITATIONS.md)). The 3D view through ZenGin (native backend) is developed on separate local-agent branches and is not part of this branch.
+![ZenBridge GUI: the Khorinis object tree, a 3D preview from the original Gothic II engine and three barrels added through the API](docs/images/zenbridge-gui.jpg)
 
-Apart from reading and validating three Night of the Raven worlds, everything was tested **on synthetic data only** (Linux/Windows CI, ASan). Details: [docs/HANDOVER_EN.md](docs/HANDOVER_EN.md).
+## What it does
 
-- **Start here (taking over):** [docs/HANDOVER_EN.md](docs/HANDOVER_EN.md) · branch integration: [docs/INTEGRATION_BRANCHES.en.md](docs/INTEGRATION_BRANCHES.en.md)
-- Mission: [PROJECT.en.md](PROJECT.en.md) · queue of stages: [docs/QUEUE_PL.md](docs/QUEUE_PL.md) (Polish)
-- Spacer II parity matrix: [docs/SPACER_PARITY_MATRIX.en.md](docs/SPACER_PARITY_MATRIX.en.md)
-- Commands: [docs/COMMANDS_OFFLINE.md](docs/COMMANDS_OFFLINE.md) · for AI agents: [docs/AI_USAGE.md](docs/AI_USAGE.md) (Polish)
-- Known limitations: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
+| | |
+|---|---|
+| **One API** | 157 commands behind a single interface (stdio, or HTTP on `127.0.0.1`). An agent discovers them itself with `describe`. |
+| **World editing** | VObs (add, remove, move, rotate, properties, hierarchy, prefabs, bulk operations) and the WayNet (points, connections, analysis, paths). |
+| **3D preview** | Rendered by the original Gothic II engine, not an approximation. PNG screenshots that state which world revision they show. |
+| **Camera** | Programmatic camera placement and movement, automatic framing of an object or area. |
+| **Object recognition in the image** | `observe` returns a frame with the visible objects and their ids, `pick` tells what is under a pixel, `object_visibility` tells whether an object is occluded. |
+| **Models and placement** | Preview a model before adding it, evaluate a spot (ground, slope, collisions, clearances), put objects on the ground. |
+| **Live sync** | Moves, rotations, deletions and adding a simple object reach the running game in a fraction of a second, without reloading the world. |
+| **Safety** | Work on a copy, undo/redo, saving to a new file with a backup and verification by re-reading it, session recovery after a backend or game crash. |
+| **GUI (optional)** | A browser page for watching the agent and for manual debugging. The agent does not need it. |
 
-## Quick start (the ZenBridge program)
+Editing, the WayNet, queries and saving work **without the game**. Gothic II is needed for the 3D preview and perception.
 
-One program with a GUI and a single interface for AI agents: world editing, WayNet, undo/redo, verified saving and a 3D preview rendered by the original Gothic II engine. Checked in the game on a copy of Khorinis. Requirements and full instructions: [docs/APP.en.md](docs/APP.en.md).
+## Screenshots
+
+| Five barrels placed automatically with `evaluate_placement`: on the ground, no intersections | A frame from `observe`: along with it the agent gets the barrel's id, its pixel rectangle and the distance |
+|---|---|
+| ![Five barrels placed automatically on a forest road near Khorinis](docs/images/zenbridge-rozmieszczanie.jpg) | ![A barrel at a fork in the road in a frame from the observe command](docs/images/zenbridge-observe.jpg) |
+
+The screenshots come from ZenBridge running against a copy of Gothic II: Night of the Raven. The game artwork visible in them belongs to its rights holders (Gothic II: Piranha Bytes / THQ Nordic) and is shown only to illustrate how the tool works. The repository contains no game files. ZenBridge is not affiliated with the game's developer or publisher.
+
+## Getting started
+
+You need Windows 10 or 11. There are two stages: **A** is enough to edit worlds, **B** adds the 3D preview.
+
+### A. World editing (no game needed)
+
+Install [Git](https://git-scm.com/download/win), [Python 3.10+](https://www.python.org/downloads/windows/) (available as `python`), [CMake 3.20+](https://cmake.org/download/) and [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) with "Desktop development with C++".
+
+In PowerShell:
+
+```powershell
+git clone -c core.autocrlf=false https://github.com/Scammers7531/ZenGin-ZenBridge.git
+```
+
+```powershell
+cd ZenGin-ZenBridge
+```
+
+```powershell
+& "$env:ProgramFiles\Git\bin\bash.exe" scripts/fetch-zenkit.sh
+```
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+```
+
+```powershell
+cmake --build build --config Release --parallel
+```
+
+That's it. Start the program:
 
 ```powershell
 .\zenbridge.cmd
 ```
 
-## Quick start (offline backend)
+A GUI opens in your browser. Enter the path to a **copy** of a `.ZEN` file and click "Otwórz" (Open; the GUI is in Polish). The game's worlds are packed in VDF archives; a tool such as GothicVDFS extracts them.
 
-```sh
-scripts/fetch-zenkit.sh                       # pinned ZenKit + patches
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel
-ctest --test-dir build --output-on-failure
-build/src/offline/zenbridge-offline '{"command":"capabilities"}'
+> Without a compiler: the [offline-portable-windows](https://github.com/Scammers7531/ZenGin-ZenBridge/actions/workflows/offline-portable-windows.yml) workflow builds a ready `zenbridge-offline.exe` (downloading the artifact requires a GitHub login). Unpack it and point the `ZENBRIDGE_OFFLINE_EXE` environment variable at it before running `zenbridge.cmd`.
+
+### B. 3D preview in the original engine
+
+This stage is still manual and aimed at people familiar with Gothic modding.
+
+1. Prepare a **separate copy** of Gothic II: Night of the Raven 2.6 with Union 1.0m installed. Run it once by hand so the game finishes its first-run setup, and set `playLogoVideos=0` in its `System\Gothic.ini`.
+2. Build the 32-bit plugin. It needs two SDKs (both BSD-3-Clause), at pinned revisions:
+
+   ```powershell
+   git clone https://gitlab.com/union-framework/union-api.git reference/apis/union-api
+   ```
+
+   ```powershell
+   git -C reference/apis/union-api checkout 167c5573653a8d89c1fee01865b1ac4502935e3f
+   ```
+
+   ```powershell
+   git -C reference/apis/union-api submodule update --init --recursive
+   ```
+
+   ```powershell
+   git clone https://gitlab.com/union-framework/gothic-api.git reference/apis/gothic-api
+   ```
+
+   ```powershell
+   git -C reference/apis/gothic-api checkout 6e554b0acb199c9544037fb7136e07fad44a2fc4
+   ```
+
+   ```powershell
+   cmake -S src/native -B build/integration-native-x86 -G "Visual Studio 17 2022" -A Win32
+   ```
+
+   ```powershell
+   cmake --build build/integration-native-x86 --config Release
+   ```
+
+3. Point ZenBridge at the game copy in `config\local.zenbridge.json`:
+
+   ```json
+   { "game_dir": "D:/Games/Gothic2-ZenBridge" }
+   ```
+
+4. Run `.\zenbridge.cmd`, open a world and click "Odśwież podgląd" (Refresh preview). The program installs the plugin into the game copy and starts the game in a window. The first preview takes about 45 seconds.
+
+ZenBridge refuses to start the engine from the `game/` directory of the repository, which is reserved for the untouchable original. Stage B is verified on the development machine; it has not been independently tested on a clean one yet — if something does not match, [open an issue](https://github.com/Scammers7531/ZenGin-ZenBridge/issues).
+
+## Connecting an AI agent
+
+ZenBridge is not tied to any model or vendor. Any agent that can run a program or send an HTTP request will do (for example Claude Code, Codex, Cursor, or your own script).
+
+**The easiest way:** open your agent in the `ZenGin-ZenBridge` directory and paste:
+
+```text
+You can use ZenBridge, a Gothic II world editor. Run `.\zenbridge.cmd stdio` as a process
+and talk to it: one JSON command per line on stdin, one JSON response per line on stdout.
+Start with {"command": "describe"}. Documentation: docs/APP.en.md.
+Work on copies of worlds only. Task: <describe what it should do>
 ```
-A ready Windows package (program, docs, examples, sources with dependencies for an offline rebuild, checksums) is built by the `offline-portable-windows` workflow. See [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
-## Target capabilities (1.0)
+The protocol itself:
 
-Full functional equivalence with Spacer II for Gothic II NK, fully programmatic: 3D view with programmatic camera and screenshots (ZenGin), world compilation, editing of all classes, WayNet, assets and safe saving with backup. Part is done offline (synthetically), part needs the native backend — see the [matrix](docs/SPACER_PARITY_MATRIX.en.md) and [docs/FEATURES.md](docs/FEATURES.md).
+```json
+{"command": "describe"}
+{"command": "open_world", "params": {"path": "C:/copies/NEWWORLD.ZEN"}}
+{"command": "find_objects", "params": {"name_contains": "BARREL", "limit": 5}}
+{"command": "move_object", "params": {"id": "vob:12", "position": [0, 100, 0], "relative": true}}
+{"command": "refresh_preview"}
+{"command": "observe"}
+{"command": "save_world", "params": {"name": "my-change"}}
+{"command": "shutdown"}
+```
 
-## ZenBridge and DevBridge
+A response is always `{"ok": true, "result": {...}}` or `{"ok": false, "error": {"code": "...", "message": "..."}}`. Command descriptions and error messages are currently in Polish; command and parameter names are in English.
 
-[ZenGin DevBridge](https://github.com/Scammers7531/ZenGin-DevBridge) diagnoses and tests the running game; ZenBridge targets world analysis and editing. They may complement each other, but neither requires the other.
+**Over HTTP:** `.\zenbridge.cmd serve` prints `{"url": "...", "token": "..."}` on its first line; commands are sent as `POST <url>api` with the `X-ZenBridge-Token` header. To watch the agent in the GUI, run `.\zenbridge.cmd` without arguments and give the agent the address and token the program prints.
 
-## Requirements
+This beta has no MCP server mode.
 
-- **End user of a future release:** Gothic II: Night of the Raven 2.6, G2MDK 2.6 and 2.6a update (design assumption; no release yet). No compiler needed.
-- **Offline-backend developer:** CMake ≥ 3.20, a C++20 compiler (GCC 13 or MSVC 2022), Git, Python 3. The native (x86) backend additionally needs 32-bit MSVC, Union API and Gothic API ([docs/ENVIRONMENT.en.md](docs/ENVIRONMENT.en.md)).
+## Test results
 
-## Repository layout
+| What was checked | How | Result |
+|---|---|---|
+| Basic agent workflow: open, preview, edit, WayNet, undo/redo, save, reopen, killing the backend and the game mid-session | Gothic II, a copy of Khorinis, `scripts/app/scenario.py` | **54/54** |
+| Perception, live sync, occlusion, automatic placement, simulation | Gothic II, a copy of Khorinis, `scripts/app/scenario_agent.py` | **68/68** |
+| Pixel → world point → pixel agreement (1600×900, 4 cameras, 48 points) | same | median **0.00 px**, p95 0.01 px |
+| Edit → save → reopen in the game, five consecutive cycles on three worlds | `scripts/native/Invoke-EditCycle.ps1` | **19/19** in every cycle |
+| Automated tests of the backend and the program | CI: Linux GCC, Linux ASan/UBSan, Windows MSVC | [current status](https://github.com/Scammers7531/ZenGin-ZenBridge/actions) |
 
-`src/offline/` offline backend · `tests/offline/` tests · `docs/` documentation · `scripts/` build, packaging, acceptance · `patches/zenkit/` ZenKit patches · `examples/agent/` agent examples · `.github/workflows/` CI. `src/native/` (native backend) is developed by the local agent on separate branches. Local `game/`, `reference/`, `sandbox/`, `backups/`, `build/` and `logs/` are Git-ignored and never published.
+The in-game scenarios need Gothic II, so they run locally, not in CI.
 
-## Game files and portability
+## Performance
 
-Use your own Gothic installation and never modify the original — work on copies. Keep local paths in `config/local.*`. The repository does not and must not contain game files, worlds or mods.
+Khorinis (over 23,000 objects), one development machine, single runs of `scripts/app/benchmark.py`:
 
-## Contributing
+| Operation | Time |
+|---|---|
+| Preview refresh after moving an object | **0.21 s** |
+| Full preview reload (changes that cannot be applied live) | 22.3 s |
+| First preview, including game start | 42.2 s |
+| World save with verification by re-reading | 30.3 s |
+| Offline backend memory (working / peak after save) | 258 / 334 MB |
 
-Read [AGENTS.en.md](AGENTS.en.md), [PROJECT.en.md](PROJECT.en.md), [CONTRIBUTING.md](CONTRIBUTING.md) and [the safety rules](docs/SAFETY.en.md) first. Dependencies and licenses: [docs/DEPENDENCIES.en.md](docs/DEPENDENCIES.en.md).
+## Beta limitations
+
+- **World saving is experimental.** Every save is a new file and is verified, but not every object class and not every world has been checked in the game. Keep backups.
+- **This version does not edit or compile level geometry (walls, terrain, BSP, portals).** Work on that is in progress.
+- Mod worlds containing classes unknown to ZenKit cannot be saved (the program refuses rather than lose data).
+- Only simple changes sync live; the rest need a full preview reload (about 22 s on Khorinis).
+- About 0.3% of Khorinis objects cannot be unambiguously matched to an object in the engine; `pick` returns no id for them.
+- One open world at a time. Saving clears the `undo` history.
+- The 3D preview needs Windows, your own copy of the game with Union and building the plugin yourself. There is no installer.
+
+Full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (Polish).
+
+## In progress
+
+- level geometry editing and compilation of BSP, portals and lighting with the original engine;
+- preserving unknown classes and fields on save;
+- a simpler setup for the 3D preview and a ready-made package;
+- an independent modding test and the remaining areas of the [Spacer II parity matrix](docs/SPACER_PARITY_MATRIX.en.md).
+
+The goal is a 1.0 with the capabilities of Spacer II, driven programmatically ([GOAL.en.md](GOAL.en.md)).
+
+## How it is built
+
+- `src/app/` — the ZenBridge program: unified API, session, preview, perception (Python, standard library only);
+- `src/offline/` — the `zenbridge-offline` backend: reading, editing and saving ZEN files (C++20, [ZenKit](https://github.com/GothicKit/ZenKit); 129 low-level commands, of which the program exposes the relevant ones in its API);
+- `src/native/` — the plugin for the original engine (C++, Union API).
+
+An agent only talks to the program; it does not need to know the other two components.
+
+## Documentation
+
+- [The ZenBridge program and its API](docs/APP.en.md)
+- [Project status](docs/PROJECT_STATUS.en.md) · [known limitations](docs/KNOWN_LIMITATIONS.md) · [changelog](CHANGELOG.en.md)
+- [Spacer II parity matrix](docs/SPACER_PARITY_MATRIX.en.md)
+- [Offline backend commands](docs/COMMANDS_OFFLINE.md)
+- [Safety rules](docs/SAFETY.en.md) · [contributing](CONTRIBUTING.md) · [dependencies](docs/DEPENDENCIES.en.md)
 
 ## License
 
-**No project license has been selected.** Do not assume permission to use, modify or redistribute this project or the reference material.
+**No project license has been selected yet.** The code is publicly visible, but public visibility grants no right to use, modify or redistribute it. Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Language
 
-Polish is the primary language; English versions (`*.en.md`) are translations. The Polish version wins on conflict.
+Polish is the primary language of the project; English versions (`*.en.md`) are translations. The Polish version wins on conflict.

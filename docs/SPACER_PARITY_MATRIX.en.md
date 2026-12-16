@@ -1,41 +1,55 @@
 # Spacer II functional parity matrix
 
-[Polish version (binding)](SPACER_PARITY_MATRIX.md)
+[Polish version (authoritative)](SPACER_PARITY_MATRIX.md)
 
-Release criterion for ZenBridge 1.0 (owner decision, 2026-12-11): full functional equivalence with the original Spacer II for Gothic II Night of the Raven, with all relevant editing functions available programmatically to AI agents. The classic GUI is not required.
+As of 2026-12-16, Public Beta (the ZenBridge program at revision `1f65fc1`). Release criterion for 1.0: functional equivalence with Spacer II for Gothic II Night of the Raven, available programmatically to AI agents. The classic GUI is not being recreated.
 
-The function list is derived from the `Extern_*` exports of SpacerNET_Union (`5b83682d`, 183 unique names; static analysis). **Hypothesis:** Spacer.NET covers the functions of Spacer II; gaps must be checked against Spacer II/G2MDK documentation or a local test.
+The list of areas is derived from the `Extern_*` exports of the SpacerNET_Union plugin (`5b83682d`). **Hypothesis:** Spacer.NET covers the functions of Spacer II; the list has not been compared with the original Spacer documentation yet.
 
-Status (2026-12-12): O = done in the offline backend (synthetic tests only), C = partial, N = needs the native engine backend, — = not started, B = blocked.
+## Statuses
 
-| # | Area | Status |
+- ✅ available in the API, the main workflow confirmed in the original Gothic II
+- 🟢 available in the API, tested automatically or on copies of real worlds; no systematic in-game test of the area
+- 🟡 partially available
+- ⬜ not available in this beta
+
+A status describes the whole area compared with Spacer. ✅ does not mean that every object class or every world has been checked.
+
+| # | Area | Status | State in the Public Beta |
+|---|---|---|---|
+| 1 | Open, save, merge worlds | 🟡 | `open_world`, verified `save_world`; edit–save–reopen in the game on three worlds. Copying objects from another world: `copy_from_world`. No level-mesh merging |
+| 2 | World (BSP, portals) and light compilation | ⬜ | Not available in this beta's API. Experiments exist in the plugin; work is in progress |
+| 3 | Create and remove VObs, classes | 🟡 | Adding and removing many classes offline. No mod classes unknown to ZenKit; `oCNpc` only in minimal form |
+| 4 | Property editing | 🟡 | `list_properties`, `set_property` for supported classes. Not every field of every class; not every one checked in the game |
+| 5 | Selection | 🟡 | Selection sets (`select`) and picking an object from the image (`pick`, `observe`). Fewer filters than in Spacer |
+| 6 | Move, rotate, undo/redo | ✅ | In the game: move and rotate with live sync, undo/redo, save and reopen |
+| 7 | Hierarchy | 🟢 | `reparent_object` and subtree operations. A single reparent was checked in the game; no systematic test of deep subtrees |
+| 8 | VOb search and names | 🟢 | Search by name, type, model, radius and box; references, renaming. No game needed |
+| 9 | Bounding box | 🟢 | Read and edit through properties, `measure_object` |
+| 10 | WayNet and freepoints | ✅ | Points, connections, analysis, paths; saved and read back in the game. The engine corrects a point's height to the ground |
+| 11 | Materials and polygon selection | 🟡 | Reading and editing materials, finding polygons, the material under a pixel via `pick`. Level-mesh changes do not make it all the way into the game yet |
+| 12 | Visuals check, VDF | 🟢 | `check_world_assets`, `asset_mount_game`, `asset_list`, `asset_info` |
+| 13 | Lights and light presets | 🟡 | Light properties, ZenBridge's own presets. Spacer preset files are not supported; no static-light recomputation |
+| 14 | Particle effects | 🟡 | VObs with effects, reading definitions from DAT, emission state in the game. No PFX definition editor |
+| 15 | Movers | 🟡 | Keyframes, keyframes following transformations, state and motion in the game. Not every key-editor operation |
+| 16 | Cameras and camera paths | 🟡 | Full control of the preview camera; `zCCSCamera` data and starting a cutscene. No full spline editor |
+| 17 | 3D view, render modes, screenshots | 🟡 | Preview in the original engine, screenshots, perception, model preview. Spacer's render modes (wireframe etc.) are not exposed |
+| 18 | Triggers | 🟡 | References, firing in the game (`engine_trigger_fire`). No full trigger-collision tooling |
+| 19 | Spawn and NPCs | 🟡 | Spawning an NPC in the running game (`engine_npc_spawn`), read access to Daedalus scripts. No Spacer spawn lists |
+| 20 | UV and mesh polygons | 🟡 | Offline analysis and editing of the data. Saving a changed level mesh is blocked by default |
+| 21 | Sound, music, time, rain, grass | 🟡 | Sound zones and sources in the data, sound state in the game. No rain or grass controls |
+| 22 | Settings and macros | 🟡 | An agent's own script and compound single-revision operations take the place of macros. No equivalent of every Spacer option |
+| 23 | World comparison, reports | 🟢 | `compare_with`, change sets, validation. No game needed |
+| 24 | Prefabs | ✅ | Subtree export and import; an imported light prefab is confirmed in the game after save and reopen |
+| 25 | Mods and resources | 🟡 | Reading VDF/MOD archives. No mod management and no saving of worlds with mod classes |
+
+## Summary
+
+| Status | Number of areas | Areas |
 |---|---|---|
-| 1 | Open/save/merge worlds, VOb subtree save | C |
-| 2 | World (BSP) and light compilation | C |
-| 3 | Create/remove VObs, classes | C |
-| 4 | Generic and per-class property editing | C |
-| 5 | Selection (single, multiple, filters) | C |
-| 6 | Move/rotate, undo | O |
-| 7 | Hierarchy, reparenting | O |
-| 8 | VOb search, name uniqueness | O |
-| 9 | Bounding box | O |
-| 10 | WayNet and freepoints | O |
-| 11 | Materials, polygon selection | C |
-| 12 | Visuals check, VDF | O |
-| 13 | Lights and presets | O |
-| 14 | Particle effects | C |
-| 15 | Movers: keyframes | C |
-| 16 | Camera and camera splines | C |
-| 17 | 3D preview, render modes, screenshots | C |
-| 18 | Triggers: sources, sending | C |
-| 19 | Spawn lists | B |
-| 20 | UV and polygons | O |
-| 21 | Sound, music, time, rain | C |
-| 22 | Settings, macros | C |
-| 23 | World/VOb comparison, reports | O |
-| 24 | Prefabs and presets | O |
-| 25 | Mods/resources | C |
+| ✅ | 3 | 6, 10, 24 |
+| 🟢 | 5 | 7, 8, 9, 12, 23 |
+| 🟡 | 16 | 1, 3, 4, 5, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 25 |
+| ⬜ | 1 | 2 |
 
-Engine checks added on 2026-12-16 (classifications unchanged): row 6, move + undo + redo + save + reopen for `zCVob` and `zCMover` (rotation is checked offline only); row 15, mover keyframes follow move, rotation, duplication and prefabs (the move is confirmed in the engine, rotation by an offline test); row 24, an imported light prefab has the same position and range in the engine after save and reopen.
-
-Summary (2026-12-15, after the engine check of rows 2, 17 and 21): O = 10 of 25, C = 14, N = 0, B (blocked) = 1. "O" means done offline on synthetic data only, not Gothic compatibility. Stage 9–11 additions (change sets, region prefabs, navigation, multi-DAT, game archive mounting) did not change any area's classification. B = blocked until real data/engine tests. Details: Polish version.
+What separates this from 1.0 is mainly geometry and compilation (2, 11, 20), preserving unknown classes and fields (3, 25) and finishing the partial areas.

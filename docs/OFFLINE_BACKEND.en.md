@@ -1,5 +1,7 @@
 # ZenBridge offline backend (`src/offline/`)
 
+> **Historical document.** It describes an earlier stage of the project and is not a current guide. Current state: [README](../README.en.md), [PROJECT_STATUS.en.md](PROJECT_STATUS.en.md), [APP.en.md](APP.en.md).
+
 [Polish version (binding)](OFFLINE_BACKEND.md)
 
 As of 2026-12-11. Summary of what was built, verified and not verified. The Polish document is authoritative. Everything below was verified on **synthetic data only**; nothing was tested on real Gothic worlds or in the game.

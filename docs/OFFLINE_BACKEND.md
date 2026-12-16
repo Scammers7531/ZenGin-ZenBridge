@@ -1,5 +1,7 @@
 # Backend offline ZenBridge (`src/offline/`)
 
+> **Dokument historyczny.** Opisuje wcześniejszy etap projektu i nie jest aktualną instrukcją. Aktualny stan: [README](../README.md), [PROJECT_STATUS.md](PROJECT_STATUS.md), [APP.md](APP.md).
+
 [English version](OFFLINE_BACKEND.en.md)
 
 Stan na 2026-12-11. Opis tego, co faktycznie zbudowano, jak to zweryfikowano i czego nie wiadomo. Dla agenta przejmującego kod: [HANDOVER_PL.md](HANDOVER_PL.md) (nadrzędny; starszy [HANDOVER_OFFLINE_PL.md](HANDOVER_OFFLINE_PL.md) pozostaje jako historia).

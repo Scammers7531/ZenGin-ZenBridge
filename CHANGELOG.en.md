@@ -6,6 +6,11 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-16 — Public Beta
+- Revision `1f65fc1` published on `main` as a development version to try out. No tag and no release.
+- New README (PL and EN) with instructions for running ZenBridge and connecting an agent, screenshots, test results and limitations; the Spacer II parity matrix and the limitations list rewritten for the current state; older handover documents marked as historical.
+- CI also runs on `main`.
+
 ### 2026-12-16 — agent API: complete command catalogue, world perception, live sync
 - **API:** 157 commands behind one interface, discovered through `describe` (groups, one group, one command). Every `zenbridge-offline` and plugin command is either exposed or excluded with a reason (`src/app/zenbridge/catalog.py`); tests enforce this. Exports are confined to the program's work directory, and compound operations are one revision and one `undo` step.
 - **Perception:** `observe` (frame + camera + revision + objects with identifiers), `pick` and `project_points`, `object_visibility` (from pixels), `frame_view`, `preview_model`, `evaluate_placement`, `measure_object`, `set_resolution`. New plugin commands: `scan`, `vob_sync`.

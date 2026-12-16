@@ -1,5 +1,7 @@
 # Przekazanie projektu do pracy w chmurze
 
+> **Dokument historyczny.** Opisuje wcześniejszy etap projektu i nie jest aktualną instrukcją. Aktualny stan: [README](../README.md), [PROJECT_STATUS.md](PROJECT_STATUS.md), [APP.md](APP.md).
+
 [English version](CLOUD_HANDOFF.en.md)
 
 > **Dokument historyczny (2026-12-11), poprzedza implementację backendu offline.** Aktualne przekazanie: [HANDOVER_PL.md](HANDOVER_PL.md).

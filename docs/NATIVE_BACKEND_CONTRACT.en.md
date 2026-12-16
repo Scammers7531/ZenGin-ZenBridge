@@ -1,5 +1,7 @@
 # ZenBridge backend integration contract (draft 1.0)
 
+> **Historical document.** It describes an earlier stage of the project and is not a current guide. Current state: [README](../README.en.md), [PROJECT_STATUS.en.md](PROJECT_STATUS.en.md), [APP.en.md](APP.en.md).
+
 [Polish version (binding)](NATIVE_BACKEND_CONTRACT.md)
 
 Every backend (offline, future native) must expose one interface. This document describes no ZenGin implementation and contains no mocks.

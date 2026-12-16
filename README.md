@@ -1,72 +1,220 @@
-# ZenGin ZenBridge
+# ZenGin ZenBridge — Public Beta
 
-[English version](README.en.md)
+**Polski** · [English version](README.en.md)
 
-**Niezależny, publiczny edytor światów Gothica zaprojektowany przede wszystkim dla agentów AI (w przygotowaniu).**
+**Edytor światów Gothic II Noc Kruka, zaprojektowany przede wszystkim dla agentów AI.**
 
-ZenBridge ma być odpowiednikiem klasycznego Spacera, w którym operacje wykonuje się poleceniami programowymi zamiast myszą i klawiaturą. Ma graficzny podgląd świata 3D — preferencyjnie renderowany oryginalnym silnikiem ZenGin — ze sterowaną programowo kamerą, zrzutami ekranu i wizualizacją obiektów, a agentom zwraca także dane ustrukturyzowane. Integruje sprawdzone narzędzia modderskie (m.in. ZenKit, SpacerNET_Union, Union API) w jeden spójny program z jednolitym interfejsem. Pierwszym celem jest Gothic II: Noc Kruka.
+Agent otwiera świat, rozgląda się po nim, przestawia obiekty, sprawdza efekt w oryginalnym silniku gry i zapisuje wynik — przez jeden interfejs poleceń JSON, bez klikania i bez symulowania myszy. Człowiek może w tym czasie patrzeć, co agent robi, w opcjonalnym GUI.
 
-ZenBridge nie jest wyłącznie parserem ZEN ani narzędziem konsolowym, nie jest wersją ZenKit, forkiem Spacer.NET ani rozszerzeniem DevBridge i nie zależy od konkretnego agenta AI. Wizja: [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md).
+> **To jest publiczna beta: działająca wersja rozwojowa, którą można wypróbować.** Wydanie 1.0 nie zostało ogłoszone, zapis światów jest eksperymentalny, a interfejs może się jeszcze zmienić. Pracuj wyłącznie na kopiach. Zobacz [ograniczenia bety](#ograniczenia-bety).
 
-## Stan projektu
+![GUI ZenBridge: drzewo obiektów Khorinis, podgląd 3D z oryginalnego silnika Gothic II i trzy beczki dodane przez API](docs/images/zenbridge-gui.jpg)
 
-**Działa backend offline (`zenbridge-offline`); wydanie 1.0 nie zostało ogłoszone.** Program edytuje pliki `.ZEN` Gothic II: Noc Kruka bez gry, przez interfejs JSON dla agentów AI (129 poleceń): zapytania, edycja z undo/redo i wsadami atomowymi, WayNet, nawigacja, rozmieszczanie proceduralne, zasoby VDF/MOD, skrypty Daedalus, prefaby, proste modele, zestawy zmian niezależne od zapisu ZEN, walidacja i naprawa. **Zapis światów jest eksperymentalny i domyślnie wyłączony** — nie potwierdzono go na prawdziwych światach (zob. [znane ograniczenia](docs/KNOWN_LIMITATIONS.md)). Podgląd 3D przez ZenGin (backend natywny) rozwija się na osobnych gałęziach agenta lokalnego i nie jest częścią tej gałęzi.
+## Co potrafi
 
-Wszystko oprócz odczytu i walidacji trzech światów Noc Kruka było testowane **wyłącznie na danych syntetycznych** (CI Linux/Windows, ASan). Szczegóły i rozróżnienie: [docs/HANDOVER_PL.md](docs/HANDOVER_PL.md).
+| | |
+|---|---|
+| **Jednolite API** | 157 poleceń za jednym interfejsem (stdio albo HTTP na `127.0.0.1`). Agent odkrywa je sam poleceniem `describe`. |
+| **Edycja świata** | VOby (dodawanie, usuwanie, przesuwanie, obracanie, właściwości, hierarchia, prefaby, operacje masowe) i WayNet (punkty, połączenia, analiza, ścieżki). |
+| **Podgląd 3D** | Renderuje oryginalny silnik Gothic II, nie przybliżenie. Zrzuty PNG z informacją, której rewizji świata dotyczą. |
+| **Kamera** | Programowe ustawianie i ruch kamery, automatyczne kadrowanie na obiekt albo obszar. |
+| **Rozpoznawanie obiektów na obrazie** | `observe` zwraca klatkę z listą widocznych obiektów i ich identyfikatorami, `pick` mówi, co jest pod pikselem, `object_visibility` — czy obiekt nie jest zasłonięty. |
+| **Modele i rozmieszczanie** | Podgląd modelu przed wstawieniem, ocena miejsca (podłoże, nachylenie, kolizje, odstępy), stawianie obiektów na podłożu. |
+| **Synchronizacja na żywo** | Przesunięcia, obroty, usunięcia i dodanie prostego obiektu trafiają do działającej gry w ułamku sekundy, bez przeładowania świata. |
+| **Bezpieczeństwo pracy** | Praca na kopii, undo/redo, zapis do nowego pliku z kopią zapasową i weryfikacją przez ponowny odczyt, odtworzenie sesji po awarii backendu lub gry. |
+| **GUI (opcjonalne)** | Strona w przeglądarce do obserwowania pracy agenta i ręcznego debugowania. Agent jej nie potrzebuje. |
 
-- **Zacznij tutaj (przejęcie projektu):** [docs/HANDOVER_PL.md](docs/HANDOVER_PL.md) · integracja gałęzi: [docs/INTEGRACJA_GALEZI.md](docs/INTEGRACJA_GALEZI.md)
-- Misja i kierunek: [PROJECT.md](PROJECT.md) · wizja: [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md)
-- Stan szczegółowy: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) · kolejka etapów: [docs/QUEUE_PL.md](docs/QUEUE_PL.md)
-- Macierz zgodności ze Spacerem II: [docs/SPACER_PARITY_MATRIX.md](docs/SPACER_PARITY_MATRIX.md)
-- Polecenia: [docs/COMMANDS_OFFLINE.md](docs/COMMANDS_OFFLINE.md) · dla agentów AI: [docs/AI_USAGE.md](docs/AI_USAGE.md)
-- Znane ograniczenia: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
+Edycja, WayNet, zapytania i zapis działają **także bez gry**. Gothic II jest potrzebny do podglądu 3D i percepcji.
 
-## Szybki start (program ZenBridge)
+## Tak to wygląda
 
-Jeden program z GUI i jednym interfejsem dla agentów AI: edycja świata, WayNet, undo/redo, zapis z weryfikacją i podgląd 3D renderowany przez oryginalny silnik Gothic II. Sprawdzony w grze na kopii Khorinis. Wymagania i pełna instrukcja: [docs/APP.md](docs/APP.md).
+| Pięć beczek rozstawionych automatycznie przez `evaluate_placement`: na podłożu, bez przecięć | Klatka z `observe`: agent dostaje do niej identyfikator beczki, jej prostokąt w pikselach i odległość |
+|---|---|
+| ![Pięć beczek postawionych automatycznie na leśnej drodze pod Khorinis](docs/images/zenbridge-rozmieszczanie.jpg) | ![Beczka na rozstaju dróg w klatce z polecenia observe](docs/images/zenbridge-observe.jpg) |
+
+Zrzuty pochodzą z działającego ZenBridge i kopii Gothic II Noc Kruka. Widoczna na nich grafika gry należy do jej właścicieli praw (Gothic II: Piranha Bytes / THQ Nordic) i jest pokazana wyłącznie w celu ilustracji działania narzędzia. Repozytorium nie zawiera plików gry. ZenBridge nie jest powiązany z twórcami ani wydawcą gry.
+
+## Jak zacząć
+
+Potrzebny jest Windows 10 lub 11. Są dwa etapy: **A** wystarcza do edycji światów, **B** dodaje podgląd 3D.
+
+### A. Edycja światów (bez gry)
+
+Zainstaluj: [Git](https://git-scm.com/download/win), [Python 3.10+](https://www.python.org/downloads/windows/) (dostępny jako `python`), [CMake 3.20+](https://cmake.org/download/) oraz [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) z pakietem „Desktop development with C++”.
+
+W PowerShellu:
+
+```powershell
+git clone -c core.autocrlf=false https://github.com/Scammers7531/ZenGin-ZenBridge.git
+```
+
+```powershell
+cd ZenGin-ZenBridge
+```
+
+```powershell
+& "$env:ProgramFiles\Git\bin\bash.exe" scripts/fetch-zenkit.sh
+```
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+```
+
+```powershell
+cmake --build build --config Release --parallel
+```
+
+Gotowe. Uruchom program:
 
 ```powershell
 .\zenbridge.cmd
 ```
 
-## Szybki start (backend offline)
+Otworzy się GUI w przeglądarce. Wpisz ścieżkę do **kopii** pliku `.ZEN` i kliknij „Otwórz”. Światy gry są spakowane w archiwach VDF; do ich wypakowania służy np. GothicVDFS.
 
-```sh
-scripts/fetch-zenkit.sh                       # ZenKit w pinowanej rewizji + łatki
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel
-ctest --test-dir build --output-on-failure
-build/src/offline/zenbridge-offline '{"command":"capabilities"}'
+> Bez kompilatora: workflow [offline-portable-windows](https://github.com/Scammers7531/ZenGin-ZenBridge/actions/workflows/offline-portable-windows.yml) buduje gotowy `zenbridge-offline.exe` (artefakt wymaga zalogowania do GitHuba). Rozpakuj go i przed uruchomieniem `zenbridge.cmd` wskaż zmienną `ZENBRIDGE_OFFLINE_EXE` na ten plik.
+
+### B. Podgląd 3D w oryginalnym silniku
+
+Ten etap jest jeszcze ręczny i przeznaczony dla osób obeznanych z moddingiem Gothica.
+
+1. Przygotuj **osobną kopię** Gothic II Noc Kruka 2.6 z zainstalowanym Union 1.0m. Uruchom ją raz ręcznie, żeby gra zakończyła konfigurację pierwszego uruchomienia, i ustaw w jej `System\Gothic.ini` wartość `playLogoVideos=0`.
+2. Zbuduj 32-bitową wtyczkę. Potrzebuje dwóch SDK (oba BSD-3-Clause), w przypiętych rewizjach:
+
+   ```powershell
+   git clone https://gitlab.com/union-framework/union-api.git reference/apis/union-api
+   ```
+
+   ```powershell
+   git -C reference/apis/union-api checkout 167c5573653a8d89c1fee01865b1ac4502935e3f
+   ```
+
+   ```powershell
+   git -C reference/apis/union-api submodule update --init --recursive
+   ```
+
+   ```powershell
+   git clone https://gitlab.com/union-framework/gothic-api.git reference/apis/gothic-api
+   ```
+
+   ```powershell
+   git -C reference/apis/gothic-api checkout 6e554b0acb199c9544037fb7136e07fad44a2fc4
+   ```
+
+   ```powershell
+   cmake -S src/native -B build/integration-native-x86 -G "Visual Studio 17 2022" -A Win32
+   ```
+
+   ```powershell
+   cmake --build build/integration-native-x86 --config Release
+   ```
+
+3. Wskaż kopię gry w pliku `config\local.zenbridge.json`:
+
+   ```json
+   { "game_dir": "D:/Gry/Gothic2-ZenBridge" }
+   ```
+
+4. Uruchom `.\zenbridge.cmd`, otwórz świat i kliknij „Odśwież podgląd”. Program sam wgra wtyczkę do kopii gry i uruchomi ją w oknie. Pierwszy podgląd trwa około 45 sekund.
+
+ZenBridge odmawia uruchomienia silnika z katalogu `game/` w repozytorium, który jest zarezerwowany na nietykalny oryginał. Kroki B są sprawdzone na komputerze deweloperskim; nie przeszły jeszcze niezależnego testu na czystej maszynie — jeśli coś się nie zgadza, [zgłoś to](https://github.com/Scammers7531/ZenGin-ZenBridge/issues).
+
+## Jak podłączyć agenta AI
+
+ZenBridge nie jest związany z żadnym modelem ani dostawcą. Wystarczy agent, który umie uruchomić program albo wysłać żądanie HTTP (np. Claude Code, Codex, Cursor albo własny skrypt).
+
+**Najprościej:** otwórz agenta w katalogu `ZenGin-ZenBridge` i wklej mu:
+
+```text
+Masz do dyspozycji ZenBridge, edytor światów Gothic II. Uruchom `.\zenbridge.cmd stdio` jako proces
+i rozmawiaj z nim: jedno polecenie JSON w wierszu na stdin, jedna odpowiedź JSON w wierszu na stdout.
+Zacznij od {"command": "describe"}. Instrukcja: docs/APP.md.
+Pracuj tylko na kopiach światów. Zadanie: <tu opisz, co ma zrobić>
 ```
-Gotowy pakiet Windows (program, dokumentacja, przykłady, źródła z zależnościami do kompilacji bez sieci, sumy kontrolne) buduje workflow `offline-portable-windows`. Instrukcja: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
-## Możliwości docelowe (1.0)
+Sam protokół:
 
-Pełna równoważność funkcjonalna ze Spacerem II dla Gothic II NK, w pełni programowa: podgląd 3D z programową kamerą i zrzutami ekranu (ZenGin), kompilacja świata, edycja wszystkich klas, WayNet, zasoby i bezpieczny zapis z kopią zapasową. Część jest zrealizowana offline (syntetycznie), część wymaga backendu natywnego — zob. [macierz](docs/SPACER_PARITY_MATRIX.md) i [docs/FEATURES.md](docs/FEATURES.md).
+```json
+{"command": "describe"}
+{"command": "open_world", "params": {"path": "C:/kopie/NEWWORLD.ZEN"}}
+{"command": "find_objects", "params": {"name_contains": "BARREL", "limit": 5}}
+{"command": "move_object", "params": {"id": "vob:12", "position": [0, 100, 0], "relative": true}}
+{"command": "refresh_preview"}
+{"command": "observe"}
+{"command": "save_world", "params": {"name": "moja-zmiana"}}
+{"command": "shutdown"}
+```
 
-## ZenBridge i DevBridge
+Odpowiedź ma zawsze postać `{"ok": true, "result": {...}}` albo `{"ok": false, "error": {"code": "...", "message": "..."}}`.
 
-[ZenGin DevBridge](https://github.com/Scammers7531/ZenGin-DevBridge) służy do diagnostyki i testowania działającej gry; ZenBridge — do tworzenia i edycji światów. ZenBridge może korzystać z doświadczeń DevBridge, ale nie jest jego rozszerzeniem; żaden z projektów nie wymaga drugiego.
+**Przez HTTP:** `.\zenbridge.cmd serve` wypisuje w pierwszym wierszu `{"url": "...", "token": "..."}`; polecenia wysyła się jako `POST <url>api` z nagłówkiem `X-ZenBridge-Token`. Jeśli chcesz patrzeć w GUI na pracę agenta, uruchom `.\zenbridge.cmd` bez argumentów i podaj agentowi adres oraz token, które program wypisze.
 
-## Wymagania
+Tej bety nie trzeba rejestrować jako serwera MCP i nie ma ona takiego trybu.
 
-- **Użytkownik przyszłego wydania:** Gothic II: Noc Kruka 2.6, G2MDK 2.6 i aktualizacja 2.6a (założenie projektowe; brak wydania). Kompilator nie będzie potrzebny.
-- **Deweloper backendu offline:** CMake ≥ 3.20, kompilator C++20 (GCC 13 lub MSVC 2022), Git, Python 3. Backend natywny (x86) dodatkowo: MSVC 32-bit, Union API, Gothic API ([docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)).
+## Wyniki testów
 
-## Struktura repozytorium
+| Co sprawdzono | Jak | Wynik |
+|---|---|---|
+| Podstawowy cykl pracy agenta: otwarcie, podgląd, edycja, WayNet, undo/redo, zapis, ponowne otwarcie, zabicie backendu i gry w trakcie sesji | Gothic II, kopia Khorinis, `scripts/app/scenario.py` | **54/54** |
+| Percepcja, synchronizacja na żywo, zasłonięcia, automatyczne rozmieszczanie, symulacja | Gothic II, kopia Khorinis, `scripts/app/scenario_agent.py` | **68/68** |
+| Zgodność piksel → punkt świata → piksel (1600×900, 4 kamery, 48 punktów) | tamże | mediana **0,00 px**, p95 0,01 px |
+| Edycja → zapis → ponowne otwarcie w grze, pięć kolejnych cykli na trzech światach | `scripts/native/Invoke-EditCycle.ps1` | **19/19** w każdym cyklu |
+| Testy automatyczne backendu i programu | CI: Linux GCC, Linux ASan/UBSan, Windows MSVC | [aktualny stan](https://github.com/Scammers7531/ZenGin-ZenBridge/actions) |
 
-`src/offline/` backend offline · `tests/offline/` testy · `docs/` dokumentacja · `scripts/` budowanie, pakowanie, akceptacja · `patches/zenkit/` łatki ZenKit · `examples/agent/` przykłady dla agentów · `.github/workflows/` CI. `src/native/` (backend natywny) rozwija agent lokalny na osobnych gałęziach. Katalogi lokalne `game/`, `reference/`, `sandbox/`, `backups/`, `build/` i `logs/` są ignorowane przez Git i nigdy nie są publikowane.
+Scenariusze w grze wymagają Gothic II, więc uruchamia się je lokalnie, nie w CI.
 
-## Pliki gry i przenośność
+## Wydajność
 
-Korzystaj z własnej instalacji Gothica i nie modyfikuj oryginału — pracuj na kopiach. Ścieżki lokalne trzymaj w `config/local.*`. Repozytorium nie zawiera i nie może zawierać plików gry, światów ani modyfikacji.
+Khorinis (ponad 23 000 obiektów), jeden komputer deweloperski, pojedyncze przebiegi `scripts/app/benchmark.py`:
 
-## Współtworzenie
+| Operacja | Czas |
+|---|---|
+| Odświeżenie podglądu po przesunięciu obiektu | **0,21 s** |
+| Pełne wczytanie podglądu (zmiany, których nie da się nanieść na żywo) | 22,3 s |
+| Pierwszy podgląd, z uruchomieniem gry | 42,2 s |
+| Zapis świata z weryfikacją przez ponowny odczyt | 30,3 s |
+| Pamięć backendu offline (praca / szczyt po zapisie) | 258 / 334 MB |
 
-Przed pracą przeczytaj [AGENTS.md](AGENTS.md), [PROJECT.md](PROJECT.md), [CONTRIBUTING.md](CONTRIBUTING.md) i [zasady bezpieczeństwa](docs/SAFETY.md). Zależności i licencje: [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
+## Ograniczenia bety
+
+- **Zapis światów jest eksperymentalny.** Każdy zapis powstaje jako nowy plik i jest weryfikowany, ale nie wszystkie klasy obiektów i nie wszystkie światy sprawdzono w grze. Trzymaj kopie zapasowe.
+- **Geometrii poziomu (ścian, terenu, BSP, portali) ta wersja nie edytuje ani nie kompiluje.** Trwają nad tym prace.
+- Światy z modów zawierające klasy nieznane ZenKit nie dadzą się zapisać (program odmawia, zamiast zgubić dane).
+- Na żywo synchronizują się tylko proste zmiany; pozostałe wymagają pełnego wczytania podglądu (ok. 22 s na Khorinis).
+- Około 0,3% obiektów Khorinis nie da się jednoznacznie powiązać z obiektem w silniku; `pick` nie zwraca dla nich identyfikatora.
+- Jeden otwarty świat naraz. Zapis zeruje historię `undo`.
+- Podgląd 3D wymaga Windows, własnej kopii gry z Union i samodzielnego zbudowania wtyczki. Nie ma instalatora.
+
+Pełna lista: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+
+## W przygotowaniu
+
+- edycja geometrii poziomu oraz kompilacja BSP, portali i oświetlenia oryginalnym silnikiem;
+- zachowywanie nieznanych klas i pól przy zapisie;
+- prostsza instalacja podglądu 3D i gotowa paczka;
+- niezależny test modderski i pozostałe obszary [macierzy zgodności ze Spacerem II](docs/SPACER_PARITY_MATRIX.md).
+
+Celem jest wersja 1.0 o możliwościach Spacera II, obsługiwana programowo ([GOAL.md](GOAL.md)).
+
+## Jak to jest zbudowane
+
+- `src/app/` — program ZenBridge: jednolite API, sesja, podgląd, percepcja (Python, tylko biblioteka standardowa);
+- `src/offline/` — backend `zenbridge-offline`: odczyt, edycja i zapis plików ZEN (129 poleceń niskiego poziomu), C++20 i [ZenKit](https://github.com/GothicKit/ZenKit);
+- `src/native/` — wtyczka do oryginalnego silnika (C++, Union API).
+
+Agent rozmawia tylko z programem; pozostałych dwóch składników nie musi znać.
+
+## Dokumentacja
+
+- [Program ZenBridge i jego API](docs/APP.md)
+- [Stan projektu](docs/PROJECT_STATUS.md) · [znane ograniczenia](docs/KNOWN_LIMITATIONS.md) · [historia zmian](CHANGELOG.md)
+- [Macierz zgodności ze Spacerem II](docs/SPACER_PARITY_MATRIX.md)
+- [Polecenia backendu offline](docs/COMMANDS_OFFLINE.md)
+- [Zasady bezpieczeństwa](docs/SAFETY.md) · [współtworzenie](CONTRIBUTING.md) · [zależności](docs/DEPENDENCIES.md)
 
 ## Licencja
 
-**Licencja projektu nie została wybrana.** Nie zakładaj prawa do używania, modyfikowania lub redystrybucji tego projektu ani materiałów referencyjnych.
+**Licencja projektu nie została jeszcze wybrana.** Kod jest publicznie widoczny, ale publiczna widoczność nie daje prawa do jego używania, modyfikowania ani redystrybucji. Informacje o komponentach stron trzecich: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Język
 

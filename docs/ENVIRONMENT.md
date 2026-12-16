@@ -2,7 +2,7 @@
 
 [English version](ENVIRONMENT.en.md)
 
-Stan zweryfikowany 2026-12-11. To opis środowiska, a nie wybór technologii ZenBridge.
+Opis środowiska komputera deweloperskiego (toolchain zweryfikowany 2026-12-11; rozmiary i pomiary poniżej są z tamtej daty). Jak zbudować i uruchomić ZenBridge: [README.md](../README.md#jak-zacząć).
 
 ## Struktura środowiska
 
@@ -12,10 +12,10 @@ Całe środowisko ZenBridge mieści się w jednym katalogu (poza systemowym tool
 |---|---|---|---|
 | `docs/` | Dokumentacja projektu (PL i EN) | tak | gotowe |
 | `scripts/` | Skrypty środowiska i budowania | tak | `verify-toolchain.ps1` |
-| `src/` | Kod źródłowy ZenBridge | tak | pusty — implementacja nie rozpoczęta |
-| `tests/` | Testy automatyczne | tak | pusty |
+| `src/` | Kod źródłowy ZenBridge | tak | `app/` program, `offline/` backend, `native/` wtyczka |
+| `tests/` | Testy automatyczne | tak | `offline/`, `app/`, `native/` |
 | `third_party/` | Zatwierdzone zależności dołączane do projektu | tak | pusty — brak zatwierdzonych zależności |
-| `examples/` | Przykłady publiczne (bez danych gry) | tak | pusty |
+| `examples/` | Przykłady publiczne (bez danych gry) | tak | `agent/` |
 | `config/` | Lokalna konfiguracja (`config/local.*` ignorowane) | częściowo | brak konfiguracji |
 | `tools/` | Narzędzia klienckie ZenBridge (przyszłe) | tak | pusty; ignorowane `tools/local/` zawiera GothicVDFS 2.6 (narzędzie badawcze) |
 | `research/` | Ograniczone prototypy badawcze (nie kod produktu) | tak | `zenkit-probe/` |
@@ -56,17 +56,16 @@ Użytkownik gotowego wydania ZenBridge nie powinien potrzebować kompilatora ani
 
 ## Procedura kompilacji
 
-ZenBridge nie ma jeszcze kodu do kompilacji. Dostępny jest wyłącznie test środowiska:
+Kompilacja backendu offline i wtyczki: [README.md, „Jak zacząć”](../README.md#jak-zacząć). Sam toolchain można sprawdzić niezależnie:
 
 ```powershell
 pwsh -File scripts/verify-toolchain.ps1 -Clean
 ```
 
-Skrypt ładuje środowisko x86, generuje tymczasowy program C++20 w `build/toolchain-check/`, buduje go przez CMake + Ninja, uruchamia i sprawdza architekturę PE (0x14C = x86). Wynik zapisuje w `build/toolchain-check/result.json`. To test toolchainu, nie funkcji ZenBridge. Procedura budowania produktu zostanie opisana po decyzji architektonicznej.
-
 ## Procedura testów
 
-Testy funkcjonalne nie istnieją, bo nie ma implementacji. Obecnie wykonywany jest tylko test toolchainu (wyżej). Zasady przyszłych testów opisuje [TEST_ENVIRONMENT.md](TEST_ENVIRONMENT.md).
+- Testy automatyczne (backend offline i program): `ctest --test-dir build -C Release --output-on-failure`; te same uruchamia CI.
+- Scenariusze w Gothic II: [APP.md, „Testy”](APP.md#testy). Zasady: [TEST_ENVIRONMENT.md](TEST_ENVIRONMENT.md).
 
 ## Przenoszenie projektu na inny komputer
 

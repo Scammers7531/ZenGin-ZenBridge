@@ -1,5 +1,7 @@
 # ZenBridge handover document (offline backend)
 
+> **Historical document.** It describes an earlier stage of the project and is not a current guide. Current state: [README](../README.en.md), [PROJECT_STATUS.en.md](PROJECT_STATUS.en.md), [APP.en.md](APP.en.md).
+
 [Polish version](HANDOVER_PL.md) — the Polish version is authoritative; this is a faithful but compact translation.
 
 State: end of the cloud stage, 2026-12-12. Branch: `claude/project-thread-eq9gdp`. The exact final commit and the Windows package are named in the final report and in `REVISION.txt` inside the package. This document lets the next AI agent (or human) continue **without access to earlier conversations**; the repository is the only source of continuity. Read [AGENTS.en.md](../AGENTS.en.md), [PROJECT_VISION.md](PROJECT_VISION.md) (Polish) and [SAFETY.en.md](SAFETY.en.md) first.
