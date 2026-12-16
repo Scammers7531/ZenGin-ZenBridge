@@ -4,6 +4,10 @@
 
 [English version](ROADMAP.en.md)
 
+## Stan integracji (2026-12-16)
+
+Etap integracji zlecony przez właściciela 2026-12-16 (jeden program z GUI i interfejsem dla agentów) jest zrealizowany; opis w [APP.md](APP.md), dowody w [PROJECT_STATUS.md](PROJECT_STATUS.md). Kolejne etapy wskazane przez właściciela jako osobne zadania: kompilacja geometrii i portale, zachowywanie nieznanych pól, rozbudowany system analizy obrazu.
+
 ## Kolejka zadań (obowiązująca od 2026-12-13)
 
 Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg [GOAL.md](../GOAL.md) sekcja 6. Każde zadanie kończy się wpisem w [CHANGELOG.md](../CHANGELOG.md), aktualizacją [PROJECT_STATUS.md](PROJECT_STATUS.md) i dowodem zgodnym z [AGENTS.md](../AGENTS.md). Po zakończeniu zadania agent przechodzi do następnego.

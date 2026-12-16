@@ -2151,6 +2151,59 @@ TEST_CASE("mover keyframes follow rotate, set_property, duplicate, group rotate,
 	check_kf0(*dst, copied["new_ids"][0].get<std::string>());
 }
 
+TEST_CASE("export_preview writes the current state during an edit session and leaves the session usable") {
+	CommandApi api;
+	auto src = make_fixture("preview_src.zen");
+	auto out = temp_dir() / "preview_out.ZEN";
+	fs::remove(out);
+	auto ses = api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}})["result"]["session"].get<std::string>();
+	auto run = [&](const char* name, json params) {
+		params["session"] = ses;
+		return api.execute({{"command", name}, {"params", params}});
+	};
+	REQUIRE(run("begin_edit", json::object())["ok"] == true);
+	REQUIRE(run("add_object", {{"type", "zCVob"}, {"name", "ZB_PREVIEW_ONLY"}, {"position", {1, 2, 3}}})["ok"] == true);
+	auto exported = run("export_preview", {{"output", out.string()}});
+	REQUIRE(exported["ok"] == true);
+	CHECK(exported["result"]["verified"] == false);
+	CHECK(exported["result"]["in_edit"] == true);
+	REQUIRE(fs::exists(out));
+
+	auto copy = WorldSession::open("copy", out);
+	CHECK(copy->find_vobs(std::string("ZB_PREVIEW_ONLY"), std::nullopt, std::nullopt, 5)["total_matches"] == 1);
+
+	// Sesja edycji trwa dalej: cofnięcie działa, a istniejący plik nie jest nadpisywany.
+	CHECK(run("undo", json::object())["ok"] == true);
+	auto again = run("export_preview", {{"output", out.string()}});
+	CHECK(again["ok"] == false);
+	CHECK(again["error"]["code"] == "output_exists");
+	auto on_source = run("export_preview", {{"output", src.string()}});
+	CHECK(on_source["ok"] == false);
+
+	json batch {{"command", "batch"},
+	            {"params", {{"session", ses}, {"atomic", true},
+	                        {"commands", json::array({json {{"command", "export_preview"}, {"params", {{"session", ses}, {"output", (temp_dir() / "preview_batch.ZEN").string()}}}}})}}}};
+	auto refused = api.execute(batch);
+	CHECK(refused["ok"] == false);
+	CHECK(refused["error"]["code"] == "not_allowed_in_atomic_batch");
+}
+
+TEST_CASE("app: the ZenBridge program edits, survives a backend crash, saves and reopens through the real backend") {
+	const std::string py = ZENBRIDGE_PYTHON;
+	REQUIRE_MESSAGE(!py.empty(), "Python 3 nie znaleziony podczas konfiguracji CMake");
+	auto fixture = make_fixture("app_flow.zen", true);
+	auto res = zenbridge::offline::run_process(py, {ZENBRIDGE_APP_TEST, ZENBRIDGE_VERIFIER_EXE, fixture.string()},
+	                                           temp_dir() / "app_py.out", 180000, 0);
+	REQUIRE(res.started);
+	INFO("exit=" << res.exit_code);
+	CHECK(res.exit_code == 0);
+	if (res.exit_code != 0) {
+		std::ifstream in(temp_dir() / "app_py.out");
+		std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		MESSAGE("python output: " << text.substr(0, 3000));
+	}
+}
+
 TEST_CASE("raycast grid index agrees with the exhaustive scan") {
 	auto s = WorldSession::from_world("g", make_large_world(10, 100, 10)); // 10 000 wielokątów -> indeks siatki
 	unsigned seed = 12345;

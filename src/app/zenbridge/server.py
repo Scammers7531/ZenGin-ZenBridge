@@ -1,0 +1,95 @@
+"""Lokalny serwer HTTP: GUI i interfejs programowy. Nasłuchuje tylko na 127.0.0.1 i wymaga tokenu."""
+import hmac
+import json
+import secrets
+import threading
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+_WEB = Path(__file__).resolve().parent / "web"
+_MAX_BODY = 1 << 20
+
+
+class AppServer:
+    def __init__(self, dispatcher, core, port=0, token=None):
+        self.dispatcher = dispatcher
+        self.core = core
+        self.token = token or secrets.token_urlsafe(24)
+        app = self
+
+        class Handler(BaseHTTPRequestHandler):
+            server_version = "ZenBridge"
+
+            def log_message(self, *args):
+                pass
+
+            def _send(self, status, content_type, body):
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _json(self, status, payload):
+                self._send(status, "application/json; charset=utf-8", json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+
+            def _host_ok(self):
+                # Ochrona przed DNS rebinding: żądanie musi być kierowane do adresu pętli zwrotnej.
+                return self.headers.get("Host", "") in app.allowed_hosts
+
+            def _token_ok(self, value):
+                return value is not None and hmac.compare_digest(value.encode("utf-8"), app.token.encode("utf-8"))
+
+            def do_GET(self):
+                if not self._host_ok():
+                    return self._json(HTTPStatus.FORBIDDEN, {"error": "bad_host"})
+                url = urlsplit(self.path)
+                if url.path in ("/", "/index.html"):
+                    return self._send(HTTPStatus.OK, "text/html; charset=utf-8", (_WEB / "index.html").read_bytes())
+                if url.path == "/view.png":
+                    if not self._token_ok((parse_qs(url.query).get("token") or [None])[0]):
+                        return self._json(HTTPStatus.UNAUTHORIZED, {"error": "bad_token"})
+                    path = Path(app.core.config.work_dir) / "screens" / "gui.png"
+                    if not path.is_file():
+                        return self._json(HTTPStatus.NOT_FOUND, {"error": "no_image"})
+                    return self._send(HTTPStatus.OK, "image/png", path.read_bytes())
+                return self._json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+
+            def do_POST(self):
+                if not self._host_ok():
+                    return self._json(HTTPStatus.FORBIDDEN, {"error": "bad_host"})
+                if urlsplit(self.path).path != "/api":
+                    return self._json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+                if not self._token_ok(self.headers.get("X-ZenBridge-Token")):
+                    return self._json(HTTPStatus.UNAUTHORIZED, {"error": "bad_token"})
+                try:
+                    length = int(self.headers.get("Content-Length", ""))
+                except ValueError:
+                    return self._json(HTTPStatus.LENGTH_REQUIRED, {"error": "length_required"})
+                if not 0 <= length <= _MAX_BODY:
+                    return self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "too_large"})
+                try:
+                    request = json.loads(self.rfile.read(length).decode("utf-8"))
+                except (UnicodeDecodeError, ValueError):
+                    return self._json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": {"code": "invalid_request", "message": "treść żądania nie jest JSON w UTF-8", "details": {}}})
+                return self._json(HTTPStatus.OK, app.dispatcher.handle(request))
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.httpd.daemon_threads = True
+        self.port = self.httpd.server_address[1]
+        self.allowed_hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
+
+    @property
+    def url(self):
+        return f"http://127.0.0.1:{self.port}/"
+
+    def serve_forever(self):
+        self.httpd.serve_forever(poll_interval=0.2)
+
+    def stop(self):
+        # shutdown() czeka na pętlę serwera, więc nie może być wołane z wątku obsługującego żądanie.
+        threading.Thread(target=self.httpd.shutdown, daemon=True).start()

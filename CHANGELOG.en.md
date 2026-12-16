@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-16 — integration: one ZenBridge program
+- New program `zenbridge.cmd` (`src/app/zenbridge/`, Python 3, standard library only): a browser GUI and the same command interface over HTTP and stdio. It starts and stops `zenbridge-offline` and Gothic II with the plugin by itself. Description: [docs/APP.en.md](docs/APP.en.md).
+- Preview: the current revision is exported (`export_preview`, a new offline-backend command) and loaded into the running game without a restart. `status` says whether the preview is current.
+- Persistent IDs are bound to objects in the engine through a new plugin command, `vob_dump`; on Khorinis 99.7% of objects match unambiguously. The plugin's `pick` also returns the class and position of the VOB that was hit.
+- Fixed a use-after-free in the plugin: after a second `open` in the same process, `cam_own` attached a freed VOB of the previous world and the game died with an access violation.
+- Verification: `scripts/app/scenario.py` in Gothic II on a copy of Khorinis, 54/54 checks, including killing the offline backend and the game mid-session. Program tests with fake backends and with the real backend run in CI.
+
 ### 2026-12-16 — stabilization closed out (audit ZB-06, ZB-11, ZB-13, ZB-17, ZB-18, ZB-21, ZB-24; movers, performance)
 - **ZB-06:** a changeset `wp_remove` compares all properties and connections of the waypoint with the base state. A conflict keeps the point and its edges; in `abort` mode the whole changeset is rolled back.
 - **ZB-17:** the fix from `01d53d7` did not work in the engine (`DIR_WORLD` is relative to the game directory) and the plugin overwrote existing files. Fixed, including `save_world_nohero`. ZB-17 and ZB-18 checked in Gothic II with the Python client: `scripts/native/Invoke-NativeClientTest.ps1`, 12/12.

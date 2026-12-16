@@ -2,6 +2,12 @@
 
 **Cel nadrzędny: ukończenie ZenBridge 1.0 ([GOAL.md](../GOAL.md)). Wydanie 1.0 nie ogłoszone.** Etapy 1–5 wg GOAL.md; stan każdego poniżej. Znane błędy i plan: [HANDOVER_PL.md](HANDOVER_PL.md) oraz kolejka [ROADMAP.md](ROADMAP.md). Macierz zgodności: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
 
+## Stan na 2026-12-16 (etap integracji)
+
+- **Potwierdzone:** ZenBridge działa jako jeden program ([APP.md](APP.md)). Pełny scenariusz agenta w Gothic II na kopii Khorinis (otwarcie, podgląd, edycja obiektów i WayNetu, undo/redo, zapis, ponowne otwarcie, awaria backendu i silnika, zamknięcie) przechodzi: `scripts/app/scenario.py`, 54/54. GUI sprawdzone ręcznie w przeglądarce, łącznie z zaznaczaniem obiektu kliknięciem w klatkę.
+- **Test statyczny:** testy programu na atrapach (`tests/app/`) oraz z prawdziwym backendem na syntetycznym świecie.
+- **Otwarte na kolejne etapy:** kompilacja geometrii i portale, zachowanie nieznanych pól, analiza obrazu dla agentów, odświeżanie podglądu bez ponownego wczytywania całego świata.
+
 ## Stan na 2026-12-16 (etap stabilizacji podstaw)
 
 - **Potwierdzone:** pięć kolejnych cykli edycja–zapis–ponowne otwarcie w Gothic II po 19/19 (NEWWORLD ×3, OLDWORLD, ADDONWORLD, na kopiach); akceptacja offline 3/3 na oryginalnych światach; w silniku także undo/redo (`zCVob`, `zCMover`), prefab, reparent i `save_world` wtyczki (ZB-17, ZB-18).

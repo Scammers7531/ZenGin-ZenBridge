@@ -17,6 +17,11 @@ target_compile_definitions(zenbridge_offline_tests PRIVATE
   ZENBRIDGE_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples/agent"
   ZENBRIDGE_EXAMPLES_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_agent_examples.py"
   ZENBRIDGE_CLIENT_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_common_client.py"
+  ZENBRIDGE_APP_TEST="${CMAKE_SOURCE_DIR}/tests/app/test_real_offline.py"
   ZENBRIDGE_ACCEPTANCE_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_acceptance_script.py")
 add_dependencies(zenbridge_offline_tests zenbridge-offline)
 add_test(NAME zenbridge_offline COMMAND zenbridge_offline_tests)
+# Testy programu ZenBridge (src/app) na atrapach backendów; wersja z prawdziwym backendem jest przypadkiem w offline_tests.cc.
+if(Python3_Interpreter_FOUND)
+  add_test(NAME zenbridge_app COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/app/test_zenbridge_app.py")
+endif()

@@ -12,6 +12,14 @@
 | Project license | Open | Do not add a license declaration until reference-code license audit and maintainer decision. Public visibility grants no reuse license. |
 | GUI priority | Zastąpione 2026-12-11 | ~~A classic graphical interface is not an early priority; a usable automation interface is the goal.~~ Podgląd 3D (renderowany przez ZenGin, sterowany programowo) jest wymaganiem fundamentalnym; odtworzenie pełnego GUI Spacera nie jest wymagane. Zob. poniżej. |
 
+## Program integrujący – decyzja techniczna (2026-12-16)
+
+W ramach zlecenia integracji (właściciel: „podejmuj samodzielnie zwykłe decyzje techniczne”) warstwa łącząca backendy jest programem w Pythonie 3 bez zależności zewnętrznych (`src/app/zenbridge/`), a GUI to lokalna strona WWW na tym samym interfejsie poleceń co agenci. Uzasadnienie: istniejący klient obu protokołów jest w Pythonie, Python jest już wymagany do budowy i testów, a klatka z silnika jest obrazem, który przeglądarka wyświetla bez dodatkowych bibliotek. Backend C++ i wtyczka pozostają bez zmiany architektury.
+
+## Agent jest głównym użytkownikiem – decyzja właściciela (2026-12-16)
+
+ZenBridge jest narzędziem przede wszystkim dla agentów AI. Wszystkie funkcje muszą być dostępne bezpośrednio przez jednolity interfejs programowy, bez klikania, rozpoznawania elementów GUI i symulowania myszy lub klawiatury. GUI służy do wizualizacji świata, obserwowania zmian i ręcznego debugowania; istniejące przyciski mogą zostać, ale rozwój interfejsu dla człowieka nie jest priorytetem. Konsekwencja dla nowych funkcji: najpierw polecenie API z testem, GUI co najwyżej je wywołuje.
+
 ## Język projektu – decyzja właściciela (2026-12-10)
 
 Polski jest językiem podstawowym ZenBridge. Główna strona repozytorium (`README.md`) oraz nowa i aktualizowana dokumentacja mają być przygotowywane przede wszystkim po polsku. Angielski jest opcjonalnym tłumaczeniem (`README.en.md`); w przypadku rozbieżności obowiązuje wersja polska. Istniejące dokumenty angielskie będą dostosowywane stopniowo przy aktualizacjach.

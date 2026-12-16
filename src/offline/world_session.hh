@@ -303,6 +303,9 @@ public:
 	[[nodiscard]] const std::vector<std::string>& partial_classes() const noexcept { return partial_classes_; }
 	/// `ascii`=true: zapis w wariancie ASCII (VObe niespakowane jak w plikach Spacera; liczby zaokrąglone do 6 miejsc,
 	/// weryfikacja z tolerancją 1e-5). Wymaga poprawki ZenKit 0004.
+	/// Szybki eksport bieżącego stanu (także w trakcie edycji) do nowego pliku dla podglądu w silniku.
+	/// Bez weryfikacji, kopii zapasowej i tabeli ID: to nie jest zapis świata.
+	nlohmann::json export_preview(const std::filesystem::path& output);
 	nlohmann::json save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir = {},
 	                                 bool ascii = false, bool keep_failed = false, bool binsafe = true,
 	                                 bool allow_mesh_reserialization = false);

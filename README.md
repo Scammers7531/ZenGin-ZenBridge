@@ -10,7 +10,7 @@ ZenBridge nie jest wyłącznie parserem ZEN ani narzędziem konsolowym, nie jest
 
 ## Stan projektu
 
-**Działa backend offline (`zenbridge-offline`); wydanie 1.0 nie zostało ogłoszone.** Program edytuje pliki `.ZEN` Gothic II: Noc Kruka bez gry, przez interfejs JSON dla agentów AI (128 poleceń): zapytania, edycja z undo/redo i wsadami atomowymi, WayNet, nawigacja, rozmieszczanie proceduralne, zasoby VDF/MOD, skrypty Daedalus, prefaby, proste modele, zestawy zmian niezależne od zapisu ZEN, walidacja i naprawa. **Zapis światów jest eksperymentalny i domyślnie wyłączony** — nie potwierdzono go na prawdziwych światach (zob. [znane ograniczenia](docs/KNOWN_LIMITATIONS.md)). Podgląd 3D przez ZenGin (backend natywny) rozwija się na osobnych gałęziach agenta lokalnego i nie jest częścią tej gałęzi.
+**Działa backend offline (`zenbridge-offline`); wydanie 1.0 nie zostało ogłoszone.** Program edytuje pliki `.ZEN` Gothic II: Noc Kruka bez gry, przez interfejs JSON dla agentów AI (129 poleceń): zapytania, edycja z undo/redo i wsadami atomowymi, WayNet, nawigacja, rozmieszczanie proceduralne, zasoby VDF/MOD, skrypty Daedalus, prefaby, proste modele, zestawy zmian niezależne od zapisu ZEN, walidacja i naprawa. **Zapis światów jest eksperymentalny i domyślnie wyłączony** — nie potwierdzono go na prawdziwych światach (zob. [znane ograniczenia](docs/KNOWN_LIMITATIONS.md)). Podgląd 3D przez ZenGin (backend natywny) rozwija się na osobnych gałęziach agenta lokalnego i nie jest częścią tej gałęzi.
 
 Wszystko oprócz odczytu i walidacji trzech światów Noc Kruka było testowane **wyłącznie na danych syntetycznych** (CI Linux/Windows, ASan). Szczegóły i rozróżnienie: [docs/HANDOVER_PL.md](docs/HANDOVER_PL.md).
 
@@ -20,6 +20,14 @@ Wszystko oprócz odczytu i walidacji trzech światów Noc Kruka było testowane 
 - Macierz zgodności ze Spacerem II: [docs/SPACER_PARITY_MATRIX.md](docs/SPACER_PARITY_MATRIX.md)
 - Polecenia: [docs/COMMANDS_OFFLINE.md](docs/COMMANDS_OFFLINE.md) · dla agentów AI: [docs/AI_USAGE.md](docs/AI_USAGE.md)
 - Znane ograniczenia: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
+
+## Szybki start (program ZenBridge)
+
+Jeden program z GUI i jednym interfejsem dla agentów AI: edycja świata, WayNet, undo/redo, zapis z weryfikacją i podgląd 3D renderowany przez oryginalny silnik Gothic II. Sprawdzony w grze na kopii Khorinis. Wymagania i pełna instrukcja: [docs/APP.md](docs/APP.md).
+
+```powershell
+.\zenbridge.cmd
+```
 
 ## Szybki start (backend offline)
 

@@ -1,0 +1,664 @@
+"""Testy programu ZenBridge na atrapach backendów (bez gry i bez zbudowanego zenbridge-offline).
+
+Uruchomienie: python tests/app/test_zenbridge_app.py
+"""
+import copy
+import http.client
+import io
+import json
+import shutil
+import struct
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import zlib
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src" / "app"))
+
+from zenbridge import __main__ as entry  # noqa: E402
+from zenbridge import api as api_module  # noqa: E402
+from zenbridge.api import COMMANDS, Dispatcher  # noqa: E402
+from zenbridge.binding import Binding, EngineVob, parse_dump  # noqa: E402
+from zenbridge.config import Config  # noqa: E402
+from zenbridge.core import Core  # noqa: E402
+from zenbridge.errors import BackendLost, EngineLost, ZbError  # noqa: E402
+from zenbridge.imaging import tga_to_png  # noqa: E402
+from zenbridge.server import AppServer  # noqa: E402
+
+
+def world_document():
+    return {"next": 3,
+            "objects": {"vob:1": {"type": "zCVob", "name": "BUSH", "position": [10.0, 0.0, 10.0]},
+                        "vob:2": {"type": "zCVobLight", "name": "", "position": [50.0, 5.0, 50.0]}},
+            "waypoints": {"WP_A": [0.0, 0.0, 0.0], "WP_B": [100.0, 0.0, 0.0]},
+            "edges": [["WP_A", "WP_B"]]}
+
+
+class FakeOffline:
+    """Atrapa zenbridge-offline: świat jest dokumentem JSON, historia to migawki."""
+
+    def __init__(self):
+        self.running = False
+        self.doc = None
+        self.undo_stack, self.redo_stack = [], []
+        self.editing = False
+        self.session = None
+        self.counter = 0
+        self.crash_on = None
+        self.calls = []
+        self.pid = None
+
+    def start(self):
+        self.running = True
+
+    def stop(self):
+        self.running = False
+        self.session = None
+
+    kill = stop
+
+    def _view(self, oid):
+        o = self.doc["objects"][oid]
+        return {"id": oid, **copy.deepcopy(o)}
+
+    def _change(self):
+        if not self.editing:
+            raise ZbError("no_edit_session", "brak sesji edycji")
+        self.undo_stack.append(copy.deepcopy(self.doc))
+        self.redo_stack.clear()
+
+    def call(self, command, **p):
+        self.calls.append(command)
+        if not self.running:
+            raise BackendLost("not running")
+        if self.crash_on == command:
+            self.crash_on = None
+            self.stop()
+            raise BackendLost("worker_crashed: injected")
+        if command == "open_world":
+            self.doc = json.loads(Path(p["path"]).read_text(encoding="utf-8"))
+            self.counter += 1
+            self.session = f"ses_{self.counter}"
+            self.editing = False
+            self.undo_stack, self.redo_stack = [], []
+            return {"session": self.session, "vob_count": len(self.doc["objects"]), "waypoints": len(self.doc["waypoints"])}
+        if p.get("session") != self.session:
+            raise BackendLost("unknown_session")
+        if command == "begin_edit":
+            self.editing = True
+            self.undo_stack, self.redo_stack = [], []
+            return {}
+        if command in ("commit_edit", "rollback_edit"):
+            if command == "rollback_edit" and self.undo_stack:
+                self.doc = self.undo_stack[0]
+            self.editing = False
+            self.undo_stack, self.redo_stack = [], []
+            return {}
+        if command == "close_world":
+            self.session = None
+            return {}
+        if command == "undo":
+            self.redo_stack.append(self.doc)
+            self.doc = self.undo_stack.pop()
+            return {}
+        if command == "redo":
+            self.undo_stack.append(self.doc)
+            self.doc = self.redo_stack.pop()
+            return {}
+        if command == "add_object":
+            self._change()
+            oid = f"vob:{self.doc['next']}"
+            self.doc["next"] += 1
+            self.doc["objects"][oid] = {"type": p["type"], "name": p["name"], "position": list(p["position"])}
+            return {"id": oid, "object": self._view(oid)}
+        if command == "move_object":
+            if p["id"] not in self.doc["objects"]:
+                raise ZbError("unknown_object", "nieznany identyfikator obiektu")
+            self._change()
+            o = self.doc["objects"][p["id"]]
+            o["position"] = [a + b for a, b in zip(o["position"], p["position"])] if p.get("relative") else list(p["position"])
+            return {"id": p["id"]}
+        if command in ("rotate_object", "set_property"):
+            self._change()
+            self.doc["objects"][p["id"]][p.get("field", "rotated")] = p.get("value", p.get("degrees"))
+            return {"id": p["id"]}
+        if command == "remove_object":
+            self._change()
+            del self.doc["objects"][p["id"]]
+            return {"id": p["id"]}
+        if command == "add_waypoint":
+            self._change()
+            self.doc["waypoints"][p["name"]] = list(p["position"])
+            return {}
+        if command == "set_waypoint":
+            self._change()
+            self.doc["waypoints"][p["name"]] = list(p["value"])
+            return {}
+        if command == "remove_waypoint":
+            self._change()
+            del self.doc["waypoints"][p["name"]]
+            self.doc["edges"] = [e for e in self.doc["edges"] if p["name"] not in e]
+            return {}
+        if command == "connect_waypoints":
+            self._change()
+            self.doc["edges"].append([p["a"], p["b"]])
+            return {}
+        if command == "disconnect_waypoints":
+            self._change()
+            self.doc["edges"].remove([p["a"], p["b"]])
+            return {}
+        if command == "find_vobs":
+            ids = sorted(self.doc["objects"])
+            needle = p.get("name_contains", "").upper()
+            ids = [i for i in ids if needle in self.doc["objects"][i]["name"].upper()]
+            offset, limit = p.get("offset", 0), p.get("limit", 100)
+            page = ids[offset:offset + limit]
+            return {"objects": [self._view(i) for i in page], "total_matches": len(ids), "has_more": offset + limit < len(ids)}
+        if command == "get_hierarchy":
+            return {"roots": [{**self._view(i), "children": []} for i in sorted(self.doc["objects"])]}
+        if command == "get_object":
+            if p["id"] not in self.doc["objects"]:
+                raise ZbError("unknown_object", "nieznany identyfikator obiektu")
+            return self._view(p["id"])
+        if command == "waynet_export":
+            return {"nodes": [{"name": n, "position": list(v)} for n, v in self.doc["waypoints"].items()],
+                    "edges": [{"a": a, "b": b} for a, b in self.doc["edges"]]}
+        if command == "export_preview":
+            Path(p["output"]).write_text(json.dumps(self.doc), encoding="utf-8")
+            return {}
+        if command == "save_experimental":
+            if self.editing:
+                raise ZbError("edit_active", "zapis wymaga zatwierdzenia")
+            Path(p["output"]).write_text(json.dumps(self.doc), encoding="utf-8")
+            return {"verification": {"differences": 0}}
+        raise AssertionError(f"nieobsłużone polecenie atrapy: {command}")
+
+
+class FakeEngine:
+    def __init__(self):
+        self.running = False
+        self.loaded = None
+        self.fail_opens = 0
+        self.die_on_shot = False
+        self.opens = 0
+        self.camera = None
+        self.pid = None
+        self.starts = 0
+
+    def open_world(self, path):
+        self.opens += 1
+        self.running = True
+        if self.fail_opens:
+            self.fail_opens -= 1
+            self.running = False
+            raise EngineLost("injected")
+        self.loaded = json.loads(Path(path).read_text(encoding="utf-8"))
+        Path(path).unlink()
+
+    def stop(self):
+        self.running = False
+        self.loaded = None
+
+    def set_camera(self, position, target):
+        self.camera = (list(position), list(target))
+
+    def vob_dump(self):
+        return [EngineVob(o["type"], o["name"], "", tuple(o["position"]), (1, 0, 0), (0, 1, 0)) for o in self.loaded["objects"].values()]
+
+    def screenshot(self):
+        if self.die_on_shot:
+            self.running = False
+            raise EngineLost("injected")
+        return b"\x89PNG fake", 4, 2
+
+    def pick(self, x, y):
+        return {"hit": True, "point": [1, 2, 3], "vob": "BUSH", "vob_class": "zCVob", "vob_pos": [10.0, 0.0, 10.0]}
+
+    def waypoint_info(self, name):
+        found = name in self.loaded["waypoints"]
+        return {"found": found, "pos": self.loaded["waypoints"].get(name), "neighbors": []}
+
+
+class CoreTestCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="zb-app-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.source = self.tmp / "khorinis.ZEN"
+        self.source.write_text(json.dumps(world_document()), encoding="utf-8")
+        config = Config(root=self.tmp, offline_exe=self.tmp / "none", game_dir=self.tmp / "none",
+                        plugin_dll=self.tmp / "none", work_dir=self.tmp / "work")
+        self.offline, self.engine = FakeOffline(), FakeEngine()
+        self.core = Core(config, self.offline, self.engine)
+        self.core.open_world(str(self.source))
+
+    def assertCode(self, code, fn, *args, **kwargs):
+        with self.assertRaises(ZbError) as caught:
+            fn(*args, **kwargs)
+        self.assertEqual(caught.exception.code, code)
+        return caught.exception
+
+
+class Revisions(CoreTestCase):
+    def test_preview_follows_revision_through_edit_undo_and_redo(self):
+        self.assertEqual(self.core.status()["preview"]["state"], "none")
+        self.core.refresh_preview()
+        self.assertTrue(self.core.status()["preview"]["current"])
+        self.core.move_object("vob:1", [5, 0, 0], relative=True)
+        self.assertEqual(self.core.status()["preview"]["state"], "stale")
+        self.core.undo()
+        self.assertEqual(self.core.status()["preview"]["state"], "current")
+        self.core.redo()
+        self.assertEqual(self.core.status()["preview"]["state"], "stale")
+        self.core.refresh_preview()
+        self.assertTrue(self.core.status()["preview"]["current"])
+
+    def test_new_edit_after_undo_gets_a_revision_the_preview_has_never_shown(self):
+        self.core.move_object("vob:1", [1, 1, 1])
+        self.core.refresh_preview()
+        shown = self.core.status()["preview"]["revision"]
+        self.core.undo()
+        self.core.move_object("vob:1", [2, 2, 2])
+        self.assertNotEqual(self.core.revision, shown)
+        self.assertFalse(self.core.status()["preview"]["current"])
+
+    def test_failed_edit_does_not_create_a_revision(self):
+        before = self.core.revision
+        self.assertCode("unknown_object", self.core.move_object, "vob:999", [0, 0, 0])
+        self.assertEqual(self.core.revision, before)
+        self.assertFalse(self.core.status()["world"]["can_undo"])
+
+    def test_history_limits(self):
+        self.assertCode("nothing_to_undo", self.core.undo)
+        self.assertCode("nothing_to_redo", self.core.redo)
+
+    def test_source_file_is_never_modified(self):
+        original = self.source.read_bytes()
+        self.core.add_object("zCVob", "NEW", [1, 2, 3])
+        self.core.save_world("result")
+        self.assertEqual(self.source.read_bytes(), original)
+
+
+class OpenSaveClose(CoreTestCase):
+    def test_unsaved_changes_block_open_and_close(self):
+        self.core.add_object("zCVob", "NEW", [1, 2, 3])
+        self.assertCode("unsaved_changes", self.core.open_world, str(self.source))
+        self.assertCode("unsaved_changes", self.core.close_world)
+        self.core.close_world(discard=True)
+        self.assertIsNone(self.core.status()["world"])
+
+    def test_missing_source_keeps_the_open_world(self):
+        self.assertCode("file_not_found", self.core.open_world, str(self.tmp / "missing.ZEN"))
+        self.assertIsNotNone(self.core.status()["world"])
+
+    def test_save_then_reopen_shows_saved_state(self):
+        added = self.core.add_object("zCVob", "NEW", [1, 2, 3])["id"]
+        saved = self.core.save_world("result")
+        self.assertTrue(saved["verified"])
+        self.assertFalse(self.core.status()["world"]["unsaved_changes"])
+        self.assertFalse(self.core.status()["world"]["can_undo"])
+        self.core.open_world(saved["path"])
+        self.assertEqual(self.core.get_object(added)["name"], "NEW")
+
+    def test_editing_continues_after_save(self):
+        self.core.add_object("zCVob", "NEW", [1, 2, 3])
+        self.core.save_world("result")
+        self.core.add_object("zCVob", "LATER", [4, 5, 6])
+        self.assertTrue(self.core.status()["world"]["unsaved_changes"])
+        self.core.undo()
+
+    def test_save_never_overwrites(self):
+        self.core.save_world("result")
+        self.assertCode("output_exists", self.core.save_world, "result")
+
+    def test_save_name_cannot_escape_the_saves_directory(self):
+        for name in ("..\\evil", "../evil", "a/b", "C:evil", "", "x.ZEN"):
+            with self.subTest(name=name):
+                self.assertCode("invalid_name", self.core.save_world, name)
+
+    def test_failed_save_leaves_the_world_editable(self):
+        self.core.add_object("zCVob", "NEW", [1, 2, 3])
+        real = self.offline.call
+
+        def failing(command, **params):
+            if command == "save_experimental":
+                raise ZbError("verification_failed", "injected")
+            return real(command, **params)
+
+        with mock.patch.object(self.offline, "call", failing):
+            self.assertCode("verification_failed", self.core.save_world, "result")
+        self.assertTrue(self.core.status()["world"]["unsaved_changes"])
+        self.core.add_object("zCVob", "AFTER", [0, 0, 0])
+
+
+class OfflineRecovery(CoreTestCase):
+    def test_read_is_retried_on_a_rebuilt_session(self):
+        added = self.core.add_object("zCVob", "NEW", [1, 2, 3])["id"]
+        self.offline.crash_on = "get_object"
+        self.assertEqual(self.core.get_object(added)["name"], "NEW")
+        self.assertEqual(self.core.recoveries, 1)
+
+    def test_mutation_is_not_repeated_after_a_crash(self):
+        self.core.add_object("zCVob", "KEPT", [1, 2, 3])
+        revision = self.core.revision
+        self.offline.crash_on = "move_object"
+        self.assertCode("backend_recovered", self.core.move_object, "vob:1", [999, 0, 0])
+        self.assertEqual(self.core.revision, revision)
+        self.assertEqual(self.core.get_object("vob:1")["position"], [10.0, 0.0, 10.0])
+        self.assertEqual(self.core.get_object("vob:3")["name"], "KEPT")
+
+    def test_replay_includes_undo_and_redo(self):
+        self.core.move_object("vob:1", [20, 0, 0])
+        self.core.move_object("vob:1", [30, 0, 0])
+        self.core.undo()
+        self.offline.crash_on = "get_object"
+        self.assertEqual(self.core.get_object("vob:1")["position"], [20, 0, 0])
+        self.core.redo()
+        self.assertEqual(self.core.get_object("vob:1")["position"], [30, 0, 0])
+
+    def test_replay_crosses_a_save(self):
+        self.core.add_object("zCVob", "FIRST", [1, 2, 3])
+        self.core.save_world("result")
+        self.core.add_object("zCVob", "SECOND", [4, 5, 6])
+        self.offline.crash_on = "find_vobs"
+        names = {o["name"] for o in self.core.find_objects()["objects"]}
+        self.assertTrue({"FIRST", "SECOND"} <= names)
+
+
+class Preview(CoreTestCase):
+    def test_engine_crash_during_refresh_is_retried_once(self):
+        self.engine.fail_opens = 1
+        self.core.refresh_preview()
+        self.assertEqual(self.engine.opens, 2)
+        self.assertTrue(self.core.status()["preview"]["current"])
+
+    def test_repeated_engine_failure_is_reported(self):
+        self.engine.fail_opens = 2
+        self.assertCode("engine_failed", self.core.refresh_preview)
+        preview = self.core.status()["preview"]
+        self.assertEqual(preview["state"], "failed")
+        self.assertEqual(preview["error"]["code"], "engine_failed")
+
+    def test_failed_engine_does_not_block_editing_or_saving(self):
+        self.engine.fail_opens = 2
+        self.assertCode("engine_failed", self.core.refresh_preview)
+        self.core.add_object("zCVob", "NEW", [1, 2, 3])
+        self.assertTrue(self.core.save_world("result")["verified"])
+
+    def test_engine_death_after_refresh(self):
+        self.core.refresh_preview()
+        self.engine.die_on_shot = True
+        self.assertCode("engine_down", self.core.screenshot)
+        self.assertEqual(self.core.status()["preview"]["state"], "engine_down")
+        self.engine.die_on_shot = False
+        self.core.refresh_preview()
+        self.assertTrue(self.core.screenshot()["current"])
+
+    def test_screenshot_reports_a_stale_frame(self):
+        self.core.refresh_preview()
+        self.core.move_object("vob:1", [5, 0, 0], relative=True)
+        shot = self.core.screenshot()
+        self.assertFalse(shot["current"])
+        self.assertNotEqual(shot["world_revision"], shot["preview_revision"])
+
+    def test_preview_tools_need_a_preview(self):
+        self.assertCode("no_preview", self.core.screenshot)
+        self.assertCode("no_preview", self.core.pick, 1, 1)
+        self.assertCode("no_preview", self.core.engine_object, "vob:1")
+
+    def test_pick_returns_the_persistent_id(self):
+        self.core.refresh_preview()
+        self.assertEqual(self.core.pick(5, 5)["id"], "vob:1")
+
+    def test_engine_object_reports_the_engine_view(self):
+        self.core.refresh_preview()
+        found = self.core.engine_object("vob:1")
+        self.assertEqual(found["status"], "matched")
+        self.assertEqual(found["engine"]["position"], [10.0, 0.0, 10.0])
+
+    def test_engine_find_reports_what_the_engine_loaded(self):
+        self.core.refresh_preview()
+        self.assertEqual(self.core.engine_find("bush")["count"], 1)
+        self.core.delete_object("vob:1")
+        self.core.refresh_preview()
+        self.assertEqual(self.core.engine_find("BUSH")["count"], 0)
+
+    def test_default_camera_looks_at_the_best_connected_waypoint(self):
+        self.core.add_waypoint("WP_HUB", [900, 0, 900])
+        self.core.connect_waypoints("WP_HUB", "WP_A")
+        self.core.connect_waypoints("WP_HUB", "WP_B")
+        self.core.add_waypoint("WP_C", [5, 5, 5])
+        self.core.connect_waypoints("WP_HUB", "WP_C")
+        self.core.refresh_preview()
+        self.assertEqual(self.core.status()["camera"]["target"], [900, 0, 900])
+
+    def assert_camera(self, position, target):
+        for actual, expected in zip(self.engine.camera, (position, target)):
+            for a, e in zip(actual, expected):
+                self.assertAlmostEqual(a, e, places=3)
+
+    def test_move_camera_forward_and_right_are_relative_to_the_view(self):
+        self.core.refresh_preview()
+        self.core.set_camera([0, 100, 0], [0, 100, 500])  # patrzy wzdłuż +Z
+        self.core.move_camera(forward=300)
+        self.assert_camera([0, 100, 300], [0, 100, 800])
+        self.core.move_camera(right=200, up=50)
+        self.assert_camera([200, 150, 300], [200, 150, 800])
+
+    def test_move_camera_turns_before_it_moves(self):
+        self.core.refresh_preview()
+        self.core.set_camera([0, 0, 0], [0, 0, 500])
+        self.core.move_camera(turn=90, forward=100)
+        self.assert_camera([100, 0, 0], [600, 0, 0])
+
+    def test_move_camera_tilt_is_limited(self):
+        self.core.refresh_preview()
+        self.core.set_camera([0, 0, 0], [0, 0, 500])
+        self.core.move_camera(tilt=500)
+        target = self.engine.camera[1]
+        self.assertGreater(target[2], 1.0)
+        self.assertGreater(target[1], 450.0)
+
+    def test_move_camera_needs_a_preview(self):
+        self.assertCode("no_preview", self.core.move_camera, forward=1)
+
+    def test_focus_object_points_the_camera_at_it(self):
+        self.core.refresh_preview()
+        self.core.focus_object("vob:1", distance=500)
+        self.assertEqual(self.engine.camera[1], [10.0, 0.0, 10.0])
+
+    def test_shutdown_stops_both_backends(self):
+        self.core.refresh_preview()
+        self.core.shutdown()
+        self.assertFalse(self.offline.running)
+        self.assertFalse(self.engine.running)
+
+
+def vob(cls, name, pos, visual=""):
+    return EngineVob(cls, name, visual, tuple(float(x) for x in pos), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+
+
+class BindingRules(unittest.TestCase):
+    def obj(self, oid, cls, name, pos, visual=None):
+        return {"id": oid, "type": cls, "name": name, "position": pos, "visual": visual}
+
+    def test_match_by_class_name_and_position(self):
+        b = Binding([self.obj("vob:1", "zCVob", "TREE", [1, 2, 3])], [vob("zCVob", "TREE", [1.2, 2, 3])])
+        self.assertEqual(b.lookup("vob:1")["status"], "matched")
+
+    def test_unnamed_objects_match_by_position(self):
+        b = Binding([self.obj("vob:1", "zCVob", "", [1, 2, 3]), self.obj("vob:2", "zCVob", "", [500, 2, 3])],
+                    [vob("zCVob", "", [500, 2, 3]), vob("zCVob", "", [1, 2, 3])])
+        self.assertEqual(b.summary()["matched"], 2)
+
+    def test_two_engine_candidates_are_ambiguous(self):
+        b = Binding([self.obj("vob:1", "zCVob", "", [1, 2, 3])], [vob("zCVob", "", [1, 2, 3]), vob("zCVob", "", [1, 2, 3])])
+        self.assertEqual(b.lookup("vob:1"), {"status": "ambiguous", "candidates": 2})
+
+    def test_visual_breaks_a_tie(self):
+        b = Binding([self.obj("vob:1", "zCVob", "", [1, 2, 3], "A.3DS")],
+                    [vob("zCVob", "", [1, 2, 3], "B.3DS"), vob("zCVob", "", [1, 2, 3], "a.3ds")])
+        self.assertEqual(b.lookup("vob:1")["engine"]["visual"], "a.3ds")
+
+    def test_two_ids_on_one_engine_object_are_both_ambiguous(self):
+        b = Binding([self.obj("vob:1", "zCVob", "", [1, 2, 3]), self.obj("vob:2", "zCVob", "", [1, 2, 3])], [vob("zCVob", "", [1, 2, 3])])
+        self.assertEqual(b.summary()["matched"], 0)
+        self.assertEqual(b.summary()["ambiguous"], 2)
+
+    def test_wrong_class_or_distance_is_unmatched(self):
+        b = Binding([self.obj("vob:1", "zCVob", "X", [1, 2, 3]), self.obj("vob:2", "zCVob", "Y", [1, 2, 3])],
+                    [vob("oCItem", "X", [1, 2, 3]), vob("zCVob", "Y", [90, 2, 3])])
+        self.assertEqual(b.summary()["unmatched"], 2)
+
+    def test_hit_on_an_unknown_object_has_no_id(self):
+        b = Binding([], [vob("zCVob", "HERO", [1, 2, 3])])
+        self.assertIsNone(b.resolve_hit("zCVob", "HERO", [1, 2, 3]))
+
+    def test_world_sized_input_with_one_shared_class_and_no_names(self):
+        n = 25000
+        positions = [(float(i % 160) * 7.0, float(i // 160) * 7.0, 0.0) for i in range(n)]
+        objects = [self.obj(f"vob:{i}", "zCVob", "", list(p)) for i, p in enumerate(positions)]
+        started = time.perf_counter()
+        b = Binding(objects, [vob("zCVob", "", p) for p in positions])
+        self.assertLess(time.perf_counter() - started, 20.0)  # porównanie każdy z każdym trwało wiele minut
+        self.assertEqual(b.summary()["matched"], n)
+
+    def test_match_across_a_grid_cell_boundary(self):
+        b = Binding([self.obj("vob:1", "zCVob", "", [0.99, 0, 0])], [vob("zCVob", "", [1.01, 0, 0])])
+        self.assertEqual(b.lookup("vob:1")["status"], "matched")
+
+    def test_dump_is_read_as_cp1250(self):
+        line = "zCVob\tDRZEWO_ŻÓŁTE\tA.3DS\t1.0\t2.0\t3.0\t1\t0\t0\t0\t1\t0\n".encode("cp1250")
+        self.assertEqual(parse_dump(line)[0].name, "DRZEWO_ŻÓŁTE")
+
+
+class Imaging(unittest.TestCase):
+    def test_bgra_top_left_tga_becomes_rgb_png(self):
+        header = bytearray(18)
+        header[2], header[12], header[14], header[16], header[17] = 2, 2, 1, 32, 0x28
+        png, width, height = tga_to_png(bytes(header) + bytes([3, 2, 1, 255, 6, 5, 4, 255]))
+        self.assertEqual((width, height), (2, 1))
+        self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+        start = png.index(b"IDAT")
+        length = struct.unpack(">I", png[start - 4:start])[0]
+        self.assertEqual(zlib.decompress(png[start + 4:start + 4 + length]), bytes([0, 1, 2, 3, 4, 5, 6]))
+
+    def test_truncated_file_is_refused(self):
+        header = bytearray(18)
+        header[2], header[12], header[14], header[16] = 2, 10, 10, 32
+        with self.assertRaises(ZbError):
+            tga_to_png(bytes(header) + b"abc")
+
+
+class Api(CoreTestCase):
+    def setUp(self):
+        super().setUp()
+        self.api = Dispatcher(self.core)
+
+    def error_code(self, request):
+        response = self.api.handle(request)
+        self.assertFalse(response["ok"], response)
+        return response["error"]["code"]
+
+    def test_every_command_is_implemented(self):
+        for name in COMMANDS:
+            if name not in ("describe", "shutdown"):
+                self.assertTrue(callable(getattr(self.core, name, None)), name)
+
+    def test_success_keeps_the_request_id(self):
+        response = self.api.handle({"id": 7, "command": "get_object", "params": {"id": "vob:1"}})
+        self.assertEqual((response["ok"], response["id"], response["result"]["name"]), (True, 7, "BUSH"))
+
+    def test_unknown_command(self):
+        self.assertEqual(self.error_code({"command": "format_disk"}), "unknown_command")
+
+    def test_private_methods_are_not_reachable(self):
+        self.assertEqual(self.error_code({"command": "_close_session"}), "unknown_command")
+
+    def test_missing_parameter(self):
+        self.assertEqual(self.error_code({"command": "move_object", "params": {"id": "vob:1"}}), "invalid_params")
+
+    def test_wrong_type(self):
+        self.assertEqual(self.error_code({"command": "move_object", "params": {"id": "vob:1", "position": [1, 2]}}), "invalid_params")
+
+    def test_unknown_parameter(self):
+        self.assertEqual(self.error_code({"command": "undo", "params": {"steps": 3}}), "invalid_params")
+
+    def test_unexpected_exception_becomes_internal_error(self):
+        with mock.patch.object(self.core, "status", side_effect=RuntimeError("boom")):
+            self.assertEqual(self.error_code({"command": "status"}), "internal_error")
+
+    def test_describe_lists_all_commands(self):
+        listed = {c["command"] for c in self.api.handle({"command": "describe"})["result"]["commands"]}
+        self.assertEqual(listed, set(api_module.COMMANDS))
+
+
+class Http(CoreTestCase):
+    def setUp(self):
+        super().setUp()
+        self.server = AppServer(Dispatcher(self.core), self.core, token="secret")
+        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(self.server.httpd.server_close)
+        self.addCleanup(self.server.httpd.shutdown)
+
+    def post(self, body, token="secret", host=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=10)
+        self.addCleanup(conn.close)
+        headers = {"Content-Type": "application/json"}
+        if token is not None:
+            headers["X-ZenBridge-Token"] = token
+        if host is not None:
+            headers["Host"] = host
+        conn.request("POST", "/api", body=json.dumps(body), headers=headers)
+        response = conn.getresponse()
+        return response.status, json.loads(response.read())
+
+    def test_call_with_token(self):
+        status, payload = self.post({"command": "status"})
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["ok"])
+
+    def test_missing_token(self):
+        self.assertEqual(self.post({"command": "status"}, token=None)[0], 401)
+
+    def test_wrong_token(self):
+        self.assertEqual(self.post({"command": "status"}, token="guess")[0], 401)
+
+    def test_foreign_host_header(self):
+        self.assertEqual(self.post({"command": "status"}, host="evil.example")[0], 403)
+
+    def test_image_needs_token(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("GET", "/view.png")
+        self.assertEqual(conn.getresponse().status, 401)
+
+
+class Gui(unittest.TestCase):
+    def test_gui_only_calls_commands_that_exist(self):
+        import re
+        page = (ROOT / "src" / "app" / "zenbridge" / "web" / "index.html").read_text(encoding="utf-8")
+        used = set(re.findall(r'call\("([a-z_]+)"', page))
+        self.assertGreater(len(used), 15)
+        self.assertEqual(used - set(COMMANDS), set())
+
+
+class Stdio(CoreTestCase):
+    def test_json_lines_until_shutdown(self):
+        requests = "\n".join(json.dumps(r) for r in ({"command": "status"}, {"command": "shutdown"}, {"command": "status"}))
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdin", io.StringIO(requests)), mock.patch.object(sys, "stdout", out):
+            self.assertEqual(entry.run_stdio(self.core), 0)
+        replies = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual(len(replies), 2)
+        self.assertTrue(all(r["ok"] for r in replies))
+        self.assertFalse(self.offline.running)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

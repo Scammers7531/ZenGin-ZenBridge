@@ -2,11 +2,18 @@
 
 Stan na 2026-12-12 (koniec etapu chmurowego). Najważniejsze i aktualne: [HANDOVER_PL.md](HANDOVER_PL.md) §8–§9. Pozycje poniżej pochodzą w części z 2026-12-11 i bywają historyczne.
 
+## Program ZenBridge (2026-12-16, etap integracji)
+- Podgląd odświeża się przez ponowne wczytanie całego świata (Khorinis: ok. 25 s), nie przyrostowo.
+- ID z silnikiem wiąże dopasowanie po klasie, nazwie i pozycji. Na Khorinis 59 z 23 288 obiektów nie ma jednoznacznego odpowiednika (3 niejednoznaczne, 56 bez dopasowania); `pick` nie zwraca dla nich identyfikatora.
+- Silnik musi mieć zwykłe, niezminimalizowane okno. Minimalizacja gry pełnoekranowej blokowała ją, dlatego program uruchamia grę z `-zwindow`.
+- `save_world` zeruje historię `undo`. Jeden otwarty świat naraz.
+- Scenariusz w grze nie działa w CI (wymaga Gothic II); uruchamia się go lokalnie.
+
 ## Aktualne (2026-12-16, etap stabilizacji)
 - **ZB-11 (nieznane klasy): zapis jest odmawiany, dane nie są zachowywane.** Sprawdzone na kopii OLDWORLD z podmienioną nazwą klasy (`scripts/offline/unknown_class_refusal_test.py`): `unknown_classes_would_be_lost`, plik wyjściowy nie powstaje. Zachowanie nieznanych klas i nieznanych pól wewnątrz obiektu wymaga zmiany w ZenKit i **nie jest zrobione** (następny etap). Nieznane pole, którego ZenKit nie zgłasza, nie jest wykrywane.
 - **ZB-11 (błędy odczytu ZenKit):** komunikaty ERROR z wczytania świata są zbierane (`reader_errors`, bez powtórzeń), ale same nie blokują zapisu; błędy odczytu MSH odrzucają plik.
 - **ZB-24:** akceptacja przechodzi na trzech oryginalnych światach. Brakujące źródła `.3DS` obiektów `zCVobLevelCompo` są raportowane w `level_compo_sources` i nie blokują; oznacza to, że kontrola zasobów nie mówi nic o możliwości ponownej kompilacji geometrii poziomu.
-- **Gothic II, zakres weryfikacji:** w silniku sprawdzono cykl edycja–zapis–ponowne otwarcie na trzech światach, trzy kolejne cykle na NEWWORLD, hierarchię (jeden reparent), prefab (światło), przesunięcie z undo/redo (`zCVob`, `zCMover`) i `save_world` wtyczki. Nie sprawdzono w silniku: obrotu movera, prefabów z moverami, wszystkich klas VObów ani długich sesji.
+- **Gothic II, zakres weryfikacji:** w silniku sprawdzono cykl edycja–zapis–ponowne otwarcie na trzech światach, trzy kolejne cykle na NEWWORLD, hierarchię (jeden reparent), prefab (światło), przesunięcie z undo/redo (`zCVob`, `zCMover`), obrót movera o 35°, prefab z moverem wstawiony z przesunięciem (pozycja i orientacja po zapisie i otwarciu; bez uruchamiania ruchu movera) i `save_world` wtyczki. Nie sprawdzono w silniku: wszystkich klas VObów ani długich sesji.
 - **Pamięć i czas:** po otwarciu NEWWORLD proces roboczy zajmuje ok. 195 MB, szczyt przy zapisie ok. 350 MB. Zapis NEWWORLD z weryfikacją trwa ok. 60 s i nie był optymalizowany. Obiekty usunięte w zatwierdzonej edycji pozostają w pamięci do zamknięcia sesji.
 - **Wysokość waypointów:** silnik koryguje waypoint nad podłożem do podłoże + 50 (zmierzone w OLDWORLD dokładnie; w NEWWORLD ±17 przy nachylonym podłożu). Test stawia punkty na płaskim podłożu; reguła dla nachylonych powierzchni nie jest opisana.
 

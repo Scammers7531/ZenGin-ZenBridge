@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-16 — integracja: jeden program ZenBridge
+- Nowy program `zenbridge.cmd` (`src/app/zenbridge/`, Python 3, tylko biblioteka standardowa): GUI w przeglądarce oraz ten sam interfejs poleceń po HTTP i stdio. Sam uruchamia i zamyka `zenbridge-offline` oraz Gothic II z wtyczką. Opis: [docs/APP.md](docs/APP.md).
+- Podgląd: bieżąca rewizja jest eksportowana (`export_preview`, nowe polecenie backendu offline) i wczytywana do działającej gry bez restartu. `status` mówi, czy podgląd jest aktualny.
+- Powiązanie trwałych ID z obiektami w silniku przez nowe polecenie wtyczki `vob_dump`; na Khorinis 99,7% obiektów jednoznacznie. `pick` wtyczki zwraca też klasę i pozycję trafionego VOba.
+- Naprawiony use-after-free we wtyczce: po drugim `open` w tym samym procesie `cam_own` podpinał zwolniony VOb poprzedniego świata i gra kończyła się naruszeniem pamięci.
+- Weryfikacja: `scripts/app/scenario.py` w Gothic II na kopii Khorinis, 54/54 sprawdzeń, w tym zabicie backendu offline i gry w trakcie sesji. Testy programu na atrapach i z prawdziwym backendem w CI.
+
 ### 2026-12-16 — domknięcie stabilizacji (audyt ZB-06, ZB-11, ZB-13, ZB-17, ZB-18, ZB-21, ZB-24; movery, wydajność)
 - **ZB-06:** `wp_remove` w zestawie zmian porównuje wszystkie właściwości i połączenia usuwanego waypointa ze stanem bazowym. Konflikt zachowuje punkt z krawędziami; w trybie `abort` wycofywany jest cały zestaw.
 - **ZB-17:** poprawka z `01d53d7` nie działała w silniku (ścieżka `DIR_WORLD` jest względna do katalogu gry) i wtyczka nadpisywała istniejące pliki. Naprawione, także dla `save_world_nohero`. ZB-17 i ZB-18 sprawdzone w Gothic II klientem Pythona: `scripts/native/Invoke-NativeClientTest.ps1`, 12/12.

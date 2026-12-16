@@ -3330,6 +3330,53 @@ json WorldSession::disconnect_waypoints(const std::string& a, const std::string&
 // Zapis eksperymentalny
 // ---------------------------------------------------------------------------
 
+json WorldSession::export_preview(const std::filesystem::path& output) {
+	std::error_code ec;
+	if (std::filesystem::exists(output, ec)) {
+		throw OfflineError("output_exists", "plik podglądu już istnieje; eksport nie nadpisuje plików", {{"output", output.string()}});
+	}
+	if (!source_.empty() && std::filesystem::weakly_canonical(output, ec) == std::filesystem::weakly_canonical(source_, ec)) {
+		throw OfflineError("output_is_source", "eksport podglądu nie może nadpisać pliku źródłowego");
+	}
+	if ((!unknown_classes_.empty() || !partial_classes_.empty()) && !allow_class_loss_) {
+		throw OfflineError("unknown_classes_would_be_lost", "świat zawiera dane, których ZenKit nie odczytał; podgląd pokazywałby niepełny świat",
+		                   {{"classes", unknown_classes_}, {"partial_classes", partial_classes_}});
+	}
+	auto pre = validate();
+	if (!pre["ok"].get<bool>()) throw OfflineError("invalid_world", "stan świata w pamięci nie przechodzi walidacji", pre);
+	// Te same warunki co przy zapisie bez allow_mesh_reserialization: silnik nie wczyta siatki zserializowanej ponownie.
+	const bool raw_available = !world_->raw_mesh_and_bsp.empty();
+	const bool mesh_present = raw_available || !world_->world_mesh.geometry.empty();
+	if (mesh_changed() || (mesh_present && (!raw_available || source_.empty()))) {
+		throw OfflineError("mesh_reserialization_blocked", "siatka lub BSP zostałyby zserializowane ponownie (niezgodne z silnikiem)",
+		                   {{"mesh_changed", mesh_changed()}, {"raw_available", raw_available}});
+	}
+	const auto work = std::filesystem::path(output.string() + ".zbtmp-" + unique_token());
+	struct PreserveGuard {
+		bool& flag;
+		bool previous;
+		~PreserveGuard() { flag = previous; }
+	} guard {world_->preserve_raw_mesh_and_bsp, world_->preserve_raw_mesh_and_bsp};
+	world_->preserve_raw_mesh_and_bsp = mesh_present;
+	try {
+		auto out = zenkit::Write::to(work);
+		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINSAFE);
+		std::shared_ptr<zenkit::Object> root(world_.get(), [](zenkit::Object*) {});
+		ar->write_object(root, version_);
+		ar->write_header();
+	} catch (std::exception const& e) {
+		std::filesystem::remove(work, ec);
+		throw OfflineError("write_failed", std::string("eksport podglądu nie powiódł się: ") + e.what());
+	}
+	std::filesystem::rename(work, output, ec);
+	if (ec) {
+		const auto message = ec.message();
+		std::filesystem::remove(work, ec);
+		throw OfflineError("write_failed", "nie można zatwierdzić pliku podglądu", {{"error", message}});
+	}
+	return json {{"output", output.string()}, {"bytes", std::filesystem::file_size(output, ec)}, {"verified", false}, {"in_edit", edit_active_}};
+}
+
 json WorldSession::fingerprint() const { return world_fingerprint(*world_); }
 
 json WorldSession::fingerprint_file(const std::filesystem::path& path) {

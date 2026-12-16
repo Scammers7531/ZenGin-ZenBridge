@@ -4,6 +4,10 @@
 
 > Status 2026-12-13: the task queue below is binding and follows [GOAL.en.md](../GOAL.en.md) (stages 1–5). The 2026-12-11 plan is kept as history at the end of this file. Earlier offline-backend stages 4–11 (cloud, 2026-12-12): [QUEUE_PL.md](QUEUE_PL.md) (Polish).
 
+## Integration status (2026-12-16)
+
+The integration stage ordered by the owner on 2026-12-16 (one program with a GUI and an agent interface) is done; see [APP.en.md](APP.en.md) and [PROJECT_STATUS.en.md](PROJECT_STATUS.en.md). Next stages, named by the owner as separate tasks: geometry compilation and portals, preserving unknown fields, an extended image-analysis system.
+
 ## Task queue (binding from 2026-12-13)
 
 Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GOAL.en.md](../GOAL.en.md) section 6. Each task ends with a [CHANGELOG.en.md](../CHANGELOG.en.md) entry, an update to [PROJECT_STATUS.md](PROJECT_STATUS.md) and evidence per [AGENTS.en.md](../AGENTS.en.md). After a task is finished, the agent moves on to the next one.

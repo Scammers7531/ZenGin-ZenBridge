@@ -8,7 +8,7 @@ ZenBridge is an independent project meant to let AI agents and modders inspect, 
 
 ## Project status
 
-**The offline backend (`zenbridge-offline`) works; 1.0 has not been announced.** It edits Gothic II: Night of the Raven `.ZEN` files without the game through a JSON interface for AI agents (126 commands): queries, editing with undo/redo and atomic batches, WayNet, navigation, procedural placement, VDF/MOD assets, Daedalus scripts, prefabs, simple models, change sets independent of ZEN saving, validation and repair. **World saving is experimental and off by default** — not confirmed on real worlds (see [known limitations](docs/KNOWN_LIMITATIONS.md)). The 3D view through ZenGin (native backend) is developed on separate local-agent branches and is not part of this branch.
+**The offline backend (`zenbridge-offline`) works; 1.0 has not been announced.** It edits Gothic II: Night of the Raven `.ZEN` files without the game through a JSON interface for AI agents (129 commands): queries, editing with undo/redo and atomic batches, WayNet, navigation, procedural placement, VDF/MOD assets, Daedalus scripts, prefabs, simple models, change sets independent of ZEN saving, validation and repair. **World saving is experimental and off by default** — not confirmed on real worlds (see [known limitations](docs/KNOWN_LIMITATIONS.md)). The 3D view through ZenGin (native backend) is developed on separate local-agent branches and is not part of this branch.
 
 Apart from reading and validating three Night of the Raven worlds, everything was tested **on synthetic data only** (Linux/Windows CI, ASan). Details: [docs/HANDOVER_EN.md](docs/HANDOVER_EN.md).
 
@@ -17,6 +17,14 @@ Apart from reading and validating three Night of the Raven worlds, everything wa
 - Spacer II parity matrix: [docs/SPACER_PARITY_MATRIX.en.md](docs/SPACER_PARITY_MATRIX.en.md)
 - Commands: [docs/COMMANDS_OFFLINE.md](docs/COMMANDS_OFFLINE.md) · for AI agents: [docs/AI_USAGE.md](docs/AI_USAGE.md) (Polish)
 - Known limitations: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
+
+## Quick start (the ZenBridge program)
+
+One program with a GUI and a single interface for AI agents: world editing, WayNet, undo/redo, verified saving and a 3D preview rendered by the original Gothic II engine. Checked in the game on a copy of Khorinis. Requirements and full instructions: [docs/APP.en.md](docs/APP.en.md).
+
+```powershell
+.\zenbridge.cmd
+```
 
 ## Quick start (offline backend)
 

@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>ZenBridge</title>
+<style>
+  :root { --bg:#16181b; --panel:#1f2328; --line:#343a42; --text:#dde1e6; --dim:#8b949e; --accent:#c8923a; --ok:#4f9d69; --warn:#c8923a; --bad:#c2554d; }
+  * { box-sizing: border-box; }
+  body { margin:0; height:100vh; display:grid; grid-template-rows:auto 1fr auto; background:var(--bg); color:var(--text); font:13px/1.4 system-ui, sans-serif; }
+  header, footer { display:flex; gap:8px; align-items:center; padding:6px 10px; background:var(--panel); border-bottom:1px solid var(--line); }
+  footer { border-bottom:0; border-top:1px solid var(--line); min-height:30px; }
+  main { display:grid; grid-template-columns:300px 1fr 320px; min-height:0; }
+  aside { background:var(--panel); border-right:1px solid var(--line); overflow:auto; padding:8px; min-height:0; }
+  aside.right { border-right:0; border-left:1px solid var(--line); }
+  input, select, button { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:4px; padding:4px 7px; font:inherit; }
+  input { min-width:0; }
+  button { cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--accent); }
+  button:disabled { opacity:.4; cursor:default; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#111; }
+  button.danger:hover:not(:disabled) { border-color:var(--bad); }
+  h3 { margin:16px 0 6px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); }
+  h3:first-child { margin-top:0; }
+  .row { display:flex; gap:6px; margin-bottom:6px; }
+  .row > input { flex:1; }
+  .badge { padding:2px 8px; border-radius:10px; background:var(--line); white-space:nowrap; }
+  .badge.current { background:var(--ok); color:#fff; }
+  .badge.stale { background:var(--warn); color:#111; }
+  .badge.failed, .badge.engine_down { background:var(--bad); color:#fff; }
+  .spacer { flex:1; }
+  #path { width:380px; }
+  #viewport { position:relative; display:flex; flex-direction:column; min-width:0; min-height:0; }
+  #stage { flex:1; display:flex; align-items:center; justify-content:center; min-height:0; overflow:hidden; background:#0b0c0e; }
+  #frame { max-width:100%; max-height:100%; display:none; cursor:crosshair; }
+  #placeholder { color:var(--dim); text-align:center; padding:20px; }
+  #camera { display:flex; flex-wrap:wrap; gap:5px; padding:6px; background:var(--panel); border-top:1px solid var(--line); }
+  ul.tree { list-style:none; margin:0; padding:0; }
+  ul.tree ul { list-style:none; margin:0; padding-left:14px; }
+  .node { display:flex; gap:4px; align-items:baseline; padding:1px 2px; border-radius:3px; }
+  .node:hover { background:var(--bg); }
+  .node.selected { background:var(--accent); color:#111; }
+  .node .toggle { width:16px; flex:none; text-align:center; cursor:pointer; color:var(--dim); }
+  .node .label { cursor:pointer; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:3px 8px; margin:0 0 8px; }
+  dt { color:var(--dim); } dd { margin:0; overflow-wrap:anywhere; }
+  pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:11px/1.4 ui-monospace, monospace; color:var(--dim); }
+  #message { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  #message.error { color:var(--bad); }
+  #busy { position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.55); z-index:5; }
+  body.busy #busy { display:flex; }
+  .muted { color:var(--dim); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <strong>ZenBridge</strong>
+  <input id="path" placeholder="ścieżka do świata .ZEN" value="sandbox/worlds/extracted-gothicvdfs/Worlds_Addon/_WORK/DATA/WORLDS/NEWWORLD/NEWWORLD.ZEN">
+  <button id="open" class="primary">Otwórz</button>
+  <label class="muted"><input type="checkbox" id="discard"> porzuć niezapisane</label>
+  <span class="spacer"></span>
+  <button id="undo">Cofnij</button>
+  <button id="redo">Ponów</button>
+  <input id="saveName" placeholder="nazwa zapisu" size="14">
+  <button id="save">Zapisz</button>
+  <button id="quit" class="danger">Zakończ</button>
+</header>
+<main>
+  <aside>
+    <h3>Obiekty</h3>
+    <div class="row"><input id="search" placeholder="szukaj po nazwie"><button id="searchBtn">Szukaj</button><button id="treeBtn">Drzewo</button></div>
+    <ul class="tree" id="tree"></ul>
+  </aside>
+  <section id="viewport">
+    <div id="stage">
+      <img id="frame" alt="Podgląd świata z silnika Gothic II">
+      <div id="placeholder">Otwórz świat, a potem wczytaj podgląd.</div>
+    </div>
+    <div id="camera">
+      <button id="refresh" class="primary">Odśwież podgląd</button>
+      <span class="spacer"></span>
+      <button data-move="forward">Naprzód</button>
+      <button data-move="back">Wstecz</button>
+      <button data-move="left">W lewo</button>
+      <button data-move="right">W prawo</button>
+      <button data-move="up">W górę</button>
+      <button data-move="down">W dół</button>
+      <button data-turn="left">Obrót ◀</button>
+      <button data-turn="right">Obrót ▶</button>
+      <button data-tilt="up">Patrz ▲</button>
+      <button data-tilt="down">Patrz ▼</button>
+      <select id="step" title="krok kamery"><option>100</option><option selected>300</option><option>1000</option><option>3000</option></select>
+    </div>
+    <div id="busy"><span class="badge" id="busyText">Pracuję…</span></div>
+  </section>
+  <aside class="right">
+    <h3>Zaznaczony obiekt</h3>
+    <div id="noSelection" class="muted">Kliknij obiekt na klatce albo w drzewie.</div>
+    <div id="selection" hidden>
+      <dl>
+        <dt>id</dt><dd id="selId"></dd>
+        <dt>typ</dt><dd id="selType"></dd>
+        <dt>w silniku</dt><dd id="selEngine"></dd>
+      </dl>
+      <label class="muted">nazwa</label>
+      <div class="row"><input id="selName"><button id="applyName">Zmień</button></div>
+      <label class="muted">model</label>
+      <div class="row"><input id="selVisual"><button id="applyVisual">Zmień</button></div>
+      <label class="muted">pozycja x, y, z</label>
+      <div class="row"><input id="selX" size="5"><input id="selY" size="5"><input id="selZ" size="5"></div>
+      <div class="row"><button id="applyPosition">Przesuń tutaj</button></div>
+      <label class="muted">obrót wokół osi Y (stopnie)</label>
+      <div class="row"><input id="selDegrees" value="45" size="5"><button id="applyRotation">Obróć</button></div>
+      <div class="row">
+        <button id="focus">Pokaż w podglądzie</button>
+        <button id="delete" class="danger">Usuń</button>
+        <button id="deleteConfirm" class="danger" hidden>Na pewno usuń</button>
+      </div>
+      <h3>Właściwości</h3>
+      <pre id="selProps"></pre>
+    </div>
+
+    <h3>Nowy obiekt</h3>
+    <div class="row"><input id="newType" value="zCVob" placeholder="typ"></div>
+    <div class="row"><input id="newName" placeholder="nazwa"></div>
+    <div class="row"><input id="newVisual" placeholder="model, np. NW_HARBOUR_BARREL_01.3DS"></div>
+    <div class="row"><input id="newX" size="5" placeholder="x"><input id="newY" size="5" placeholder="y"><input id="newZ" size="5" placeholder="z"></div>
+    <div class="row"><button id="newHere">Punkt patrzenia kamery</button><button id="add">Dodaj</button></div>
+
+    <h3>WayNet</h3>
+    <div class="row"><input id="wpName" placeholder="nazwa punktu"><button id="wpFind">Szukaj</button></div>
+    <ul class="tree" id="wpList"></ul>
+    <div class="row"><button id="wpAdd">Dodaj w punkcie patrzenia</button><button id="wpRemove" class="danger">Usuń</button></div>
+    <div class="row"><input id="wpOther" placeholder="drugi punkt"></div>
+    <div class="row"><button id="wpConnect">Połącz</button><button id="wpDisconnect">Rozłącz</button></div>
+    <pre id="wpInfo"></pre>
+  </aside>
+</main>
+<footer>
+  <span class="badge" id="previewBadge">podgląd: brak</span>
+  <span class="badge" id="revision">brak świata</span>
+  <span class="badge" id="dirty" hidden>niezapisane zmiany</span>
+  <span class="badge" id="backends"></span>
+  <span id="message"></span>
+</footer>
+
+<script>
+"use strict";
+const token = (new URLSearchParams(location.hash.slice(1)).get("token")) || sessionStorage.getItem("zb-token") || "";
+if (token) { sessionStorage.setItem("zb-token", token); history.replaceState(null, "", location.pathname); }
+
+const $ = id => document.getElementById(id);
+let state = null, selected = null, camera = null;
+
+const PREVIEW_LABELS = { none: "podgląd: brak", current: "podgląd: aktualny", stale: "podgląd: nieaktualny", failed: "podgląd: błąd", engine_down: "podgląd: silnik nie działa" };
+
+async function call(command, params = {}) {
+  const response = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json", "X-ZenBridge-Token": token },
+                                         body: JSON.stringify({ command, params }) });
+  if (response.status === 401) throw new Error("Brak dostępu: otwórz adres z tokenem wypisany przy uruchomieniu ZenBridge.");
+  const payload = await response.json();
+  if (!payload.ok) { const e = new Error(payload.error ? payload.error.message : "nieznany błąd"); e.code = payload.error && payload.error.code; throw e; }
+  return payload.result;
+}
+
+function say(text, isError = false) {
+  $("message").textContent = text;
+  $("message").title = text;
+  $("message").classList.toggle("error", isError);
+}
+
+async function run(label, work) {
+  document.body.classList.add("busy");
+  $("busyText").textContent = label + "…";
+  say("");
+  try { const message = await work(); if (message) say(message); }
+  catch (e) { say(e.message + (e.code ? " [" + e.code + "]" : ""), true); }
+  finally {
+    document.body.classList.remove("busy");
+    try { await refreshStatus(); } catch (e) { /* program mógł się właśnie zakończyć */ }
+  }
+}
+
+async function refreshStatus() {
+  state = await call("status");
+  camera = state.camera;
+  const p = state.preview.state;
+  $("previewBadge").textContent = PREVIEW_LABELS[p] || p;
+  $("previewBadge").className = "badge " + p;
+  const w = state.world;
+  $("revision").textContent = w ? "rewizja " + w.revision : "brak świata";
+  $("dirty").hidden = !(w && w.unsaved_changes);
+  $("backends").textContent = "offline: " + (state.backends.offline === "running" ? "działa" : "stoi") + " · silnik: " + (state.backends.engine === "running" ? "działa" : "stoi");
+  $("undo").disabled = !(w && w.can_undo);
+  $("redo").disabled = !(w && w.can_redo);
+  for (const id of ["save", "refresh", "add", "searchBtn", "treeBtn", "wpFind", "wpAdd", "wpRemove", "wpConnect", "wpDisconnect"]) $(id).disabled = !w;
+  const live = p === "current" || p === "stale";
+  for (const b of document.querySelectorAll("#camera [data-move], #camera [data-turn], #camera [data-tilt]")) b.disabled = !live || !camera;
+  $("focus").disabled = !live;
+  $("newHere").disabled = !camera;
+}
+
+// Obserwacja pracy agenta: gdy ktoś inny zmieni rewizję podglądu albo kamerę, pobierz nową klatkę.
+let shownFrame = null;
+const frameKey = () => JSON.stringify([state.preview.revision, state.camera]);
+setInterval(async () => {
+  if (document.hidden || document.body.classList.contains("busy")) return;
+  try {
+    await refreshStatus();
+    const live = state.preview.state === "current" || state.preview.state === "stale";
+    if (live && state.camera && frameKey() !== shownFrame) await grabFrame();
+  } catch (e) { /* program jest zajęty albo został zamknięty; spróbujemy przy następnym takcie */ }
+}, 2000);
+
+async function grabFrame() {
+  if (state) shownFrame = frameKey();
+  await call("screenshot", { name: "gui" });
+  const img = $("frame");
+  img.src = "/view.png?token=" + encodeURIComponent(token) + "&t=" + Date.now();
+  img.style.display = "block";
+  $("placeholder").hidden = true;
+}
+
+// ---------------------------------------------------------------- drzewo
+function nodeFor(obj) {
+  const li = document.createElement("li");
+  const row = document.createElement("div");
+  row.className = "node"; row.dataset.id = obj.id;
+  const toggle = document.createElement("span");
+  toggle.className = "toggle"; toggle.textContent = obj.children_count ? "▸" : "";
+  const label = document.createElement("span");
+  label.className = "label";
+  label.textContent = (obj.name || obj.visual || "(bez nazwy)") + "  ·  " + obj.type;
+  label.title = obj.id;
+  label.onclick = () => run("Wczytuję obiekt", () => select(obj.id));
+  row.append(toggle, label); li.append(row);
+  if (obj.children_count) {
+    let kids = null;
+    toggle.onclick = () => {
+      if (kids) { kids.hidden = !kids.hidden; toggle.textContent = kids.hidden ? "▸" : "▾"; return; }
+      run("Wczytuję drzewo", async () => {
+        const result = await call("list_children", { id: obj.id });
+        kids = document.createElement("ul");
+        for (const child of result.objects.slice(0, 500)) kids.append(nodeFor(child));
+        li.append(kids); toggle.textContent = "▾";
+        if (result.objects.length > 500) return "Pokazano 500 z " + result.objects.length + " obiektów; użyj wyszukiwania.";
+      });
+    };
+  }
+  return li;
+}
+
+async function showObjects(objects) {
+  const tree = $("tree");
+  tree.textContent = "";
+  for (const obj of objects) tree.append(nodeFor(obj));
+  markSelected();
+}
+
+function markSelected() {
+  for (const n of document.querySelectorAll("#tree .node")) n.classList.toggle("selected", n.dataset.id === selected);
+}
+
+// ------------------------------------------------------------ zaznaczenie
+async function select(id) {
+  const obj = await call("get_object", { id });
+  selected = id;
+  $("noSelection").hidden = true; $("selection").hidden = false;
+  $("selId").textContent = obj.id; $("selType").textContent = obj.type;
+  $("selName").value = obj.name || ""; $("selVisual").value = obj.visual || "";
+  [$("selX").value, $("selY").value, $("selZ").value] = obj.position.map(v => Math.round(v * 100) / 100);
+  $("selProps").textContent = JSON.stringify(obj.properties || {}, null, 2);
+  $("deleteConfirm").hidden = true; $("delete").hidden = false;
+  markSelected();
+  $("selEngine").textContent = "—";
+  if (state && (state.preview.state === "current" || state.preview.state === "stale")) {
+    const seen = await call("engine_object", { id });
+    const labels = { matched: "widoczny", ambiguous: "niejednoznaczny", unmatched: "nie znaleziono", unknown_id: "brak w podglądzie" };
+    $("selEngine").textContent = (labels[seen.status] || seen.status) + (seen.current ? "" : " (podgląd nieaktualny)");
+  }
+}
+
+function deselect() {
+  selected = null;
+  $("selection").hidden = true; $("noSelection").hidden = false;
+  markSelected();
+}
+
+function numbers(ids) {
+  const values = ids.map(id => Number($(id).value.replace(",", ".")));
+  if (values.some(v => !Number.isFinite(v)) || ids.some(id => !$(id).value.trim())) throw new Error("Podaj trzy liczby: x, y, z.");
+  return values;
+}
+
+// ---------------------------------------------------------------- kamera
+const CAMERA_STEPS = {
+  move: { forward: s => ({ forward: s }), back: s => ({ forward: -s }), right: s => ({ right: s }), left: s => ({ right: -s }), up: s => ({ up: s }), down: s => ({ up: -s }) },
+  turn: { right: () => ({ turn: 20 }), left: () => ({ turn: -20 }) },
+  tilt: { up: () => ({ tilt: 12 }), down: () => ({ tilt: -12 }) },
+};
+for (const kind of Object.keys(CAMERA_STEPS)) {
+  for (const b of document.querySelectorAll("#camera [data-" + kind + "]")) {
+    b.onclick = () => run("Ustawiam kamerę", async () => {
+      await call("move_camera", CAMERA_STEPS[kind][b.dataset[kind]](Number($("step").value)));
+      await grabFrame();
+    });
+  }
+}
+
+$("frame").onclick = event => run("Szukam obiektu", async () => {
+  const img = $("frame"), box = img.getBoundingClientRect();
+  const x = Math.floor((event.clientX - box.left) * img.naturalWidth / box.width);
+  const y = Math.floor((event.clientY - box.top) * img.naturalHeight / box.height);
+  const hit = await call("pick", { x, y });
+  if (hit.id) { await select(hit.id); return "Zaznaczono " + hit.id; }
+  if (hit.engine) return "W tym miejscu jest " + hit.engine.class + (hit.engine.name ? " " + hit.engine.name : "") + ", bez jednoznacznego identyfikatora.";
+  return "W tym miejscu nie ma obiektu.";
+});
+
+// -------------------------------------------------------------- polecenia
+$("open").onclick = () => run("Otwieram świat", async () => {
+  const opened = await call("open_world", { path: $("path").value, discard: $("discard").checked });
+  $("discard").checked = false;
+  deselect();
+  $("frame").style.display = "none"; $("placeholder").hidden = false;
+  $("placeholder").textContent = "Świat jest otwarty. Wczytaj podgląd przyciskiem „Odśwież podgląd”.";
+  await showObjects((await call("list_children")).objects);
+  return "Otwarto świat: " + opened.objects + " obiektów, " + opened.waypoints + " punktów WayNet.";
+});
+$("refresh").onclick = () => run("Wczytuję świat do silnika", async () => {
+  const result = await call("refresh_preview");
+  await grabFrame();
+  if (selected) await select(selected).catch(deselect);
+  const b = result.preview.binding;
+  return b ? "Podgląd aktualny. Powiązano " + b.matched + " obiektów z silnikiem." : "Podgląd aktualny.";
+});
+async function afterHistory() {
+  if (selected) { try { await select(selected); } catch (e) { deselect(); } }
+}
+$("undo").onclick = () => run("Cofam", async () => { await call("undo"); await afterHistory(); return "Cofnięto."; });
+$("redo").onclick = () => run("Ponawiam", async () => { await call("redo"); await afterHistory(); return "Ponowiono."; });
+$("save").onclick = () => run("Zapisuję i weryfikuję świat", async () => {
+  const saved = await call("save_world", { name: $("saveName").value.trim() });
+  return (saved.verified ? "Zapisano i zweryfikowano: " : "Zapisano: ") + saved.path;
+});
+$("quit").onclick = () => {
+  if (state && state.world && state.world.unsaved_changes && !$("discard").checked) {
+    say("Są niezapisane zmiany. Zapisz świat albo zaznacz „porzuć niezapisane” i kliknij Zakończ ponownie.", true);
+    return;
+  }
+  run("Zamykam", async () => {
+    await call("shutdown");
+    document.body.innerHTML = "<p style='padding:24px'>ZenBridge został zamknięty. Tę kartę można zamknąć.</p>";
+  });
+};
+
+$("searchBtn").onclick = () => run("Szukam", async () => {
+  const result = await call("find_objects", { name_contains: $("search").value, limit: 200 });
+  await showObjects(result.objects.map(o => ({ ...o, children_count: 0 })));
+  return "Znaleziono: " + result.total_matches;
+});
+$("search").onkeydown = e => { if (e.key === "Enter") $("searchBtn").click(); };
+$("treeBtn").onclick = () => run("Wczytuję drzewo", async () => { await showObjects((await call("list_children")).objects); });
+
+$("applyName").onclick = () => run("Zmieniam nazwę", async () => {
+  await call("set_property", { id: selected, field: "name", value: $("selName").value }); await select(selected); return "Zmieniono nazwę.";
+});
+$("applyVisual").onclick = () => run("Zmieniam model", async () => {
+  await call("set_property", { id: selected, field: "visual", value: $("selVisual").value }); await select(selected); return "Zmieniono model.";
+});
+$("applyPosition").onclick = () => run("Przesuwam", async () => {
+  await call("move_object", { id: selected, position: numbers(["selX", "selY", "selZ"]) }); await select(selected); return "Przesunięto.";
+});
+$("applyRotation").onclick = () => run("Obracam", async () => {
+  await call("rotate_object", { id: selected, axis: [0, 1, 0], degrees: Number($("selDegrees").value) }); await select(selected); return "Obrócono.";
+});
+$("focus").onclick = () => run("Ustawiam kamerę", async () => { await call("focus_object", { id: selected }); await grabFrame(); });
+$("delete").onclick = () => { $("delete").hidden = true; $("deleteConfirm").hidden = false; };
+$("deleteConfirm").onclick = () => run("Usuwam", async () => {
+  await call("delete_object", { id: selected }); deselect(); return "Usunięto. Można to cofnąć.";
+});
+
+$("newHere").onclick = () => {
+  [$("newX").value, $("newY").value, $("newZ").value] = camera.target.map(v => Math.round(v * 100) / 100);
+};
+$("add").onclick = () => run("Dodaję obiekt", async () => {
+  const params = { type: $("newType").value.trim(), name: $("newName").value.trim(), position: numbers(["newX", "newY", "newZ"]) };
+  if ($("newVisual").value.trim()) params.visual = $("newVisual").value.trim();
+  const added = await call("add_object", params);
+  await select(added.id);
+  return "Dodano " + added.id + ". Odśwież podgląd, aby zobaczyć obiekt w silniku.";
+});
+
+// ----------------------------------------------------------------- WayNet
+async function showWaypoint(name) {
+  const wp = await call("get_waypoint", { name });
+  $("wpName").value = name;
+  $("wpInfo").textContent = "pozycja: " + wp.position.map(v => Math.round(v)).join(", ") + "\npołączenia: " + (wp.neighbours.join(", ") || "brak");
+}
+$("wpFind").onclick = () => run("Szukam punktów", async () => {
+  const result = await call("list_waypoints", { name_contains: $("wpName").value, limit: 30 });
+  const list = $("wpList");
+  list.textContent = "";
+  for (const wp of result.waypoints) {
+    const li = document.createElement("li"), row = document.createElement("div"), label = document.createElement("span");
+    row.className = "node"; label.className = "label"; label.textContent = wp.name;
+    label.onclick = () => run("Wczytuję punkt", () => showWaypoint(wp.name));
+    row.append(label); li.append(row); list.append(li);
+  }
+  return "Punktów: " + result.total_matches;
+});
+$("wpAdd").onclick = () => run("Dodaję punkt", async () => {
+  if (!camera) throw new Error("Najpierw wczytaj podgląd: punkt powstaje w miejscu, na które patrzy kamera.");
+  await call("add_waypoint", { name: $("wpName").value.trim(), position: camera.target });
+  await showWaypoint($("wpName").value.trim());
+  return "Dodano punkt.";
+});
+$("wpRemove").onclick = () => run("Usuwam punkt", async () => {
+  await call("remove_waypoint", { name: $("wpName").value.trim() });
+  $("wpInfo").textContent = "";
+  return "Usunięto punkt razem z połączeniami. Można to cofnąć.";
+});
+$("wpConnect").onclick = () => run("Łączę punkty", async () => {
+  await call("connect_waypoints", { a: $("wpName").value.trim(), b: $("wpOther").value.trim() });
+  await showWaypoint($("wpName").value.trim());
+  return "Połączono.";
+});
+$("wpDisconnect").onclick = () => run("Rozłączam punkty", async () => {
+  await call("disconnect_waypoints", { a: $("wpName").value.trim(), b: $("wpOther").value.trim() });
+  await showWaypoint($("wpName").value.trim());
+  return "Rozłączono.";
+});
+
+refreshStatus().then(() => {
+  if (state.world) call("list_children").then(r => showObjects(r.objects));
+  if (state.preview.state === "current" || state.preview.state === "stale") grabFrame();
+}).catch(e => say(e.message, true));
+</script>
+</body>
+</html>

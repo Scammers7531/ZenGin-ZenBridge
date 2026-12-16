@@ -124,6 +124,12 @@ Właściwości klasy obiektu (nazwa, typ, wartość) edytowalne przez set_proper
 - `session`* (string): Identyfikator sesji
 - `id`* (string): Identyfikator obiektu
 
+## `bsp_summary`
+
+Drzewo BSP swiata: wezly, liscie i sektory (nazwa, wezly, portale).
+
+- `session`* (string): Identyfikator sesji
+
 ## `list_materials`
 
 Materiały świata (z siatki geometrii).
@@ -557,6 +563,15 @@ Czy w prostopadłościanie jest miejsce: podłoże, kolidujące VOby i wielokąt
 - `center`* (vec3 [x,y,z]): Środek
 - `half_extents`* (vec3 [x,y,z]): Połowy rozmiarów
 
+## `model_preview`
+
+Podgląd modelu PRZED umieszczeniem (tylko odczyt, nic nie zapisuje): bbox zasobu MRM po obrocie i przesunięciu, brakujące tekstury, kolizje z VObami i wielokątami oraz podłoże w sesji. ready=true tylko gdy nic nie koliduje i wszystkie tekstury są dostępne.
+
+- `session`* (string): Identyfikator sesji
+- `visual`* (string): Nazwa wizualizacji, np. NW_CITY_TABLE_PEASANT_01.3DS
+- `position`* (vec3 [x,y,z]): Pozycja obiektu
+- `rotation` (mat9 [9 liczb, macierz 3x3 wierszami]): Macierz obrotu 3x3 jak w get_object (domyślnie jednostkowa)
+
 ## `place_on_ground` [E]
 
 Opuszcza obiekt na geometrię pod nim.
@@ -972,21 +987,22 @@ Usuwa obiekt (i jego poddrzewo, gdy recursive=true).
 
 ## `duplicate_object` [E]
 
-Duplikuje obiekt wraz z poddrzewem w tym samym rodzicu, z przesunięciem.
+Duplikuje obiekt wraz z poddrzewem w tym samym rodzicu, z przesunięciem. Domyślnie nazwy kopii są takie jak źródła (dotychczasowe zachowanie).
 
 - `session`* (string): Identyfikator sesji
 - `id`* (string): Identyfikator obiektu
 - `offset` (vec3 [x,y,z]): Przesunięcie kopii (domyślnie [0,0,0])
-- `name_mode` (string, domyślnie `keep`): sposób nadawania nazw kopiom poddrzewa:
-  - `keep` — nazwy bez zmian (zachowanie dotychczasowe; kopia ma tę samą nazwę co źródło, więc może powstać konflikt z `find_vobs` po nazwie),
-  - `unique` — `NAZWA_1`, `NAZWA_2`, ... (najmniejszy wolny numer; nazwy zajęte w świecie są pomijane),
-  - `prefix` — `name_prefix` + stara nazwa; wymaga `name_prefix`; konflikt z istniejącą nazwą zwraca `name_conflict` przed jakąkolwiek zmianą,
-  - `map` — jawne mapowanie `name_map` (stara nazwa → nowa nazwa) dla obiektów poddrzewa; obiekty nieobjęte mapą dostają nazwę `unique`; konflikt → `name_conflict`.
-- `name_prefix` (string): prefiks dla `name_mode: prefix`
-- `name_map` (obiekt): mapowanie stara→nowa nazwa dla `name_mode: map` (wartości muszą być tekstem)
-- `remap_references` (bool, domyślnie `false`): przy `true` pola tekstowe (np. `target` wyzwalacza) skopiowanych obiektów, których wartość jest nazwą obiektu z poddrzewa, zostają przepisane na nową nazwę kopii. Oryginały pozostają nietknięte. Odpowiedź zawiera `renamed` (lista `{old,new}`) i `remapped_references` (lista `{name,property,from,to}`).
+- `name_mode` (string): keep (domyślnie: nazwy bez zmian) | unique (nazwa_1, nazwa_2...) | prefix (name_prefix + nazwa) | map (name_map; niemapowane -> unique)
+- `name_prefix` (string): Prefiks nazw dla name_mode=prefix
+- `name_map` (object): Mapa stara nazwa -> nowa dla name_mode=map
+- `remap_references` (boolean): Czy odwołania tekstowe między wezlami kopii (np. target) wskazują nowe nazwy (domyślnie false)
 
-Odpowiedź zawiera `name_mode`. Wywołania bez nowych opcji zachowują się jak dotąd.
+## `export_preview`
+
+Szybki eksport bieżącego stanu świata (także w trakcie sesji edycji) do NOWEGO pliku dla podglądu w silniku. Bez weryfikacji i bez tabeli ID; to nie jest zapis świata.
+
+- `session`* (string): Identyfikator sesji
+- `output`* (string): Nowa ścieżka pliku .ZEN podglądu
 
 ## `save_experimental` [X]
 
@@ -996,8 +1012,10 @@ EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osob
 - `output`* (string): Nowa ścieżka pliku .ZEN
 - `enabled`* (boolean): Musi być true, aby zapis został wykonany
 - `backup_dir` (string): Katalog kopii zapasowej pliku źródłowego (kopia obowiązkowa; domyślnie zenbridge_backups obok pliku wynikowego)
-- `format` (string): binary (domyślnie) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)
+- `format` (string): binsafe (domyślnie; BIN_SAFE jak oryginalne światy; wartości zastane zachowane), binary (format BINARY ZenKit; bez nagłówka BIN_SAFE) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)
 - `allow_class_loss` (boolean): Zezwól na zapis mimo pominiętych nieznanych klas obiektów (utrata danych; domyślnie false)
+- `keep_failed` (boolean): Przy niezgodnym odczycie zachowaj plik jako <output>.verification_failed do diagnozy (domyślnie false; błąd zawiera differences_by_field i listę różnic z typem/nazwą obiektu)
+- `allow_mesh_reserialization` (boolean): Zgoda na ponowną serializację zmienionej albo ponownie serializowanej siatki/BSP (niezgodne z silnikiem). Świat bez MeshAndBsp (np. zapis nieskompilowany przez silnik) i świat z niezmienioną siatką zapisują się bez zgody; domyślnie false
 
 ## `script_load`
 
@@ -1061,18 +1079,3 @@ Porównuje dwa światy (tylko odczyt): typy, nazwy, pozycje, WayNet, geometria.
 
 - `path_a`* (string): Pierwszy plik .ZEN
 - `path_b`* (string): Drugi plik .ZEN
-
-## `bsp_summary`
-
-Drzewo BSP świata: węzły, liście i sektory (nazwa, węzły, portale).
-
-- `session`* (string): Identyfikator sesji
-
-## `model_preview`
-
-Podgląd modelu PRZED umieszczeniem (tylko odczyt, nic nie zapisuje): bbox zasobu MRM po obrocie i przesunięciu, brakujące tekstury, kolizje z VObami i wielokątami oraz podłoże w sesji. ready=true tylko gdy nic nie koliduje i wszystkie tekstury są dostępne.
-
-- `session`* (string): Identyfikator sesji
-- `visual`* (string): Nazwa wizualizacji, np. NW_CITY_TABLE_PEASANT_01.3DS
-- `position`* (vec3): Pozycja obiektu
-- `rotation` (mat3): Macierz obrotu 3x3 jak w get_object (domyślnie jednostkowa)

@@ -6,6 +6,12 @@
 
 Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running engine or real data, with procedure), **static check** (code, build, validator), **hypothesis**.
 
+## State as of 2026-12-16 (integration stage)
+
+- **Confirmed:** ZenBridge runs as one program ([APP.en.md](APP.en.md)). The full agent scenario in Gothic II on a copy of Khorinis (open, preview, object and WayNet editing, undo/redo, save, reopen, backend and engine crash, shutdown) passes: `scripts/app/scenario.py`, 54/54. The GUI was checked by hand in a browser, including selecting an object by clicking the frame.
+- **Static check:** program tests with fake backends (`tests/app/`) and with the real backend on a synthetic world.
+- **Open for later stages:** geometry compilation and portals, preserving unknown fields, image analysis for agents, refreshing the preview without reloading the whole world.
+
 ## State as of 2026-12-16 (foundation stabilization)
 
 - **Confirmed:** five consecutive edit–save–reopen cycles in Gothic II, 19/19 each (NEWWORLD ×3, OLDWORLD, ADDONWORLD, on copies); offline acceptance 3/3 on the original worlds; in the engine also undo/redo (`zCVob`, `zCMover`), a prefab, a reparent and the plugin's `save_world` (ZB-17, ZB-18).

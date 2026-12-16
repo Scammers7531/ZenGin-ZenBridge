@@ -283,19 +283,24 @@ static bool ComputeCamPose(oCWorld* world, zCVob* target, float az, float el, fl
 // Raport trafienia zCWorld (traceRayReport) jako fragment JSON: trafienie, VOb, punkt, normalna, odleglosc.
 std::string HitReportJson(oCWorld* world, const zVEC3& origin) {
   const zTTraceRayReport& rep = world->traceRayReport;
-  std::string vobName;
+  std::string vobName, vobClass;
+  float vx = 0, vy = 0, vz = 0;
   if (rep.foundVob) {
     const char* nm = rep.foundVob->GetObjectName().ToChar();
     if (nm) vobName = nm;
+    zCClassDef* def = rep.foundVob->_GetClassDef();
+    if (def && def->className.ToChar()) vobClass = def->className.ToChar();
+    rep.foundVob->GetPositionWorld(vx, vy, vz);
   }
   const zVEC3& hp = rep.foundIntersection;
   const zVEC3& hn = rep.foundPolyNormal;
   const float dx = hp[0] - origin[0], dy = hp[1] - origin[1], dz = hp[2] - origin[2];
-  char buf[512];
+  char buf[768];
   std::snprintf(buf, sizeof(buf),
-                "\"hit\":%s,\"vob\":\"%s\",\"point\":[%.4f,%.4f,%.4f],\"normal\":[%.4f,%.4f,%.4f],\"distance\":%.4f",
-                rep.foundHit ? "true" : "false", vobName.c_str(), hp[0], hp[1], hp[2], hn[0], hn[1], hn[2],
-                std::sqrt(dx * dx + dy * dy + dz * dz));
+                "\"hit\":%s,\"vob\":\"%s\",\"vob_class\":\"%s\",\"vob_pos\":[%.3f,%.3f,%.3f],"
+                "\"point\":[%.4f,%.4f,%.4f],\"normal\":[%.4f,%.4f,%.4f],\"distance\":%.4f",
+                rep.foundHit ? "true" : "false", vobName.c_str(), vobClass.c_str(), vx, vy, vz,
+                hp[0], hp[1], hp[2], hn[0], hn[1], hn[2], std::sqrt(dx * dx + dy * dy + dz * dz));
   return buf;
 }
 
@@ -396,6 +401,11 @@ void ProcessCommandOnEngineThread() {
       wsprintfA(resp, "{\"ok\":false,\"command\":\"open\",\"error\":\"no_game_session\"}");
     } else {
       g_inCommand = true;
+      // LoadGame zwalnia VObe poprzedniego swiata, a nowy swiat moze dostac ten sam adres. Wskazniki na stare VObe
+      // musza zniknac przed wczytaniem, inaczej cam_own podpina zwolniony obiekt (c0000005 przy drugim open).
+      g_ownCamVob = nullptr;
+      g_ownCamWorld = nullptr;
+      g_addedVob = nullptr;
       zoptions->ChangeDir(DIR_WORLD);
       AppendLog("zenbridge-native: open ChangeDir(DIR_WORLD) returned");
       zSTRING worldFile(name.c_str());
@@ -1926,6 +1936,47 @@ void ProcessCommandOnEngineThread() {
       }
       if (out) std::fclose(out);
       wsprintfA(resp, "{\"ok\":true,\"command\":\"list_vobs\",\"total\":%d,\"file\":\"System\\\\zenbridge-vobs.txt\"}", total);
+    }
+  } else if (cmd == "vob_dump") {
+    // vob_dump: tylko odczyt. Wszystkie VObe swiata do System\zenbridge-vobdump.tsv, po jednym w wierszu:
+    // klasa, nazwa, wizualizacja, x, y, z, wektor right, wektor up. Sluzy do powiazania ID backendu offline z silnikiem.
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    std::FILE* out = world ? std::fopen(PluginFolderFile("zenbridge-vobdump.tsv").c_str(), "wb") : nullptr;
+    if (!world) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_dump\",\"error\":\"no_world\"}");
+    } else if (!out) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"vob_dump\",\"error\":\"file_open_failed\"}");
+    } else {
+      auto field = [](const char* text) {
+        std::string s = text ? text : "";
+        for (char& c : s) if (static_cast<unsigned char>(c) < 0x20) c = ' ';
+        return s;
+      };
+      int total = 0;
+      std::vector<zCTree<zCVob>*> stack;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      while (!stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n; n = n->next) {
+          if (n->firstChild) stack.push_back(n->firstChild);
+          zCVob* vob = n->data;
+          if (!vob) continue;
+          ++total;
+          float px = 0, py = 0, pz = 0;
+          vob->GetPositionWorld(px, py, pz);
+          zVEC3 r = vob->GetRightVectorWorld(), u = vob->GetUpVectorWorld();
+          zCClassDef* def = vob->_GetClassDef();
+          std::string cls = field(def ? def->className.ToChar() : "");
+          std::string name = field(vob->GetObjectName().ToChar());
+          std::string visual;
+          if (zCVisual* vis = vob->GetVisual()) visual = field(vis->GetVisualName().ToChar());
+          std::fprintf(out, "%s\t%s\t%s\t%.3f\t%.3f\t%.3f\t%.5f\t%.5f\t%.5f\t%.5f\t%.5f\t%.5f\n",
+                       cls.c_str(), name.c_str(), visual.c_str(), px, py, pz, r[0], r[1], r[2], u[0], u[1], u[2]);
+        }
+      }
+      std::fclose(out);
+      wsprintfA(resp, "{\"ok\":true,\"command\":\"vob_dump\",\"total\":%d,\"file\":\"System\\\\zenbridge-vobdump.tsv\"}", total);
     }
   } else if (cmd == "screen_views" || cmd == "screen_clear") {
     // screen_views: list the children of the screen view (zCView::childs, intrusive list via next)

@@ -1270,6 +1270,10 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).duplicate_object(p.str("id"), p.vec3("offset", {0.0f, 0.0f, 0.0f}), options);
 	    });
 
+	add("export_preview", "Szybki eksport bieżącego stanu świata (także w trakcie sesji edycji) do NOWEGO pliku dla podglądu w silniku. Bez weryfikacji i bez tabeli ID; to nie jest zapis świata.",
+	    {req("session", S, "Identyfikator sesji"), req("output", S, "Nowa ścieżka pliku .ZEN podglądu")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).export_preview(p.str("output")); });
+
 	add("save_experimental", "EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osobnym procesie). Domyślnie wyłączony; wymaga enabled=true.",
 	    {req("session", S, "Identyfikator sesji"), req("output", S, "Nowa ścieżka pliku .ZEN"),
 	     req("enabled", B, "Musi być true, aby zapis został wykonany"),
@@ -1755,7 +1759,7 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 		// Wsad atomowy obejmuje wyłącznie zmiany w jednej sesji. Polecenia, które zamykają sesję, otwierają nowe,
 		// zapisują na dysk lub zmieniają stan poza sesją, nie dają się cofnąć, więc odrzucamy cały wsad przed wykonaniem.
 		static const std::set<std::string> kNotUndoable = {"close_world", "open_world", "asset_mount", "asset_mount_game", "asset_extract", "asset_export",
-		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "export_region_prefab", "export_mesh_obj", "import_obj_model", "generate_model", "changeset_create", "save_experimental",
+		                                                   "asset_create_archive", "asset_thumbnail", "export_prefab", "export_region_prefab", "export_mesh_obj", "import_obj_model", "generate_model", "changeset_create", "save_experimental", "export_preview",
 			                                                   // ZB-03: zapisy plikow poza sesja (tryb bez zapisu nie moze ich wykonac)
 			                                                   "light_presets_export", "waynet_export",
 		                                                   // sterowanie historią i sesją edycji: wsad atomowy sam nią zarządza
