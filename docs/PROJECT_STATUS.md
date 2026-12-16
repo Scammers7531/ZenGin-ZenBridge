@@ -5,6 +5,8 @@
 ## Stan na 2026-12-16 (etap geometrii i kompilacji, gałąź robocza)
 
 - **Potwierdzone w grze** (`scripts/app/scenario_geometry.py`): agent przez API modyfikuje geometrię poziomu, kompiluje siatkę, BSP, portale i oświetlenie, zapisuje wynik i otwiera go ponownie w oryginalnym Gothic II — na kopii OLDWORLD, na domu zbudowanym od zera i na świecie nieskompilowanym. Zakres i granice: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+- **Potwierdzone w grze (2026-12-17):** każda operacja edycji (materiał, UV, przesuwanie, OBJ, usuwanie), właściwości materiałów przez rekompilację i zapis, `GHOSTOCCLUDER` w renderingu. Wspólny przebieg pięciu części bez OLDWORLD: 76/76.
+- **Niesprawdzone:** rekompilacja NEWWORLD (wstrzymana: za mało miejsca na dysku); część OLDWORLD scenariusza nie była powtarzana po zmianie wtyczki z 2026-12-17.
 - **Test statyczny:** testy geometrii źródłowej w `tests/app/`, regresja łatki ZenKit 0016 w `tests/offline/`.
 - **Otwarte na kolejne etapy:** zachowanie nieznanych klas i pól, dystrybucja, niezależny test modderski innym agentem.
 

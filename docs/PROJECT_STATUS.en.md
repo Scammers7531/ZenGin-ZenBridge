@@ -9,6 +9,8 @@ Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running e
 ## State as of 2026-12-16 (geometry and compilation stage, working branch)
 
 - **Confirmed in the game** (`scripts/app/scenario_geometry.py`): through the API an agent modifies level geometry, compiles the mesh, BSP, portals and lighting, saves the result and reopens it in the original Gothic II — on a copy of OLDWORLD, on a house built from scratch and on an uncompiled world. Scope and limits: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) (Polish).
+- **Confirmed in the game (2026-12-17):** every edit operation (material, UV, moving, OBJ, removal), material properties through recompilation and saving, `GHOSTOCCLUDER` in rendering. A combined run of five parts without OLDWORLD: 76/76.
+- **Not checked:** recompiling NEWWORLD (on hold: not enough disk space); the OLDWORLD part of the scenario has not been rerun since the plugin change of 2026-12-17.
 - **Static check:** source-geometry tests in `tests/app/`, a regression test for ZenKit patch 0016 in `tests/offline/`.
 - **Open for later stages:** preserving unknown classes and fields, distribution, an independent modding test by another agent.
 
