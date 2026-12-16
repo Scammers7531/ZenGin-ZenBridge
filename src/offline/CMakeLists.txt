@@ -16,6 +16,8 @@ add_library(zenbridge_offline
   script_catalog.cc
   world_session.hh
   world_session.cc
+  sha256.hh
+  sha256.cc
   world_navigation.cc
   world_changeset.cc
   model_import.cc

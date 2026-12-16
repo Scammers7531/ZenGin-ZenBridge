@@ -337,7 +337,8 @@ private:
 	void index_subtree(const std::shared_ptr<zenkit::VirtualObject>& obj, const zenkit::VirtualObject* parent);
 	void unindex_subtree(const zenkit::VirtualObject* obj);
 	void assign_ids_from_scratch();
-	nlohmann::json apply_id_table(const nlohmann::json& table);
+	/// ZB-15: world_sha256 = SHA-256 pliku, z ktorego czytamy; tabela z tym samym skrótem daje dopasowanie strukturalne.
+	nlohmann::json apply_id_table(const nlohmann::json& table, const std::string& world_sha256 = {});
 	nlohmann::json id_report_;
 	[[nodiscard]] const zenkit::VirtualObject& object(const std::string& id) const;
 	[[nodiscard]] std::shared_ptr<zenkit::VirtualObject> shared_object(const std::string& id) const;
@@ -433,6 +434,8 @@ private:
 	};
 	std::vector<Op> ops_;
 	size_t cursor_ = 0;
+	/// ZB-22: licznik ID z chwili zaznaczenia historii (history_mark); rollback_to przywraca go.
+	mutable std::map<size_t, uint64_t> next_id_at_mark_;
 	unsigned group_counter_ = 0;
 	unsigned active_group_ = 0;
 	std::map<std::string, std::vector<std::string>> selections_;

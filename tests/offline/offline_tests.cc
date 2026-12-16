@@ -5,6 +5,7 @@
 #include "offline/command_api.hh"
 #include "offline/fingerprint.hh"
 #include "offline/process.hh"
+#include "offline/sha256.hh"
 #include "offline/vob_types.hh"
 #include "offline/world_session.hh"
 
@@ -4768,6 +4769,9 @@ TEST_CASE("ZB-29: without vn, a corner shared by two perpendicular faces keeps t
 
 TEST_CASE("ZB-27: an object keeps the version identifier it was read with, and the uninterpreted bit of dataRaw survives a save") {
 	// Zapis zapisuje wersje obiektu z pliku (nie wartosc domyslna) i bity bit1 dataRaw, ktorych ZenKit nie interpretuje.
+	struct PackDefaultRestore {
+		~PackDefaultRestore() { zenkit::VirtualObject::enable_packed_save(true); }  // domyslna wartosc ZenKit
+	} pack_default_restore;
 	zenkit::VirtualObject::enable_packed_save(true);
 	zenkit::VirtualObject vob;
 	vob.vob_name = "ZB27";
@@ -4789,7 +4793,7 @@ TEST_CASE("ZB-27: an object keeps the version identifier it was read with, and t
 	// Bit 15 przetrwal. Pozostale bity sa wyliczane z pol (np. bit 1 = niepusta nazwa VOb), wiec ich nie porownujemy.
 	CHECK((back->source_flags & 0x8000) == 0x8000);
 	CHECK(back->vob_name == "ZB27");
-	zenkit::VirtualObject::enable_packed_save(false);
+	zenkit::VirtualObject::enable_packed_save(true);  // domyslna wartosc ZenKit
 }
 
 TEST_CASE("ZB-30: backend_info lists exactly the commands the registry marks as experimental") {
@@ -4859,4 +4863,72 @@ TEST_CASE("ZB-10: a journal of an edit session replays as a whole; after an undo
 	REQUIRE(api.execute({{"command", "undo"}, {"params", {{"session", sid}}}})["ok"] == true);
 	auto after = api.execute({{"command", "journal"}, {"params", {{"session", sid}}}});
 	CHECK(after["result"]["replayable"] == false);
+}
+
+TEST_CASE("ZB-15: SHA-256 matches the standard test vectors") {
+	CHECK(zenbridge::offline::sha256_hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+	CHECK(zenbridge::offline::sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+	CHECK(zenbridge::offline::sha256_hex(std::string(1000000, 'a')) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+	auto f = temp_dir() / "zb15_sha.bin";
+	{
+		std::ofstream o(f, std::ios::binary);
+		o << "abc";
+	}
+	CHECK(zenbridge::offline::sha256_file_hex(f) == zenbridge::offline::sha256_hex("abc"));
+}
+
+TEST_CASE("ZB-15: identifiers survive a rename, a move and a save; a reopened unchanged world keeps them by structure") {
+	auto src = make_fixture("zb15_src.zen");
+	auto s = WorldSession::open("zb15_src", src);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	const std::string chest = id_by_name(*s, "CHEST");
+	const std::string flag = id_by_name(*s, "FLAG");
+	REQUIRE(!chest.empty());
+
+	// Zmiana nazwy i pozycji nie zmienia identyfikatora (zmiany wymagaja sesji edycji).
+	s->begin_edit();
+	s->rename_object(chest, "CHEST_RENAMED", false);
+	s->move_object(chest, {50, 0, 0}, false);
+	CHECK(id_by_name(*s, "CHEST_RENAMED") == chest);
+
+	s->commit_edit();
+	auto out = temp_dir() / "zb15_out.zen";
+	fs::remove(out);
+	s->save_experimental(out, {}, false, false, true, false);
+	auto back = WorldSession::open("zb15_out", out);
+	CHECK(back->id_report()["mode"] == "structural");
+	CHECK(back->id_report()["matched"] == back->id_report()["file_entries"]);
+	CHECK(id_by_name(*back, "CHEST_RENAMED") == chest);
+	CHECK(id_by_name(*back, "FLAG") == flag);
+}
+
+TEST_CASE("ZB-15: a table made for another revision of the file matches by criteria and never guesses") {
+	auto src = make_fixture("zb15_multi_src.zen");
+	auto s = WorldSession::open("zb15_multi_src", src);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	const std::string chest = id_by_name(*s, "CHEST");
+	const std::string flag = id_by_name(*s, "FLAG");
+	auto out = temp_dir() / "zb15_multi_out.zen";
+	fs::remove(out);
+	s->save_experimental(out, {}, false, false, true, false);
+	// Tabela od innej rewizji: skrot nie pasuje, wiec dopasowanie idzie po nazwie, typie i pozycji.
+	rewrite_id_table(out, [](json& t) { t["world_sha256"] = std::string(64, '0'); });
+	auto back = WorldSession::open("zb15_multi_out", out);
+	CHECK(back->id_report()["mode"] == "multi_criteria");
+	CHECK(back->id_report()["matched"] == back->id_report()["file_entries"]);
+	CHECK(id_by_name(*back, "CHEST") == chest);
+	CHECK(id_by_name(*back, "FLAG") == flag);
+	CHECK(back->id_report()["structure_mismatch"].empty());
+}
+
+TEST_CASE("ZB-22: a rolled-back batch gives its identifiers out again, so the next add gets the same identifier") {
+	auto s = WorldSession::open("zb22", make_fixture("zb22_src.zen"));
+	s->begin_edit();
+	auto mark = s->history_mark();
+	auto first = s->add_object("zCVob", "TRIAL", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt);
+	const std::string trial_id = first["id"].get<std::string>();
+	s->rollback_to(mark);
+	CHECK(s->summary()["vob_count"] == 5);
+	auto second = s->add_object("zCVob", "TRIAL", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt);
+	CHECK(second["id"].get<std::string>() == trial_id);
 }

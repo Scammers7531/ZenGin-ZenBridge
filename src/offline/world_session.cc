@@ -6,6 +6,7 @@
 #include "offline/class_properties.hh"
 #include "offline/fingerprint.hh"
 #include "offline/process.hh"
+#include "offline/sha256.hh"
 #include "offline/vob_types.hh"
 #include "offline/waynet_analysis.hh"
 
@@ -465,7 +466,7 @@ std::unique_ptr<WorldSession> WorldSession::open(std::string session_id, const s
 						}
 					}
 				}
-				s->id_report_ = s->apply_id_table(t);
+				s->id_report_ = s->apply_id_table(t, sha256_file_hex(path));
 		} catch (std::exception const& e) {
 			s->id_report_ = json {{"error", "unreadable"}, {"detail", e.what()}};
 		}
@@ -511,18 +512,36 @@ std::filesystem::path WorldSession::id_table_path(const std::filesystem::path& w
 }
 
 json WorldSession::id_table() const {
+	// ZB-15: sciezka strukturalna kazdego obiektu (pozycje dzieci od korzenia): tozsamosc dla tej samej rewizji pliku.
+	std::unordered_map<const VirtualObject*, std::string> path_of;
+	std::function<void(const VirtualObject&, const std::string&)> rec = [&](const VirtualObject& o, const std::string& path) {
+		path_of[&o] = path;
+		size_t k = 0;
+		for (auto const& c : o.children) {
+			if (c) rec(*c, path + "." + std::to_string(k));
+			++k;
+		}
+	};
+	size_t r = 0;
+	for (auto const& root : world_->world_vobs) {
+		if (root) rec(*root, std::to_string(r));
+		++r;
+	}
 	json entries = json::array();
 	for (auto const& [id, sp] : by_id_) {
 		(void)id;
-		entries.push_back(vob_json(*sp, false));
+		json e = vob_json(*sp, false);
+		auto it = path_of.find(sp.get());
+		e["path"] = it == path_of.end() ? json(nullptr) : json(it->second);
+		entries.push_back(std::move(e));
 	}
-	return json {{"format", "zenbridge-ids"}, {"version", 1}, {"entries", entries}};
+	return json {{"format", "zenbridge-ids"}, {"version", 2}, {"entries", entries}};
 }
 
-json WorldSession::apply_id_table(const json& table) {
-	json report = {{"file_entries", 0}, {"matched", 0}, {"matched_by_name_only", json::array()},
-	               {"ambiguous", json::array()}, {"unmatched", json::array()}, {"duplicate_ids", json::array()},
-	               {"cycles", json::array()}};
+json WorldSession::apply_id_table(const json& table, const std::string& world_sha256) {
+	json report = {{"file_entries", 0}, {"mode", "multi_criteria"}, {"matched", 0}, {"matched_by_path", 0},
+	               {"matched_by_name_only", json::array()}, {"ambiguous", json::array()}, {"unmatched", json::array()},
+	               {"duplicate_ids", json::array()}, {"cycles", json::array()}, {"structure_mismatch", json::array()}};
 	if (!table.is_object() || !table.contains("entries") || !table["entries"].is_array()) {
 		report["error"] = "bad_format";
 		return report;
@@ -535,12 +554,31 @@ json WorldSession::apply_id_table(const json& table) {
 		std::string name;
 		std::string type;
 		json pos;
+		std::string path;  // ZB-15: sciezka strukturalna (indeksy pozycji dzieci od korzenia), np. "0.2.1"
 	};
 	std::vector<Live> live;
 	live.reserve(by_id_.size());
 	for (auto const& [oldid, sp] : by_id_) {
 		(void)oldid;
-		live.push_back({sp, std::string(sp->vob_name), std::string(vob_type_name(vob_type_of(*sp))), vec_json(sp->position)});
+		live.push_back({sp, std::string(sp->vob_name), std::string(vob_type_name(vob_type_of(*sp))), vec_json(sp->position), {}});
+	}
+	std::unordered_map<const VirtualObject*, size_t> index_of;
+	for (size_t i = 0; i < live.size(); ++i) index_of[live[i].sp.get()] = i;
+	{
+		std::function<void(const VirtualObject&, const std::string&)> rec =
+		    [&](const VirtualObject& o, const std::string& path) {
+			    if (auto it = index_of.find(&o); it != index_of.end()) live[it->second].path = path;
+			    size_t k = 0;
+			    for (auto const& c : o.children) {
+				    if (c) rec(*c, path + "." + std::to_string(k));
+				    ++k;
+			    }
+		    };
+		size_t r = 0;
+		for (auto const& root : world_->world_vobs) {
+			if (root) rec(*root, std::to_string(r));
+			++r;
+		}
 	}
 
 	auto num_of = [](const std::string& id) -> uint64_t {
@@ -559,8 +597,6 @@ json WorldSession::apply_id_table(const json& table) {
 	};
 
 	// Rodzic kazdego zywego obiektu (indeks w live) i glebokosc wpisu tabeli: rodzice przed dziecmi.
-	std::unordered_map<const VirtualObject*, size_t> index_of;
-	for (size_t i = 0; i < live.size(); ++i) index_of[live[i].sp.get()] = i;
 	std::vector<int> parent_idx(live.size(), -1);
 	for (size_t i = 0; i < live.size(); ++i) {
 		auto pit = parent_of_.find(live[i].sp.get());
@@ -570,7 +606,7 @@ json WorldSession::apply_id_table(const json& table) {
 	}
 	// ZB-28: powtorzone identyfikatory i cykle w rodzicach wykrywane PRZED dopasowaniem. Kazdy taki wpis jest
 	// konfliktowy: raportowany (duplicate_ids / cycles) i nie dopasowywany, wiec nie zajmuje ID ani nie nadpisuje
-	// innego wpisu w mapie rodzicow (wczesniej drugi wpis z tym samym ID zastepowal rodzica pierwszego).
+	// innego wpisu w mapie rodzicow.
 	std::map<std::string, size_t> id_count;
 	for (auto const& e : entries) ++id_count[e.value("id", std::string())];
 	std::set<std::string> duplicated;
@@ -620,6 +656,11 @@ json WorldSession::apply_id_table(const json& table) {
 		return depth_of(a->value("id", std::string())) < depth_of(b->value("id", std::string()));
 	});
 
+	// ZB-15: tabela jest powiazana z rewizja pliku (SHA-256). Dla tej samej rewizji tozsamosc wynika z pozycji
+	// strukturalnej w hierarchii (bez zgadywania). Dla zmienionego pliku dopasowanie wielokryterialne.
+	const bool structural = !world_sha256.empty() && table.value("world_sha256", std::string()) == world_sha256;
+	report["mode"] = structural ? "structural" : "multi_criteria";
+
 	std::vector<char> claimed(live.size(), 0);
 	std::vector<std::string> assigned(live.size());
 	std::set<std::string> used_ids;
@@ -627,6 +668,16 @@ json WorldSession::apply_id_table(const json& table) {
 	auto claim = [&](size_t i, const std::string& tid) {
 		claimed[i] = 1; assigned[i] = tid; used_ids.insert(tid); resolved.insert(tid);
 	};
+	std::unordered_map<std::string, size_t> path_index;
+	std::map<std::pair<std::string, std::string>, std::vector<size_t>> by_name_type;
+	if (structural) {
+		for (size_t i = 0; i < live.size(); ++i) {
+			if (!live[i].path.empty()) path_index.emplace(live[i].path, i);
+		}
+	} else {
+		for (size_t i = 0; i < live.size(); ++i) by_name_type[{live[i].name, live[i].type}].push_back(i);
+	}
+	size_t matched_by_path = 0;
 	for (const json* ep : ordered) {
 		const json& e = *ep;
 		const std::string tid = e.value("id", std::string());
@@ -645,6 +696,28 @@ json WorldSession::apply_id_table(const json& table) {
 			report["cycles"].push_back({{"id", tid}, {"name", name}});
 			continue;
 		}
+		if (structural) {
+			const std::string path = e.value("path", std::string());
+			auto it = path.empty() ? path_index.end() : path_index.find(path);
+			if (it == path_index.end()) {
+				report["unmatched"].push_back({{"id", tid}, {"name", name}, {"reason", "no_object_at_path"}});
+				continue;
+			}
+			const size_t i = it->second;
+			if (claimed[i]) {
+				report["duplicate_ids"].push_back({{"id", tid}, {"name", name}});
+				continue;
+			}
+			if (live[i].name != name || live[i].type != type) {
+				// Ta sama rewizja pliku, a pod sciezka lezy inny obiekt: nie przypisujemy ID, tylko zglaszamy.
+				report["structure_mismatch"].push_back({{"id", tid}, {"name", name}, {"found_name", live[i].name},
+				                                        {"found_type", live[i].type}});
+				continue;
+			}
+			claim(i, tid);
+			++matched_by_path;
+			continue;
+		}
 		// Rodzic: korzen musi byc korzeniem. Gdy rodzic w tabeli zostal juz jednoznacznie dopasowany,
 		// obiekt musi lezec pod nim. Gdy rodzic nie jest rozstrzygniety, warunku rodzica nie stosujemy
 		// (nierozstrzygniety rodzic nie moze odcinac calego poddrzewa); nadal obowiazuje jednoznacznosc.
@@ -658,10 +731,12 @@ json WorldSession::apply_id_table(const json& table) {
 		};
 		std::vector<size_t> exact;
 		std::vector<size_t> byname;
-		for (size_t i = 0; i < live.size(); ++i) {
-			if (claimed[i] || live[i].name != name || live[i].type != type || !parent_ok(i)) continue;
-			byname.push_back(i);
-			if (same_pos(live[i].pos, pos)) exact.push_back(i);
+		if (auto nt = by_name_type.find({name, type}); nt != by_name_type.end()) {
+			for (size_t i : nt->second) {
+				if (claimed[i] || !parent_ok(i)) continue;
+				byname.push_back(i);
+				if (same_pos(live[i].pos, pos)) exact.push_back(i);
+			}
 		}
 		if (exact.size() == 1) {
 			claim(exact[0], tid);
@@ -694,6 +769,7 @@ json WorldSession::apply_id_table(const json& table) {
 	}
 	reindex();
 	report["matched"] = matched;
+	report["matched_by_path"] = matched_by_path;
 	report["new_objects"] = live.size() - matched;
 	return report;
 }
@@ -1936,6 +2012,7 @@ json WorldSession::redo(size_t steps) {
 
 size_t WorldSession::history_mark() const {
 	if (!edit_active_) throw OfflineError("no_edit_session", "brak aktywnej sesji edycji");
+	next_id_at_mark_[cursor_] = next_id_;  // ZB-22
 	return cursor_;
 }
 
@@ -1954,6 +2031,18 @@ void WorldSession::rollback_to(size_t mark) {
 		--cursor_;
 	}
 	ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(mark), ops_.end());
+	// ZB-22: identyfikatory z cofnietych zmian wracaja do puli (wczesniej licznik szedl dalej i dry-run
+	// przewidywal ID, ktorych zmiana nie dostawala). Nigdy nie ponizej najwyzszego zywego ID.
+	if (auto it = next_id_at_mark_.find(mark); it != next_id_at_mark_.end()) {
+		uint64_t floor = it->second;
+		for (auto const& [id, sp] : by_id_) {
+			(void)sp;
+			if (id.rfind("vob:", 0) != 0) continue;
+			try { floor = std::max<uint64_t>(floor, std::stoull(id.substr(4)) + 1); } catch (...) {}
+		}
+		next_id_ = floor;
+	}
+	next_id_at_mark_.erase(next_id_at_mark_.upper_bound(mark), next_id_at_mark_.end());
 }
 
 json WorldSession::changes() const {
@@ -3348,6 +3437,8 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 		if (out) {
 			// ZB-14: plik JSON musi być w UTF-8; nazwy z CP1250 są tu zamieniane, a przy odczycie wracają do bajtów świata.
 			json table = id_table();
+			// ZB-15: tabela opisuje dokladnie te bajty swiata, ktore za chwile zostana zatwierdzone.
+			table["world_sha256"] = sha256_file_hex(work);
 			sanitize_json_text(table);
 			out << table.dump(2);
 		}
