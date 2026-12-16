@@ -978,6 +978,7 @@ json WorldSession::summary() const {
 	    {"in_edit", edit_active_},
 	    {"unknown_classes", unknown_classes_},
 	    {"partial_classes", partial_classes_},
+	    {"retained_objects", retained_.size()},
 	    {"pending_changes", [&] { size_t n = 0; (void)changes_report(&n); return n; }()},
 	};
 }
@@ -2034,13 +2035,29 @@ void WorldSession::rollback_to(size_t mark) {
 	// ZB-22: identyfikatory z cofnietych zmian wracaja do puli (wczesniej licznik szedl dalej i dry-run
 	// przewidywal ID, ktorych zmiana nie dostawala). Nigdy nie ponizej najwyzszego zywego ID.
 	if (auto it = next_id_at_mark_.find(mark); it != next_id_at_mark_.end()) {
-		uint64_t floor = it->second;
+		const uint64_t saved = it->second;
+		uint64_t floor = saved;
 		for (auto const& [id, sp] : by_id_) {
 			(void)sp;
 			if (id.rfind("vob:", 0) != 0) continue;
 			try { floor = std::max<uint64_t>(floor, std::stoull(id.substr(4)) + 1); } catch (...) {}
 		}
 		next_id_ = floor;
+		// Obiekty utworzone po zaznaczeniu (ID >= saved) i nieobecne w swiecie byly tylko w cofnietych zmianach.
+		// Odlaczamy je od retained_ i od mapy ID, zeby pamiec nie rosla przy kolejnych wsadach probnych.
+		// Wpis w id_of_ usuwamy razem z obiektem, bo adres moglby zostac ponownie uzyty.
+		auto created_later = [&](const std::shared_ptr<VirtualObject>& sp) {
+			auto idit = id_of_.find(sp.get());
+			if (idit == id_of_.end() || by_id_.count(idit->second) || idit->second.rfind("vob:", 0) != 0) return false;
+			try { return std::stoull(idit->second.substr(4)) >= saved; } catch (...) { return false; }
+		};
+		std::vector<std::shared_ptr<VirtualObject>> keep;
+		keep.reserve(retained_.size());
+		for (auto& sp : retained_) {
+			if (created_later(sp)) id_of_.erase(sp.get());
+			else keep.push_back(std::move(sp));
+		}
+		retained_.swap(keep);
 	}
 	next_id_at_mark_.erase(next_id_at_mark_.upper_bound(mark), next_id_at_mark_.end());
 }

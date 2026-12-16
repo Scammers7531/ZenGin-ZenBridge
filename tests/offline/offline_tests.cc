@@ -4932,3 +4932,18 @@ TEST_CASE("ZB-22: a rolled-back batch gives its identifiers out again, so the ne
 	auto second = s->add_object("zCVob", "TRIAL", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt);
 	CHECK(second["id"].get<std::string>() == trial_id);
 }
+
+TEST_CASE("ZB-22: trial batches that are rolled back do not keep their objects in memory") {
+	auto s = WorldSession::open("zb22_mem", make_fixture("zb22_mem_src.zen"));
+	s->begin_edit();
+	auto cycle = [&]() {
+		auto mark = s->history_mark();
+		for (int i = 0; i < 50; ++i) s->add_object("zCVob", "TRIAL", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt);
+		s->rollback_to(mark);
+	};
+	cycle();
+	const size_t after_first = s->summary()["retained_objects"].get<size_t>();
+	for (int k = 0; k < 5; ++k) cycle();
+	CHECK(s->summary()["retained_objects"].get<size_t>() == after_first);
+	CHECK(s->summary()["vob_count"] == 5);
+}
