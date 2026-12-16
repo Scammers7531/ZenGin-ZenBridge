@@ -5,6 +5,7 @@
 #include "offline/errors.hh"
 
 #include <zenkit/World.hh>
+#include <zenkit/ModelAnimation.hh>
 #include <zenkit/vobs/Light.hh>
 #include <zenkit/vobs/VirtualObject.hh>
 
@@ -324,6 +325,8 @@ public:
 	[[nodiscard]] nlohmann::json fingerprint() const;
 	/// Włącza/wyłącza indeks siatki dla raycast na dużych siatkach (wyłączenie = pełne przeszukanie; do porównań i diagnostyki).
 	void set_spatial_index(bool enabled) { use_grid_ = enabled; }
+	/// Wstepna kontrola otwarcia w procesie potomnym: ten sam odczyt co open(), bez liczenia odcisku. Rzuca przy bledzie.
+	static void check_file_loads(const std::filesystem::path& path);
 	static nlohmann::json fingerprint_file(const std::filesystem::path& path);
 
 	// --- Porównanie (tylko odczyt obu plików) ---
@@ -371,10 +374,17 @@ private:
 		zenkit::Vec3 position;
 		zenkit::Mat3 rotation;
 		zenkit::AxisAlignedBoundingBox bbox;
+		// Klatki kluczowe zCMover sa pozycjami w swiecie: przesuniecie VOba musi przesuwac je razem z nim.
+		bool is_mover = false;
+		std::vector<zenkit::AnimationSample> keyframes;
 	};
 	static FieldSnapshot capture_fields(const zenkit::VirtualObject& obj);
 	static void apply_fields(zenkit::VirtualObject& obj, const FieldSnapshot& f);
 	void push_field_op(const std::shared_ptr<zenkit::VirtualObject>& obj, const FieldSnapshot& before);
+	/// Zwalnia obiekty o ID >= first_id, ktorych nie ma juz w swiecie (po cofnieciu zmian).
+	void release_detached_from(std::uint64_t first_id);
+	/// next_id_ w chwili begin_edit: granica dla zwalniania obiektow przy rollback_edit.
+	std::uint64_t edit_first_id_ = 1;
 	Slot slot_of(const std::shared_ptr<zenkit::VirtualObject>& obj) const;
 	void push_op(std::function<void()> undo, std::function<void()> redo);
 	// Operacja zmieniająca siatkę lub materiały: oznacza wpis w historii, dzięki czemu undo/redo/rollback odwracają stan flagi.

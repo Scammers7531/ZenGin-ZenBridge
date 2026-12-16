@@ -1552,7 +1552,8 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 	// awarią, więc przed odczytem w procesie głównym sprawdzamy plik w procesie potomnym z limitem czasu.
 	if (isolated_check && !verifier_.empty() && std::filesystem::exists(verifier_, ec) && std::filesystem::exists(path, ec)) {
 		auto tmp = std::filesystem::temp_directory_path(ec) / ("zenbridge_open_" + std::to_string(next_session_) + ".tmp");
-		auto proc = run_process(verifier_, {"--fingerprint", path.string()}, tmp, open_timeout_ms_, std::uint64_t(child_memory_mb_) << 20);
+		// Sprawdzamy tylko, czy plik się wczytuje; pełny odcisk (--fingerprint) kosztował ok. 30 s na NEWWORLD i nie był czytany.
+		auto proc = run_process(verifier_, {"--check-load", path.string()}, tmp, open_timeout_ms_, std::uint64_t(child_memory_mb_) << 20);
 		std::filesystem::remove(tmp, ec);
 		if (!proc.started) {
 			throw OfflineError("verifier_unavailable", "nie udało się uruchomić procesu weryfikującego; odczyt świata zablokowany",
@@ -1704,6 +1705,22 @@ json CommandApi::execute_unchecked(const json& request) {
 		} else {
 			// ZB-10: sterowanie sesja i historia nie sa zmianami danych; nie wchodza do dziennika.
 			if (command == "undo" || command == "redo" || command == "rollback_edit") journal_complete_ = false;
+			// Wycofane polecenia nie zostają w dzienniku: inaczej rósł bez końca z każdym cofniętym wsadem.
+			if ((command == "begin_edit" || command == "commit_edit" || command == "rollback_edit") && params_json.contains("session") && params_json["session"].is_string()) {
+				const auto sid = params_json["session"].get<std::string>();
+				if (command == "begin_edit") {
+					journal_edit_mark_[sid] = journal_.size();
+				} else {
+					auto mark_it = journal_edit_mark_.find(sid);
+					if (command == "rollback_edit" && mark_it != journal_edit_mark_.end()) {
+						auto from = journal_.begin() + static_cast<std::ptrdiff_t>(std::min(mark_it->second, journal_.size()));
+						journal_.erase(std::remove_if(from, journal_.end(), [&](const json& r) {
+							return r.contains("params") && r["params"].is_object() && r["params"].value("session", json(nullptr)) == json(sid);
+						}), journal_.end());
+					}
+					if (mark_it != journal_edit_mark_.end()) journal_edit_mark_.erase(mark_it);
+				}
+			}
 			if (spec.requires_edit_session) {
 				response["note"] = "polecenie zmienia stan w sesji edycji; zatwierdź commit_edit, aby zachować raport";
 			}

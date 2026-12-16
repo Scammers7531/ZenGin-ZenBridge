@@ -142,6 +142,8 @@ private:
 	std::filesystem::path verifier_;
 	std::vector<nlohmann::json> journal_;
 	bool journal_complete_ = true;
+	/// Rozmiar dziennika w chwili begin_edit sesji; rollback_edit usuwa wpisy tej sesji od tego miejsca.
+	std::map<std::string, std::size_t> journal_edit_mark_;
 	unsigned open_timeout_ms_ = 120000;
 	unsigned child_memory_mb_ = 0;
 	bool require_isolation_ = false;

@@ -446,6 +446,11 @@ std::unique_ptr<zenkit::World> WorldSession::load_world(const std::filesystem::p
 	}
 }
 
+void WorldSession::check_file_loads(const std::filesystem::path& path) {
+	zenkit::GameVersion version {};
+	(void)load_world(path, version);
+}
+
 std::unique_ptr<WorldSession> WorldSession::open(std::string session_id, const std::filesystem::path& path) {
 	std::unique_ptr<WorldSession> s(new WorldSession());
 	s->id_ = std::move(session_id);
@@ -911,9 +916,78 @@ WorldSession::Slot WorldSession::slot_of(const std::shared_ptr<VirtualObject>& o
 	return slot;
 }
 
+namespace {
+
+// Klatki kluczowe zCMover sa w przestrzeni swiata, a klatka 0 to pozycja i obrot VOba (sprawdzone na 139 moverach
+// OLDWORLD/NEWWORLD/ADDONWORLD). Silnik ustawia movera wedlug klatek, wiec kazda zmiana transformacji musi je objac.
+void shift_mover_keyframes(VirtualObject& obj, float dx, float dy, float dz) {
+	auto* mv = dynamic_cast<zenkit::VMover*>(&obj);
+	if (!mv) return;
+	for (auto& k : mv->keyframes) {
+		k.position.x += dx;
+		k.position.y += dy;
+		k.position.z += dz;
+	}
+}
+
+// Wywolywane po zmianie obj.position i/lub obj.rotation; old_* to stan sprzed zmiany.
+void retarget_mover_keyframes(VirtualObject& obj, const zenkit::Vec3& old_pos, const zenkit::Mat3& old_rot) {
+	auto* mv = dynamic_cast<zenkit::VMover*>(&obj);
+	if (!mv || mv->keyframes.empty()) return;
+	bool same_rotation = true;
+	for (int j = 0; j < 3; ++j)
+		for (unsigned i = 0; i < 3; ++i) same_rotation = same_rotation && obj.rotation.columns[j][i] == old_rot.columns[j][i];
+	const auto& np = obj.position;
+	if (same_rotation) {
+		shift_mover_keyframes(obj, np.x - old_pos.x, np.y - old_pos.y, np.z - old_pos.z);
+		return;
+	}
+	// d = nowy * stary^T (element (i,j) macierzy to columns[j][i]).
+	double d[3][3] = {};
+	for (int i = 0; i < 3; ++i)
+		for (int j = 0; j < 3; ++j)
+			for (int k = 0; k < 3; ++k)
+				d[i][j] += double(obj.rotation.columns[k][static_cast<unsigned>(i)]) * double(old_rot.columns[k][static_cast<unsigned>(j)]);
+	// Kwaternion macierzy d (metoda Shepperda).
+	double w, x, y, z, tr = d[0][0] + d[1][1] + d[2][2];
+	if (tr > 0) {
+		double s = std::sqrt(tr + 1.0) * 2;
+		w = 0.25 * s; x = (d[2][1] - d[1][2]) / s; y = (d[0][2] - d[2][0]) / s; z = (d[1][0] - d[0][1]) / s;
+	} else if (d[0][0] > d[1][1] && d[0][0] > d[2][2]) {
+		double s = std::sqrt(std::max(0.0, 1.0 + d[0][0] - d[1][1] - d[2][2])) * 2;
+		w = (d[2][1] - d[1][2]) / s; x = 0.25 * s; y = (d[0][1] + d[1][0]) / s; z = (d[0][2] + d[2][0]) / s;
+	} else if (d[1][1] > d[2][2]) {
+		double s = std::sqrt(std::max(0.0, 1.0 + d[1][1] - d[0][0] - d[2][2])) * 2;
+		w = (d[0][2] - d[2][0]) / s; x = (d[0][1] + d[1][0]) / s; y = 0.25 * s; z = (d[1][2] + d[2][1]) / s;
+	} else {
+		double s = std::sqrt(std::max(0.0, 1.0 + d[2][2] - d[0][0] - d[1][1])) * 2;
+		w = (d[1][0] - d[0][1]) / s; x = (d[0][2] + d[2][0]) / s; y = (d[1][2] + d[2][1]) / s; z = 0.25 * s;
+	}
+	for (auto& k : mv->keyframes) {
+		double p[3] = {k.position.x - double(old_pos.x), k.position.y - double(old_pos.y), k.position.z - double(old_pos.z)};
+		double r[3] = {};
+		for (int i = 0; i < 3; ++i) r[i] = d[i][0] * p[0] + d[i][1] * p[1] + d[i][2] * p[2];
+		k.position = zenkit::Vec3(float(r[0] + np.x), float(r[1] + np.y), float(r[2] + np.z));
+		// ZenGin zapisuje kwaternion, dla ktorego macierz VOba to R(q)^T, stad q' = q * sprzezenie(q_d).
+		const double qw = k.rotation.w, qx = k.rotation.x, qy = k.rotation.y, qz = k.rotation.z;
+		const double cx = -x, cy = -y, cz = -z;
+		k.rotation.w = float(qw * w - qx * cx - qy * cy - qz * cz);
+		k.rotation.x = float(qw * cx + qx * w + qy * cz - qz * cy);
+		k.rotation.y = float(qw * cy - qx * cz + qy * w + qz * cx);
+		k.rotation.z = float(qw * cz + qx * cy - qy * cx + qz * w);
+	}
+}
+
+} // namespace
+
 WorldSession::FieldSnapshot WorldSession::capture_fields(const VirtualObject& obj) {
-	return FieldSnapshot {obj.vob_name, obj.preset_name, obj.visual, obj.visual ? obj.visual->name : std::string(),
-	                      obj.show_visual, obj.cd_static, obj.cd_dynamic, obj.vob_static, obj.position, obj.rotation, obj.bbox};
+	FieldSnapshot s {obj.vob_name, obj.preset_name, obj.visual, obj.visual ? obj.visual->name : std::string(),
+	                 obj.show_visual, obj.cd_static, obj.cd_dynamic, obj.vob_static, obj.position, obj.rotation, obj.bbox};
+	if (auto* mv = dynamic_cast<const zenkit::VMover*>(&obj)) {
+		s.is_mover = true;
+		s.keyframes = mv->keyframes;
+	}
+	return s;
 }
 
 void WorldSession::apply_fields(VirtualObject& obj, const FieldSnapshot& f) {
@@ -928,6 +1002,9 @@ void WorldSession::apply_fields(VirtualObject& obj, const FieldSnapshot& f) {
 	obj.position = f.position;
 	obj.rotation = f.rotation;
 	obj.bbox = f.bbox;
+	if (f.is_mover) {
+		if (auto* mv = dynamic_cast<zenkit::VMover*>(&obj)) mv->keyframes = f.keyframes;
+	}
 }
 
 void WorldSession::push_field_op(const std::shared_ptr<VirtualObject>& obj, const FieldSnapshot& before) {
@@ -1958,6 +2035,7 @@ json WorldSession::begin_edit() {
 		throw OfflineError("edit_already_active", "sesja edycji jest już aktywna");
 	}
 	edit_active_ = true;
+	edit_first_id_ = next_id_;
 	ops_.clear();
 	cursor_ = 0;
 	return json {{"session", id_}, {"in_edit", true}};
@@ -1982,6 +2060,7 @@ json WorldSession::rollback_edit() {
 	(void)changes_report(&discarded);
 	// Cofamy tylko operacje bieżącej sesji, więc wcześniej zatwierdzone zmiany zostają.
 	undo_all();
+	release_detached_from(edit_first_id_);
 	edit_active_ = false;
 	return json {{"rolled_back", true}, {"discarded_changes", discarded}};
 }
@@ -2028,6 +2107,28 @@ json WorldSession::changes_since(size_t mark) const {
 	return report;
 }
 
+void WorldSession::release_detached_from(uint64_t first_id) {
+	// Obiekty o ID >= first_id, nieobecne w swiecie, byly tylko w cofnietych zmianach. Odlaczamy je od retained_
+	// i od mapy ID, zeby pamiec nie rosla z kazdym wycofaniem. Wpis w id_of_ usuwamy razem z obiektem,
+	// bo adres moglby zostac ponownie uzyty.
+	auto created_later = [&](const std::shared_ptr<VirtualObject>& sp) {
+		auto idit = id_of_.find(sp.get());
+		if (idit == id_of_.end() || by_id_.count(idit->second) || idit->second.rfind("vob:", 0) != 0) return false;
+		try { return std::stoull(idit->second.substr(4)) >= first_id; } catch (...) { return false; }
+	};
+	std::vector<std::shared_ptr<VirtualObject>> keep;
+	keep.reserve(retained_.size());
+	for (auto& sp : retained_) {
+		if (created_later(sp)) {
+			id_of_.erase(sp.get());
+			rotation_baseline_.erase(sp.get());
+		} else {
+			keep.push_back(std::move(sp));
+		}
+	}
+	retained_.swap(keep);
+}
+
 void WorldSession::rollback_to(size_t mark) {
 	if (!edit_active_) throw OfflineError("no_edit_session", "brak aktywnej sesji edycji");
 	while (cursor_ > mark) {
@@ -2046,21 +2147,7 @@ void WorldSession::rollback_to(size_t mark) {
 			try { floor = std::max<uint64_t>(floor, std::stoull(id.substr(4)) + 1); } catch (...) {}
 		}
 		next_id_ = floor;
-		// Obiekty utworzone po zaznaczeniu (ID >= saved) i nieobecne w swiecie byly tylko w cofnietych zmianach.
-		// Odlaczamy je od retained_ i od mapy ID, zeby pamiec nie rosla przy kolejnych wsadach probnych.
-		// Wpis w id_of_ usuwamy razem z obiektem, bo adres moglby zostac ponownie uzyty.
-		auto created_later = [&](const std::shared_ptr<VirtualObject>& sp) {
-			auto idit = id_of_.find(sp.get());
-			if (idit == id_of_.end() || by_id_.count(idit->second) || idit->second.rfind("vob:", 0) != 0) return false;
-			try { return std::stoull(idit->second.substr(4)) >= saved; } catch (...) { return false; }
-		};
-		std::vector<std::shared_ptr<VirtualObject>> keep;
-		keep.reserve(retained_.size());
-		for (auto& sp : retained_) {
-			if (created_later(sp)) id_of_.erase(sp.get());
-			else keep.push_back(std::move(sp));
-		}
-		retained_.swap(keep);
+		release_detached_from(saved);
 	}
 	next_id_at_mark_.erase(next_id_at_mark_.upper_bound(mark), next_id_at_mark_.end());
 }
@@ -2195,6 +2282,7 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 	} else {
 		after = value;
 	}
+	if (field == "position" || field == "rotation") retarget_mover_keyframes(*obj, fields_before.position, fields_before.rotation);
 	push_field_op(obj, fields_before);
 	record({"set_property", id, field, before, after});
 	return json {{"id", id}, {"field", field}, {"before", before}, {"after", after}};
@@ -2241,6 +2329,7 @@ json WorldSession::move_object(const std::string& id, const std::array<float, 3>
 	obj->bbox.max.x += target.x - before.x;
 	obj->bbox.max.y += target.y - before.y;
 	obj->bbox.max.z += target.z - before.z;
+	retarget_mover_keyframes(*obj, fields_before.position, fields_before.rotation);
 	push_field_op(obj, fields_before);
 	record({"move_object", id, "position", vec_json(before), vec_json(target)});
 	return json {{"id", id}, {"before", vec_json(before)}, {"after", vec_json(target)}};
@@ -2301,6 +2390,7 @@ json WorldSession::rotate_object(const std::string& id, const std::array<float, 
 			bb.max = zenkit::Vec3(static_cast<float>(hi[0]), static_cast<float>(hi[1]), static_cast<float>(hi[2]));
 		}
 	}
+	retarget_mover_keyframes(*obj, fields_before.position, fields_before.rotation);
 	json after = rotation_json(next);
 	push_field_op(obj, fields_before);
 	record({"rotate_object", id, "rotation", before, after});
@@ -2450,6 +2540,7 @@ json WorldSession::duplicate_object(const std::string& id, const std::array<floa
 
 	auto clone = deep_clone(*src);
 	clone->position = zenkit::Vec3(src->position.x + off.x, src->position.y + off.y, src->position.z + off.z);
+	shift_mover_keyframes(*clone, off.x, off.y, off.z);
 	require_finite(clone->position, "duplicate position");
 
 	// Wezly kopii w kolejnosci pre-order (jeszcze nie podpiete do sesji, wiec bledy nie zostawiaja stanu).
@@ -2517,6 +2608,7 @@ json WorldSession::duplicate_object(const std::string& id, const std::array<floa
 	std::function<void(VirtualObject&)> shift = [&](VirtualObject& o) {
 		for (auto const& ch : o.children) {
 			ch->position = zenkit::Vec3(ch->position.x + off.x, ch->position.y + off.y, ch->position.z + off.z);
+			shift_mover_keyframes(*ch, off.x, off.y, off.z);
 			shift(*ch);
 		}
 	};
@@ -3655,6 +3747,7 @@ json WorldSession::export_prefab(const std::vector<std::string>& ids, const std:
 		}
 		std::function<void(VirtualObject&)> sub = [&](VirtualObject& v) {
 			v.position = zenkit::Vec3(v.position.x - o.x, v.position.y - o.y, v.position.z - o.z);
+			shift_mover_keyframes(v, -o.x, -o.y, -o.z);
 			for (auto const& ch : v.children) sub(*ch);
 		};
 		for (auto const& c : clones) sub(*c);
@@ -3764,6 +3857,7 @@ json WorldSession::import_prefab(const std::filesystem::path& path, std::optiona
 		for (auto const& root : roots) {
 			std::function<void(const std::shared_ptr<VirtualObject>&)> prep = [&](const std::shared_ptr<VirtualObject>& o) {
 				o->position = zenkit::Vec3(o->position.x + off.x, o->position.y + off.y, o->position.z + off.z);
+				shift_mover_keyframes(*o, off.x, off.y, off.z);
 				require_finite(o->position, "import_prefab position");
 				retained_.push_back(o);
 				id_of_[o.get()] = allocate_id();
@@ -4789,6 +4883,7 @@ json WorldSession::rotate_group(const json& targets, const std::array<float, 3>&
 			json b = json {{"position", vec_json(o->position)}, {"rotation", rotation_json(o->rotation)}};
 			o->position = np;
 			o->rotation = next;
+			retarget_mover_keyframes(*o, before.position, before.rotation);
 			push_field_op(o, before);
 			record({"rotate_group", id_of(o.get()), "transform", b, json {{"position", vec_json(np)}, {"rotation", rotation_json(next)}}});
 			++count;
@@ -4860,6 +4955,7 @@ json WorldSession::copy_objects_from(const WorldSession& source, const std::vect
 		for (auto const& root : copies) {
 			std::function<void(const std::shared_ptr<VirtualObject>&)> prep = [&](const std::shared_ptr<VirtualObject>& o) {
 				o->position = zenkit::Vec3(o->position.x + off.x, o->position.y + off.y, o->position.z + off.z);
+				shift_mover_keyframes(*o, off.x, off.y, off.z);
 				require_finite(o->position, "copy position");
 				retained_.push_back(o);
 				id_of_[o.get()] = allocate_id();

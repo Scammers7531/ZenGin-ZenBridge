@@ -36,4 +36,6 @@ Status (2026-12-12): O = done in the offline backend (synthetic tests only), C =
 | 24 | Prefabs and presets | O |
 | 25 | Mods/resources | C |
 
+Engine checks added on 2026-12-16 (classifications unchanged): row 6, move + undo + redo + save + reopen for `zCVob` and `zCMover` (rotation is checked offline only); row 15, mover keyframes follow move, rotation, duplication and prefabs (the move is confirmed in the engine, rotation by an offline test); row 24, an imported light prefab has the same position and range in the engine after save and reopen.
+
 Summary (2026-12-15, after the engine check of rows 2, 17 and 21): O = 10 of 25, C = 14, N = 0, B (blocked) = 1. "O" means done offline on synthetic data only, not Gothic compatibility. Stage 9–11 additions (change sets, region prefabs, navigation, multi-DAT, game archive mounting) did not change any area's classification. B = blocked until real data/engine tests. Details: Polish version.

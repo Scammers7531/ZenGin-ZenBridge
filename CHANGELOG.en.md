@@ -6,6 +6,15 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-16 — stabilization closed out (audit ZB-06, ZB-11, ZB-13, ZB-17, ZB-18, ZB-21, ZB-24; movers, performance)
+- **ZB-06:** a changeset `wp_remove` compares all properties and connections of the waypoint with the base state. A conflict keeps the point and its edges; in `abort` mode the whole changeset is rolled back.
+- **ZB-17:** the fix from `01d53d7` did not work in the engine (`DIR_WORLD` is relative to the game directory) and the plugin overwrote existing files. Fixed, including `save_world_nohero`. ZB-17 and ZB-18 checked in Gothic II with the Python client: `scripts/native/Invoke-NativeClientTest.ps1`, 12/12.
+- **Movers:** `zCMover` keyframes follow move, rotation, duplication, prefabs and copying. Before, a moved mover jumped back to its old place in the game.
+- **Performance (NEWWORLD):** open 33–47 s → 3.2 s (the pre-check no longer computes a world fingerprint), 2500 × `add_object` 31–36 s → 1.8 s (the supervisor no longer sleeps until the Windows timer tick). Reopen with matching of 23288 IDs: 8 s. Verified save unchanged, about 60 s.
+- **Memory:** `rollback_edit` releases the objects it created and drops the rolled-back commands from the journal. Ten batches of 2500 objects with rollback: about 200 MB with no trend (before: +4.4 MB per batch).
+- **ZB-11:** test on a copy of a real world with an unknown class: the save is refused and no file is written. **ZB-13:** ASCII save of OLDWORLD, 0 differences. **ZB-21:** regression test in a green ASan/UBSan job. **ZB-24:** acceptance 3/3 on the original worlds; level-geometry sources are reported separately.
+- **Final verification:** offline tests locally (Windows, MSVC, Release) 136/136 cases, 44,349 assertions; the performance test `stage 11: performance on a large world` was **skipped** in this run (`-tce="stage 11: performance*"`) and is not included in this result. In Gothic II five consecutive edit–save–reopen cycles, 19/19 each (NEWWORLD ×3, OLDWORLD, ADDONWORLD).
+
 ### 2026-12-16 — foundation stabilization (audit ZB-10, ZB-11, ZB-15, ZB-22 and ZB-25–ZB-30; partial)
 - **Stable object IDs (ZB-15):** the ID table is bound to the file revision by SHA-256 (`zenbridge-ids` v2). Same file: structural match by position in the hierarchy. Changed file: multi-criteria match with an index; a conflict is reported, never guessed. IDs are kept across edit, save, rename, move and rotation (`src/offline/world_session.cc`, tests in `tests/offline`).
 - **Counters after rollback (ZB-22):** objects created in a rolled-back batch do not stay in the session, and their IDs return to the pool. The test measures the number of objects kept; process memory was not measured.

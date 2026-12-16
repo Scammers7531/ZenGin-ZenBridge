@@ -2051,6 +2051,106 @@ TEST_CASE("mover keyframes: validation and verified save round trip") {
 	CHECK(props["lerp_mode"] == 1);
 }
 
+TEST_CASE("mover move shifts its keyframes; undo, redo and the saved file keep them in step") {
+	auto s = WorldSession::open("t", make_fixture("mover_kf.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto out = temp_dir() / "mover_move_out.zen";
+	fs::remove(out);
+	s->begin_edit();
+	auto mv = s->add_object("zCMover", "MVM", {10, 20, 30}, std::nullopt, std::nullopt, std::nullopt, json::object());
+	std::string id = mv["id"];
+	s->set_property(id, "keyframes", json::array({json {{"position", {10, 20, 30}}, {"rotation", {0, 0, 0, 1}}},
+	                                              json {{"position", {10, 600, 30}}, {"rotation", {0, 0, 0, 1}}}}));
+	s->commit_edit();
+	auto kf_y = [&]() { auto k = s->get_object(id)["properties"]["keyframes"]; return std::make_pair(k[0]["position"][1].get<double>(), k[1]["position"][1].get<double>()); };
+	REQUIRE(kf_y().first == doctest::Approx(20));
+	s->begin_edit();
+	s->move_object(id, {0, 100, 0}, true, false);
+	// Klatki przesuwaja sie razem z obiektem (inaczej silnik przywraca klatke 0 = stara pozycja).
+	CHECK(s->get_object(id)["position"][1].get<double>() == doctest::Approx(120));
+	CHECK(kf_y().first == doctest::Approx(120));
+	CHECK(kf_y().second == doctest::Approx(700));
+	s->undo(1);
+	CHECK(kf_y().first == doctest::Approx(20));
+	CHECK(kf_y().second == doctest::Approx(600));
+	s->redo(1);
+	CHECK(kf_y().first == doctest::Approx(120));
+	CHECK(kf_y().second == doctest::Approx(700));
+	s->commit_edit();
+	auto saved = s->save_experimental(out);
+	CHECK(saved["verification"]["differences"] == 0);
+	auto re = WorldSession::open("r", out);
+	auto rid = re->find_vobs("MVM", std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
+	auto props = re->get_object(rid)["properties"];
+	CHECK(props["keyframes"][0]["position"][1].get<double>() == doctest::Approx(120));
+	CHECK(props["keyframes"][1]["position"][1].get<double>() == doctest::Approx(700));
+}
+
+TEST_CASE("mover keyframes follow rotate, set_property, duplicate, group rotate, prefab and copy") {
+	auto s = WorldSession::open("t", make_fixture("mover_kf.zen"));
+	s->begin_edit();
+	auto mv = s->add_object("zCMover", "MVT", {10, 20, 30}, std::nullopt, std::nullopt, std::nullopt, json::object());
+	std::string id = mv["id"];
+	s->set_property(id, "rotation", json::array({1, 0, 0, 0, 1, 0, 0, 0, 1}));
+	s->set_property(id, "keyframes", json::array({json {{"position", {10, 20, 30}}, {"rotation", {0, 0, 0, 1}}},
+	                                              json {{"position", {110, 20, 30}}, {"rotation", {0, 0, 0, 1}}}}));
+	auto kfs = [](WorldSession& w, const std::string& i) { return w.get_object(i)["properties"]["keyframes"]; };
+	// Inwariant: klatka 0 lezy w pozycji VOba, a macierz VOba to R(q)^T klatki 0.
+	auto check_kf0 = [&](WorldSession& w, const std::string& i) {
+		auto g = w.get_object(i);
+		auto k = g["properties"]["keyframes"][0];
+		for (int a = 0; a < 3; ++a) CHECK(k["position"][a].get<double>() == doctest::Approx(g["position"][a].get<double>()).epsilon(0.001));
+		double x = k["rotation"][0], y = k["rotation"][1], z = k["rotation"][2], qw = k["rotation"][3];
+		double m[3][3] = {{1 - 2 * (y * y + z * z), 2 * (x * y - qw * z), 2 * (x * z + qw * y)},
+		                  {2 * (x * y + qw * z), 1 - 2 * (x * x + z * z), 2 * (y * z - qw * x)},
+		                  {2 * (x * z - qw * y), 2 * (y * z + qw * x), 1 - 2 * (x * x + y * y)}};
+		json flat = g["rotation"];
+		if (flat[0].is_array()) {
+			json f = json::array();
+			for (auto const& row : g["rotation"]) for (auto const& e : row) f.push_back(e);
+			flat = f;
+		}
+		for (int r = 0; r < 3; ++r)
+			for (int c = 0; c < 3; ++c) CHECK(std::fabs(flat[r * 3 + c].get<double>() - m[c][r]) < 1e-4);
+	};
+	check_kf0(*s, id);
+
+	auto before = kfs(*s, id);
+	s->rotate_object(id, {0, 1, 0}, 90);
+	check_kf0(*s, id);
+	// Klatka 1 (100 jednostek od VOba) obraca sie wokol jego pozycji, zachowujac odleglosc.
+	auto k1 = kfs(*s, id)[1]["position"];
+	CHECK(k1[0].get<double>() == doctest::Approx(10).epsilon(0.001));
+	CHECK(std::fabs(k1[2].get<double>() - 30) == doctest::Approx(100).epsilon(0.001));
+	s->undo(1);
+	CHECK(kfs(*s, id) == before);
+	s->redo(1);
+	check_kf0(*s, id);
+
+	s->rotate_object(id, {1, 1, 0}, 37);
+	check_kf0(*s, id);
+	s->set_property(id, "position", json::array({-50, 5, 70}));
+	check_kf0(*s, id);
+	s->rotate_group(json {{"ids", json::array({id})}}, {100, 0, 100}, {0, 1, 1}, 123);
+	check_kf0(*s, id);
+
+	auto dup = s->duplicate_object(id, {300, 0, 0}, {});
+	auto dup_id = s->find_vobs(std::string("MVT"), std::nullopt, std::nullopt, 10)["objects"][1]["id"].get<std::string>();
+	check_kf0(*s, dup_id);
+	check_kf0(*s, id);
+
+	auto prefab = temp_dir() / "mover_prefab.zen";
+	fs::remove(prefab);
+	s->export_prefab(id, prefab, true);
+	auto imp = s->import_prefab(prefab, std::nullopt, {7, 8, 9}, "IMP_", "keep");
+	check_kf0(*s, imp["root_ids"][0].get<std::string>());
+
+	auto dst = WorldSession::open("d", make_fixture("mover_kf.zen"));
+	dst->begin_edit();
+	auto copied = dst->copy_objects_from(*s, {id}, std::nullopt, {0, 1000, 0});
+	check_kf0(*dst, copied["new_ids"][0].get<std::string>());
+}
+
 TEST_CASE("raycast grid index agrees with the exhaustive scan") {
 	auto s = WorldSession::from_world("g", make_large_world(10, 100, 10)); // 10 000 wielokątów -> indeks siatki
 	unsigned seed = 12345;
@@ -4462,6 +4562,147 @@ TEST_CASE("ZB-07: a WayNet changeset carries direction and other node fields, an
 	CHECK(gc.second == gb.second);
 }
 
+TEST_CASE("ZB-06: a changeset does not remove a waypoint whose properties or connections differ from the base") {
+	CommandApi api;
+	auto cmd = [&](const std::string& ses, const char* name, json params) {
+		params["session"] = ses;
+		return api.execute({{"command", name}, {"params", params}});
+	};
+	// Stan bazowy: łańcuch A-B-C.
+	auto open = [&]() {
+		auto ses = api.execute({{"command", "open_world"}, {"params", {{"path", make_fixture("zb06wp.zen", true).string()}}}})["result"]["session"].get<std::string>();
+		REQUIRE(cmd(ses, "begin_edit", json::object())["ok"] == true);
+		REQUIRE(cmd(ses, "add_waypoint", {{"name", "ZB06W_A"}, {"position", {0, 0, 0}}, {"direction", {1, 0, 0}}})["ok"] == true);
+		REQUIRE(cmd(ses, "add_waypoint", {{"name", "ZB06W_B"}, {"position", {10, 0, 0}}, {"direction", {1, 0, 0}}})["ok"] == true);
+		REQUIRE(cmd(ses, "add_waypoint", {{"name", "ZB06W_C"}, {"position", {20, 0, 0}}, {"direction", {1, 0, 0}}})["ok"] == true);
+		REQUIRE(cmd(ses, "connect_waypoints", {{"a", "ZB06W_A"}, {"b", "ZB06W_B"}})["ok"] == true);
+		REQUIRE(cmd(ses, "connect_waypoints", {{"a", "ZB06W_B"}, {"b", "ZB06W_C"}})["ok"] == true);
+		return ses;
+	};
+	auto waynet = [&](const std::string& ses) {
+		auto w = cmd(ses, "waynet_export", json::object())["result"];
+		std::map<std::string, json> nodes;
+		for (auto const& n : w["nodes"]) nodes[n["name"].get<std::string>()] = n;
+		std::set<std::string> edges;
+		for (auto const& e : w["edges"]) {
+			auto x = e["a"].get<std::string>(), y = e["b"].get<std::string>();
+			edges.insert(x < y ? x + "|" + y : y + "|" + x);
+		}
+		return std::make_pair(nodes, edges);
+	};
+	auto has_vob = [&](const std::string& ses) {
+		return cmd(ses, "find_vobs", {{"name_contains", "ZB06W_EARLIER"}})["result"]["total_matches"].get<size_t>() > 0;
+	};
+	auto apply = [&](const std::string& ses, const json& changeset, const char* on_conflict) {
+		return cmd(ses, "changeset_apply", {{"changeset", changeset}, {"on_conflict", on_conflict}});
+	};
+
+	// Zestaw: dodanie VObu (operacja wcześniejsza niż WayNet) i usunięcie C wraz z krawędzią B-C.
+	auto base = open();
+	auto target = open();
+	REQUIRE(cmd(target, "add_object", {{"type", "zCVob"}, {"name", "ZB06W_EARLIER"}, {"position", {1, 2, 3}}})["ok"] == true);
+	REQUIRE(cmd(target, "remove_waypoint", {{"name", "ZB06W_C"}, {"remove_edges", true}})["ok"] == true);
+	auto created = api.execute({{"command", "changeset_create"}, {"params", {{"base_session", base}, {"target_session", target}}}});
+	REQUIRE(created["ok"] == true);
+	const json changeset = created["result"];
+	REQUIRE(changeset["ops"].front()["op"] == "add");
+
+	SUBCASE("unchanged waypoint is removed") {
+		auto ses = open();
+		auto r = apply(ses, changeset, "abort");
+		REQUIRE(r["ok"] == true);
+		CHECK(r["result"]["conflict_count"] == 0);
+		CHECK(waynet(ses) == waynet(target));
+		CHECK(has_vob(ses));
+	}
+	SUBCASE("changed direction: abort keeps the point and rolls back the earlier operations") {
+		auto ses = open();
+		REQUIRE(cmd(ses, "set_waypoint", {{"name", "ZB06W_C"}, {"field", "direction"}, {"value", {0, 0, 1}}})["ok"] == true);
+		const auto before = waynet(ses);
+		auto r = apply(ses, changeset, "abort");
+		CHECK(r["ok"] == false);
+		CHECK(r["error"]["code"] == "changeset_conflict");
+		CHECK(waynet(ses) == before);
+		CHECK(before.first.count("ZB06W_C") == 1);
+		CHECK_FALSE(has_vob(ses));
+	}
+	SUBCASE("changed direction: skip keeps the point together with its edge") {
+		auto ses = open();
+		REQUIRE(cmd(ses, "set_waypoint", {{"name", "ZB06W_C"}, {"field", "direction"}, {"value", {0, 0, 1}}})["ok"] == true);
+		const auto before = waynet(ses);
+		auto r = apply(ses, changeset, "skip");
+		REQUIRE(r["ok"] == true);
+		CHECK(r["result"]["conflict_count"] == 2); // edge_remove B-C i wp_remove C
+		CHECK(waynet(ses) == before);
+		CHECK(before.second.count("ZB06W_B|ZB06W_C") == 1);
+		CHECK(has_vob(ses)); // niezależna operacja przechodzi
+	}
+	SUBCASE("every other property is compared") {
+		const std::vector<std::pair<std::string, json>> changes {{"position", json::array({20, 5, 0})}, {"water_depth", 3}, {"under_water", true}};
+		for (auto const& [field, value] : changes) {
+			CAPTURE(field);
+			auto ses = open();
+			REQUIRE(cmd(ses, "set_waypoint", {{"name", "ZB06W_C"}, {"field", field}, {"value", value}})["ok"] == true);
+			const auto before = waynet(ses);
+			auto r = apply(ses, changeset, "abort");
+			CHECK(r["ok"] == false);
+			CHECK(r["error"]["code"] == "changeset_conflict");
+			CHECK(waynet(ses) == before);
+		}
+	}
+	SUBCASE("in_main_list is compared") {
+		json other = changeset;
+		for (auto& op : other["ops"]) {
+			if (op["op"] == "wp_remove") op["old"]["node"]["in_main_list"] = !op["old"]["node"]["in_main_list"].get<bool>();
+		}
+		auto ses = open();
+		const auto before = waynet(ses);
+		auto r = apply(ses, other, "abort");
+		CHECK(r["ok"] == false);
+		CHECK(waynet(ses) == before);
+	}
+	SUBCASE("a connection added in the target blocks the removal") {
+		auto ses = open();
+		REQUIRE(cmd(ses, "connect_waypoints", {{"a", "ZB06W_A"}, {"b", "ZB06W_C"}})["ok"] == true);
+		const auto before = waynet(ses);
+		auto r = apply(ses, changeset, "skip");
+		REQUIRE(r["ok"] == true);
+		CHECK(r["result"]["conflict_count"] == 2);
+		CHECK(waynet(ses) == before);
+	}
+	SUBCASE("a connection removed in the target blocks the removal") {
+		auto ses = open();
+		REQUIRE(cmd(ses, "disconnect_waypoints", {{"a", "ZB06W_B"}, {"b", "ZB06W_C"}})["ok"] == true);
+		const auto before = waynet(ses);
+		auto r = apply(ses, changeset, "skip");
+		REQUIRE(r["ok"] == true);
+		CHECK(r["result"]["conflict_count"] == 2);
+		CHECK(waynet(ses) == before);
+	}
+	SUBCASE("wp_remove without the base state is refused") {
+		auto ses = open();
+		const auto before = waynet(ses);
+		json legacy {{"format", "zenbridge-changeset-1"}, {"ops", json::array({json {{"op", "wp_remove"}, {"name", "ZB06W_C"}}})}};
+		auto r = apply(ses, legacy, "abort");
+		CHECK(r["ok"] == false);
+		CHECK(r["error"]["code"] == "changeset_conflict");
+		CHECK(waynet(ses) == before);
+	}
+	SUBCASE("a removed neighbour of a conflicting point is kept too") {
+		auto two = open();
+		REQUIRE(cmd(two, "remove_waypoint", {{"name", "ZB06W_B"}, {"remove_edges", true}})["ok"] == true);
+		REQUIRE(cmd(two, "remove_waypoint", {{"name", "ZB06W_C"}, {"remove_edges", true}})["ok"] == true);
+		auto made = api.execute({{"command", "changeset_create"}, {"params", {{"base_session", base}, {"target_session", two}}}});
+		REQUIRE(made["ok"] == true);
+		auto ses = open();
+		REQUIRE(cmd(ses, "set_waypoint", {{"name", "ZB06W_C"}, {"field", "direction"}, {"value", {0, 0, 1}}})["ok"] == true);
+		const auto before = waynet(ses);
+		auto r = apply(ses, made["result"], "skip");
+		REQUIRE(r["ok"] == true);
+		CHECK(waynet(ses) == before);
+	}
+}
+
 TEST_CASE("ZB-08: compare_worlds sees waypoint coordinates, directions and edges; identical means identical") {
 	auto src = make_fixture("zb08.zen", true);
 	auto out_a = temp_dir() / "zb08_a.ZEN";
@@ -4864,6 +5105,37 @@ TEST_CASE("ZB-10: a journal of an edit session replays as a whole; after an undo
 	REQUIRE(api.execute({{"command", "undo"}, {"params", {{"session", sid}}}})["ok"] == true);
 	auto after = api.execute({{"command", "journal"}, {"params", {{"session", sid}}}});
 	CHECK(after["result"]["replayable"] == false);
+}
+
+TEST_CASE("ZB-10: rolled-back commands leave the journal, committed ones and other sessions stay") {
+	CommandApi api;
+	auto src = make_fixture("zb10_rollback.zen");
+	auto open = [&]() { return api.execute({{"command", "open_world"}, {"params", {{"path", src.string()}}}})["result"]["session"].get<std::string>(); };
+	auto run = [&](const std::string& ses, const char* name, json params = json::object()) {
+		params["session"] = ses;
+		auto r = api.execute({{"command", name}, {"params", params}});
+		REQUIRE(r["ok"] == true);
+		return r;
+	};
+	auto count = [&](const std::string& ses) { return run(ses, "journal")["result"]["count"].get<int>(); };
+	auto retained = [&](const std::string& ses) { return run(ses, "world_summary")["result"]["retained_objects"].get<size_t>(); };
+	auto a = open(), b = open();
+	const size_t retained_before = retained(a);
+	run(a, "begin_edit");
+	run(a, "move_object", {{"id", "vob:2"}, {"position", json::array({3, 0, 0})}});
+	run(a, "commit_edit");
+	REQUIRE(count(a) == 1);
+
+	run(a, "begin_edit");
+	run(b, "begin_edit");
+	for (int i = 0; i < 50; ++i) run(a, "add_object", {{"type", "zCVob"}, {"name", "ZB10_R" + std::to_string(i)}, {"position", json::array({1, 2, 3})}});
+	run(b, "move_object", {{"id", "vob:2"}, {"position", json::array({5, 0, 0})}});
+	REQUIRE(count(a) == 51);
+	REQUIRE(retained(a) == retained_before + 50);
+	run(a, "rollback_edit");
+	CHECK(count(a) == 1);
+	CHECK(count(b) == 1);
+	CHECK(retained(a) == retained_before);
 }
 
 TEST_CASE("ZB-15: SHA-256 matches the standard test vectors") {

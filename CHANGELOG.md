@@ -6,6 +6,15 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-16 — domknięcie stabilizacji (audyt ZB-06, ZB-11, ZB-13, ZB-17, ZB-18, ZB-21, ZB-24; movery, wydajność)
+- **ZB-06:** `wp_remove` w zestawie zmian porównuje wszystkie właściwości i połączenia usuwanego waypointa ze stanem bazowym. Konflikt zachowuje punkt z krawędziami; w trybie `abort` wycofywany jest cały zestaw.
+- **ZB-17:** poprawka z `01d53d7` nie działała w silniku (ścieżka `DIR_WORLD` jest względna do katalogu gry) i wtyczka nadpisywała istniejące pliki. Naprawione, także dla `save_world_nohero`. ZB-17 i ZB-18 sprawdzone w Gothic II klientem Pythona: `scripts/native/Invoke-NativeClientTest.ps1`, 12/12.
+- **Movery:** klatki kluczowe `zCMover` podążają za przesunięciem, obrotem, duplikacją, prefabem i kopiowaniem. Wcześniej przesunięty mover wracał w grze na stare miejsce.
+- **Wydajność (NEWWORLD):** otwarcie 33–47 s → 3,2 s (wstępna kontrola nie liczy już odcisku świata), 2500 × `add_object` 31–36 s → 1,8 s (nadzorca nie śpi do taktu zegara Windows). Ponowne otwarcie z dopasowaniem 23288 ID: 8 s. Zapis z weryfikacją bez zmian, ok. 60 s.
+- **Pamięć:** `rollback_edit` zwalnia utworzone obiekty i usuwa cofnięte polecenia z dziennika. Dziesięć wsadów po 2500 obiektów z cofnięciem: ok. 200 MB bez trendu (wcześniej +4,4 MB na wsad).
+- **ZB-11:** test na kopii prawdziwego świata z nieznaną klasą: zapis odmówiony, plik nie powstaje. **ZB-13:** zapis ASCII OLDWORLD, 0 różnic. **ZB-21:** test regresji w zielonym jobie ASan/UBSan. **ZB-24:** akceptacja 3/3 na oryginalnych światach; źródła geometrii poziomu raportowane osobno.
+- **Weryfikacja końcowa:** testy offline lokalnie (Windows, MSVC, Release) 136/136 przypadków, 44 349 asercji; test wydajności `stage 11: performance on a large world` był w tym przebiegu **pominięty** (`-tce="stage 11: performance*"`) i nie jest wliczony w ten wynik. W Gothic II pięć kolejnych cykli edycja–zapis–ponowne otwarcie po 19/19 (NEWWORLD ×3, OLDWORLD, ADDONWORLD).
+
 ### 2026-12-16 — stabilizacja podstaw (audyt ZB-10, ZB-11, ZB-15, ZB-22 i ZB-25–ZB-30; częściowo)
 - **Stabilne ID obiektów (ZB-15):** tablica ID wiązana z rewizją pliku przez SHA-256 (`zenbridge-ids` v2). Ten sam plik: dopasowanie strukturalne po pozycji w hierarchii. Zmieniony plik: dopasowanie wielokryterialne z indeksem; konflikt raportowany, bez zgadywania. ID zachowane przy edycji, zapisie i zmianie nazwy, pozycji i rotacji (`src/offline/world_session.cc`, testy w `tests/offline`).
 - **Liczniki po wycofaniu (ZB-22):** obiekty utworzone w cofniętym wsadzie nie zostają w sesji, a ich ID wraca do puli. Test mierzy liczbę zachowanych obiektów; pamięci procesu nie mierzono.

@@ -117,7 +117,16 @@ json WorldSession::changeset_create(const WorldSession& a, const WorldSession& b
 		edge_set(wb, xb);
 		// ZB-07: krawędzie znikające idą przed węzłami (usunięcie węzła usuwa jego krawędzie, wtedy edge_remove nie ma celu).
 		for (auto const& e : xa) if (!xb.count(e)) ops.push_back({{"op", "edge_remove"}, {"a", e.first}, {"b", e.second}});
-		for (auto const& [n, v] : pa) if (!pb.count(n)) ops.push_back({{"op", "wp_remove"}, {"name", n}});
+		// ZB-06: usunięcie niesie stan bazowy punktu (wszystkie właściwości i sąsiadów), żeby apply mogło go porównać.
+		for (auto const& [n, v] : pa) {
+			if (pb.count(n)) continue;
+			std::set<std::string> neighbours;
+			for (auto const& e : xa) {
+				if (e.first == n) neighbours.insert(e.second);
+				else if (e.second == n) neighbours.insert(e.first);
+			}
+			ops.push_back({{"op", "wp_remove"}, {"name", n}, {"old", {{"node", v}, {"edges", neighbours}}}});
+		}
 		for (auto const& [n, v] : pb) {
 			if (!pa.count(n)) {
 				ops.push_back({{"op", "wp_add"}, {"name", n}, {"position", v["position"]}, {"direction", v.value("direction", json::array({0, 0, 1}))}, {"in_main_list", v.value("in_main_list", true)}, {"water_depth", v.value("water_depth", 0)}, {"under_water", v.value("under_water", false)}});
@@ -166,11 +175,75 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 				conflicts.push_back({{"index", i}, {"op", op.value("op", "")}, {"key", op.value("key", op.value("name", ""))}, {"reason", reason}});
 				if (on_conflict == "abort") throw OfflineError("changeset_conflict", "konflikt zestawu zmian; nic nie zastosowano", {{"conflict", conflicts.back()}});
 			};
+			auto selected = [&](size_t i, const json& op) {
+				std::string kind = op.value("op", "");
+				std::string key = op.value("key", op.value("name", ""));
+				return !((has_idx && !index_filter.count(i)) || (has_kind && !kind_filter.count(kind)) || (!key_prefix.empty() && key.rfind(key_prefix, 0) != 0));
+			};
+			// ZB-06: usuwane waypointy są porównywane z bazą przed pierwszą operacją, bo ich edge_remove stoją w zestawie
+			// wcześniej niż wp_remove. Punkt w konflikcie zachowuje też swoje krawędzie (także w trybie skip).
+			std::map<std::string, std::string> wp_blocked;
+			{
+				std::map<std::string, const json*> removals;
+				for (size_t i = 0; i < cs["ops"].size(); ++i) {
+					auto const& op = cs["ops"][i];
+					if (op.value("op", "") == "wp_remove" && selected(i, op)) removals[op.value("name", "")] = &op;
+				}
+				if (!removals.empty()) {
+					json net {{"nodes", json::array()}, {"edges", json::array()}};
+					if (world_->way_net) net = waynet_export();
+					std::map<std::string, size_t> count;
+					std::map<std::string, json> node_of;
+					std::map<std::string, std::set<std::string>> neighbours;
+					for (auto const& n : net["nodes"]) {
+						auto name = n["name"].get<std::string>();
+						++count[name];
+						node_of[name] = n;
+					}
+					for (auto const& e : net["edges"]) {
+						auto x = e["a"].get<std::string>(), y = e["b"].get<std::string>();
+						neighbours[x].insert(y);
+						neighbours[y].insert(x);
+					}
+					for (auto const& [name, op] : removals) {
+						const json old = op->value("old", json(nullptr));
+						std::string reason;
+						if (!old.is_object() || !old.contains("node") || !old["node"].is_object() || !old.contains("edges") || !old["edges"].is_array()) {
+							reason = "operacja nie zawiera bazowego stanu waypointu; utwórz zestaw ponownie";
+						} else if (count[name] == 0) {
+							reason = "waypoint nie istnieje w świecie docelowym";
+						} else if (count[name] > 1) {
+							reason = "nazwa waypointu nie jest jednoznaczna w świecie docelowym";
+						} else if (!near_equal(node_of[name], old["node"], 1e-3)) {
+							reason = "waypoint zmieniony względem bazy; nie usunięto: " + node_of[name].dump().substr(0, 160);
+						} else {
+							std::set<std::string> base_edges;
+							for (auto const& x : old["edges"]) base_edges.insert(x.get<std::string>());
+							if (base_edges != neighbours[name]) reason = "połączenia waypointu różnią się od bazowych; nie usunięto";
+						}
+						if (!reason.empty()) wp_blocked[name] = reason;
+					}
+					// Usunięcie sąsiada usunęłoby krawędź punktu w konflikcie, więc sąsiad też zostaje.
+					for (bool changed = !wp_blocked.empty(); changed;) {
+						changed = false;
+						for (auto const& [name, op] : removals) {
+							(void)op;
+							if (wp_blocked.count(name)) continue;
+							for (auto const& other : neighbours[name]) {
+								if (!wp_blocked.count(other)) continue;
+								wp_blocked[name] = "waypoint jest połączony z punktem w konflikcie (" + other + "); nie usunięto";
+								changed = true;
+								break;
+							}
+						}
+					}
+				}
+			}
 			for (size_t i = 0; i < cs["ops"].size(); ++i) {
 				auto const& op = cs["ops"][i];
 				std::string kind = op.value("op", "");
 				std::string key = op.value("key", op.value("name", ""));
-				if ((has_idx && !index_filter.count(i)) || (has_kind && !kind_filter.count(kind)) || (!key_prefix.empty() && key.rfind(key_prefix, 0) != 0)) {
+				if (!selected(i, op)) {
 					skipped.push_back(i);
 					continue;
 				}
@@ -268,6 +341,10 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 						if (op.value("under_water", false)) set_waypoint(op["name"].get<std::string>(), "under_water", true);
 						applied.push_back({{"index", i}, {"op", kind}, {"key", key}});
 					} else if (kind == "wp_remove") {
+						if (auto blocked = wp_blocked.find(op["name"].get<std::string>()); blocked != wp_blocked.end()) {
+							conflict(i, op, blocked->second);
+							continue;
+						}
 						remove_waypoint(op["name"].get<std::string>(), true);
 						applied.push_back({{"index", i}, {"op", kind}, {"key", key}});
 					} else if (kind == "wp_set") {
@@ -301,6 +378,12 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 						connect_waypoints(op["a"].get<std::string>(), op["b"].get<std::string>());
 						applied.push_back({{"index", i}, {"op", kind}, {"key", op["a"].get<std::string>() + "-" + op["b"].get<std::string>()}});
 					} else if (kind == "edge_remove") {
+						auto blocked = wp_blocked.find(op["a"].get<std::string>());
+						if (blocked == wp_blocked.end()) blocked = wp_blocked.find(op["b"].get<std::string>());
+						if (blocked != wp_blocked.end()) {
+							conflict(i, op, "krawędź zachowana, " + blocked->first + ": " + blocked->second);
+							continue;
+						}
 						disconnect_waypoints(op["a"].get<std::string>(), op["b"].get<std::string>());
 						applied.push_back({{"index", i}, {"op", kind}, {"key", op["a"].get<std::string>() + "-" + op["b"].get<std::string>()}});
 					} else {

@@ -315,11 +315,29 @@ int CountWorldVobs(oCWorld* world) {
 }
 
 // ZB-17: silnik nie zgłasza błędu zapisu świata, więc o wyniku decyduje plik na dysku.
-// Ścieżka katalogu świata z silnika (DIR_WORLD) z końcowym separatorem.
+// Ścieżka katalogu świata z końcowym separatorem. DIR_WORLD z silnika jest względny do katalogu gry
+// ("\_WORK\DATA\WORLDS\"), a katalog gry to rodzic System\ z plikiem exe. Bez tego WinAPI szukałoby od korzenia dysku.
 static std::string world_dir_path() {
   std::string dir = zoptions->GetDirString(DIR_WORLD).ToChar();
   if (!dir.empty() && dir.back() != '\\' && dir.back() != '/') dir += '\\';
-  return dir;
+  if (dir.size() >= 2 && dir[1] == ':') return dir;
+  char exe[MAX_PATH] = {};
+  const DWORD n = GetModuleFileNameA(nullptr, exe, MAX_PATH);
+  if (n == 0 || n >= MAX_PATH) return std::string();
+  std::string root(exe, n);
+  for (int i = 0; i < 2; ++i) {
+    const size_t cut = root.find_last_of("\\/");
+    if (cut == std::string::npos) return std::string();
+    root.erase(cut);
+  }
+  if (dir.empty() || (dir.front() != '\\' && dir.front() != '/')) dir.insert(dir.begin(), '\\');
+  return root + dir;
+}
+static bool world_dir_exists() {
+  const std::string dir = world_dir_path();
+  if (dir.empty()) return false;
+  const DWORD attrs = GetFileAttributesA(dir.c_str());
+  return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
 }
 // Rozmiar pliku w bajtach albo -1, gdy go nie ma.
 static long long file_size_path(const std::string& path) {
@@ -525,6 +543,10 @@ void ProcessCommandOnEngineThread() {
     const std::string name = cmd.substr(18);
     if (!ogame || name.empty() || name.find_first_of("\\/:") != std::string::npos || name.find("..") != std::string::npos) {
       wsprintfA(resp, "{\"ok\":false,\"command\":\"save_world_nohero\",\"error\":\"bad_name\"}");
+    } else if (!world_dir_exists()) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"save_world_nohero\",\"error\":\"world_dir_unresolved\"}");
+    } else if (file_exists_path(world_dir_path() + name)) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"save_world_nohero\",\"error\":\"file_exists\",\"file\":\"%s\"}", name.c_str());
     } else {
       zCVob* camVob = ogame->GetCamera() ? ogame->GetCamera()->connectedVob : nullptr;
       zCWorld* camHome = camVob ? camVob->GetHomeWorld() : nullptr;
@@ -539,9 +561,13 @@ void ProcessCommandOnEngineThread() {
       ogame->SaveWorld(target, zCWorld::zWLD_SAVE_EDITOR_UNCOMPILED, 0, 0);
       if (removedHero) ogame->GetWorld()->AddVob(hero);
       if (removedCam) ogame->GetWorld()->AddVob(camVob);
-      std::snprintf(resp, sizeof(resp),
-                    "{\"ok\":true,\"command\":\"save_world_nohero\",\"file\":\"%s\",\"camera_removed\":%s,\"hero_removed\":%s}",
-                    name.c_str(), removedCam ? "true" : "false", removedHero ? "true" : "false");
+      if (file_size_path(world_dir_path() + name) <= 0) {
+        std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"save_world_nohero\",\"error\":\"save_not_written\",\"file\":\"%s\"}", name.c_str());
+      } else {
+        std::snprintf(resp, sizeof(resp),
+                      "{\"ok\":true,\"command\":\"save_world_nohero\",\"file\":\"%s\",\"camera_removed\":%s,\"hero_removed\":%s}",
+                      name.c_str(), removedCam ? "true" : "false", removedHero ? "true" : "false");
+      }
     }
   } else if (cmd.rfind("compile_world", 0) == 0) {
     // compile_world [indoor|outdoor] : zCWorld::CompileWorld with the engine's BSP build, as SpacerNET_Union
@@ -684,6 +710,8 @@ void ProcessCommandOnEngineThread() {
     }
     if (!ogame || name.empty() || name.find_first_of("\\/:") != std::string::npos || name.find("..") != std::string::npos) {
       wsprintfA(resp, "{\"ok\":false,\"command\":\"save_world_compiled\",\"error\":\"bad_name\"}");
+    } else if (!world_dir_exists()) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"save_world_compiled\",\"error\":\"world_dir_unresolved\"}");
     } else if (file_exists_path(world_dir_path() + name)) {
       // ZB-17: silnik nadpisałby istniejący plik bez ostrzeżenia; odmowa przed jakąkolwiek zmianą świata.
       std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"save_world_compiled\",\"error\":\"file_exists\",\"file\":\"%s\"}", name.c_str());
@@ -714,6 +742,8 @@ void ProcessCommandOnEngineThread() {
     const std::string name = cmd.substr(11);
     if (!ogame || name.empty() || name.find_first_of("\\/:") != std::string::npos || name.find("..") != std::string::npos) {
       wsprintfA(resp, "{\"ok\":false,\"command\":\"save_world\",\"error\":\"bad_name\"}");
+    } else if (!world_dir_exists()) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"save_world\",\"error\":\"world_dir_unresolved\"}");
     } else if (file_exists_path(world_dir_path() + name)) {
       // ZB-17: silnik nadpisałby istniejący plik bez ostrzeżenia; odmowa przed jakąkolwiek zmianą świata.
       std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"save_world\",\"error\":\"file_exists\",\"file\":\"%s\"}", name.c_str());

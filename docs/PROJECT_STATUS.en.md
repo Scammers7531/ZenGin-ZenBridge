@@ -6,6 +6,13 @@
 
 Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running engine or real data, with procedure), **static check** (code, build, validator), **hypothesis**.
 
+## State as of 2026-12-16 (foundation stabilization)
+
+- **Confirmed:** five consecutive edit–save–reopen cycles in Gothic II, 19/19 each (NEWWORLD ×3, OLDWORLD, ADDONWORLD, on copies); offline acceptance 3/3 on the original worlds; in the engine also undo/redo (`zCVob`, `zCMover`), a prefab, a reparent and the plugin's `save_world` (ZB-17, ZB-18).
+- **Static check:** offline suite 136/136 cases, 44,349 assertions (without the `stage 11: performance` case).
+- **Audit ZB-01–ZB-30:** every finding has a fix; details in [CHANGELOG.en.md](../CHANGELOG.en.md), 2026-12-16, limits in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) (Polish).
+- **Open for later stages:** preserving unknown classes and fields on save, level-geometry compilation and portals, full backend integration, the AI preview, a portable environment, the remaining areas of the parity matrix.
+
 ## State as of 2026-12-13 (stages from GOAL.md)
 
 **Stage 1 — stabilisation of the offline backend (in progress)**

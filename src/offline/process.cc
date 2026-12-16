@@ -168,6 +168,7 @@ bool WorkerProcess::write_line(const std::string& line) {
 WorkerProcess::ReadStatus WorkerProcess::read_line(std::string& out, unsigned timeout_ms) {
 	if (!impl_) return ReadStatus::Closed;
 	auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+	[[maybe_unused]] const auto wait_start = std::chrono::steady_clock::now();
 	for (;;) {
 		if (auto nl = buffer_.find('\n'); nl != std::string::npos) {
 			out = buffer_.substr(0, nl);
@@ -195,8 +196,12 @@ WorkerProcess::ReadStatus WorkerProcess::read_line(std::string& out, unsigned ti
 			exit_description_ = ((code & 0xC0000000u) == 0xC0000000u ? "crashed, exception code " : "exit code ") + std::to_string(code);
 			return ReadStatus::Closed;
 		}
-		if (std::chrono::steady_clock::now() >= deadline) return ReadStatus::Timeout;
-		std::this_thread::sleep_for(std::chrono::milliseconds(2));
+		const auto now = std::chrono::steady_clock::now();
+		if (now >= deadline) return ReadStatus::Timeout;
+		// W Windows Sleep(2) trwa do taktu zegara (ok. 15,6 ms) i dominował czas każdego krótkiego polecenia.
+		// Przez pierwsze 20 ms oddajemy tylko procesor; dłuższe polecenia czekają ze snem, bez zajmowania rdzenia.
+		if (now - wait_start < std::chrono::milliseconds(20)) std::this_thread::yield();
+		else std::this_thread::sleep_for(std::chrono::milliseconds(2));
 	}
 }
 

@@ -1,6 +1,6 @@
 # Macierz zgodności funkcjonalnej ze Spacerem II
 
-Stan: 2026-12-15 (aktualizacja statusów 2, 17, 21 po weryfikacji w silniku; pełna lista funkcji nadal niekompletna). Dokument roboczy służący do oceny gotowości do wydania 1.0 ([decyzja o kryterium wydania](DECISIONS.md)).
+Stan: 2026-12-16 (uwagi w wierszach 6, 15 i 24 po weryfikacji w silniku; statusy 2, 17, 21 z 2026-12-15; pełna lista funkcji nadal niekompletna). Dokument roboczy służący do oceny gotowości do wydania 1.0 ([decyzja o kryterium wydania](DECISIONS.md)).
 
 ## Jak czytać macierz
 
@@ -26,7 +26,7 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 | 3 | Tworzenie/usuwanie VObów, klasy | `CreateItem`, `CreateNewVobVisual`, `RemoveVob`, `AddConvertVob`, `GetConvertSubClasses` | C | 44 klasy tworzone offline; klasy modów i `oCNpc` pełny — B |
 | 4 | Edycja właściwości (ogólna, per klasa) | `GetClassFields`, `GetInstanceProps`, `ApplyProps` | C | rejestr właściwości dla ok. 30 klas (w tym filtry, mastery kodu, trzęsienie ziemi, mgła, NPC: pola skalarne, przesłonięcia, listy); pełne właściwości dla każdej klasy przez ASCII_PROPS silnika — N |
 | 5 | Zaznaczanie (pojedyncze, wielokrotne, filtry, przez ściany) | `SelectVob`, `ChangeMultiSelection`, `SetMultiSelectionFilter`, `SetVobPickFilter` | C | zaznaczanie danych (`select`); wybór kursorem/promieniem z widoku — N |
-| 6 | Transformacje: przesuwanie, obrót, undo ruchu | `MoveSelectedVobs`, `RotateSelectedVobs`, `UndoSelectionMove`, `RestorePosition` | O | undo/redo ogólne |
+| 6 | Transformacje: przesuwanie, obrót, undo ruchu | `MoveSelectedVobs`, `RotateSelectedVobs`, `UndoSelectionMove`, `RestorePosition` | O | undo/redo ogólne. W silniku (2026-12-16): przesunięcie + undo + redo + zapis + ponowne otwarcie dla `zCVob` i `zCMover` (`scripts/native/Invoke-UndoRedoEngineTest.ps1`); obroty sprawdzone tylko offline |
 | 7 | Hierarchia: rodzic, globalny rodzic | `ChangeVobParent`, `ReparentSelectedVobs`, `MakeGlobalParent`, `RemoveAsParent`, `CleanGlobalParent` | O | `reparent_object`, `group_objects` |
 | 8 | Wyszukiwanie VObów, nazwy, unikalność | `SearchVobs`, `SearchVobList`, `VobNameExist`, `CheckUniqueNameExist`, `SetRenameOptions` | O | `find_vobs`, `rename_object`, `find_references` |
 | 9 | BBox | `GetBBox`, `SetBBox`, `CanEditBboxCurrentVob` | O | `set_property` pole `bbox` (z undo); bbox w odcisku świata |
@@ -35,7 +35,7 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 | 12 | Wizualizacje: kontrola brakujących, VDF | `CheckBadVisuals`, `VisualIsInVDF`, `SaveVobVisualsUnique`, `CallFindSuchVisualsDebug` | O | `check_world_assets`, katalog VDF |
 | 13 | Światła i presety świateł | `Light_CreateVob`, `Light_AddPreset`, `Light_ApplyPresetOnLightVobs`, `Light_SavePresets` | O | biblioteka presetów ZenBridge: `light_presets`, `light_preset_create/set/delete/from_vob/apply`, eksport/import JSON; pełne właściwości świateł. Plik presetów silnika (`LoadLightPresets`) — format niezbadany, B |
 | 14 | Efekty cząsteczkowe (PFX) | `CreatePFX`, `GetAllPfx`, `UpdatePFXField`, `PfxEditorApplyOnMesh` | C | VOb z efektem (klasa wizualizacji dobierana po rozszerzeniu: PFX/MDS/MMB/TGA/MRM, test statyczny + zapis zweryfikowany); definicje PFX z `.DAT`: `script_instance` (odczyt pól przez VM ZenKit; test syntetyczny), `check_world_scripts`; edycja definicji PFX (tekst skryptów) — N |
-| 15 | Ruchomi (mover): klucze, spline kamery | `InsertNewSplineKey`, `SetMoverToKey`, `RemoveAllMoverKeys*`, `OnAddKey` | C | `keyframes`, `speed_mode`, `lerp_mode` movera (zapis zweryfikowany syntetycznie); spline kamery — N |
+| 15 | Ruchomi (mover): klucze, spline kamery | `InsertNewSplineKey`, `SetMoverToKey`, `RemoveAllMoverKeys*`, `OnAddKey` | C | `keyframes`, `speed_mode`, `lerp_mode` movera. Klatki podążają za przesunięciem, obrotem, duplikacją i prefabem; przesunięcie potwierdzone w silniku (2026-12-16), obrót testem offline; spline kamery — N |
 | 16 | Kamera (kamery Spacera, ścieżki) | `CameraRun`, `InsertNewCamera`, `SetCameraPos`, `GetCurrentCameraPos` | C | kamery fabularne zCCSCamera: właściwości, klatki pozycji i celu (`position_frames`, `target_frames`, `camera_add_frame`, `camera_remove_frame`), zapis zweryfikowany syntetycznie; kamera podglądu (`camera_get/set`) — N |
 | 17 | Podgląd 3D, tryby renderowania, zrzuty | `SetRenderMode`, `RenderSelectedVob`, `RenderItem`, `RenderPFX` | C | wtyczka: `render`, `preview`, `cam_pose`, zrzuty TGA w silniku. Brak jednolitego interfejsu z backendem offline i wyboru obiektu z widoku (`pick_object` zarezerwowany) |
 | 18 | Triggery: źródła, wysyłanie, kolizje | `CollectTriggerSources`, `SendTrigger`, `SetCollTrigger` | C | analiza referencji tekstowych (`find_references`); wysyłanie w silniku — N |
@@ -44,7 +44,7 @@ Kolumna „Spacer.NET" podaje przykładowe eksporty `Extern_*` jako dowód istni
 | 21 | Dźwięk, muzyka, czas, deszcz, trawa | `PlaySound`, `PlayMusic`, `SetTime`, `ChangeRain`, `ToggleNoGrass` | C | dźwięk otoczenia w zasięgu i PFX potwierdzone w grze (ROADMAP B5); czas, deszcz i trawa nie są zaimplementowane |
 | 22 | Ustawienia, makra, opcje | `GetSetting*`, `AddMacrosCmd`, `RunMacrosCmd`, `GetIniKey` | C | `batch`, `journal`, `replay` zastępują makra |
 | 23 | Porównanie światów/VObów, raporty | `CompareVobsPrepare`, `CompareVobsAfter`, `ReportCreateAll` | O | `compare_worlds`, odciski, `changes` |
-| 24 | Prefaby i presety VObów | `Camera_CreateVobFromPreset`, `SendNewKeyPreset` | O | `export/import_prefab` (eksperymentalne) |
+| 24 | Prefaby i presety VObów | `Camera_CreateVobFromPreset`, `SendNewKeyPreset` | O | `export/import_prefab` (eksperymentalne). W silniku (2026-12-16): import prefabu światła, pozycja i zasięg zgodne po zapisie i otwarciu (`scripts/native/Invoke-PrefabFunctionalTest.ps1`) |
 | 25 | Mody/zasoby: Union, VDF | `Union_FileExists`, `IsGameModActive` | C | VDF/MOD offline; kontekst modu w silniku — N |
 
 ## Stan zbiorczy (do aktualizacji po każdym etapie)

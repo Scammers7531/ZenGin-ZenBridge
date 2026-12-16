@@ -48,6 +48,16 @@ int main(int argc, char** argv) {
 			return 2;
 		}
 	}
+	// Tryb potomny otwierania świata: tylko odczyt pliku (awaria lub zawieszenie parsera dotyczy tego procesu).
+	if (argc >= 3 && std::string(argv[1]) == "--check-load") {
+		try {
+			zenbridge::offline::WorldSession::check_file_loads(argv[2]);
+			return 0;
+		} catch (std::exception const& e) {
+			std::cerr << e.what() << '\n';
+			return 2;
+		}
+	}
 	// Tryb potomny: wartości pól instancji skryptu (VM ZenKit). Awaria lub zawieszenie dotyczy tylko tego procesu.
 	if (argc >= 4 && std::string(argv[1]) == "--script-instance") {
 		try {
