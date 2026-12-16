@@ -7,6 +7,8 @@
              kolizja z nową bryłą, awaria gry w trakcie kompilacji, zapis i ponowne otwarcie.
 
   uncompiled - świat bez MeshAndBsp: pierwsza kompilacja, materiały specjalne P:, PN:, PI: i GHOSTOCCLUDER, zapis i ponowne otwarcie.
+  edits      - po każdej operacji kompilacja i kontrola skutku: materiał, UV, wierzchołki, przesunięcie, import i eksport OBJ,
+               usunięcie (postać przechodzi tam, gdzie stała bryła), undo i nieaktualny warsztat.
 
   python scripts/app/scenario_geometry.py               -> build/app-geometry-scenario/<znacznik>/result.json + klatki PNG
   python scripts/app/scenario_geometry.py --only house
@@ -25,6 +27,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from scenario_agent import ApiError, Client, INI, ROOT, Run, sha256  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "src" / "app"))
+from zenbridge import geometry  # noqa: E402
 
 WORLD = ROOT / "sandbox/worlds/extracted-gothicvdfs/Worlds_Addon/_WORK/DATA/WORLDS/OLDWORLD/OLDWORLD.ZEN"
 SAVES = ROOT / "sandbox/zenbridge/saves"
@@ -513,8 +518,128 @@ def part_uncompiled(run, zb):
         path.unlink()
 
 
+# --------------------------------------------- każda operacja edycji, do skutku w grze
+
+
+def part_edits(run, zb):
+    run.step("edycje: bryła na płaskim terenie")
+    source = run.out_dir / "edits.ZEN"
+    source.write_text(UNCOMPILED_WORLD, encoding="ascii", newline="\n")
+    zb.call("open_world", path=str(source), discard=True)
+    zb.call("add_object", type="zCVobStartpoint", name="START", position=[-500, 120, 300])
+    light = zb.call("add_object", type="zCVobLight", name="ZB_LIGHT", position=[500, 1500, -500])["id"]
+    for field, value in (("light_type", 0), ("range", 9000), ("is_static", True), ("color", [240, 240, 240, 255])):
+        zb.call("set_property", id=light, field=field, value=value)
+    zb.call("geometry_open", empty=True)
+    zb.call("geometry_add_faces", faces=house_faces()[:64])  # sam teren
+    box = list(zb.call("geometry_add_box", min=[0, 0, 1000], max=[400, 400, 1300], material=WALL, skip=["-y"])["ids"].values())
+
+    def build():
+        return zb.call("compile_geometry", lighting="low")
+
+    def ray(x, y):
+        return zb.call("raycast", origin=[x, y, 500], direction=[0, 0, 1], max_distance=3000)
+
+    def front(x, y):
+        r = ray(x, y)
+        return r if r.get("hit") and abs(r["point"][2] - 1000) < 5 else None
+
+    def uv_per_unit(x, y):
+        polygon = zb.call("get_polygon", polygon=front(x, y)["polygon"])
+        xs, us = [v[0] for v in polygon["vertices"]], [t[0] for t in polygon["uv"]]
+        return (max(us) - min(us)) / (max(xs) - min(xs))
+
+    build()
+    hit = front(200, 200)
+    run.check("edits_added_box_is_compiled", hit and hit["material"] == WALL, json.dumps(hit))
+    normals = zb.call("get_polygon", polygon=hit["polygon"])["normals"]
+    run.check("edits_normals_follow_the_face", all(abs(n[0]) < 0.05 and abs(n[1]) < 0.05 and abs(abs(n[2]) - 1) < 0.05 for n in normals), json.dumps(normals))
+    scale_before = uv_per_unit(200, 200)
+    run.check("edits_default_uv_scale", abs(scale_before - 1 / 256) < 2e-4, f"{scale_before:.6f}")
+
+    run.step("edycje: materiał")
+    zb.call("geometry_set_material", ids=box, material=WOOD1)
+    build()
+    hit = front(200, 200)
+    run.check("edits_material_changed", hit and hit["material"] == WOOD1, json.dumps(hit))
+
+    run.step("edycje: UV")
+    zb.call("geometry_set_uv", ids=box, scale=128)
+    build()
+    scale_after = uv_per_unit(200, 200)
+    run.check("edits_uv_scale_changed", abs(scale_after - 1 / 128) < 4e-4, f"{scale_after:.6f}")
+
+    run.step("edycje: przesunięcie wierzchołków")
+    run.check("edits_nothing_above_the_box", front(200, 600) is None)
+    zb.call("geometry_move_vertices", moves=[{"from": [x, 400, z], "to": [x, 700, z]} for x in (0, 400) for z in (1000, 1300)])
+    build()
+    run.check("edits_box_is_taller", front(200, 600) is not None)
+
+    run.step("edycje: przesunięcie bryły")
+    zb.call("geometry_transform", ids=box, translate=[1500, 0, 0])
+    build()
+    run.check("edits_box_left_its_old_place", front(200, 200) is None)
+    run.check("edits_box_is_in_its_new_place", front(1700, 200) is not None)
+
+    run.step("edycje: import i eksport OBJ")
+    donor = geometry.SourceMesh()
+    donor.add_box([-1500, 0, 1000], [-1100, 400, 1300], WOOD2, skip=["-y"])
+    obj = run.out_dir / "import.obj"
+    geometry.write_obj(obj, donor)
+    imported = zb.call("geometry_import_obj", path=str(obj))
+    run.check("edits_obj_imported", imported["added"] == 5, json.dumps(imported))
+    build()
+    hit = front(-1300, 200)
+    run.check("edits_imported_box_is_compiled", hit and hit["material"] == WOOD2, json.dumps(hit))
+    name = f"scenario-geometry-{os.getpid()}.obj"
+    exported = zb.call("geometry_export_obj", output=name)
+    out = Path(exported["path"])
+    back = geometry.SourceMesh()
+    added, _ = geometry.read_obj(out, back)
+    run.check("edits_obj_export_reads_back", added == exported["faces"] == zb.call("geometry_status")["faces"], f"{added} / {exported['faces']}")
+    for path in (out, out.with_suffix(".mtl")):
+        path.unlink()
+
+    run.step("edycje: bryła blokuje postać")
+    zb.call("refresh_preview")
+    before = shot(run, zb, "edits_with_box", [700, 700, -300], [1700, 300, 1200])
+    track = walk(zb, [1700, 110, 500], [[1700, 110, 1900]], seconds=7)
+    inside = [p for p in track if 1540 < p[0] < 1860 and 1040 < p[2] < 1260]
+    run.check("edits_box_blocks_hero", track and not inside and max(p[2] for p in track) > 800, str([[round(c) for c in p] for p in track[:8]]))
+
+    run.step("edycje: usunięcie, undo, nieaktualny warsztat")
+    zb.call("geometry_remove", ids=box)
+    build()
+    run.check("edits_removed_box_is_gone", front(1700, 200) is None)
+    zb.call("undo")
+    run.check("edits_undo_brings_the_box_back", front(1700, 200) is not None)
+    run.check("edits_workspace_is_stale_after_undo", zb.call("geometry_status")["stale"])
+    try:
+        build()
+        run.check("edits_stale_workspace_is_refused", False)
+    except ApiError as e:
+        run.check("edits_stale_workspace_is_refused", e.code == "stale_geometry", e.code)
+    zb.call("redo")
+    run.check("edits_redo_removes_it_again", front(1700, 200) is None and not zb.call("geometry_status")["stale"])
+
+    run.step("edycje: zapis, gra, postać przechodzi tam, gdzie stała bryła")
+    save = f"geometry-edits-{os.getpid()}"
+    saved = zb.call("save_world", name=save)
+    run.check("edits_save_verified", saved["verified"], json.dumps(saved["verification"]))
+    zb.call("open_world", path=saved["path"], discard=True)
+    preview = zb.call("refresh_preview")
+    run.check("edits_gothic_opens_saved_world", preview["preview"]["current"])
+    after = shot(run, zb, "edits_without_box", [700, 700, -300], [1700, 300, 1200])
+    run.check("edits_frame_changed", changed_fraction(before, after) > 0.03, str(changed_fraction(before, after)))
+    track = walk(zb, [1700, 110, 500], [[1700, 110, 1900]], seconds=10)
+    crossings = [a[0] + (b[0] - a[0]) * (1150 - a[2]) / (b[2] - a[2]) for a, b in zip(track, track[1:]) if (a[2] - 1150) * (b[2] - 1150) < 0]
+    run.check("edits_hero_walks_through_the_old_place", any(1520 < x < 1880 for x in crossings), str([round(x) for x in crossings]))
+    for path in SAVES.glob(f"{save}.ZEN*"):
+        path.unlink()
+
+
 # Kolejność ma znaczenie: porównanie klatek OLDWORLD wymaga świeżej gry (po świecie bez stref mgły silnik rysuje inną mgłę).
-PARTS = [("oldworld", part_oldworld), ("house", part_house), ("uncompiled", part_uncompiled)]
+PARTS = [("oldworld", part_oldworld), ("house", part_house), ("uncompiled", part_uncompiled), ("edits", part_edits)]
 
 
 def main():

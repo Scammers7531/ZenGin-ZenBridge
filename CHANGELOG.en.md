@@ -11,7 +11,7 @@ No release has been published yet.
 - **Offline backend:** `replace_world_geometry` (with undo/redo, raw section bytes preserved on save), `export_mesh_obj` with a source form, lightmap and flags in `get_polygon`. 130 commands.
 - **Plugin:** `mesh_compile`, `hero_walk`.
 - **ZenKit patch 0016:** the binary archive header reader skipped every newline after `END`, so a world whose mesh had 10, 266 or 522 materials could not be read. Regression test in `tests/offline`.
-- **Verified in Gothic II** (`scripts/app/scenario_geometry.py`): a copy of OLDWORLD with an added solid (86,927 faces, 38/38 sectors, 7,971 VObs and 1,408 waypoints unchanged, collision, frames from the same cameras, the game killed mid-compile), a house from scratch (2 sectors, portals, red and blue lights, a character walking through the doors, relighting to green), an uncompiled world with `P:`, `PN:`, `PI:` and `GHOSTOCCLUDER`.
+- **Verified in Gothic II** (`scripts/app/scenario_geometry.py`): a copy of OLDWORLD with an added solid (86,927 faces, 38/38 sectors, 7,971 VObs and 1,408 waypoints unchanged, collision, frames from the same cameras, the game killed mid-compile), a house from scratch (2 sectors, portals, red and blue lights, a character walking through the doors, relighting to green), an uncompiled world with `P:`, `PN:`, `PI:` and `GHOSTOCCLUDER`. A separate part (2026-12-17, 26/26) compiles after each operation: material change, UV, moving vertices and a solid, OBJ import and removal.
 
 ### 2026-12-16 — Public Beta
 - Revision `1f65fc1` published on `main` as a development version to try out. No tag and no release.
