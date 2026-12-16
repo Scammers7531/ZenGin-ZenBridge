@@ -6,6 +6,15 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-16 — foundation stabilization (audit ZB-10, ZB-11, ZB-15, ZB-22 and ZB-25–ZB-30; partial)
+- **Stable object IDs (ZB-15):** the ID table is bound to the file revision by SHA-256 (`zenbridge-ids` v2). Same file: structural match by position in the hierarchy. Changed file: multi-criteria match with an index; a conflict is reported, never guessed. IDs are kept across edit, save, rename, move and rotation (`src/offline/world_session.cc`, tests in `tests/offline`).
+- **Counters after rollback (ZB-22):** objects created in a rolled-back batch do not stay in the session, and their IDs return to the pool. The test measures the number of objects kept; process memory was not measured.
+- **Journal (ZB-10):** control commands (`begin_edit`, `commit_edit`, `rollback_edit`, `undo`, `redo`) are not written to the journal; after an undo the reply has `replayable: false`.
+- **Protection against data loss (ZB-11, partial):** a save is refused when ZenKit skipped unknown classes or read objects only partially; ZenKit ERROR messages from reading a world are collected in `reader_errors` in `open_world`; a MSH read with a ZenKit error is rejected on import (`msh_read_errors`). Open: a world-level regression test and preservation of unknown fields (needs a ZenKit change).
+- **Engine waypoint check (harness regression):** height and XZ are checked separately; points on a flat floor + 50 (pattern `tests/native/waypoint-height-baseline.json`). Result: OLDWORLD, NEWWORLD and ADDONWORLD each 19/19 in the engine on a copy.
+- **`Mesh … b020` warning:** identified as a ZenKit write defect (missing `alpha_test` byte), fixed by patch 0010. Details in `docs/HANDOVER_PL.md` (Polish).
+- **Outside this entry:** prefabs, hierarchy and undo/redo in the game; stability over many cycles; ZB-13, ZB-17, ZB-18, ZB-21, ZB-24.
+
 ### 2026-12-14 — D3: static lighting at hi quality, save matches the original in size (in progress)
 - `compile_light [lightmaps|vertex] [mid|hi]` (`src/native/plugin/zenbridge_plugin.cc`) recomputes the static lighting on the kept mesh and BSP (`GenerateStaticWorldLighting`, as `DoCompileLight` in SpacerNET). The test `scripts/native/Invoke-CompileWorldTest.ps1 -LightOnly` uses `hi` quality by default.
 - Result against the original OLDWORLD (`0xB000`–`0xB060`): every chunk except `0xB026` (lightmap textures) and `0xB040` (vertex features) has the same length. `low` quality gave 13 textures and a 10.16 MB block; `hi` gives 31 textures against 30 in the original and a 12,830,376 B block against 12,848,028 B. The `0xB040` difference (864 B) remains in both runs.

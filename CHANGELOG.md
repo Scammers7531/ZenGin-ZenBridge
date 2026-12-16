@@ -6,6 +6,15 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane — etap przygotowawczy
 
+### 2026-12-16 — stabilizacja podstaw (audyt ZB-10, ZB-11, ZB-15, ZB-22 i ZB-25–ZB-30; częściowo)
+- **Stabilne ID obiektów (ZB-15):** tablica ID wiązana z rewizją pliku przez SHA-256 (`zenbridge-ids` v2). Ten sam plik: dopasowanie strukturalne po pozycji w hierarchii. Zmieniony plik: dopasowanie wielokryterialne z indeksem; konflikt raportowany, bez zgadywania. ID zachowane przy edycji, zapisie i zmianie nazwy, pozycji i rotacji (`src/offline/world_session.cc`, testy w `tests/offline`).
+- **Liczniki po wycofaniu (ZB-22):** obiekty utworzone w cofniętym wsadzie nie zostają w sesji, a ich ID wraca do puli. Test mierzy liczbę zachowanych obiektów; pamięci procesu nie mierzono.
+- **Dziennik (ZB-10):** polecenia sterujące (`begin_edit`, `commit_edit`, `rollback_edit`, `undo`, `redo`) nie trafiają do dziennika; po cofnięciu odpowiedź ma `replayable: false`.
+- **Ochrona przed utratą danych (ZB-11, częściowo):** zapis odrzucany, gdy ZenKit pominął nieznane klasy lub obiekty tylko częściowo; komunikaty ERROR z odczytu świata trafiają do `reader_errors` w `open_world`; MSH odczytany z błędem ZenKit jest odrzucany przy imporcie (`msh_read_errors`). Otwarte: test regresji na świecie i zachowanie nieznanych pól (wymaga zmiany w ZenKit).
+- **Cykl w silniku dla waypointów (regresja harnessu):** wysokość i współrzędne XZ sprawdzane osobno; punkty na płaskim podłożu + 50 (wzorzec `tests/native/waypoint-height-baseline.json`). Wynik: OLDWORLD, NEWWORLD, ADDONWORLD po 19/19 w silniku na kopii.
+- **Ostrzeżenie `Mesh … b020`:** ustalone jako błąd zapisu ZenKit (brak bajtu `alpha_test`), naprawiony łatką 0010. Szczegóły w `docs/HANDOVER_PL.md`.
+- **Zakres nie objęty tym wpisem:** prefaby, hierarchia i cofanie/ponawianie w grze; stabilność wielu cykli; ZB-13, ZB-17, ZB-18, ZB-21, ZB-24.
+
 ### 2026-12-14 — D3: oświetlenie statyczne w jakości hi, zapis zgodny z oryginałem co do rozmiaru (w toku)
 - `compile_light [lightmaps|vertex] [mid|hi]` (`src/native/plugin/zenbridge_plugin.cc`) przelicza oświetlenie statyczne na zachowanej siatce i BSP (`GenerateStaticWorldLighting`, jak `DoCompileLight` w SpacerNET). Test `scripts/native/Invoke-CompileWorldTest.ps1 -LightOnly` domyślnie używa jakości `hi`.
 - Wynik zapisu względem oryginału OLDWORLD (`0xB000`–`0xB060`): wszystkie chunki poza `0xB026` (tekstury lightmap) i `0xB040` (cechy wierzchołków) mają tę samą długość. Jakość `low` dawała 13 tekstur i blok 10,16 MB; jakość `hi` daje 31 tekstur wobec 30 w oryginale i blok 12 830 376 B wobec 12 848 028 B. Różnica `0xB040` (864 B) pozostaje w obu przebiegach.

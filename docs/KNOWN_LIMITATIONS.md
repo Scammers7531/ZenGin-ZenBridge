@@ -2,6 +2,13 @@
 
 Stan na 2026-12-12 (koniec etapu chmurowego). Najważniejsze i aktualne: [HANDOVER_PL.md](HANDOVER_PL.md) §8–§9. Pozycje poniżej pochodzą w części z 2026-12-11 i bywają historyczne.
 
+## Aktualne (2026-12-16, etap stabilizacji)
+- **ZB-11 (utrata danych na poziomie świata): częściowo.** Ochrona zapisu przed utratą nieznanych klas działa (`unknown_classes_would_be_lost`), ale nie ma testu regresji, który wywołuje ją na prawdziwym świecie (syntetyczny ASCII nie czyta się w buildzie ZenKit). Zachowanie nieznanych pól wewnątrz obiektu wymaga zmiany w ZenKit i nie jest zrobione.
+- **ZB-11 (błędy odczytu ZenKit):** komunikaty ERROR z wczytania świata są zbierane (`reader_errors`); błędy odczytu MSH odrzucają plik. Nie znaleziono wejścia, które wywołuje nadwyżkę po łatce 0010, więc kontrola sprawdzona tylko na uszkodzonej kopii.
+- **Gothic II, zakres:** cykl edycja–zapis–ponowne otwarcie w silniku (na kopii NEWWORLD = Khorinis, OLDWORLD, ADDONWORLD) przechodzi 19/19. Nie sprawdzono w grze: prefabów, hierarchii, cofania i ponawiania, ani powtarzalności wielu cykli na prawdziwym świecie.
+- **Wysokość waypointów:** silnik koryguje waypoint nad podłożem do podłoże + 50 (zmierzone w OLDWORLD dokładnie; w NEWWORLD ±17 przy nachylonym podłożu). Test stawia punkty na płaskim podłożu; reguła nie jest jeszcze w pełni opisana dla nachylonych powierzchni.
+- **Nie zaktualizowane w tym etapie:** ZB-13, ZB-17, ZB-18, ZB-21, ZB-24 (weryfikacja na prawdziwych danych), stabilność wielu cykli otwarcie–zapis–zamknięcie, pomiar czasu dopasowania ID na dużym świecie.
+
 ## Aktualne (2026-12-12)
 - Zapis światów (`save_experimental`) jest eksperymentalny i domyślnie wyłączony. Na buildzie `fc8ecbd` weryfikacja po zapisie nie przechodziła dla NEWWORLD; przyczyną była łatka ZenKit 0006 (`alphaFunc` zapisywany jako bool, wartości ≥2 traciły się). Po łatce (drzewo `56d5cd52…`) zapis NEWWORLD i ADDONWORLD przechodzi weryfikację bez różnic (odczyt w osobnym procesie, skróty VObów, WayNet, siatki z materiałami, BSP).
 - Nadal **niepotwierdzone**: zgodność bajtowa (wyjście jest mniejsze niż oryginał: NEWWORLD 73,3 MB wobec 75,4 MB, ADDONWORLD 44,4 MB wobec 45,2 MB), pole `dataRaw` i odczyt w grze. Do czasu ich sprawdzenia zapis pozostaje eksperymentalny.
