@@ -6,6 +6,8 @@
 #include <nlohmann/json.hpp>
 
 #include <filesystem>
+#include <string>
+#include <vector>
 
 namespace zenbridge::offline {
 
@@ -36,5 +38,9 @@ namespace zenbridge::offline {
 ///   stairs {steps,width,step_height,step_depth}; ramp {width,length,height}; cylinder {radius,height,segments?}.
 /// Podstawa kształtu leży na Y=0 i jest wyśrodkowana w XZ (schody/rampa rosną wzdłuż +Z). Zgodność z silnikiem: hipoteza.
 nlohmann::json generate_model(const nlohmann::json& spec, const std::filesystem::path& obj_out, const std::filesystem::path& msh_out);
+
+/// Wczytuje plik MSH czytnikiem ZenKit i zwraca komunikaty bledow poziomu ERROR (np. nadwyzka bajtow w sekcji).
+/// Pusta lista oznacza brak zgloszonych bledow odczytu. Nie zmienia pliku.
+std::vector<std::string> msh_read_errors(const std::filesystem::path& msh);
 
 } // namespace zenbridge::offline

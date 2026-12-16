@@ -4,6 +4,7 @@
 #include "offline/backend.hh"
 #include "offline/command_api.hh"
 #include "offline/fingerprint.hh"
+#include "offline/model_import.hh"
 #include "offline/process.hh"
 #include "offline/sha256.hh"
 #include "offline/vob_types.hh"
@@ -4946,4 +4947,43 @@ TEST_CASE("ZB-22: trial batches that are rolled back do not keep their objects i
 	for (int k = 0; k < 5; ++k) cycle();
 	CHECK(s->summary()["retained_objects"].get<size_t>() == after_first);
 	CHECK(s->summary()["vob_count"] == 5);
+}
+
+TEST_CASE("ZB-11: a MSH whose material section is shorter than ZenKit reads is reported, not passed as verified") {
+	auto dir = temp_dir() / "zb11_msh_detect";
+	fs::remove_all(dir);
+	fs::create_directories(dir);
+	auto msh = dir / "box.msh";
+	auto gen = zenbridge::offline::generate_model({{"shape", "box"}, {"size", {400, 20, 300}}}, dir / "box.obj", msh);
+	CHECK(gen["triangles"] == 12);
+	// Poprawny plik: ZenKit nie zglasza bledow odczytu.
+	CHECK(zenbridge::offline::msh_read_errors(msh).empty());
+
+	// Uszkodzona kopia: rozmiar sekcji b020 (MATERIAL) zmniejszony o 1 bajt, wiec czytnik czyta poza jej koniec.
+	std::vector<unsigned char> bytes;
+	{
+		std::ifstream in(msh, std::ios::binary);
+		bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+	}
+	std::size_t hit = std::string::npos;
+	for (std::size_t i = 0; i + 6 <= bytes.size(); ++i) {
+		if (bytes[i] == 0x20 && bytes[i + 1] == 0xB0) {
+			std::uint32_t size = bytes[i + 2] | (bytes[i + 3] << 8) | (bytes[i + 4] << 16) | (static_cast<std::uint32_t>(bytes[i + 5]) << 24);
+			if (size > 16 && size < bytes.size()) { hit = i; break; }
+		}
+	}
+	REQUIRE(hit != std::string::npos);
+	std::uint32_t size = bytes[hit + 2] | (bytes[hit + 3] << 8) | (bytes[hit + 4] << 16) | (static_cast<std::uint32_t>(bytes[hit + 5]) << 24);
+	size -= 1;
+	bytes[hit + 2] = size & 0xFF;
+	bytes[hit + 3] = (size >> 8) & 0xFF;
+	bytes[hit + 4] = (size >> 16) & 0xFF;
+	bytes[hit + 5] = (size >> 24) & 0xFF;
+	auto bad = dir / "box_short_material.msh";
+	{
+		std::ofstream out(bad, std::ios::binary);
+		out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+	}
+	auto errors = zenbridge::offline::msh_read_errors(bad);
+	CHECK_FALSE(errors.empty());
 }

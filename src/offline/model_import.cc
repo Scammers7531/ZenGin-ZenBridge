@@ -425,4 +425,24 @@ json generate_model(const json& spec, const std::filesystem::path& obj_out, cons
 	return result;
 }
 
+std::vector<std::string> msh_read_errors(const std::filesystem::path& msh) {
+	std::vector<std::string> errors;
+	struct Guard {
+		explicit Guard(std::vector<std::string>* sink) {
+			zenkit::Logger::set(zenkit::LogLevel::WARNING, [sink](zenkit::LogLevel lvl, char const*, char const* msg) {
+				if (lvl == zenkit::LogLevel::ERROR) sink->push_back(msg ? msg : "");
+			});
+		}
+		~Guard() { zenkit::Logger::set_default(zenkit::LogLevel::ERROR); }
+	} guard(&errors);
+	try {
+		zenkit::Mesh mesh;
+		auto r = zenkit::Read::from(msh);
+		mesh.load(r.get(), false);
+	} catch (std::exception const& e) {
+		errors.push_back(std::string("wyjatek odczytu: ") + e.what());
+	}
+	return errors;
+}
+
 } // namespace zenbridge::offline
