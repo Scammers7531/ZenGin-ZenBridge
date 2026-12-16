@@ -2,6 +2,8 @@
 
 #include "offline/errors.hh"
 
+#include <zenkit/Logger.hh>
+
 #include <zenkit/Mesh.hh>
 #include <zenkit/Stream.hh>
 
@@ -253,7 +255,17 @@ json import_obj_to_msh(const std::filesystem::path& obj, const std::filesystem::
 		std::filesystem::remove(output, ec);
 		throw OfflineError("write_failed", std::string("zapis MSH nie powiódł się: ") + e.what());
 	}
-	// Weryfikacja odczytem własnym (ZenKit).
+	// Weryfikacja odczytem własnym (ZenKit). ZenKit zglasza blad odczytu (np. "N bytes overflowed in section ..."),
+	// gdy zapisana sekcja nie zgadza sie z tym, czego czytnik oczekuje. Taki plik nie jest zweryfikowany (ZB-11).
+	std::vector<std::string> read_errors;
+	struct ReadLogGuard {
+		explicit ReadLogGuard(std::vector<std::string>* sink) {
+			zenkit::Logger::set(zenkit::LogLevel::WARNING, [sink](zenkit::LogLevel lvl, char const*, char const* msg) {
+				if (lvl == zenkit::LogLevel::ERROR) sink->push_back(msg ? msg : "");
+			});
+		}
+		~ReadLogGuard() { zenkit::Logger::set_default(zenkit::LogLevel::ERROR); }
+	} read_guard(&read_errors);
 	try {
 		zenkit::Mesh back;
 		auto r = zenkit::Read::from(output);
@@ -261,6 +273,7 @@ json import_obj_to_msh(const std::filesystem::path& obj, const std::filesystem::
 		bool same = back.vertices.size() == mesh.vertices.size() && back.geometry.size() == mesh.geometry.size() && back.features.size() == mesh.features.size() &&
 		            back.materials.size() == mesh.materials.size() && back.polygon_vertex_indices == mesh.polygon_vertex_indices;
 		for (size_t i = 0; same && i < mesh.vertices.size(); ++i) same = back.vertices[i].x == mesh.vertices[i].x && back.vertices[i].y == mesh.vertices[i].y && back.vertices[i].z == mesh.vertices[i].z;
+		if (!read_errors.empty()) throw std::runtime_error("ZenKit zglosil blad odczytu zapisanego MSH: " + read_errors.front());
 		if (!same) throw std::runtime_error("odczytana siatka różni się od zapisanej");
 	} catch (std::exception const& e) {
 		std::filesystem::remove(output, ec);

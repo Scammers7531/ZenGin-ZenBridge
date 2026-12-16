@@ -332,7 +332,8 @@ private:
 	/// partial_classes: klasy, których obiekty ZenKit odczytał tylko częściowo (pola niezrozumiane są pomijane).
 	static std::unique_ptr<zenkit::World> load_world(const std::filesystem::path& path, zenkit::GameVersion& version,
 	                                                 std::vector<std::string>* unknown_classes = nullptr,
-	                                                 std::vector<std::string>* partial_classes = nullptr);
+	                                                 std::vector<std::string>* partial_classes = nullptr,
+		                                                 std::vector<std::string>* reader_errors = nullptr);
 	void reindex();
 	void index_subtree(const std::shared_ptr<zenkit::VirtualObject>& obj, const zenkit::VirtualObject* parent);
 	void unindex_subtree(const zenkit::VirtualObject* obj);
@@ -394,6 +395,7 @@ private:
 	std::vector<std::string> unknown_classes_;
 	/// ZB-11: klasy, których obiekty nie zostały odczytane w całości (nieznane pola znikną przy zapisie).
 	std::vector<std::string> partial_classes_;
+	std::vector<std::string> reader_errors_;
 	bool allow_class_loss_ = false;
 	std::map<std::string, std::shared_ptr<zenkit::VLight>> light_presets_;
 	using UvEdits = std::vector<std::pair<size_t, std::vector<std::array<float, 2>>>>;

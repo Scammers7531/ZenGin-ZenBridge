@@ -405,7 +405,8 @@ json ChangeRecord::to_json() const {
 std::unique_ptr<zenkit::World> WorldSession::load_world(const std::filesystem::path& path,
                                                       zenkit::GameVersion& version,
                                                       std::vector<std::string>* unknown_classes,
-                                                      std::vector<std::string>* partial_classes) {
+                                                      std::vector<std::string>* partial_classes,
+                                                      std::vector<std::string>* reader_errors) {
 	std::error_code ec;
 	if (!std::filesystem::is_regular_file(path, ec)) {
 		throw OfflineError("file_not_found", "brak pliku świata", {{"path", path.string()}});
@@ -415,8 +416,8 @@ std::unique_ptr<zenkit::World> WorldSession::load_world(const std::filesystem::p
 	// ZB-11: ZenKit zapisuje w logu, gdy obiekt nie zostal odczytany w calosci ("Object not fully loaded: <klasa>").
 	std::set<std::string> partial;
 	struct LogGuard {
-		explicit LogGuard(std::set<std::string>* sink, std::set<std::string>* partial_sink) {
-			zenkit::Logger::set(zenkit::LogLevel::WARNING, [sink, partial_sink](zenkit::LogLevel lvl, char const*, char const* msg) {
+		explicit LogGuard(std::set<std::string>* sink, std::set<std::string>* partial_sink, std::vector<std::string>* errors) {
+			zenkit::Logger::set(zenkit::LogLevel::WARNING, [sink, partial_sink, errors](zenkit::LogLevel lvl, char const*, char const* msg) {
 				static const std::string key = "Unknown object type: ";
 				static const std::string partial_key = "Object not fully loaded: ";
 				std::string m = msg ? msg : "";
@@ -424,11 +425,12 @@ std::unique_ptr<zenkit::World> WorldSession::load_world(const std::filesystem::p
 				if (pos != std::string::npos) sink->insert(m.substr(pos + key.size()));
 				auto ppos = m.find(partial_key);
 				if (ppos != std::string::npos) partial_sink->insert(m.substr(ppos + partial_key.size()));
-				(void)lvl;
+				// ZB-11: bledy parsera (ERROR) nie moga zniknac po cichu; zbieramy je wszystkie z kodem poziomu.
+				if (errors && lvl == zenkit::LogLevel::ERROR) errors->push_back(m);
 			});
 		}
 		~LogGuard() { zenkit::Logger::set_default(zenkit::LogLevel::ERROR); }
-	} guard(&unknown, &partial);
+	} guard(&unknown, &partial, reader_errors);
 	try {
 		auto reader = zenkit::Read::from(path);
 		auto world = std::make_unique<zenkit::World>();
@@ -448,7 +450,7 @@ std::unique_ptr<WorldSession> WorldSession::open(std::string session_id, const s
 	std::unique_ptr<WorldSession> s(new WorldSession());
 	s->id_ = std::move(session_id);
 	s->source_ = path;
-	s->world_ = load_world(path, s->version_, &s->unknown_classes_, &s->partial_classes_);
+	s->world_ = load_world(path, s->version_, &s->unknown_classes_, &s->partial_classes_, &s->reader_errors_);
 	s->assign_ids_from_scratch();
 	const auto table = id_table_path(path);
 	std::error_code tec;
@@ -978,6 +980,7 @@ json WorldSession::summary() const {
 	    {"in_edit", edit_active_},
 	    {"unknown_classes", unknown_classes_},
 	    {"partial_classes", partial_classes_},
+	    {"reader_errors", reader_errors_},
 	    {"retained_objects", retained_.size()},
 	    {"pending_changes", [&] { size_t n = 0; (void)changes_report(&n); return n; }()},
 	};
