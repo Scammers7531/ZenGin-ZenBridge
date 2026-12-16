@@ -5324,3 +5324,67 @@ TEST_CASE("ZenKit patch 0016: a binary archive header does not swallow data that
 		CHECK(read->read_uint() == count);
 	}
 }
+
+TEST_CASE("replace_world_geometry: only MeshAndBsp changes, with undo, redo and a verified save") {
+	auto donor_world = make_floor_world();
+	auto& bsp = donor_world->world_bsp_tree;
+	bsp.nodes.emplace_back();
+	bsp.nodes[0].parent_index = -1;
+	bsp.nodes[0].polygon_index = 0;
+	bsp.nodes[0].polygon_count = 1;
+	bsp.polygon_indices = {0};
+	bsp.leaf_node_indices = {0};
+	bsp.leaf_polygons = {0};
+	bsp.light_points.emplace_back();
+	auto donor_path = temp_dir() / "replace_geometry_donor.zen";
+	fs::remove(donor_path);
+	auto donor = WorldSession::from_world("replace_donor", std::move(donor_world));
+	donor->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	REQUIRE(save_error_code(*donor, donor_path, true) == "");
+
+	auto s = WorldSession::open("replace_target", make_fixture("replace_geometry_target.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto code_of = [&](const fs::path& source) -> std::string {
+		try {
+			s->replace_world_geometry(source);
+			return "";
+		} catch (const OfflineError& e) {
+			return e.code();
+		}
+	};
+
+	// Poza sesja edycji nic sie nie zmienia.
+	CHECK(code_of(donor_path) != "");
+	CHECK(s->geometry_summary()["polygons"] == 0);
+
+	s->begin_edit();
+	CHECK(code_of(temp_dir() / "replace_geometry_missing.zen") == "file_not_found");
+	CHECK(code_of(make_fixture("replace_geometry_no_mesh.zen")) == "no_compiled_geometry");
+	CHECK(s->geometry_summary()["polygons"] == 0);
+
+	REQUIRE(code_of(donor_path) == "");
+	CHECK(s->geometry_summary()["polygons"] == 1);
+	CHECK(s->bsp_summary()["nodes"] == 1);
+	CHECK(s->summary()["vob_count"] == 5);
+	CHECK(s->summary()["waypoints"] == 3);
+
+	s->undo();
+	CHECK(s->geometry_summary()["polygons"] == 0);
+	CHECK(s->bsp_summary()["nodes"] == 0);
+	s->redo();
+	CHECK(s->geometry_summary()["polygons"] == 1);
+	s->commit_edit();
+
+	auto out = temp_dir() / "replace_geometry_out.zen";
+	fs::remove(out);
+	nlohmann::json r;
+	REQUIRE(save_error_code(*s, out, false, &r) == "");
+	CHECK(r["mesh_state"] == "replaced");
+	CHECK(r["verification"]["differences"] == 0);
+
+	auto reopened = WorldSession::open("replace_reopened", out);
+	CHECK(reopened->geometry_summary()["polygons"] == 1);
+	CHECK(reopened->bsp_summary()["nodes"] == 1);
+	CHECK(reopened->summary()["vob_count"] == 5);
+	CHECK(reopened->summary()["waypoints"] == 3);
+}
