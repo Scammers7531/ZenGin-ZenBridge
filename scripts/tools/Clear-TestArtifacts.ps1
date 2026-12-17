@@ -43,7 +43,8 @@ if (Test-Path -LiteralPath $saveTest) {
 }
 if (Test-Path -LiteralPath $shots) {
     $cut = (Get-Date).AddDays(-$KeepDays)
-    Get-ChildItem -LiteralPath $shots -File -Filter '*.tga' |
+    Get-ChildItem -LiteralPath $shots -File |
+        Where-Object { $_.Extension -in '.tga', '.png' } |
         Where-Object { $_.LastWriteTime -lt $cut } |
         ForEach-Object { $items.Add([pscustomobject]@{ kind = 'shot'; path = $_.FullName; bytes = $_.Length }) }
 }

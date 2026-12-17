@@ -100,3 +100,4 @@ foreach ($tag in @('base', 'mod')) {
 $jsonPath = Join-Path $outRoot 'result.json'
 $res | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $jsonPath -Encoding UTF8
 Write-Host "Zapisano: $jsonPath"
+& (Join-Path $PSScriptRoot 'Convert-Shots.ps1') -Path $outRoot

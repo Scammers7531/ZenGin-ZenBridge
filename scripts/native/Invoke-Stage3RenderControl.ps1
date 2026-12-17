@@ -212,3 +212,4 @@ finally {
 $jsonPath = Join-Path $outRoot 'control.json'
 $res | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $jsonPath -Encoding UTF8
 Write-Host "Zapisano: $jsonPath"
+& (Join-Path $PSScriptRoot 'Convert-Shots.ps1') -Path $outRoot

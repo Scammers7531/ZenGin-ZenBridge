@@ -6,6 +6,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-17 — miejsce na dysku
+- Po audycie dysku i za zgodą właściciela usunięto zduplikowane kopie światów i wyniki zakończonych testów (3,7 GB, każdy plik z hashem w manifeście), zamieniono 304 zrzuty TGA na PNG po weryfikacji piksel po pikselu (1,55 GB → 0,61 GB) i odchudzono kopię testową gry (2,65 GB). Wolne miejsce: z 2,1 do 9,0 GB. Logi, raporty i oryginalna instalacja gry bez zmian.
+- `New-NativeTestGame.ps1` tworzy kopię minimalną, z `-With` i `-Restore` dla dialogów, filmów i modów.
+- Skrypty testów natywnych kończą z PNG zamiast TGA (`Convert-Shots.ps1`, `scripts/tools/shots_to_png.py`); program usuwa TGA z wtyczki zaraz po odczycie.
+
 ### 2026-12-16 — geometria poziomu i kompilacja
 - **API:** grupa `geometry` (18 poleceń) i `engine_hero_walk`; razem 176 poleceń. Geometrię edytuje się w warsztacie ścian, a `compile_geometry` kompiluje siatkę, BSP, portale i oświetlenie oryginalnym silnikiem i podmienia w sesji tylko sekcję MeshAndBsp. `compile_lighting` przelicza samo oświetlenie. Opis: [docs/APP.md](docs/APP.md).
 - **Backend offline:** `replace_world_geometry` (z undo/redo, surowe bajty sekcji zachowane w zapisie), `export_mesh_obj` z postacią źródłową, lightmapa i flagi w `get_polygon`. 130 poleceń.
@@ -226,7 +231,7 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 ### 2026-12-14 — B6: NPC w świecie na waypoincie TOT (2 z 2 przebiegów)
 - Zasięg usuwania (`SetRemoveRange`) był przyczyną znikania NPC: silnik kasował go od razu, gdy był daleko od gracza. Po ustawieniu zasięgów wstawiania i usuwania na 1e7 NPC zostaje w świecie: `vob_info` zwraca `oCNpc`, pozycja `[37896.812, 5537.7, 33678.422]` (x, z zgodne z waypointem `TOT`; y to podparcie). Wynik: `build/npc-spawn/20261214-*`, `all_match` true w dwóch przebiegach.
 - Wcześniejszy wynik `[74732, 3612, -10185]` nie jest wyjaśniony; w późniejszych przebiegach NPC stał przy `TOT`.
-- Zmiany zasięgów są globalne i tymczasowe. Model to domyślny `HUMANS.MDS`, nie z instancji. Brak kontroli wizualnej zrzutem (zrzut `npc_spawn.tga` zapisany, nieoceniony).
+- Zmiany zasięgów są globalne i tymczasowe. Model to domyślny `HUMANS.MDS`, nie z instancji. Brak kontroli wizualnej zrzutem (zrzut `npc_spawn.png` zapisany, nieoceniony).
 
 ### 2026-12-14 — B6: model z instancji i zrzut NPC
 - Poprzednie stwierdzenie „model domyślny” było błędne: instancja `BAU_901_BAUER` nie ma pola modelu, model ustawia konstruktor skryptu. `HUMANS.MDS` to standardowy model ludzi (ten sam występuje u gracza `PC_HERO`).

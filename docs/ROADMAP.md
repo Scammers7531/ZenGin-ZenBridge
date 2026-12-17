@@ -4,6 +4,10 @@
 
 [English version](ROADMAP.en.md)
 
+## Decyzje właściciela
+
+- **2026-12-17, miejsce na dysku:** zgoda na usunięcie zduplikowanych kopii światów i odtwarzalnych wyników zakończonych testów, konwersję zrzutów TGA na PNG po weryfikacji oraz minimalną kopię testową gry. Poza zakresem: oryginalna instalacja, kod źródłowy, niezapisane zmiany, materiały badawcze, dowody testów, Codex, pliki systemowe, narzędzia kompilacyjne. Trwałe zasady: AGENTS.md, gospodarowanie dyskiem pkt 13.
+
 ## Stan integracji (2026-12-16)
 
 Etap integracji zlecony przez właściciela 2026-12-16 (jeden program z GUI i interfejsem dla agentów) jest zrealizowany; opis w [APP.md](APP.md), dowody w [PROJECT_STATUS.md](PROJECT_STATUS.md). Kolejne etapy wskazane przez właściciela jako osobne zadania: kompilacja geometrii i portale, zachowywanie nieznanych pól, rozbudowany system analizy obrazu.

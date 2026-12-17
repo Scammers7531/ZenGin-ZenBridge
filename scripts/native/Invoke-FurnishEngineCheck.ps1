@@ -121,3 +121,4 @@ finally {
     $res | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outRoot 'result.json') -Encoding UTF8
 }
 Write-Host "Wynik: $(Join-Path $outRoot 'result.json')"
+& (Join-Path $PSScriptRoot 'Convert-Shots.ps1') -Path $outRoot

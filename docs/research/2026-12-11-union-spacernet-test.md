@@ -1,5 +1,7 @@
 # Test Union 1.0m + Spacer.NET 1.60 w izolowanej kopii gry (2026-12-11)
 
+> Zrzuty ekranu wymienione w tym dokumencie zostały 2026-12-17 bezstratnie przekonwertowane z TGA na PNG; odwołania wskazują pliki PNG.
+
 Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test statyczny** (dalsze wnioski), **hipoteza** (zapis natywny nieprzetestowany).
 
 ## Co zostało zrobione
@@ -217,7 +219,7 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 
 - Dodano polecenie `remove_menu_views`: dla każdego zarejestrowanego `zCMenu` (`zCMenu::menuList`, tu 5 menu) wywołanie `screen->RemoveItem` na `m_pWindow`, `m_pInnerWindow` i `m_pViewInfo` (usunięto 3 widoki), tak jak Spacer.NET robi `screen->RemoveItem(view)`.
 - Test (czysty przebieg): `open OLDWORLD_TEST_IN.ZEN` → świat wczytany; `remove_menu_views` → `menus=5, removed=3`; `suppress_menu on`; `state` → `render_frames=1807`, `camera` niezerowa.
-- **Potwierdzone:** na zrzucie DirectX (`after-views-removed.tga`, 1680×1050) **nie ma już nakładki menu**. Widać trójwymiarową scenę.
+- **Potwierdzone:** na zrzucie DirectX (`after-views-removed.png`, 1680×1050) **nie ma już nakładki menu**. Widać trójwymiarową scenę.
 - **Nie potwierdzone:** czy ta scena to wczytany świat `OLDWORLD_TEST_IN`, czy tło menu. Scena jest identyczna z tłem na ekranie menu (ta sama skała i te same trzy postacie). Do rozstrzygnięcia: porównać z geometrią świata (np. przesunąć kamerę, odczytać znany VOb z pliku) albo wczytać inny świat i porównać obraz.
 - Procesy zamknięte; oryginalna gra i DevBridge nietknięte.
 
@@ -252,7 +254,7 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 
 - `camera_pos` wykazał: `zCCamera::activeCam` **nie jest** `ogame->GetCamera()` przed ruchem; `activeCam->connectedVob` ma pozycję (0,0,0). Dlatego przesuwanie VOba kamery gry nie zmieniało obrazu: renderowanie szło przez inną kamerę.
 - Po `camera_move` (z `Activate()`) `activeCam` **staje się** kamerą gry, a jej pozycja to pozycja ustawiona (`active_is_game_cam=true`, `active_pos=(20385.6, 1997.3, -24899)`). Odczyt po 2 s: pozycja utrzymana (gra jej nie cofa).
-- Zrzut po tej zmianie (`cc-c.tga`) **różni się od poprzedniego o 1,33 mln pikseli**: obraz to **biała plansza** (brak widocznej geometrii w tym miejscu). Potwierdzone: kamera steruje obrazem. Nie potwierdzone: czy biel to brak geometrii w tym punkcie, czy błąd renderowania; do sprawdzenia w punkcie z geometrią (np. przy VObie z pozycją w pobliżu gracza).
+- Zrzut po tej zmianie (`cc-c.png`) **różni się od poprzedniego o 1,33 mln pikseli**: obraz to **biała plansza** (brak widocznej geometrii w tym miejscu). Potwierdzone: kamera steruje obrazem. Nie potwierdzone: czy biel to brak geometrii w tym punkcie, czy błąd renderowania; do sprawdzenia w punkcie z geometrią (np. przy VObie z pozycją w pobliżu gracza).
 - Wniosek dla edytora: sterowanie kamerą wymaga `Activate()` po ustawieniu VOba (tak jak w `camera_move`). Spacer.NET działa na `zCCamera::activeCam` (`AB_Debug.cpp`), co jest zgodne.
 - Nie zrobiono: dodawanie i usuwanie VObów (osobny krok).
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
@@ -329,7 +331,7 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 
 - `save_world_nohero NH3_CHK.ZEN` (usunięte: kamera i `oCNpc::player`) → ponowne otwarcie → `list_vobs` 8107. Różnice: **identyczne** jak w kroku 27 (dwa VOby przy starcie: (-200, 255.2, 0) i (0, 255.2, 0) → (-200, 150, 0) i (0, 150, 0)). **Wniosek:** usunięcie gracza nie zmienia wyniku; obiekt gracza nie jest przyczyną zmiany wysokości.
 - `vob_add_visual 1500 260 -800 6617` (wizual VOba nr 6617, drzwi `oCMobDoor`): **potwierdzone w silniku:** `visual_set=true`, `visual_shared=true` (wskaźnik wizualu identyczny), liczba VObów 8108 → 8109. Próba z VOb nr 1 (`zCVob` kamery) dała `visual_set=false`, bo nie ma wizualu.
-- Zrzut: **biały** (`vis-door.tga`). Obecność dodanego VOba na obrazie **nie jest potwierdzona**: obraz jest biały także przed dodaniem.
+- Zrzut: **biały** (`vis-door.png`). Obecność dodanego VOba na obrazie **nie jest potwierdzona**: obraz jest biały także przed dodaniem.
 - Biały obraz: po aktywacji kamery gry (`camera_move` z `Activate()`) obraz jest biały (potwierdzone wielokrotnie, kroki 21–24). Przed aktywacją (kamera gry nieaktywna) świat był widoczny (krok 20). Parametry zbadane bez zmiany wyniku: macierz widoku (poprawna), viewport 1680×1050 (poprawny), daleka płaszczyzna 0 → 20000 (bez zmiany). Pozostaje: ścieżka renderowania, która nie rysuje świata przy aktywnej kamerze gry.
 - Procesy zamknięte; oryginał i DevBridge nietknięte.
 
@@ -368,14 +370,14 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 
 ## Krok 34: odtworzenie kolejności zrzutu z kroku 20 (wynik: nieudane; zrzut biały)
 
-- Przebieg: start gry, `open OLDWORLD_TEST_IN.ZEN` (ok), `screen_clear` (removed=5, left=0), `shot r20.tga`. Bez poleceń kamery. **Potwierdzone:** zrzut **biały**.
+- Przebieg: start gry, `open OLDWORLD_TEST_IN.ZEN` (ok), `screen_clear` (removed=5, left=0), `shot r20.png`. Bez poleceń kamery. **Potwierdzone:** zrzut **biały**.
 - Wniosek: sama kolejność `open` → `screen_clear` → zrzut nie daje obrazu świata. Obraz miasta z kroku 20 powstał przy innej kolejności poleceń, której nie udało się odtworzyć z zapisów w tej rundzie. Nie ustalono, które polecenie tam było (prawdopodobnie `suppress_menu on` lub `drop_menu` przed `screen_clear`). **Nie potwierdzone.**
 - Port `ASCII_PROPS` do odczytu/zapisu właściwości VObów: **nie zrobiony** w tej rundzie. Wymaga osobnej implementacji i testu z kopią świata, z kopią zapasową i sumą kontrolną.
 - Procesy gry zamknięte; oryginał i DevBridge nietknięte.
 
 ## Krok 35: odtworzenie obrazu miasta z kroku 20 (wynik: **potwierdzone**; kolejność: `open` → `suppress_menu on` → `screen_views` → `screen_clear` → zrzut)
 
-- Przebieg: `open OLDWORLD_TEST_IN.ZEN` (ok), `suppress_menu on` (ok), `screen_views` (children=5), `screen_clear` (removed=5, left=0), zrzut `r20b.tga`.
+- Przebieg: `open OLDWORLD_TEST_IN.ZEN` (ok), `suppress_menu on` (ok), `screen_views` (children=5), `screen_clear` (removed=5, left=0), zrzut `r20b.png`.
 - **Potwierdzone na zrzucie:** świat `OLDWORLD_TEST_IN` z kamiennymi budynkami, ulicą i **postacią gracza** na drewnianej platformie. Obraz zgodny z krokiem 20.
 - Różnica względem kroku 34 (biały obraz): dodanie `suppress_menu on` przed czyszczeniem widoków. Bez tego menu i widoki zostają, a `screen_clear` nie odsłania świata. Potwierdzone porównaniem dwóch przebiegów.
 - Wniosek dla białego obrazu: po aktywacji kamery gry biel pojawia się także przy tej kolejności (krok 30–31), więc problem biały jest odrębny od problemu menu.
@@ -402,6 +404,6 @@ Status: **potwierdzone** (uruchomienie i otwarcie świata w edytorze), **test st
 - Dodano `vob_in_front <odległość> <indeks>`: VOb z wizualem obiektu `<indeks>`, umieszczony `<odległość>` jednostek wzdłuż `zCVob::GetAtVectorWorld()` kamery gry (`reference/apis/gothic-api/ZenGin/Gothic_II_Addon/API/zVob.h:265`).
 - Kompilacja: **potwierdzona** (DLL przebudowany 18:02, 0 błędów).
 - Odczyt z silnika: at = (0.992, -0.124, 0). Pozycja VOba (137.1, 348.2, 0) = pozycja VOba kamery (-259.8, 397.7, 0) + 400 · at. Wskazuje to, że `camera_move` do (-200, 300, -400) **nie utrzymał się** — pozycja kamery wróciła do (-259.8, 397.7, 0) (zgodnie z krokiem 30). Kandydat (0, 0, -1) z kroku 37 **odrzucony**: at to (0.992, -0.124, 0).
-- Zrzut `front.tga`: **potwierdzone**: w kadrze widać metalową ramę z wizualem drzwi (VOb 6617) przed postacią, nad ulicą, na pozycji kamery w świecie.
+- Zrzut `front.png`: **potwierdzone**: w kadrze widać metalową ramę z wizualem drzwi (VOb 6617) przed postacią, nad ulicą, na pozycji kamery w świecie.
 - Nie zrobione: NEWWORLD.ZEN (wyszukiwanie w `sandbox/worlds/extracted-gothicvdfs` nie znalazło pliku), port ASCII_PROPS.
 - Procesy gry zamknięte; oryginał i DevBridge nietknięte.

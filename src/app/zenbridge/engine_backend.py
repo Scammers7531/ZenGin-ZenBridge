@@ -372,14 +372,20 @@ class EngineBackend:
 
     def screenshot(self):
         self._require_world()
+        return tga_to_png(self._take_shot())
+
+    def _take_shot(self):
+        """Klatka z silnika. TGA jest tylko formatem przekazania z wtyczki: po odczycie znika, zapisywane zrzuty są PNG."""
+        path = self.system / "zenbridge-shots" / _SHOT_NAME
         self._call("shot", file=_SHOT_NAME)
-        return tga_to_png((self.system / "zenbridge-shots" / _SHOT_NAME).read_bytes())
+        data = path.read_bytes()
+        self._remove(path)
+        return data
 
     def frame(self):
         """Surowa klatka: (szerokość, wysokość, piksele BGRA)."""
         self._require_world()
-        self._call("shot", file=_SHOT_NAME)
-        return tga_to_bgra((self.system / "zenbridge-shots" / _SHOT_NAME).read_bytes())
+        return tga_to_bgra(self._take_shot())
 
     @staticmethod
     def frame_as_tga(frame):

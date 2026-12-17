@@ -120,3 +120,4 @@ $res.visual_verified = $false
 $res.note = "Only projection arithmetic is checked. Screenshots must be reviewed; a sky-only frame means the object is not visible."
 $res | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outRoot 'result.json') -Encoding UTF8
 Write-Host "Zapisano: $(Join-Path $outRoot 'result.json')"
+& (Join-Path $PSScriptRoot 'Convert-Shots.ps1') -Path $outRoot

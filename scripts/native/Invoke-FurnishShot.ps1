@@ -111,3 +111,4 @@ $neVis = [bool]$res.views['ne'].chest_projection.visible
 $res.visibility_matches_screenshots = [ordered]@{ sw_expected_visible = $true; sw_visible = $swVis; ne_expected_visible = $false; ne_visible = $neVis; match = ($swVis -eq $true -and $neVis -eq $false) }
 $res | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outRoot 'result.json') -Encoding UTF8
 Write-Host "Zapisano: $(Join-Path $outRoot 'result.json')"
+& (Join-Path $PSScriptRoot 'Convert-Shots.ps1') -Path $outRoot

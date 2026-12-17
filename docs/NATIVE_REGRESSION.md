@@ -55,7 +55,8 @@ Skrypt: `scripts/native/Invoke-NativeRegression.ps1 -Worlds <NAZWA>.ZEN` (przed 
 - Nakładka Union: `sandbox\union-overlay` (sumy SHA-256 w `sandbox\union-overlay.sha256`).
 - Wtyczka: `build\integration-native-x86\Release\ZenBridgeNative.dll` kopiowana do `System\Autorun`.
 - Ustawienia `Gothic.ini` w kopii: `playLogoVideos=0`, `gameAbnormalExit=0`, `idComputerName` i `idUserName` zgodne z tym komputerem (bez tego gra blokuje się na dialogu „Pierwsze uruchomienie”).
-- **Uwaga:** obecna kopia testowa była częściowo edytowana ręcznie (Gothic.ini) przed napisaniem `New-NativeTestGame.ps1`. Powtórzenie kopii od zera tym skryptem nie zostało jeszcze wykonane.
+- Kopia jest minimalna (ok. 1,2 GB): bez modów z launchera, nagrań dialogów i filmów. Dociągnięcie: `New-NativeTestGame.ps1 -Restore Speech,Video,Launcher`. Potwierdzone 2026-12-17: kopia zbudowana od zera tym skryptem uruchamia grę i przechodzi część `uncompiled` scenariusza geometrii.
+- Polecenie `shot` wtyczki zapisuje TGA; po analizie skrypty zamieniają zrzuty bezstratnie na PNG (`Convert-Shots.ps1`), a TGA usuwają.
 - Świat NEWWORLD: `Worlds_Addon\_WORK\DATA\WORLDS\NEWWORLD\NEWWORLD.ZEN` (SHA-256 `b4dac867…`).
 
 ## Wyniki przebiegów (2026-12-12)

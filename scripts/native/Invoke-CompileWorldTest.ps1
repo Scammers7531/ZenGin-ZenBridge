@@ -131,4 +131,5 @@ Write-Host "Wynik: $(Join-Path $outRoot 'result.json')"
 $failedStep = $res.steps.Keys | Where-Object { $o = $res.steps[$_]; $o -and $o.PSObject.Properties['ok'] -and -not $o.ok } | Select-Object -First 1
 if ($res.error) { Write-Host "BLAD: $($res.error)"; exit 1 }
 if ($failedStep) { Write-Host "BLAD: krok '$failedStep' zwrocil ok=false"; exit 1 }
+& (Join-Path $PSScriptRoot 'Convert-Shots.ps1') -Path $outRoot
 exit 0

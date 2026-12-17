@@ -2,6 +2,7 @@
 
 Uruchomienie: python tests/app/test_zenbridge_app.py
 """
+import contextlib
 import copy
 import http.client
 import io
@@ -1237,6 +1238,64 @@ class SourceGeometry(unittest.TestCase):
         self.assertIn(b"STONE.TGA\0", data)
         at = data.index(struct.pack("<HI", 0x4110, 6 + 2 + 36)) + 8
         self.assertEqual(struct.unpack_from("<3f", data, at), (1.0, 3.0, 2.0))
+
+
+class ScreenshotConversion(unittest.TestCase):
+    """scripts/tools/shots_to_png.py: TGA wolno usunąć tylko wtedy, gdy PNG zawiera dokładnie te same piksele."""
+
+    def setUp(self):
+        import importlib.util
+        path = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "shots_to_png.py"
+        spec = importlib.util.spec_from_file_location("shots_to_png", path)
+        self.tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.tool)
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name)
+
+    def tga(self, name, pixels, top_left=True):
+        header = bytearray(18)
+        header[2], header[12], header[14], header[16], header[17] = 2, 3, 2, 32, 0x28 if top_left else 0x08
+        path = self.dir / name
+        path.write_bytes(bytes(header) + pixels)
+        return path
+
+    def run_tool(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return self.tool.main([str(a) for a in args])
+
+    def test_round_trip_keeps_every_channel(self):
+        for name, pixels in (("varied.tga", bytes(range(24))), ("opaque.tga", bytes([10, 20, 30, 255] * 6))):
+            source = self.tga(name, pixels)
+            expected = self.tool.read_tga(source)
+            self.assertEqual(self.run_tool(source), 0)
+            self.assertTrue(self.tool.matches(source.with_suffix(".png"), *expected))
+            self.assertTrue(source.exists())
+
+    def test_bottom_up_rows_are_flipped(self):
+        source = self.tga("flip.tga", bytes(range(24)), top_left=False)
+        self.assertEqual(self.tool.read_tga(source)[2], bytes(range(12, 24)) + bytes(range(12)))
+
+    def test_delete_removes_tga_and_rewrites_result_json(self):
+        source = self.tga("frame.tga", bytes(range(24)))
+        (self.dir / "result.json").write_text('{"shot": "frame.tga"}', encoding="utf-8")
+        self.assertEqual(self.run_tool("--delete", "--rewrite-json", self.dir), 0)
+        self.assertFalse(source.exists())
+        self.assertEqual(json.loads((self.dir / "result.json").read_text(encoding="utf-8")), {"shot": "frame.png"})
+
+    def test_an_existing_different_png_is_not_overwritten(self):
+        source = self.tga("frame.tga", bytes(range(24)))
+        preview = source.with_suffix(".png")
+        preview.write_bytes(b"inny plik")
+        self.assertEqual(self.run_tool("--delete", source), 0)
+        self.assertEqual(preview.read_bytes(), b"inny plik")
+        self.assertTrue((self.dir / "frame.full.png").exists())
+
+    def test_unreadable_tga_is_kept(self):
+        source = self.dir / "broken.tga"
+        source.write_bytes(b"nie tga")
+        self.assertEqual(self.run_tool("--delete", source), 1)
+        self.assertTrue(source.exists())
 
 
 class Stdio(CoreTestCase):

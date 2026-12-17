@@ -123,3 +123,4 @@ foreach ($n in @($res.objects.Keys)) {
 }
 $res | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outRoot 'result.json') -Encoding UTF8
 Write-Host "Zapisano: $(Join-Path $outRoot 'result.json')"
+& (Join-Path $PSScriptRoot 'Convert-Shots.ps1') -Path $outRoot

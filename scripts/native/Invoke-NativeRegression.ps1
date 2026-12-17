@@ -325,3 +325,4 @@ foreach ($world in $Worlds) {
 $summary = [pscustomobject]@{ run = $stamp; results = $allResults; all_passed = -not ($allResults | Where-Object { -not $_.passed }) }
 $summary | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $outRoot 'summary.json') -Encoding UTF8
 Write-Output ("Wynik: {0}; katalog: {1}" -f $(if ($summary.all_passed) { 'WSZYSTKIE PASS' } else { 'BLAD' }), $outRoot)
+& (Join-Path $PSScriptRoot 'Convert-Shots.ps1') -Path $outRoot

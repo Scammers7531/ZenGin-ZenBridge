@@ -4,6 +4,10 @@
 
 > Status 2026-12-13: the task queue below is binding and follows [GOAL.en.md](../GOAL.en.md) (stages 1–5). The 2026-12-11 plan is kept as history at the end of this file. Earlier offline-backend stages 4–11 (cloud, 2026-12-12): [QUEUE_PL.md](QUEUE_PL.md) (Polish).
 
+## Owner decisions
+
+- **2026-12-17, disk space:** consent to delete duplicated world copies and reproducible output of finished tests, to convert TGA screenshots to PNG after verification, and to use a minimal test copy of the game. Out of scope: the original installation, source code, unsaved changes, research material, test evidence, Codex, system files, build tools. Standing rules: AGENTS.en.md, disk space management, point 13.
+
 ## Integration status (2026-12-16)
 
 The integration stage ordered by the owner on 2026-12-16 (one program with a GUI and an agent interface) is done; see [APP.en.md](APP.en.md) and [PROJECT_STATUS.en.md](PROJECT_STATUS.en.md). Next stages, named by the owner as separate tasks: geometry compilation and portals, preserving unknown fields, an extended image-analysis system.

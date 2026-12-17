@@ -9,12 +9,25 @@
 #   - Gothic.ini z playLogoVideos=0 (bez filmow startowych).
 # Wynik: plik MANIFEST.txt z sumami SHA-256 wszystkich wstawionych plikow.
 #
+# Kopia jest domyslnie minimalna (ok. 1,2 GB zamiast ok. 3,8 GB): bez zasobow, ktorych testy ZenBridge nie uzywaja:
+#   Launcher - mody z launchera (launcher\, ok. 0,8 GB),
+#   Speech   - nagrania dialogow (Data\Speech*.vdf, ok. 1,6 GB),
+#   Video    - filmy (_work\Data\video, ok. 0,3 GB).
+# Kazdy z nich mozna wlaczyc przy tworzeniu (-With) albo dociagnac do istniejacej kopii z game\ (-Restore).
+#
 # Uzycie (PowerShell 5.1 lub 7):
-#   scripts\native\New-NativeTestGame.ps1 [-Recreate]
+#   scripts\native\New-NativeTestGame.ps1 [-Recreate] [-With Speech,Video,Launcher]
+#   scripts\native\New-NativeTestGame.ps1 -Restore Speech,Video
 
 [CmdletBinding()]
 param(
-    [switch]$Recreate
+    [switch]$Recreate,
+    [ValidateSet('Launcher', 'Speech', 'Video')]
+    [string[]]$With = @(),
+    [ValidateSet('Launcher', 'Speech', 'Video')]
+    [string[]]$Restore = @(),
+    # Katalog kopii; domyslnie jedyna kopia testowa projektu.
+    [string]$Target
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,7 +35,32 @@ $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $source = Join-Path $root 'game'
 $overlay = Join-Path $root 'sandbox\union-overlay'
 $plugin = Join-Path $root 'build\integration-native-x86\Release\ZenBridgeNative.dll'
-$target = Join-Path $root 'sandbox\native-regression\game'
+$target = if ($Target) { $Target } else { Join-Path $root 'sandbox\native-regression\game' }
+
+# Zasoby pomijane w minimalnej kopii: katalog (Dir) albo wzorzec plikow (Files) wzgledem korzenia gry.
+$optional = @{
+    Launcher = @{ Dir = 'launcher' }
+    Speech   = @{ Dir = 'Data'; Files = 'Speech*.vdf' }
+    Video    = @{ Dir = '_work\Data\video' }
+}
+
+if ($Restore.Count -gt 0) {
+    if (-not (Test-Path -LiteralPath $target)) { throw "Brak kopii testowej: $target (najpierw uruchom skrypt bez -Restore)." }
+    foreach ($name in $Restore) {
+        $part = $optional[$name]
+        $from = Join-Path $source $part.Dir
+        $to = Join-Path $target $part.Dir
+        if ($part.Files) {
+            & robocopy.exe $from $to $part.Files /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+        } else {
+            & robocopy.exe $from $to /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+        }
+        if ($LASTEXITCODE -ge 8) { throw "robocopy zakonczyl sie bledem ($name): $LASTEXITCODE" }
+        Write-Output "Przywrocono: $name"
+    }
+    return
+}
+
 $worldsSrc = Join-Path $root 'sandbox\worlds\extracted-gothicvdfs'
 
 $worlds = @(
@@ -41,8 +79,17 @@ if (Test-Path -LiteralPath $target) {
 }
 New-Item -ItemType Directory -Force -Path $target | Out-Null
 
-# 1. Kopia gry bez zapisow (Saves) - robocopy zwraca kody < 8 przy sukcesie.
-& robocopy.exe $source $target /E /XD Saves /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+# 1. Kopia gry bez zapisow (Saves) i bez niewlaczonych zasobow opcjonalnych - robocopy zwraca kody < 8 przy sukcesie.
+$excludeDirs = @('Saves')
+$excludeFiles = @()
+foreach ($name in $optional.Keys) {
+    if ($With -contains $name) { continue }
+    $part = $optional[$name]
+    if ($part.Files) { $excludeFiles += $part.Files } else { $excludeDirs += (Join-Path $source $part.Dir) }
+}
+$copyArgs = @($source, $target, '/E', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/XD') + $excludeDirs
+if ($excludeFiles.Count -gt 0) { $copyArgs += @('/XF') + $excludeFiles }
+& robocopy.exe @copyArgs | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy zakonczyl sie bledem: $LASTEXITCODE" }
 
 # 2. Nakladka Union (pliki z sumami).

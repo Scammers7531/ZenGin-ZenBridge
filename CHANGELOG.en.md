@@ -6,6 +6,11 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-17 — disk space
+- After a disk audit and with the owner's consent, duplicated world copies and the output of finished tests were deleted (3.7 GB, every file hashed in a manifest), 304 TGA screenshots were converted to PNG after a pixel-by-pixel check (1.55 GB → 0.61 GB) and the test copy of the game was trimmed (2.65 GB). Free space: from 2.1 to 9.0 GB. Logs, reports and the original game installation are unchanged.
+- `New-NativeTestGame.ps1` creates a minimal copy, with `-With` and `-Restore` for dialogue, videos and mods.
+- Native test scripts finish with PNG instead of TGA (`Convert-Shots.ps1`, `scripts/tools/shots_to_png.py`); the program deletes the plugin's TGA right after reading it.
+
 ### 2026-12-16 — level geometry and compilation
 - **API:** a `geometry` group (18 commands) and `engine_hero_walk`; 176 commands in total. Geometry is edited in a face workspace, and `compile_geometry` compiles the mesh, BSP, portals and lighting with the original engine and replaces only the MeshAndBsp section in the session. `compile_lighting` recomputes lighting alone. See [docs/APP.en.md](docs/APP.en.md).
 - **Offline backend:** `replace_world_geometry` (with undo/redo, raw section bytes preserved on save), `export_mesh_obj` with a source form, lightmap and flags in `get_polygon`. 130 commands.
@@ -226,7 +231,7 @@ No release has been published yet.
 ### 2026-12-14 — B6: NPC in the world at waypoint TOT (2 of 2 runs)
 - The remove range (`SetRemoveRange`) was why the NPC disappeared: the engine deleted it at once when it was far from the player. With the insert and remove ranges at 1e7 the NPC stays: `vob_info` returns `oCNpc` at `[37896.812, 5537.7, 33678.422]` (x and z match waypoint `TOT`; y is the ground height). Result: `build/npc-spawn/20261214-*`, `all_match` true in two runs.
 - The earlier result `[74732, 3612, -10185]` is not explained; in later runs the NPC was at `TOT`.
-- The range changes are global and temporary. The model is the default `HUMANS.MDS`, not the instance's. No visual check with a screenshot yet (`npc_spawn.tga` saved, not reviewed).
+- The range changes are global and temporary. The model is the default `HUMANS.MDS`, not the instance's. No visual check with a screenshot yet (`npc_spawn.png` saved, not reviewed).
 
 ### 2026-12-14 — B6: instance model and NPC screenshot
 - The earlier statement that the model was the default was wrong: instance `BAU_901_BAUER` has no model field; the script constructor sets it. `HUMANS.MDS` is the standard human model (the player `PC_HERO` uses it too).

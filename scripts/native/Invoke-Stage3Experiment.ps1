@@ -387,3 +387,4 @@ $result = [pscustomobject]@{ run = $stamp; save = $off.output; visual = $off.vis
                              checks = $all; measured = $mm; grid_samples = $grid.samples }
 $result | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $outRoot 'result.json') -Encoding UTF8
 Write-Host ("Wynik: {0}; checks={1}; {2}" -f $(if ($result.passed) { 'WSZYSTKIE PASS' } else { 'BLAD' }), $all.Count, (Join-Path $outRoot 'result.json'))
+& (Join-Path $PSScriptRoot 'Convert-Shots.ps1') -Path $outRoot

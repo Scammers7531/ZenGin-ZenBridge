@@ -134,3 +134,4 @@ foreach ($p in $res.poses) {
     Write-Host ("{0}: listed {1}, in_view {2}, kandydaci {3}, zgodne {4}, zaslonione {5}, inne {6}" -f $p.label, $p.listed, $p.in_view, $p.candidates, $p.match, $p.occluded, $p.other)
 }
 Write-Host "Zapisano: $(Join-Path $outRoot 'result.json')"
+& (Join-Path $PSScriptRoot 'Convert-Shots.ps1') -Path $outRoot

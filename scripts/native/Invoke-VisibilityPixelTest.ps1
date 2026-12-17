@@ -119,3 +119,4 @@ $res.visible_by_pixels_ne = $res.views['ne'].pixel_visible
 $res.hide_worked = [bool]($res.views.Values | ForEach-Object { $_.hide_found -and ($_.hide_now -eq $false) } | Where-Object { $_ } | Measure-Object).Count
 $res | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outRoot 'result.json') -Encoding UTF8
 Write-Host "Zapisano: $(Join-Path $outRoot 'result.json')"
+& (Join-Path $PSScriptRoot 'Convert-Shots.ps1') -Path $outRoot
