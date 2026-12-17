@@ -81,6 +81,7 @@ class FakeOffline:
 
     def call(self, command, **p):
         self.calls.append(command)
+        self.last_params = {**getattr(self, 'last_params', {}), command: dict(p)}
         if not self.running:
             raise BackendLost("not running")
         if self.crash_on == command:
@@ -377,6 +378,16 @@ class OpenSaveClose(CoreTestCase):
         self.core.add_object("zCVob", "LATER", [4, 5, 6])
         self.assertTrue(self.core.status()["world"]["unsaved_changes"])
         self.core.undo()
+
+    def test_save_passes_the_format_and_the_class_loss_decision_to_the_backend(self):
+        self.core.save_world("ASCII_OUT", format="ascii", allow_class_loss=True)
+        sent = self.offline.last_params["save_experimental"]
+        self.assertEqual((sent["format"], sent["allow_class_loss"]), ("ascii", True))
+        self.core.save_world("DEFAULT_OUT")
+        sent = self.offline.last_params["save_experimental"]
+        self.assertEqual((sent["format"], sent["allow_class_loss"]), ("binsafe", False))
+        with self.assertRaises(ZbError):
+            self.core.save_world("BAD_FORMAT", format="xml")
 
     def test_save_never_overwrites(self):
         self.core.save_world("result")
@@ -1122,6 +1133,28 @@ class EngineDefaults(unittest.TestCase):
         for vob_type, values in defaults.ENGINE_DEFAULTS.items():
             self.assertTrue(vob_type.startswith(("zC", "oC")), vob_type)
             self.assertTrue(all(isinstance(k, str) for k in values), vob_type)
+
+
+class FindObjectsFilters(unittest.TestCase):
+    compare = staticmethod(__import__("zenbridge.core", fromlist=["Core"]).Core._compare)
+
+    def test_operators(self):
+        self.assertTrue(self.compare(1500, ">", 1000) and self.compare(1000, ">=", 1000) and self.compare(5, "<", 6))
+        self.assertTrue(self.compare("NW_HARBOUR_BARREL", "contains", "barrel"))
+        self.assertTrue(self.compare("ZB_LAMP_01", "regex", "^zb_"))
+        self.assertTrue(self.compare(False, "==", False) and self.compare(1, "!=", 2))
+
+    def test_incomparable_values_do_not_match_instead_of_failing(self):
+        self.assertFalse(self.compare("text", ">", 5))
+
+    def test_unknown_operator_is_an_error(self):
+        with self.assertRaises(ZbError):
+            self.compare(1, "~", 1)
+
+    def test_every_category_names_classes_once(self):
+        from zenbridge.core import Core
+        every = [c for classes in Core.CATEGORIES.values() for c in classes]
+        self.assertEqual(len(every), len(set(every)))
 
 
 class PortableLayout(unittest.TestCase):

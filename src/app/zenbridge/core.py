@@ -280,9 +280,11 @@ class Core(GeometryCommands, Perception):
                           {"command": command, "revision": self.revision})
         self._log.append((command, {}))
 
-    def save_world(self, name):
+    def save_world(self, name, format="binsafe", allow_class_loss=False):
         with self._lock:
             self._require_world()
+            if format not in ("binsafe", "binary", "ascii"):
+                raise ZbError("invalid_params", "format: binsafe (jak oryginalne światy), binary albo ascii", {"format": format})
             if not _NAME_RE.match(name or ""):
                 raise ZbError("invalid_name", "nazwa zapisu: litery, cyfry, _ i -, bez rozszerzenia i ścieżki", {"name": name})
             self._saves_dir.mkdir(parents=True, exist_ok=True)
@@ -301,7 +303,8 @@ class Core(GeometryCommands, Perception):
             self._log.append(("commit_edit", {}))
             try:
                 result = self.offline.call("save_experimental", session=self._session, output=str(output), enabled=True,
-                                           format="binsafe", backup_dir=str(Path(self.config.work_dir) / "backups"))
+                                           format=format, allow_class_loss=bool(allow_class_loss),
+                                           backup_dir=str(Path(self.config.work_dir) / "backups"))
             except BackendLost as e:
                 self.offline.kill()
                 self.offline.start()
@@ -321,13 +324,90 @@ class Core(GeometryCommands, Perception):
 
     # ---------------------------------------------------------------- obiekty
 
-    def find_objects(self, name_contains=None, type=None, visual_contains=None, limit=100, offset=0):
+    # Kategorie jak filtry Spacera: nazwa -> klasy VOb.
+    CATEGORIES = {
+        "lights": ["zCVobLight"], "sounds": ["zCVobSound", "zCVobSoundDaytime"], "particles": ["zCPFXController"], "items": ["oCItem"],
+        "mobs": ["oCMOB", "oCMobInter", "oCMobContainer", "oCMobDoor", "oCMobFire", "oCMobBed", "oCMobLadder", "oCMobSwitch", "oCMobWheel", "oCMobItemSlot"],
+        "triggers": ["zCTrigger", "zCTriggerList", "oCTriggerScript", "oCTriggerChangeLevel", "zCTriggerWorldStart", "zCTriggerUntouch", "oCCSTrigger",
+                     "zCMessageFilter", "zCCodeMaster", "zCTriggerTeleport"],
+        "movers": ["zCMover"],
+        "zones": ["zCZoneZFog", "zCZoneZFogDefault", "zCZoneVobFarPlane", "zCZoneVobFarPlaneDefault", "oCZoneMusic", "oCZoneMusicDefault", "zCZoneReverb"],
+        "markers": ["zCVobStartpoint", "zCVobSpot", "zCVobWaypoint"], "cameras": ["zCCSCamera", "zCCamTrj_KeyFrame"],
+    }
+    WHERE_LIMIT = 3000
+
+    def find_objects(self, name_contains=None, type=None, visual_contains=None, limit=100, offset=0, types=None, category=None, where=None):
         with self._lock:
-            params = {"limit": limit, "offset": offset}
-            for key, value in (("name_contains", name_contains), ("type", type), ("visual_contains", visual_contains)):
+            base = {}
+            for key, value in (("name_contains", name_contains), ("visual_contains", visual_contains)):
                 if value:
-                    params[key] = value
-            return self._read("find_vobs", **params)
+                    base[key] = value
+            if category is not None and category not in self.CATEGORIES:
+                raise ZbError("invalid_params", "nieznana kategoria", {"category": category, "allowed": sorted(self.CATEGORIES)})
+            from_category = set(self.CATEGORIES[category]) if category else set()
+            wanted = list(types or []) + (self.CATEGORIES[category] if category else []) + ([type] if type else [])
+            if not wanted and not where:
+                return self._read("find_vobs", limit=limit, offset=offset, **base)
+            found = []
+            for vob_type in (dict.fromkeys(wanted) if wanted else [None]):
+                page = 0
+                while True:
+                    params = dict(base, limit=1000, offset=page)
+                    if vob_type:
+                        params["type"] = vob_type
+                    try:
+                        chunk = self._read("find_vobs", **params)
+                    except ZbError as e:
+                        if vob_type in from_category and vob_type not in (types or []) and vob_type != type and e.code == "invalid_params":
+                            break  # klasa z kategorii nieznana ZenKit: nie ma takich obiektów w świecie
+                        raise
+                    found.extend(chunk["objects"])
+                    page += chunk["returned"]
+                    if not chunk.get("has_more") or not chunk["returned"] or (where and len(found) > self.WHERE_LIMIT):
+                        break
+            if where:
+                if len(found) > self.WHERE_LIMIT:
+                    raise ZbError("too_many_candidates", f"where sprawdza najwyżej {self.WHERE_LIMIT} obiektów; zawęź types/category/name_contains",
+                                  {"candidates_at_least": len(found), "limit": self.WHERE_LIMIT})
+                found = [o for o in found if self._matches_where(o["id"], o, where)]
+            found.sort(key=lambda o: int(str(o["id"]).split(":")[-1]) if str(o["id"]).split(":")[-1].isdigit() else 0)
+            window = found[offset:offset + limit]
+            return {"objects": window, "total_matches": len(found), "returned": len(window), "offset": offset, "has_more": offset + len(window) < len(found)}
+
+    @staticmethod
+    def _compare(actual, op, expected):
+        try:
+            if op == "==":
+                return actual == expected
+            if op == "!=":
+                return actual != expected
+            if op == "contains":
+                return str(expected).upper() in str(actual).upper()
+            if op == "regex":
+                return re.search(str(expected), str(actual), re.I) is not None
+            if op == ">":
+                return actual > expected
+            if op == "<":
+                return actual < expected
+            if op == ">=":
+                return actual >= expected
+            if op == "<=":
+                return actual <= expected
+        except TypeError:
+            return False
+        raise ZbError("invalid_params", "operator where: ==, !=, contains, regex, >, <, >=, <=", {"op": op})
+
+    def _matches_where(self, object_id, summary, conditions):
+        full = self.get_object(object_id)
+        merged = {**full.get("properties", {}), **{k: v for k, v in full.items() if k != "properties"}, **summary}
+        for cond in conditions:
+            if not isinstance(cond, dict) or "field" not in cond or "op" not in cond:
+                raise ZbError("invalid_params", 'where: lista {"field", "op", "value"}', {"condition": cond})
+            if cond["field"] not in merged:
+                return False
+            if not self._compare(merged[cond["field"]], cond["op"], cond.get("value")):
+                return False
+        return True
 
     def list_children(self, id=None):
         with self._lock:
