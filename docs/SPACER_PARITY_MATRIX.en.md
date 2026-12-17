@@ -53,3 +53,24 @@ A status describes the whole area compared with Spacer. ✅ does not mean that e
 | ⬜ | 0 | — |
 
 What separates this from 1.0 is mainly preserving unknown classes and fields (3, 25) and finishing the partial areas.
+
+## Correction and state after the function audit (2026-12-17)
+
+**Correction.** The "⬜ 0" row above is about the 25 broad areas, not functions. At the level of single Spacer functions there is a gap: the [audit](SPACER_PARITY_AUDIT.md) (143 items, Polish only) found ✅ 43, 🟢 41, 🟡 29, ⬜ 18, ➖ 12 (not relevant to an agent). The matrix also did not say that a world with a class unknown to ZenKit loses its objects, with their subtree, on save.
+
+**Closed after the audit** ([test] = automated test, [game] = in Gothic II):
+
+| Gap | State |
+|---|---|
+| G-01 default values of new objects | [test]; behaviour in game not checked |
+| G-04 Spacer error report rules | `check_spacer_rules`, about 40 rules [test]; no material or sector rules |
+| G-05 new world from scratch | `new_world` [test] |
+| G-06 saving with unknown classes | explicit consent `allow_class_loss` [test]; keeping the bytes of unknown classes: missing |
+| G-08 search by field | `find_objects(category, types, where)` [test] |
+| G-12 mover keyframes | `mover_key` [test]; the tester confirmed in game a mover copied from an original [game] |
+| G-13 save formats | `save_world(format)`; no save without mesh |
+| G-17 convenience | `add_object(at)`, automatic waypoint names and linking [test] |
+| G-19 container contents | `container_set_items` [test] |
+| G-03 class fields (part) | `behavior`, `mode`, `volume_type`, `targets` [test] |
+
+**Still open:** G-02 loading classes in game (only 6 of 44 confirmed in game), G-07 classes unknown to ZenKit, G-09 texture and sound checks, G-10 lighting of a region, G-11 NPC spawn, G-14 time, rain and render modes, G-15 material group, G-16 engine presets, G-18 PFX preview, G-20 3DS import, and the rest of G-03 and G-17.

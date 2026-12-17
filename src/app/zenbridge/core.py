@@ -465,12 +465,37 @@ class Core(GeometryCommands, Perception):
         except ZbError:
             return None
 
-    def add_object(self, type, name="", position=None, visual=None, parent_id=None, properties=None, yaw=None, rotation=None, defaults=True):
+    def _position_at(self, at):
+        """Pozycja ze wskazania w widoku: {"pixel": [x, y]} (punkt powierzchni pod pikselem) albo {"camera_distance": d} (przed kamerą)."""
+        if not isinstance(at, dict) or len(at) != 1 or next(iter(at)) not in ("pixel", "camera_distance"):
+            raise ZbError("invalid_params", 'at: {"pixel": [x, y]} albo {"camera_distance": odległość}', {"at": at})
+        self._require_preview()
+        camera = self._camera_model()
+        origin = [float(v) for v in camera.position]
+        if "pixel" in at:
+            pixel = at["pixel"]
+            if not (isinstance(pixel, (list, tuple)) and len(pixel) == 2 and 0 <= pixel[0] < camera.width and 0 <= pixel[1] < camera.height):
+                raise ZbError("invalid_params", "pixel: [x, y] wewnątrz klatki", {"width": camera.width, "height": camera.height})
+            hit = self._read("raycast", origin=origin, direction=camera.ray(pixel[0] + 0.5, pixel[1] + 0.5))
+            if not hit.get("hit"):
+                raise ZbError("no_surface", "pod tym pikselem nie ma powierzchni świata (niebo albo poza siatką)", {"pixel": pixel})
+            return [round(float(v), 2) for v in hit["point"]]
+        distance = float(at["camera_distance"])
+        if not 1.0 <= distance <= 100000.0:
+            raise ZbError("invalid_params", "camera_distance: 1..100000")
+        ray = camera.ray(camera.width / 2, camera.height / 2)
+        return [round(origin[i] + ray[i] * distance, 2) for i in range(3)]
+
+    def add_object(self, type, name="", position=None, visual=None, parent_id=None, properties=None, yaw=None, rotation=None, defaults=True, at=None):
         with self._lock:
             if yaw is not None and rotation is not None:
                 raise ZbError("invalid_params", "podaj yaw albo rotation, nie oba")
+            if at is not None:
+                if position is not None:
+                    raise ZbError("invalid_params", "podaj position albo at, nie oba")
+                position = self._position_at(at)
             if position is None:
-                raise ZbError("invalid_params", "brak position [x,y,z]")
+                raise ZbError("invalid_params", "brak position [x,y,z] (albo at)")
             applied = []
             if yaw is not None:
                 rotation = spatial.yaw_matrix(yaw)
@@ -501,6 +526,74 @@ class Core(GeometryCommands, Perception):
             result = self._mutate("rotate_object", id=id, axis=axis, degrees=degrees)
             return {**result, "revision": self.revision}
 
+    @staticmethod
+    def format_container_items(items):
+        """Lista {instance, count} -> napis contents w formacie Spacera: INSTANCJA:ILOŚĆ,INSTANCJA (bez spacji i bez kropek)."""
+        if not isinstance(items, list) or len(items) > 200:
+            raise ZbError("invalid_params", "items: lista do 200 pozycji {instance, count}")
+        parts = []
+        for item in items:
+            if isinstance(item, str):
+                item = {"instance": item}
+            if not isinstance(item, dict) or not re.fullmatch(r"[A-Za-z0-9_]{1,64}", str(item.get("instance", ""))):
+                raise ZbError("invalid_params", "instance: nazwa instancji C_ITEM (litery, cyfry i _, bez spacji)", {"item": item})
+            count = item.get("count", 1)
+            if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 9999:
+                raise ZbError("invalid_params", "count: liczba całkowita 1..9999", {"item": item})
+            parts.append(item["instance"].upper() if count == 1 else f"{item['instance'].upper()}:{count}")
+        return ",".join(parts)
+
+    @staticmethod
+    def edit_keyframes(keys, op, index=None, position=None, rotation=None):
+        """Nowa lista klatek kluczowych movera po operacji add | insert | remove | set (czysta funkcja, bez dostępu do świata)."""
+        def vec(value, n, label):
+            if not (isinstance(value, (list, tuple)) and len(value) == n and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value)):
+                raise ZbError("invalid_params", f"{label}: {n} liczb", {label: value})
+            return [float(v) for v in value]
+        keys = [dict(k) for k in keys]
+        if op in ("add", "insert"):
+            if position is None:
+                raise ZbError("invalid_params", f"{op} wymaga position [x,y,z]")
+            key = {"position": vec(position, 3, "position"), "rotation": vec(rotation, 4, "rotation") if rotation is not None else [0.0, 0.0, 0.0, 1.0]}
+            if op == "add":
+                keys.append(key)
+            else:
+                if not isinstance(index, int) or not 0 <= index <= len(keys):
+                    raise ZbError("invalid_params", "index: 0..liczba klatek", {"index": index, "count": len(keys)})
+                keys.insert(index, key)
+        elif op in ("remove", "set"):
+            if not isinstance(index, int) or not 0 <= index < len(keys):
+                raise ZbError("invalid_params", "index: istniejąca klatka", {"index": index, "count": len(keys)})
+            if op == "remove":
+                del keys[index]
+            else:
+                if position is None and rotation is None:
+                    raise ZbError("invalid_params", "set wymaga position i/lub rotation")
+                if position is not None:
+                    keys[index]["position"] = vec(position, 3, "position")
+                if rotation is not None:
+                    keys[index]["rotation"] = vec(rotation, 4, "rotation")
+        else:
+            raise ZbError("invalid_params", "op: add | insert | remove | set", {"op": op})
+        return keys
+
+    def mover_key(self, id, op, index=None, position=None, rotation=None):
+        """Edycja klatek kluczowych movera (pozycje bezwzględne, rotacja jako kwaternion [x,y,z,w]); jedna rewizja."""
+        with self._lock:
+            current = next((p["value"] for p in self._read("list_properties", id=id)["properties"] if p["name"] == "keyframes"), None)
+            if current is None:
+                raise ZbError("not_a_mover", "obiekt nie ma klatek kluczowych (to nie zCMover)", {"id": id})
+            keys = self.edit_keyframes(current, op, index, position, rotation)
+            self._mutate("set_property", id=id, field="keyframes", value=keys)
+            return {"id": id, "keyframes": keys, "count": len(keys), "revision": self.revision}
+
+    def container_set_items(self, id, items):
+        """Ustawia zawartość skrzyni (oCMobContainer): lista {instance, count}. Pusta lista czyści skrzynię."""
+        with self._lock:
+            contents = self.format_container_items(items)
+            result = self._mutate("set_property", id=id, field="contents", value=contents)
+            return {"id": id, "contents": contents, "revision": self.revision, "warnings": result.get("warnings", [])}
+
     def delete_object(self, id, recursive=False):
         with self._lock:
             result = self._mutate("remove_object", id=id, recursive=bool(recursive))
@@ -529,13 +622,33 @@ class Core(GeometryCommands, Perception):
             neighbours = sorted({e["b"] if e["a"] == name else e["a"] for e in net["edges"] if name in (e["a"], e["b"])})
             return {**node, "neighbours": neighbours}
 
-    def add_waypoint(self, name, position, direction=None):
+    def add_waypoint(self, name=None, position=None, direction=None, prefix="WP_ZB", connect_nearest=0, max_distance=None):
+        """Dodaje punkt WayNet. Bez name nazwa powstaje z prefix i pierwszego wolnego numeru; connect_nearest=k łączy go z k najbliższymi."""
         with self._lock:
+            if position is None:
+                raise ZbError("invalid_params", "brak position [x,y,z]")
+            if not 0 <= int(connect_nearest) <= 8:
+                raise ZbError("invalid_params", "connect_nearest: 0..8")
+            neighbours = []
+            if connect_nearest:
+                found = self._read("nearest_waypoints", position=position, k=int(connect_nearest),
+                                   **({"max_distance": max_distance} if max_distance else {}))
+                neighbours = [n["name"] for n in found.get("items", [])]
+            if not name:
+                if not _NAME_RE.match(prefix or "") and not re.match(r"^[A-Za-z0-9_]+$", prefix or ""):
+                    raise ZbError("invalid_params", "prefix: litery, cyfry i _", {"prefix": prefix})
+                taken = {n["name"] for n in self._read("waynet_export")["nodes"]}
+                number = 1
+                while f"{prefix}_{number:03d}" in taken:
+                    number += 1
+                name = f"{prefix}_{number:03d}"
             params = {"name": name, "position": position}
             if direction:
                 params["direction"] = direction
             self._mutate("add_waypoint", **params)
-            return {"name": name, "revision": self.revision}
+            for other in neighbours:
+                self._mutate("connect_waypoints", a=name, b=other)
+            return {"name": name, "connected_to": neighbours, "revision": self.revision}
 
     def set_waypoint(self, name, field, value):
         with self._lock:

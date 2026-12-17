@@ -1184,6 +1184,41 @@ class BaseDefaults(unittest.TestCase):
         self.assertEqual(defaults.with_defaults("zCVob", None), ({}, []))
 
 
+class ContainerItems(unittest.TestCase):
+    fmt = staticmethod(__import__("zenbridge.core", fromlist=["Core"]).Core.format_container_items)
+
+    def test_format_matches_the_spacer_notation(self):
+        self.assertEqual(self.fmt([{"instance": "itfo_apple", "count": 3}, {"instance": "ITMI_GOLD"}, "ITFO_BREAD"]), "ITFO_APPLE:3,ITMI_GOLD,ITFO_BREAD")
+        self.assertEqual(self.fmt([]), "")
+
+    def test_bad_names_and_counts_are_refused(self):
+        for bad in ([{"instance": "ITFO APPLE"}], [{"instance": "ITFO_APPLE", "count": 0}], [{"instance": "ITFO_APPLE", "count": 1.5}],
+                    [{"instance": "ITFO.APPLE"}], "ITFO_APPLE", [{"count": 2}]):
+            with self.assertRaises(ZbError):
+                self.fmt(bad)
+
+
+class MoverKeys(unittest.TestCase):
+    edit = staticmethod(__import__("zenbridge.core", fromlist=["Core"]).Core.edit_keyframes)
+    base = [{"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0]}, {"position": [0.0, 100.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0]}]
+
+    def test_add_insert_remove_set(self):
+        added = self.edit(self.base, "add", position=[1, 2, 3])
+        self.assertEqual((len(added), added[-1]["position"], added[-1]["rotation"]), (3, [1.0, 2.0, 3.0], [0.0, 0.0, 0.0, 1.0]))
+        self.assertEqual(self.edit(self.base, "insert", index=1, position=[5, 5, 5])[1]["position"], [5.0, 5.0, 5.0])
+        self.assertEqual(len(self.edit(self.base, "remove", index=0)), 1)
+        self.assertEqual(self.edit(self.base, "set", index=1, position=[0, 200, 0])[1]["position"], [0.0, 200.0, 0.0])
+
+    def test_input_is_not_modified_and_errors_are_refused(self):
+        self.edit(self.base, "set", index=0, position=[9, 9, 9])
+        self.assertEqual(self.base[0]["position"], [0.0, 0.0, 0.0])
+        for args in (("remove", 5), ("set", 0), ("insert", 9), ("fly", 0)):
+            with self.assertRaises(ZbError):
+                self.edit(self.base, args[0], index=args[1], position=[1, 1, 1] if args[0] == "insert" else None)
+        with self.assertRaises(ZbError):
+            self.edit(self.base, "add", position=[1, 2])
+
+
 class NewWorld(CoreTestCase):
     def test_new_world_writes_an_empty_archive_and_opens_it(self):
         with mock.patch.object(self.core, "open_world", return_value={"objects": 0}) as opened:

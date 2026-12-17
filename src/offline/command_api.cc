@@ -1525,6 +1525,51 @@ std::vector<CommandSpec> build_commands() {
 		                 {"note", "sprawdzane we wszystkich wczytanych plikach .DAT; efekty C_PARTICLEFX są w PARTICLEFX.DAT, więc załaduj też ten plik (script_load_dir)"}};
 	    });
 
+	add("check_spacer_rules", "Kontrola świata jak raport błędów Spacera II (ok. 40 reguł: nazwy, strefy domyślne, skrzynie i klucze, dźwięki, wyzwalacze, światła, WayNet). Reguły zależne od skryptów działają po script_load_dir.",
+	    {req("session", S, "Identyfikator sesji"), opt("limit", I, "Limit zwracanych zgłoszeń (domyślnie 300); liczby by_rule dotyczą wszystkich"),
+	     opt("severity", S, "Tylko ta waga: critical | warning | info"), opt("rules", A, "Tylko te reguły: tablica nazw, np. [\"BAD_TRIGGER\",\"SOUNDNAME\"]")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 300), 1, 100000));
+		    WorldSession::ScriptLookup lookup;
+		    if (!api.scripts().empty()) {
+			    lookup = [&api](const std::string& name, const std::string& kind) {
+				    if (kind == "C_ITEM" || kind == "C_SFX") return api.scripts_have_instance_of(name, kind);
+				    if (kind == "FUNCTION") return api.scripts_have_function(name);
+				    if (kind == "FUNCTION_STATE") {
+					    for (const char* suffix : {"_S0", "_S1", "_S2", "_S3", "_S4"}) {
+						    if (api.scripts_have_function(name + suffix) || api.scripts_have_symbol(name + suffix)) return true;
+					    }
+					    return false;
+				    }
+				    return api.scripts_have_symbol(name);
+			    };
+		    }
+		    // Filtr po wadze i regułach stosujemy po zebraniu wszystkich, żeby liczby by_rule były pełne.
+		    auto result = api.session(p).check_rules(lookup, 100000);
+		    auto severity = p.opt_str("severity");
+		    std::set<std::string> rules;
+		    if (p.has("rules")) {
+			    auto const& raw = p.raw("rules");
+			    if (!raw.is_array()) throw OfflineError("invalid_params", "rules musi być tablicą nazw reguł");
+			    for (auto const& r : raw) if (r.is_string()) rules.insert(r.get<std::string>());
+		    }
+		    if (severity && *severity != "critical" && *severity != "warning" && *severity != "info") throw OfflineError("invalid_params", "severity: critical | warning | info");
+		    json kept = json::array();
+		    json by_rule = json::object();
+		    size_t total = 0;
+		    json by_severity = {{"critical", 0}, {"warning", 0}, {"info", 0}};
+		    for (auto const& f : result["findings"]) {
+			    if (severity && f["severity"] != *severity) continue;
+			    if (!rules.empty() && !rules.count(f["rule"].get<std::string>())) continue;
+			    ++total;
+			    by_rule[f["rule"].get<std::string>()] = by_rule.value(f["rule"].get<std::string>(), 0) + 1;
+			    by_severity[f["severity"].get<std::string>()] = by_severity[f["severity"].get<std::string>()].get<size_t>() + 1;
+			    if (kept.size() < limit) kept.push_back(f);
+		    }
+		    return json {{"total", total}, {"returned", kept.size()}, {"by_severity", by_severity}, {"by_rule", by_rule}, {"findings", kept},
+		                 {"script_rules", result["script_rules"]}, {"not_covered", result["not_covered"]}};
+	    });
+
 	add("compare_worlds", "Porównuje dwa światy (tylko odczyt): typy, nazwy, pozycje, WayNet, geometria.",
 	    {req("path_a", S, "Pierwszy plik .ZEN"), req("path_b", S, "Drugi plik .ZEN")}, false, false,
 	    [](CommandApi&, const Params& p) {
@@ -1558,6 +1603,10 @@ void CommandApi::add_script(ScriptCatalog c) {
 
 bool CommandApi::scripts_have_function(const std::string& name) const {
 	return std::any_of(scripts_.begin(), scripts_.end(), [&](ScriptCatalog const& c) { return c.has_function(name); });
+}
+
+bool CommandApi::scripts_have_symbol(const std::string& name) const {
+	return std::any_of(scripts_.begin(), scripts_.end(), [&](ScriptCatalog const& c) { return c.has_symbol(name); });
 }
 
 bool CommandApi::scripts_have_instance_of(const std::string& name, const std::string& class_name) const {

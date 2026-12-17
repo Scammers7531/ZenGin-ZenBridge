@@ -122,6 +122,7 @@ public:
 	void add_script(ScriptCatalog c);
 	void clear_scripts() { scripts_.clear(); }
 	[[nodiscard]] bool scripts_have_function(const std::string& name) const;
+	[[nodiscard]] bool scripts_have_symbol(const std::string& name) const;
 	[[nodiscard]] bool scripts_have_instance_of(const std::string& name, const std::string& class_name) const;
 	[[nodiscard]] const std::vector<nlohmann::json>& journal() const { return journal_; }
 	/// ZB-10: false, gdy dziennik zawiera zmiany, ktore pozniej cofnieto (undo/redo/rollback_edit).

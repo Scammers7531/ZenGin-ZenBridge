@@ -69,6 +69,7 @@ Image and data agree: pixel `(0, 0)` is the top-left corner of the frame; `pick`
 | Game assets | `asset_mount_game`, `asset_list`, `asset_info`, `preview_model`, `asset_thumbnail`, `asset_extract` |
 | See the world | `refresh_preview`, `set_camera`, `frame_view`, `observe`, `screenshot`, `pick`, `object_visibility` |
 | Check it will work | `validate_world`, `diagnose_world`, `check_world_assets`, `check_world_scripts`, `placement_check`, `raycast`, `engine_hero_walk` |
+| Check the world like the Spacer error report | `script_load_dir`, then `check_spacer_rules` (`severity`, `rules`); `container_set_items`, `mover_key` for fixes |
 | Undo, compare, save | `undo`, `redo`, `history_log`, `compare_with`, `save_world` (`format`: binsafe, binary, ascii; `allow_class_loss`) |
 
 ## 6. Time and resources

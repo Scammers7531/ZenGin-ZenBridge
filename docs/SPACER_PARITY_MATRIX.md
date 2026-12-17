@@ -53,3 +53,24 @@ Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że s
 | ⬜ | 0 | — |
 
 Do wersji 1.0 brakuje przede wszystkim zachowania nieznanych klas i pól (3, 25) oraz domknięcia obszarów częściowych.
+
+## Sprostowanie i stan po audycie funkcji (2026-12-17)
+
+**Sprostowanie.** Wiersz „⬜ 0” powyżej dotyczy 25 szerokich obszarów, a nie funkcji. Na poziomie pojedynczych funkcji Spacera jest luka: [audyt](SPACER_PARITY_AUDIT.md) (143 pozycje, tylko po polsku) wykazał ✅ 43, 🟢 41, 🟡 29, ⬜ 18, ➖ 12 (niedotyczące agenta). Macierz nie wspominała też o tym, że świat z klasą nieznaną ZenKit traci jej obiekty razem z poddrzewem przy zapisie.
+
+**Zamknięte po audycie** ([test] = test automatyczny, [gra] = w Gothic II):
+
+| Luka | Stan |
+|---|---|
+| G-01 domyślne wartości nowych obiektów | [test]; zachowanie w grze niesprawdzone |
+| G-04 reguły raportu błędów Spacera | `check_spacer_rules`, ok. 40 reguł [test]; bez reguł materiałów i sektorów |
+| G-05 nowy świat od zera | `new_world` [test] |
+| G-06 zapis z nieznanymi klasami | jawna zgoda `allow_class_loss` [test]; zachowanie bajtów nieznanych klas: brak |
+| G-08 wyszukiwanie po polach | `find_objects(category, types, where)` [test] |
+| G-12 klatki kluczowe movera | `mover_key` [test]; działanie w grze potwierdził tester dla movera skopiowanego z oryginału [gra] |
+| G-13 formaty zapisu | `save_world(format)`; brak zapisu bez siatki |
+| G-17 wygoda | `add_object(at)`, automatyczne nazwy waypointów i łączenie [test] |
+| G-19 zawartość skrzyni | `container_set_items` [test] |
+| G-03 pola klas (część) | `behavior`, `mode`, `volume_type`, `targets` [test] |
+
+**Nadal otwarte:** G-02 test wczytania klas w grze (potwierdzone w grze tylko 6 z 44 klas), G-07 klasy nieznane ZenKit, G-09 kontrola tekstur i dźwięków, G-10 światło w regionie, G-11 spawn NPC, G-14 czas, deszcz i tryby renderowania, G-15 grupa materiału, G-16 presety silnika, G-18 podgląd PFX, G-20 import 3DS oraz reszta G-03 i G-17.

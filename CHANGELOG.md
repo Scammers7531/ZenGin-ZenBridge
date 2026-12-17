@@ -6,6 +6,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-17 — Reguły Spacera i poprawki po teście modderskim
+- `check_spacer_rules`: ok. 40 reguł raportu błędów Spacera (nazwy, strefy domyślne, skrzynie i klucze, dźwięki, wyzwalacze, światła, WayNet); reguły zależne od skryptów po `script_load_dir`. Nie obejmuje reguł materiałów ani sektorów BSP. Świat oryginalny też dostaje zgłoszenia (np. OLDWORLD: 23 krytyczne).
+- Nowe: `mover_key`, `container_set_items`, `add_object(at)`, `add_waypoint` z automatyczną nazwą i `connect_nearest`.
+- `asset_mount_game` nie montuje `_work/Data/Worlds` ani `Meshes` (zmapowane pliki blokowały podgląd i kompilację); `add_object` przyjmuje pola bazowe i `bbox`, a bbox nowego obiektu liczy z modelu (także animowanego); `raycast` zwraca `normal` ku promieniowi; `list_classes` podaje etykiety wartości wyliczeniowych.
+
 ### 2026-12-17 — Domyślne wartości silnika, nowe polecenia, flagi wyzwalaczy
 - `add_object` nadaje nowym obiektom domyślne wartości silnika (światło statyczne białe, wyzwalacz reaguje i odpowiada na wszystkich, dźwięk 100/1200, mover odblokowany, strefy muzyki i dalekiej płaszczyzny) oraz ostrzega o martwych obiektach (zasięg światła 0, brak nazwy dźwięku, efektu albo celu wyzwalacza). Wyłączane parametrem `defaults=false`.
 - Nowe polecenia: `new_world` (pusty świat), `list_classes` (klasy możliwe do utworzenia i ich pola z wartościami początkowymi). `find_objects` przyjmuje `category`, `types` i `where` (warunki na polach). `save_world` przyjmuje `format` (binsafe, binary, ascii) i `allow_class_loss`.

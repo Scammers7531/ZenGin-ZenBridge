@@ -1087,6 +1087,15 @@ Sprawdza referencje świata do skryptów: instancje przedmiotów/NPC, funkcje wy
 - `session`* (string): Identyfikator sesji
 - `limit` (integer): Limit zgłoszeń (domyślnie 200)
 
+## `check_spacer_rules`
+
+Kontrola świata jak raport błędów Spacera II (ok. 40 reguł: nazwy, strefy domyślne, skrzynie i klucze, dźwięki, wyzwalacze, światła, WayNet). Reguły zależne od skryptów działają po script_load_dir.
+
+- `session`* (string): Identyfikator sesji
+- `limit` (integer): Limit zwracanych zgłoszeń (domyślnie 300); liczby by_rule dotyczą wszystkich
+- `severity` (string): Tylko ta waga: critical | warning | info
+- `rules` (any): Tylko te reguły: tablica nazw, np. ["BAD_TRIGGER","SOUNDNAME"]
+
 ## `compare_worlds`
 
 Porównuje dwa światy (tylko odczyt): typy, nazwy, pozycje, WayNet, geometria.

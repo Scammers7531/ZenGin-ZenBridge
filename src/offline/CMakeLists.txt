@@ -19,6 +19,7 @@ add_library(zenbridge_offline
   sha256.hh
   sha256.cc
   world_navigation.cc
+  world_rules.cc
   world_changeset.cc
   model_import.cc
   command_api.hh

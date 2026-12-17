@@ -6,6 +6,11 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-17 — Spacer rules and fixes after the modder test
+- `check_spacer_rules`: about 40 rules of the Spacer error report (names, default zones, chests and keys, sounds, triggers, lights, WayNet); script-dependent rules after `script_load_dir`. It does not cover material rules or BSP sectors. Original worlds get findings too (e.g. OLDWORLD: 23 critical).
+- New: `mover_key`, `container_set_items`, `add_object(at)`, `add_waypoint` with an automatic name and `connect_nearest`.
+- `asset_mount_game` does not mount `_work/Data/Worlds` or `Meshes` (mapped files blocked the preview and compile); `add_object` takes base fields and `bbox`, and the bbox of a new object is computed from the model (animated ones too); `raycast` returns `normal` facing the ray; `list_classes` gives labels of enum values.
+
 ### 2026-12-17 — Engine defaults, new commands, trigger flags
 - `add_object` gives new objects the engine's default values (white static light, trigger that reacts to and answers everything, sound 100/1200, unlocked mover, music and far-plane zones) and warns about dead objects (light range 0, no sound name, effect or trigger target). Turn off with `defaults=false`.
 - New commands: `new_world` (empty world), `list_classes` (classes that can be created and their fields with initial values). `find_objects` accepts `category`, `types` and `where` (conditions on fields). `save_world` accepts `format` (binsafe, binary, ascii) and `allow_class_loss`.

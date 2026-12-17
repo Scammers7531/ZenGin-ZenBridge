@@ -243,6 +243,10 @@ public:
 	/// Referencje VObów do skryptów Daedalus (instancje przedmiotów/NPC, funkcje, efekty cząsteczkowe):
 	/// lista {id, property, value, expect}; expect to klasa instancji (C_ITEM, C_NPC, C_PARTICLEFX) albo FUNCTION.
 	[[nodiscard]] nlohmann::json script_references() const;
+	/// Reguły kontroli świata jak w raporcie błędów Spacera (limit zgłoszeń zwracanych; liczby dotyczą wszystkich). Pusty lookup = bez
+	/// reguł zależnych od skryptów; lookup(nazwa, rodzaj): rodzaj to C_ITEM, C_SFX, FUNCTION, FUNCTION_STATE (nazwa_S0..S4) albo SYMBOL.
+	using ScriptLookup = std::function<bool(const std::string&, const std::string&)>;
+	[[nodiscard]] nlohmann::json check_rules(const ScriptLookup& lookup, size_t limit) const;
 	/// Stan sesji poza historią cofania (zaznaczenia, biblioteka presetów świateł) — do wsadów atomowych i dry-run.
 	struct AuxState {
 		std::map<std::string, std::vector<std::string>> selections;

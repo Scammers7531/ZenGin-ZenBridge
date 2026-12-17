@@ -1502,6 +1502,39 @@ TEST_CASE("add_object accepts base VOb fields, a bbox and an empty name in one r
 	CHECK(fs::exists(out));
 }
 
+TEST_CASE("check_spacer_rules finds the typical modder mistakes and stays quiet for a correct object") {
+	auto s = WorldSession::open("t", make_fixture("rules.zen"));
+	s->begin_edit();
+	auto add = [&](const char* type, const char* name, json props, std::optional<std::string> visual = std::nullopt) {
+		return s->add_object(type, name, {0, 0, 0}, std::nullopt, visual, std::nullopt, props);
+	};
+	add("zCTrigger", "T_BAD", json {{"target", "NOBODY"}});
+	add("zCVobSound", "SND", json::object());
+	add("oCMobContainer", "CHEST", json {{"locked", true}, {"contents", "ITFO_APPLE ITMI_GOLD"}, {"pick_string", "LRX"}});
+	add("oCMobContainer", "CHEST", json {{"locked", false}, {"key", "ITKE_X"}});
+	add("zCVobSpot", "FP_A", json::object());
+	add("zCVobSpot", "FP_A", json::object());
+	add("zCVobLight", "L1", json {{"range", 500}});
+	auto good = add("zCVobSound", "GOOD", json {{"sound_name", "OW_BIRDS"}, {"bbox", {{"min", {0, 0, 0}}, {"max", {500, 500, 500}}}}});
+	auto r = s->check_rules(nullptr, 1000);
+	auto const& by = r["by_rule"];
+	CHECK(by.value("BAD_TRIGGER", 0) == 1);
+	CHECK(by.value("SOUNDNAME", 0) == 1);
+	CHECK(by.value("BBOX_AREA_WRONG_SIZE", 0) >= 1);
+	CHECK(by.value("MOBCONT_BAD_LOCKSTRING", 0) == 1);
+	CHECK(by.value("SPACES_CONTAINER", 0) == 1);
+	CHECK(by.value("MOBCONT_NOT_CLOSED", 0) == 1);
+	CHECK(by.value("NOT_UNIQ_NAME", 0) >= 2); // dwie skrzynie CHEST i dwa freepointy FP_A
+	CHECK(by.value("FOG_ZONES", 0) == 1);
+	CHECK(by.value("MUSIC_ZONES", 0) == 1);
+	for (auto const& f : r["findings"]) CHECK(f.value("id", "") != good["id"].get<std::string>()); // poprawny dźwięk nie jest zgłaszany
+	// Z wczytanymi skryptami: nieznane instancje i funkcje
+	auto with_scripts = s->check_rules([](const std::string& name, const std::string& kind) { return kind == "C_ITEM" && name == "ITKE_X"; }, 1000);
+	CHECK(with_scripts["by_rule"].value("SOUNDNAME_NOINST", 0) >= 1);
+	CHECK(with_scripts["by_rule"].value("KEY_INSTANCE", 0) == 0);
+	CHECK(with_scripts["by_rule"].value("CONTAINTER_ITEM", 0) >= 1);
+}
+
 namespace {
 std::unique_ptr<zenkit::World> make_net_world() {
 	auto w = std::make_unique<zenkit::World>();
