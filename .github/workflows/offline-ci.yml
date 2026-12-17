@@ -67,3 +67,14 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1
         run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure
+
+      # Diagnostyka: nazwy nieudanych testów i początek ich komunikatów jako adnotacje przebiegu (dostępne bez logowania).
+      - name: Report failed tests
+        if: failure()
+        run: |
+          log=build/Testing/Temporary/LastTest.log
+          if [ -f "$log" ]; then
+            grep -nE "Test Failed|\*\*\*Failed|^FAIL:|^ERROR:|AssertionError|Traceback|FAILED \(|timed out" "$log" | head -10 | while IFS= read -r line; do echo "::error::${line:0:280}"; done
+          else
+            echo "::error::brak $log"
+          fi

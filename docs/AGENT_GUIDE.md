@@ -10,7 +10,7 @@ ZenBridge zastępuje Spacera II agentowi AI: edycja świata Gothic II Noc Kruka 
 .\zenbridge.cmd stdio
 ```
 
-Czyta jedno polecenie JSON na wiersz i odpowiada jednym wierszem. Żądanie: `{"command": "open_world", "params": {"path": "worlds/NEWWORLD.ZEN"}}`. Odpowiedź: `{"ok": true, "result": {...}}` albo `{"ok": false, "error": {"code": "...", "message": "...", "details": {...}}}`. Alternatywa: `.\zenbridge.cmd serve` (HTTP na `127.0.0.1`, token w pierwszym wierszu) i ten sam JSON w `POST /api`. Przykładowy klient w Pythonie: `examples/agent/`.
+Czyta jedno polecenie JSON na wiersz i odpowiada jednym wierszem. Żądanie: `{"command": "open_world", "params": {"path": "worlds/NEWWORLD.ZEN"}}`. Odpowiedź: `{"ok": true, "result": {...}}` albo `{"ok": false, "error": {"code": "...", "message": "...", "details": {...}}}`. Alternatywa: `.\zenbridge.cmd serve` (HTTP na `127.0.0.1`, token w pierwszym wierszu) i ten sam JSON w `POST /api`. Gotowy klient w Pythonie: `examples/agent/zenbridge_app_client.py` (klasa `ZenBridge`, `call("polecenie", parametr=...)`). Pozostałe przykłady w `examples/agent/` dotyczą bezpośrednio silnika offline (inny protokół), nie tego interfejsu.
 
 Przed pierwszym użyciem uruchom `Install-ZenBridge.cmd` (zob. [USER_GUIDE.md](USER_GUIDE.md)). Oryginalne światy są w `worlds/` (`NEWWORLD.ZEN` to Khorinis z dodatku Noc Kruka).
 

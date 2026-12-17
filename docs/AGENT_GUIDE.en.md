@@ -10,7 +10,7 @@ ZenBridge replaces Spacer II for an AI agent: editing a Gothic II Night of the R
 .\zenbridge.cmd stdio
 ```
 
-It reads one JSON command per line and answers with one line. Request: `{"command": "open_world", "params": {"path": "worlds/NEWWORLD.ZEN"}}`. Response: `{"ok": true, "result": {...}}` or `{"ok": false, "error": {"code": "...", "message": "...", "details": {...}}}`. Alternative: `.\zenbridge.cmd serve` (HTTP on `127.0.0.1`, token on the first line) and the same JSON in `POST /api`. A sample Python client is in `examples/agent/`.
+It reads one JSON command per line and answers with one line. Request: `{"command": "open_world", "params": {"path": "worlds/NEWWORLD.ZEN"}}`. Response: `{"ok": true, "result": {...}}` or `{"ok": false, "error": {"code": "...", "message": "...", "details": {...}}}`. Alternative: `.\zenbridge.cmd serve` (HTTP on `127.0.0.1`, token on the first line) and the same JSON in `POST /api`. A ready Python client is `examples/agent/zenbridge_app_client.py` (the `ZenBridge` class, `call("command", param=...)`). The other examples in `examples/agent/` talk directly to the offline engine (a different protocol), not to this interface.
 
 Run `Install-ZenBridge.cmd` before first use (see [USER_GUIDE.en.md](USER_GUIDE.en.md)). The original worlds are in `worlds/` (`NEWWORLD.ZEN` is Khorinis from the Night of the Raven add-on).
 
