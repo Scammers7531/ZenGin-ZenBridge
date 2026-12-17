@@ -70,8 +70,10 @@ Do wersji 1.0 brakuje przede wszystkim zachowania nieznanych klas i pól (3, 25)
 | G-08 wyszukiwanie po polach | `find_objects(category, types, where)` [test] |
 | G-12 klatki kluczowe movera | `mover_key` [test]; działanie w grze potwierdził tester dla movera skopiowanego z oryginału [gra] |
 | G-13 formaty zapisu | `save_world(format)`; brak zapisu bez siatki |
+| G-09 kontrola zasobów (część) | `check_world_textures` (tekstury materiałów) [test] i dźwięki/przedmioty w `check_spacer_rules` po `script_load_dir` [test]; brak `world_asset_manifest` |
+| G-16 presety świateł silnika | `light_presets_import_engine`/`light_presets_export_engine` [test]; oryginalny plik (11 presetów) odczytany |
 | G-17 wygoda | `add_object(at)`, automatyczne nazwy waypointów i łączenie [test] |
 | G-19 zawartość skrzyni | `container_set_items` [test] |
 | G-03 pola klas (część) | `behavior`, `mode`, `volume_type`, `targets` [test] |
 
-**Nadal otwarte:** G-07 klasy nieznane ZenKit, G-09 kontrola tekstur i dźwięków, G-10 światło w regionie, G-11 spawn NPC, G-14 czas, deszcz i tryby renderowania, G-15 grupa materiału, G-16 presety silnika, G-18 podgląd PFX, G-20 import 3DS oraz reszta G-03 i G-17.
+**Nadal otwarte:** G-07 klasy nieznane ZenKit, G-10 światło w regionie, G-11 spawn NPC, G-14 czas, deszcz i tryby renderowania, G-15 grupa materiału, G-18 podgląd PFX, G-20 import 3DS oraz reszta G-03 i G-17.

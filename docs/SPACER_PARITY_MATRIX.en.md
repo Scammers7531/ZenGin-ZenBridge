@@ -70,8 +70,10 @@ What separates this from 1.0 is mainly preserving unknown classes and fields (3,
 | G-08 search by field | `find_objects(category, types, where)` [test] |
 | G-12 mover keyframes | `mover_key` [test]; the tester confirmed in game a mover copied from an original [game] |
 | G-13 save formats | `save_world(format)`; no save without mesh |
+| G-09 asset checks (part) | `check_world_textures` (material textures) [test] and sounds/items in `check_spacer_rules` after `script_load_dir` [test]; no `world_asset_manifest` |
+| G-16 engine light presets | `light_presets_import_engine`/`light_presets_export_engine` [test]; the original file (11 presets) is read |
 | G-17 convenience | `add_object(at)`, automatic waypoint names and linking [test] |
 | G-19 container contents | `container_set_items` [test] |
 | G-03 class fields (part) | `behavior`, `mode`, `volume_type`, `targets` [test] |
 
-**Still open:** G-07 classes unknown to ZenKit, G-09 texture and sound checks, G-10 lighting of a region, G-11 NPC spawn, G-14 time, rain and render modes, G-15 material group, G-16 engine presets, G-18 PFX preview, G-20 3DS import, and the rest of G-03 and G-17.
+**Still open:** G-07 classes unknown to ZenKit, G-10 lighting of a region, G-11 NPC spawn, G-14 time, rain and render modes, G-15 material group, G-18 PFX preview, G-20 3DS import, and the rest of G-03 and G-17.

@@ -7,6 +7,7 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 ## Niewydane
 
 ### 2026-12-17 — Reguły Spacera i poprawki po teście modderskim
+- `light_presets_import_engine` i `light_presets_export_engine`: presety świateł z `LIGHTPRESETS.ZEN` silnika (11 oryginalnych) do biblioteki sesji i z powrotem do archiwum ASCII w `exports` (parser sprawdzony na oryginalnym pliku, zapis i ponowny odczyt bez strat); pliki gry nie są zmieniane.
 - `compile_progress` i `compile_cancel`: postęp (etap, czas, pliki pośrednie, ogon dziennika silnika) i przerwanie trwającej kompilacji z drugiego połączenia HTTP, bez zmiany świata (kompilacja NEWWORLD trwa ok. 90 minut). Przez stdio polecenia idą po kolei, więc tam nie da się ich użyć w trakcie kompilacji.
 - `check_world_textures`: czy tekstury materiałów świata (i detali) istnieją w zamontowanych zasobach; OLDWORLD: 287 tekstur, 0 brakujących.
 - Potwierdzone w prawdziwym Gothic II (`scripts/app/scenario_modder.py`, `scenario_geometry.py --only house`): `asset_mount_game` z domyślnymi opcjami nie blokuje już podglądu i kompilacji; nowy `zCTrigger` i `zCMover` zapisują się z weryfikacją i mover rusza po wyzwoleniu; światła z wartościami domyślnymi oświetlają pokoje; silnik wczytuje 43 z 44 klas z `add_object` (poza `oCNpc`).

@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "app"))
 
 from zenbridge import __main__ as entry  # noqa: E402
-from zenbridge import catalog, config, defaults, geometry, livesync, spatial  # noqa: E402
+from zenbridge import catalog, config, defaults, geometry, lightpresets, livesync, spatial  # noqa: E402
 from zenbridge.api import ZENBRIDGE, Dispatcher, Registry  # noqa: E402
 from zenbridge.binding import Binding, EngineVob, parse_dump  # noqa: E402
 from zenbridge.config import Config  # noqa: E402
@@ -1311,6 +1311,71 @@ class ContainerItems(unittest.TestCase):
                     [{"instance": "ITFO.APPLE"}], "ITFO_APPLE", [{"count": 2}]):
             with self.assertRaises(ZbError):
                 self.fmt(bad)
+
+
+class EngineLightPresets(unittest.TestCase):
+    ARCHIVE = """ZenGin Archive
+ver 1
+zCArchiverGeneric
+ASCII
+saveGame 0
+date 25.7.2003 20:50:39
+user x
+END
+objects 2       
+END
+
+numVobLightPresets=int:2
+[% zCVobLightPreset 0 0]
+\tpresetName=string:FIRE
+\tlightType=enum:0
+\trange=float:100
+\tcolor=color:255 0 0 255
+\tspotConeAngle=float:0
+\tlightStatic=bool:0
+\tlightQuality=enum:2
+\tlensflareFX=string:
+\tturnedOn=bool:1
+\trangeAniScale=string:1 0.5 
+\trangeAniFPS=float:4
+\trangeAniSmooth=bool:1
+\tcolorAniList=string:(255 0 0) (255 128 0) 200 
+\tcolorAniFPS=float:8
+\tcolorAniSmooth=bool:0
+\tcanMove=bool:0
+[]
+[% zCVobLightPreset 0 1]
+\tpresetName=string:TEST
+\tlightType=enum:1
+\trange=float:250.5
+\tcolor=color:1 2 3 4
+\tspotConeAngle=float:45
+\tlightStatic=bool:1
+\tlightQuality=enum:0
+\tlensflareFX=string:FLARE
+[]
+"""
+
+    def test_parse_reads_every_field_and_fills_missing_ones_with_defaults(self):
+        presets = lightpresets.parse(self.ARCHIVE)
+        fire = presets["FIRE"]
+        self.assertEqual((fire["range"], fire["color"], fire["is_static"], fire["quality"], fire["color_animation_smooth"]), (100.0, [255, 0, 0, 255], False, 2, False))
+        self.assertEqual(fire["range_animation_scale"], [1.0, 0.5])
+        self.assertEqual(fire["color_animation_list"], [[255, 0, 0, 255], [255, 128, 0, 255], [200, 200, 200, 255]])  # sam numer to szarość
+        test = presets["TEST"]
+        self.assertEqual((test["light_type"], test["range"], test["cone_angle"], test["is_static"], test["lensflare_fx"], test["on"]), (1, 250.5, 45.0, True, "FLARE", True))
+
+    def test_write_then_parse_is_lossless(self):
+        presets = lightpresets.parse(self.ARCHIVE)
+        text = lightpresets.write(presets)
+        self.assertTrue(text.startswith("ZenGin Archive"))
+        self.assertIn("numVobLightPresets=int:2", text)
+        self.assertEqual(lightpresets.parse(text), presets)
+
+    def test_files_that_are_not_light_presets_are_refused(self):
+        for bad in ("hello", "ZenGin Archive\nver 1\nEND\n"):
+            with self.assertRaises(ZbError):
+                lightpresets.parse(bad)
 
 
 class WorldTextures(unittest.TestCase):

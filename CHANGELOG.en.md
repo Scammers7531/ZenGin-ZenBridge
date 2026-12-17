@@ -7,6 +7,7 @@ No release has been published yet.
 ## Unreleased — preparation stage
 
 ### 2026-12-17 — Spacer rules and fixes after the modder test
+- `light_presets_import_engine` and `light_presets_export_engine`: light presets from the engine's `LIGHTPRESETS.ZEN` (the 11 original ones) into the session library and back to an ASCII archive in `exports` (parser checked on the original file, write and re-read lossless); game files are not changed.
 - `compile_progress` and `compile_cancel`: progress (stage, time, intermediate files, engine log tail) and cancelling a running compile from a second HTTP connection, leaving the world unchanged (compiling NEWWORLD takes about 90 minutes). Over stdio commands run one after another, so they cannot be used there during a compile.
 - `check_world_textures`: whether the textures (and details) of the world's materials exist in the mounted assets; OLDWORLD: 287 textures, 0 missing.
 - Confirmed in real Gothic II (`scripts/app/scenario_modder.py`, `scenario_geometry.py --only house`): `asset_mount_game` with default options no longer blocks the preview and compile; a new `zCTrigger` and `zCMover` save with verification and the mover moves when fired; lights with default values light rooms; the engine loads 43 of the 44 classes from `add_object` (except `oCNpc`).

@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import catalog, livesync, spatial
+from . import catalog, lightpresets, livesync, spatial
 from . import defaults as engine_defaults
 from .binding import Binding, EngineVob
 from .errors import BackendLost, EngineLost, ZbError
@@ -595,6 +595,29 @@ class Core(GeometryCommands, Perception):
             keys = self.edit_keyframes(current, op, index, position, rotation)
             self._mutate("set_property", id=id, field="keyframes", value=keys)
             return {"id": id, "keyframes": keys, "count": len(keys), "revision": self.revision}
+
+    def light_presets_import_engine(self, path=None, overwrite=False):
+        """Wczytuje presety świateł z LIGHTPRESETS.ZEN silnika (domyślnie z kopii gry w config.game_dir) do biblioteki presetów sesji."""
+        with self._lock:
+            self._require_world()
+            source = Path(path) if path else Path(self.config.game_dir) / "_work" / "Data" / "Presets" / "LIGHTPRESETS.ZEN"
+            if not source.is_file():
+                raise ZbError("file_not_found", "nie ma pliku presetów świateł", {"path": str(source)})
+            presets = lightpresets.parse(source.read_text(encoding="latin-1"))
+            result = self.backend_command("light_presets_import", {"data": {"format": "zenbridge-light-presets-1", "presets": presets}, "overwrite": bool(overwrite)})
+            return {"source": str(source), "found": len(presets), "names": sorted(presets), **(result if isinstance(result, dict) else {})}
+
+    def light_presets_export_engine(self, name="LIGHTPRESETS.ZEN"):
+        """Zapisuje bibliotekę presetów sesji jako archiwum ASCII w formacie silnika (w katalogu exports); do ręcznego wstawienia do _work/Data/Presets."""
+        with self._lock:
+            self._require_world()
+            library = self.backend_command("light_presets_export", {})["presets"]
+            if not library:
+                raise ZbError("no_presets", "biblioteka presetów jest pusta; light_preset_create albo light_presets_import_engine")
+            target = self._export_path(name)
+            target.write_text(lightpresets.write(library), encoding="latin-1", newline="\n")
+            return {"path": str(target), "presets": len(library),
+                    "note": "ZenBridge nie zmienia plików gry; skopiuj plik do _work/Data/Presets kopii testowej, jeśli silnik ma użyć tych presetów"}
 
     def check_world_textures(self, limit=100):
         """Czy tekstury materiałów skompilowanej siatki świata (i detale) istnieją w zamontowanym katalogu zasobów (-C.TEX)."""
