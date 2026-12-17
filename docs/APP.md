@@ -46,11 +46,11 @@ Przez HTTP: `POST <url>api` z nagłówkiem `X-ZenBridge-Token`.
 
 ### Odkrywanie poleceń
 
-Poleceń jest 176, więc `describe` działa na trzech poziomach: bez parametrów zwraca grupy z jednozdaniowymi opisami, `{"group": "perception"}` polecenia grupy z parametrami, a `{"command": "evaluate_placement"}` schemat jednego polecenia.
+Poleceń jest 177, więc `describe` działa na trzech poziomach: bez parametrów zwraca grupy z jednozdaniowymi opisami, `{"group": "perception"}` polecenia grupy z parametrami, a `{"command": "evaluate_placement"}` schemat jednego polecenia.
 
 | Grupa | Zawartość | Przykłady |
 |---|---|---|
-| `session` | świat, zapis, historia | `open_world`, `save_world`, `undo`, `redo`, `compare_with` |
+| `session` | świat, zapis, historia | `open_world`, `save_world`, `undo`, `redo`, `compare_with`, `history_log` |
 | `objects` | podstawowa edycja | `add_object`, `move_object`, `rotate_object`, `delete_object`, `copy_from_world` |
 | `waynet_basic` | punkty WayNet | `add_waypoint`, `connect_waypoints`, `get_waypoint` |
 | `preview` | silnik i kamera | `refresh_preview`, `set_camera`, `move_camera`, `screenshot`, `set_resolution` |

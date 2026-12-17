@@ -1,6 +1,7 @@
 """Lokalny serwer HTTP: GUI i interfejs programowy. Nasłuchuje tylko na 127.0.0.1 i wymaga tokenu."""
 import hmac
 import json
+import re
 import secrets
 import threading
 from http import HTTPStatus
@@ -51,9 +52,13 @@ class AppServer:
                 if url.path in ("/", "/index.html"):
                     return self._send(HTTPStatus.OK, "text/html; charset=utf-8", (_WEB / "index.html").read_bytes())
                 if url.path == "/view.png":
-                    if not self._token_ok((parse_qs(url.query).get("token") or [None])[0]):
+                    query = parse_qs(url.query)
+                    if not self._token_ok((query.get("token") or [None])[0]):
                         return self._json(HTTPStatus.UNAUTHORIZED, {"error": "bad_token"})
-                    path = Path(app.core.config.work_dir) / "screens" / "gui.png"
+                    shot = (query.get("name") or ["gui"])[0]
+                    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", shot) or ".." in shot:
+                        return self._json(HTTPStatus.BAD_REQUEST, {"error": "bad_name"})
+                    path = Path(app.core.config.work_dir) / "screens" / (shot + ".png")
                     if not path.is_file():
                         return self._json(HTTPStatus.NOT_FOUND, {"error": "no_image"})
                     return self._send(HTTPStatus.OK, "image/png", path.read_bytes())
@@ -76,7 +81,8 @@ class AppServer:
                     request = json.loads(self.rfile.read(length).decode("utf-8"))
                 except (UnicodeDecodeError, ValueError):
                     return self._json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": {"code": "invalid_request", "message": "treść żądania nie jest JSON w UTF-8", "details": {}}})
-                return self._json(HTTPStatus.OK, app.dispatcher.handle(request))
+                client = "gui" if self.headers.get("X-ZenBridge-Client") == "gui" else "api"
+                return self._json(HTTPStatus.OK, app.dispatcher.handle(request, client=client))
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.httpd.daemon_threads = True

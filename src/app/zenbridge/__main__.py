@@ -38,7 +38,7 @@ def run_stdio(core):
             except ValueError:
                 response = {"ok": False, "error": {"code": "invalid_request", "message": "wiersz nie jest poprawnym JSON", "details": {}}}
             else:
-                response = dispatcher.handle(request)
+                response = dispatcher.handle(request, client="stdio")
             sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
             sys.stdout.flush()
             if finished:

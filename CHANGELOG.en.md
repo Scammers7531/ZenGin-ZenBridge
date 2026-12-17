@@ -6,6 +6,10 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-17 — GUI and change journal
+- `history_log`: a shared session change journal (who: `gui`, `stdio`, `api`; command, revision, error). The HTTP server tags the client with the `X-ZenBridge-Client` header. The GUI gains the panels **Changes** (live, including the agent's changes, refreshing the selection and tree), **Resources** (search in the game archives, `asset_info`, model preview in the engine, putting a model into "New object") and **Geometry** (workspace, compilation, lighting), and the selected object's properties are editable (`list_properties`, `set_property`). `/view.png?name=` serves a screenshot of the given name from the `screens` folder. Tests: the journal, GUI command compatibility with the catalogue.
+- Portable one-folder environment: `scripts/package-portable-app.py`, `Install-ZenBridge.ps1` (game copy, Union, plugin, worlds from the archives, configuration), `USER_GUIDE` and `AGENT_GUIDE` documentation (PL/EN).
+
 ### 2026-12-17 — NEWWORLD
 - The first attempt at NEWWORLD geometry found a bug: one of its 1,400 materials is named, in the original, with a full path from the developers' disk (89 characters), and the workspace allowed 63. The limit was raised to 255 (regression test in `tests/app`). The material-properties file now separates the name with a tab, because names may contain spaces.
 - NEWWORLD (478,698 triangles) and ADDONWORLD recompiled through the API in the original Gothic II: 34/34 checks (sectors 154/154 and 74/74, save without differences, objects and waypoints untouched, the box visible and blocking). The BSP build runs on a single core with no memory growth (dual-core AMD GX-217GA 1.65 GHz, 3.8 GB RAM): NEWWORLD about 40–50 minutes, ADDONWORLD about 25. The `newworld` and `addonworld` scenario parts run separately (`--only newworld,addonworld`, limit in `ZB_NEWWORLD_TIMEOUT`).

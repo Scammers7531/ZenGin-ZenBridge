@@ -710,6 +710,28 @@ class Api(CoreTestCase):
         self.assertEqual(self.core.revision, before)
         self.assertEqual(self.core.get_object("vob:1")["position"], [10.0, 0.0, 10.0])
 
+    def test_journal_shows_who_changed_the_world_and_ignores_queries(self):
+        self.api.handle({"command": "bulk_move", "params": {"targets": ["vob:1"], "offset": [0, 5, 0]}}, client="gui")
+        self.api.handle({"command": "bulk_move", "params": {"targets": ["vob:2"], "offset": [0, 7, 0]}}, client="stdio")
+        self.api.handle({"command": "world_summary", "params": {}}, client="stdio")
+        self.api.handle({"command": "bulk_move", "params": {"targets": [], "offset": [0, 1, 0]}}, client="stdio")
+        log = self.call("history_log")
+        self.assertEqual([(e["client"], e["command"], e["changed"]) for e in log["entries"] if e["command"] == "bulk_move"],
+                         [("gui", "bulk_move", True), ("stdio", "bulk_move", True)])
+        self.assertTrue(all(e["command"] != "world_summary" for e in log["entries"]))
+        self.assertEqual(log["revision"], self.core.revision)
+        newer = self.call("history_log", since=log["entries"][0]["seq"])
+        self.assertEqual(len(newer["entries"]), len(log["entries"]) - 1)
+        self.call("undo")
+        self.assertEqual(self.call("history_log", limit=1)["entries"][0]["command"], "undo")
+
+    def test_journal_records_a_failed_changing_command_with_its_error_code(self):
+        response = self.api.handle({"command": "move_object", "params": {"id": "vob:999", "position": [0, 0, 0]}}, client="gui")
+        self.assertFalse(response["ok"])
+        last = self.call("history_log", limit=1)["entries"][0]
+        self.assertEqual((last["command"], last["ok"], last["client"]), ("move_object", False, "gui"))
+        self.assertEqual(last["error"], response["error"]["code"])
+
     def test_backend_command_that_changed_nothing_creates_no_revision(self):
         before = self.core.revision
         result = self.call("bulk_move", targets=[], offset=[0, 1, 0])
@@ -803,7 +825,9 @@ class Gui(unittest.TestCase):
         page = (ROOT / "src" / "app" / "zenbridge" / "web" / "index.html").read_text(encoding="utf-8")
         used = set(re.findall(r'call\("([a-z_]+)"', page))
         self.assertGreater(len(used), 15)
-        self.assertEqual(used - {name for entries in ZENBRIDGE.values() for name in entries}, set())
+        known = {name for entries in ZENBRIDGE.values() for name in entries}
+        known |= set(catalog.READ) | set(catalog.MUTATE) | set(catalog.STATE) | set(catalog.EXPORT)  # polecenia backendu offline udostępnione pod własną nazwą
+        self.assertEqual(used - known, set())
 
 
 class Completeness(unittest.TestCase):

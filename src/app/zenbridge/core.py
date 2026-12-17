@@ -4,6 +4,7 @@ To jedyne miejsce, które wie o dwóch backendach. Świat jest edytowany w zenbr
 kopię bieżącej rewizji. Każda zmiana danych ma numer rewizji; cofnięcie wraca do numeru sprzed zmiany, dzięki czemu
 `preview.current` mówi prawdę także po undo.
 """
+import json
 import math
 import os
 import re
@@ -28,6 +29,8 @@ class Core(GeometryCommands, Perception):
         self.offline = offline
         self.engine = engine
         self._lock = threading.RLock()
+        self._journal = []            # dziennik poleceń zmieniających świat (współdzielony przez GUI i agentów)
+        self._journal_seq = 0
         self._session_dir = Path(config.work_dir) / "session"
         self._saves_dir = Path(config.work_dir) / "saves"
         self._reset_world()
@@ -49,6 +52,39 @@ class Core(GeometryCommands, Perception):
         self._history_tree = livesync.History()
         self._engine_dirty = False    # symulacja w silniku odeszła od wczytanej rewizji
         self._reset_geometry()
+
+    # ------------------------------------------------------- dziennik zmian
+
+    JOURNAL_LIMIT = 500
+    JOURNAL_ALWAYS = frozenset({"open_world", "close_world", "save_world", "undo", "redo", "refresh_preview"})
+
+    def record_journal(self, command, params, client, ok, revision_before, error=None):
+        """Wpis o poleceniu, które zmieniło rewizję (albo jest zdarzeniem sesji). Wspólny dla GUI i agentów."""
+        with self._lock:
+            revision = self.revision
+            if ok and revision == revision_before and command not in self.JOURNAL_ALWAYS:
+                return
+            if not ok and command not in self.JOURNAL_ALWAYS and not self._journal_failure_matters(command):
+                return
+            compact = json.dumps(params, ensure_ascii=False, default=str)
+            self._journal_seq += 1
+            self._journal.append({"seq": self._journal_seq, "time": time.strftime("%H:%M:%S"), "client": client, "command": command,
+                                  "summary": compact if len(compact) <= 140 else compact[:137] + "...", "ok": ok, "revision": revision,
+                                  "changed": revision != revision_before, "error": error})
+            del self._journal[:-self.JOURNAL_LIMIT]
+
+    @staticmethod
+    def _journal_failure_matters(command):
+        # Nieudane polecenia zmieniające stan są ważne dla obserwatora; zapytania i diagnostyka nie.
+        reads = ("get_", "list_", "find_", "world_", "waynet_", "nearest_", "observe", "pick", "raycast", "project_", "surroundings", "asset_", "script_",
+                 "check_", "validate_", "evaluate_", "preview_", "engine_object", "engine_find", "engine_waypoint", "object_visibility", "frame_view")
+        return command not in catalog.READ and not command.startswith(reads)
+
+    def history_log(self, limit=50, since=0):
+        """Dziennik poleceń zmieniających świat: kto (gui/stdio/api), co, kiedy i w jakiej rewizji. since: tylko wpisy o większym seq."""
+        with self._lock:
+            entries = [e for e in self._journal if e["seq"] > since]
+            return {"entries": entries[-max(1, min(int(limit), self.JOURNAL_LIMIT)):], "last_seq": self._journal_seq, "revision": self.revision}
 
     # ------------------------------------------------------------------ stan
 
@@ -87,7 +123,7 @@ class Core(GeometryCommands, Perception):
                 world = {"source": str(self._source), "revision": self.revision,
                          "unsaved_changes": self.revision != self._saved_revision,
                          "can_undo": self._cursor > 0, "can_redo": self._cursor < len(self._revisions) - 1}
-            return {"world": world, "preview": self._preview_state(), "camera": self._camera,
+            return {"world": world, "preview": self._preview_state(), "camera": self._camera, "game_dir": str(self.config.game_dir),
                     "backends": {"offline": "running" if self.offline.running else "stopped",
                                  "engine": "running" if self.engine.running else "stopped",
                                  "offline_pid": self.offline.pid, "engine_pid": self.engine.pid,

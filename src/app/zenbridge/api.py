@@ -58,6 +58,8 @@ ZENBRIDGE = {
                        {"name": _req("string", "nazwa zapisu bez rozszerzenia; plik powstaje w katalogu saves")}),
         "undo": ("Cofa ostatnią zmianę.", {}),
         "redo": ("Ponawia cofniętą zmianę.", {}),
+        "history_log": ("Dziennik zmian sesji: kto (gui, stdio, api), jakim poleceniem, kiedy i w której rewizji. Wspólny dla GUI i agentów; since pozwala odczytać tylko nowe wpisy.",
+                        {"limit": _opt("integer", "ile ostatnich wpisów (domyślnie 50, maks. 500)"), "since": _opt("integer", "tylko wpisy o seq większym od podanego")}),
         "compare_with": ("Zestaw zmian między innym plikiem świata (baza) a bieżącą rewizją. Niczego nie zmienia.",
                          {"path": _req("string", "plik .ZEN traktowany jako baza"), "include_waynet": _opt("boolean", "uwzględnij WayNet (domyślnie true)")}),
         "describe": ("Katalog poleceń. Bez parametrów: wszystkie grupy z opisami. group: polecenia grupy z parametrami. command: jedno polecenie.",
@@ -282,11 +284,12 @@ class Dispatcher:
         self.on_shutdown = on_shutdown
         self.registry = registry or Registry(lambda: core.offline.catalog())
 
-    def handle(self, request):
-        """Przyjmuje {"command": str, "params": {...}, "id"?: any}; zawsze zwraca obiekt odpowiedzi."""
+    def handle(self, request, client="api"):
+        """Przyjmuje {"command": str, "params": {...}, "id"?: any}; zawsze zwraca obiekt odpowiedzi. client trafia do dziennika zmian."""
         response = {}
         if isinstance(request, dict) and "id" in request:
             response["id"] = request["id"]
+        before = self.core.revision
         try:
             response["result"] = self._run(request)
             response["ok"] = True
@@ -296,6 +299,10 @@ class Dispatcher:
         except Exception as e:  # błąd programu nie może zerwać kanału agenta
             response["ok"] = False
             response["error"] = {"code": "internal_error", "message": f"{type(e).__name__}: {e}", "details": {}}
+        if isinstance(request, dict) and isinstance(request.get("command"), str) and request["command"] not in ("history_log", "status", "describe", "shutdown"):
+            params = request.get("params") if isinstance(request.get("params"), dict) else {}
+            error = None if response["ok"] else response["error"].get("code")
+            self.core.record_journal(request["command"], params, client, response["ok"], before, error)
         return response
 
     def _spec(self, command):

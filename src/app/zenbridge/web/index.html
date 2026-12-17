@@ -49,6 +49,18 @@
   #busy { position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.55); z-index:5; }
   body.busy #busy { display:flex; }
   .muted { color:var(--dim); }
+  #drawer { height:230px; display:flex; flex-direction:column; border-top:1px solid var(--line); background:var(--panel); }
+  #tabs { display:flex; gap:2px; padding:4px 6px 0; }
+  #tabs button { border-bottom-left-radius:0; border-bottom-right-radius:0; border-bottom-color:transparent; }
+  #tabs button.active { background:var(--accent); border-color:var(--accent); color:#111; }
+  .tabpane { flex:1; overflow:auto; padding:6px 8px; min-height:0; }
+  #journal div { display:grid; grid-template-columns:60px 54px 150px 1fr 70px; gap:6px; padding:1px 0; border-bottom:1px solid var(--line); }
+  #journal .who.agent { color:var(--accent); } #journal .who.gui { color:var(--ok); } #journal .bad { color:var(--bad); }
+  #journal .sum { color:var(--dim); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .split { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  #assetPreview { max-width:100%; max-height:150px; display:none; border:1px solid var(--line); }
+  table.props { width:100%; border-collapse:collapse; } table.props td { padding:1px 3px; vertical-align:middle; }
+  table.props td:first-child { color:var(--dim); width:45%; overflow-wrap:anywhere; } table.props input[type=text], table.props input[type=number] { width:100%; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -91,6 +103,25 @@
       <button data-tilt="down">Patrz ▼</button>
       <select id="step" title="krok kamery"><option>100</option><option selected>300</option><option>1000</option><option>3000</option></select>
     </div>
+    <div id="drawer">
+      <div id="tabs">
+        <button data-tab="changes" class="active">Zmiany</button>
+        <button data-tab="assets">Zasoby</button>
+        <button data-tab="geometry">Geometria</button>
+      </div>
+      <div id="tab-changes" class="tabpane"><div id="journal"></div><div id="journalEmpty" class="muted">Jeszcze nic się nie zmieniło. Tu pojawi się każda zmiana świata, także wykonana przez agenta.</div></div>
+      <div id="tab-assets" class="tabpane" hidden>
+        <div class="row"><input id="assetSearch" placeholder="szukaj zasobu (np. BARREL, NW_HARBOUR)"><select id="assetExt"><option value="">wszystkie</option><option>MRM</option><option>MDL</option><option>MDM</option><option>TEX</option><option>ZEN</option></select><button id="assetFind">Szukaj</button></div>
+        <div class="split"><ul class="tree" id="assetList"></ul>
+          <div><pre id="assetInfo"></pre><img id="assetPreview" alt="Podgląd modelu z silnika"><div class="row"><button id="assetPreviewBtn" disabled>Podgląd w silniku</button><button id="assetUse" disabled>Użyj w „Nowy obiekt”</button></div></div></div>
+      </div>
+      <div id="tab-geometry" class="tabpane" hidden>
+        <div class="row"><button id="geoOpen">Warsztat z bieżącego świata</button><button id="geoEmpty">Pusty warsztat</button><button id="geoSummary">Stan</button></div>
+        <div class="row"><select id="geoLighting"><option>none</option><option>vertex</option><option selected>low</option><option>mid</option><option>hi</option></select><button id="geoCompile" class="primary">Kompiluj siatkę, BSP, portale i światło</button><button id="geoLight">Tylko światło</button></div>
+        <div class="muted">Kompilacja używa oryginalnego silnika; mały świat to sekundy, Khorinis ok. godziny. Wynik jest jedną rewizją (można cofnąć).</div>
+        <pre id="geoInfo"></pre>
+      </div>
+    </div>
     <div id="busy"><span class="badge" id="busyText">Pracuję…</span></div>
   </section>
   <aside class="right">
@@ -116,8 +147,8 @@
         <button id="delete" class="danger">Usuń</button>
         <button id="deleteConfirm" class="danger" hidden>Na pewno usuń</button>
       </div>
-      <h3>Właściwości</h3>
-      <pre id="selProps"></pre>
+      <h3>Właściwości klasy</h3>
+      <table class="props" id="selProps"></table>
     </div>
 
     <h3>Nowy obiekt</h3>
@@ -155,7 +186,7 @@ let state = null, selected = null, camera = null;
 const PREVIEW_LABELS = { none: "podgląd: brak", current: "podgląd: aktualny", stale: "podgląd: nieaktualny", failed: "podgląd: błąd", engine_down: "podgląd: silnik nie działa" };
 
 async function call(command, params = {}) {
-  const response = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json", "X-ZenBridge-Token": token },
+  const response = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json", "X-ZenBridge-Token": token, "X-ZenBridge-Client": "gui" },
                                          body: JSON.stringify({ command, params }) });
   if (response.status === 401) throw new Error("Brak dostępu: otwórz adres z tokenem wypisany przy uruchomieniu ZenBridge.");
   const payload = await response.json();
@@ -193,7 +224,7 @@ async function refreshStatus() {
   $("backends").textContent = "offline: " + (state.backends.offline === "running" ? "działa" : "stoi") + " · silnik: " + (state.backends.engine === "running" ? "działa" : "stoi");
   $("undo").disabled = !(w && w.can_undo);
   $("redo").disabled = !(w && w.can_redo);
-  for (const id of ["save", "refresh", "add", "searchBtn", "treeBtn", "wpFind", "wpAdd", "wpRemove", "wpConnect", "wpDisconnect"]) $(id).disabled = !w;
+  for (const id of ["save", "refresh", "add", "searchBtn", "treeBtn", "wpFind", "wpAdd", "wpRemove", "wpConnect", "wpDisconnect", "geoOpen", "geoEmpty", "geoSummary", "geoCompile", "geoLight"]) $(id).disabled = !w;
   const live = p === "current" || p === "stale";
   for (const b of document.querySelectorAll("#camera [data-move], #camera [data-turn], #camera [data-tilt]")) b.disabled = !live || !camera;
   $("focus").disabled = !live;
@@ -269,7 +300,7 @@ async function select(id) {
   $("selId").textContent = obj.id; $("selType").textContent = obj.type;
   $("selName").value = obj.name || ""; $("selVisual").value = obj.visual || "";
   [$("selX").value, $("selY").value, $("selZ").value] = obj.position.map(v => Math.round(v * 100) / 100);
-  $("selProps").textContent = JSON.stringify(obj.properties || {}, null, 2);
+  await showProperties(id);
   $("deleteConfirm").hidden = true; $("delete").hidden = false;
   markSelected();
   $("selEngine").textContent = "—";
@@ -277,6 +308,28 @@ async function select(id) {
     const seen = await call("engine_object", { id });
     const labels = { matched: "widoczny", ambiguous: "niejednoznaczny", unmatched: "nie znaleziono", unknown_id: "brak w podglądzie" };
     $("selEngine").textContent = (labels[seen.status] || seen.status) + (seen.current ? "" : " (podgląd nieaktualny)");
+  }
+}
+
+async function showProperties(id) {
+  const table = $("selProps");
+  table.textContent = "";
+  const list = (await call("list_properties", { id })).properties || [];
+  for (const prop of list) {
+    const tr = document.createElement("tr"), name = document.createElement("td"), cell = document.createElement("td");
+    name.textContent = prop.name; name.title = prop.class;
+    let input;
+    if (prop.type === "boolean") { input = document.createElement("input"); input.type = "checkbox"; input.checked = !!prop.value; }
+    else if (prop.type === "number") { input = document.createElement("input"); input.type = "number"; input.step = "any"; input.value = prop.value; }
+    else if (prop.type === "string") { input = document.createElement("input"); input.type = "text"; input.value = prop.value; }
+    else { input = document.createElement("input"); input.type = "text"; input.value = JSON.stringify(prop.value); }
+    input.onchange = () => run("Zmieniam właściwość", async () => {
+      let value = prop.type === "boolean" ? input.checked : prop.type === "number" ? Number(input.value) : prop.type === "string" ? input.value : JSON.parse(input.value);
+      await call("set_property", { id, field: prop.name, value });
+      await select(id);
+      return "Zmieniono " + prop.name + ". Odśwież podgląd, aby zobaczyć efekt w silniku.";
+    });
+    cell.append(input); tr.append(name, cell); table.append(tr);
   }
 }
 
@@ -430,6 +483,95 @@ $("wpDisconnect").onclick = () => run("Rozłączam punkty", async () => {
   await showWaypoint($("wpName").value.trim());
   return "Rozłączono.";
 });
+
+// ------------------------------------------------------- zakładki i dziennik
+for (const b of document.querySelectorAll("#tabs [data-tab]")) {
+  b.onclick = () => {
+    for (const x of document.querySelectorAll("#tabs [data-tab]")) { x.classList.toggle("active", x === b); $("tab-" + x.dataset.tab).hidden = x !== b; }
+  };
+}
+
+let journalSeq = 0;
+async function pollJournal() {
+  const log = await call("history_log", { since: journalSeq, limit: 100 });
+  journalSeq = log.last_seq;
+  if (!log.entries.length) return;
+  $("journalEmpty").hidden = true;
+  const box = $("journal");
+  let foreign = false;
+  for (const e of log.entries) {
+    const row = document.createElement("div");
+    const cells = [e.time, e.client === "gui" ? "GUI" : "agent", e.command, e.ok ? e.summary : (e.error || "błąd") + "  " + e.summary, e.changed ? "rew. " + e.revision : ""];
+    cells.forEach((text, i) => {
+      const span = document.createElement("span"); span.textContent = text; span.title = text;
+      if (i === 1) span.className = "who " + (e.client === "gui" ? "gui" : "agent");
+      if (i === 3) span.className = e.ok ? "sum" : "sum bad";
+      row.append(span);
+    });
+    box.prepend(row);
+    if (e.client !== "gui" && e.changed) foreign = true;
+  }
+  while (box.childElementCount > 300) box.lastElementChild.remove();
+  if (foreign) {
+    say("Agent zmienił świat (rewizja " + log.revision + ").");
+    if (selected) { try { await select(selected); } catch (e) { deselect(); } }
+    if (!$("search").value.trim()) { try { await showObjects((await call("list_children")).objects); } catch (e) { /* świat zamknięty */ } }
+  }
+}
+setInterval(() => { if (!document.hidden && !document.body.classList.contains("busy")) pollJournal().catch(() => {}); }, 2000);
+
+// ----------------------------------------------------------------- zasoby
+// W archiwach modele mają nazwy skompilowane (.MRM); w światach odwołuje się do nich nazwa źródłowa (.3DS).
+const visualName = name => name.replace(/\.MRM$/i, ".3DS");
+let assetChosen = null, assetsMounted = false;
+async function ensureAssets() {
+  if (assetsMounted) return;
+  const mounts = await call("asset_mounts");
+  if (!(mounts.mounts || mounts.archives || []).length) await call("asset_mount_game", { game_dir: state.game_dir });
+  assetsMounted = true;
+}
+$("assetFind").onclick = () => run("Szukam zasobów", async () => {
+  await ensureAssets();
+  const params = { contains: $("assetSearch").value.trim(), limit: 100 };
+  if ($("assetExt").value) params.extension = $("assetExt").value;
+  const result = await call("asset_list", params);
+  const list = $("assetList");
+  list.textContent = "";
+  for (const entry of result.entries) {
+    const li = document.createElement("li"), row = document.createElement("div"), label = document.createElement("span");
+    row.className = "node"; label.className = "label"; label.textContent = entry.name; label.title = entry.source;
+    label.onclick = () => run("Czytam zasób", async () => {
+      assetChosen = entry.name;
+      $("assetInfo").textContent = JSON.stringify(await call("asset_info", { name: entry.name }), null, 2).slice(0, 1800);
+      const model = /\.(MRM|MDL|MDM)$/i.test(entry.name);
+      $("assetPreviewBtn").disabled = !model || !state.preview || state.preview.state === "none" || state.preview.state === "engine_down";
+      $("assetUse").disabled = !model;
+    });
+    row.append(label); li.append(row); list.append(li);
+  }
+  return "Zasobów: " + result.total_matches;
+});
+$("assetSearch").onkeydown = e => { if (e.key === "Enter") $("assetFind").click(); };
+$("assetPreviewBtn").onclick = () => run("Renderuję model w silniku", async () => {
+  const shot = await call("preview_model", { visual: visualName(assetChosen), name: "gui-asset" });
+  const img = $("assetPreview");
+  img.src = "/view.png?name=gui-asset&token=" + encodeURIComponent(token) + "&t=" + Date.now();
+  img.style.display = "block";
+  return "Model " + assetChosen + (shot.size ? ": " + JSON.stringify(shot.size) : "");
+});
+$("assetUse").onclick = () => { $("newVisual").value = visualName(assetChosen); say("Model " + visualName(assetChosen) + " wpisany w „Nowy obiekt”."); };
+
+// --------------------------------------------------------------- geometria
+const showGeo = value => { $("geoInfo").textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2).slice(0, 3000); };
+$("geoOpen").onclick = () => run("Otwieram warsztat geometrii", async () => { showGeo(await call("geometry_open")); return "Warsztat otwarty."; });
+$("geoEmpty").onclick = () => run("Otwieram pusty warsztat", async () => { showGeo(await call("geometry_open", { empty: true })); return "Pusty warsztat."; });
+$("geoSummary").onclick = () => run("Czytam stan", async () => { showGeo(await call("geometry_summary")); });
+$("geoCompile").onclick = () => run("Kompiluję świat (może potrwać)", async () => {
+  const report = await call("compile_geometry", { lighting: $("geoLighting").value, timeout: 10800 });
+  showGeo(report); await grabFrameIfLive(); return "Skompilowano. Odśwież podgląd, aby zobaczyć wynik.";
+});
+$("geoLight").onclick = () => run("Liczę oświetlenie", async () => { showGeo(await call("compile_lighting", { quality: $("geoLighting").value, timeout: 10800 })); return "Oświetlenie przeliczone."; });
+async function grabFrameIfLive() { if (state && (state.preview.state === "current" || state.preview.state === "stale")) await grabFrame(); }
 
 refreshStatus().then(() => {
   if (state.world) call("list_children").then(r => showObjects(r.objects));
