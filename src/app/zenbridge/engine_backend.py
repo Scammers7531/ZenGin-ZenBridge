@@ -99,7 +99,11 @@ class EngineBackend:
         self._job = None
         self._stop_watcher = None
         self._world_loaded = False
-        self._slot = 0
+        # Sloty podglądu: aktywny to plik, który silnik potwierdził jako wczytany; docelowy (niepotwierdzony) to plik,
+        # który właśnie przekazujemy silnikowi. Do potwierdzenia obu trzeba chronić przed usunięciem.
+        self._active_slot = None
+        self._unconfirmed_slots = set()
+        self._menu_ready = False
         self.dialogs_closed = 0
         self.starts = 0
         self.resolution = None  # (szerokość, wysokość) albo None = ustawienie kopii testowej
@@ -188,7 +192,7 @@ class EngineBackend:
         self._process = subprocess.Popen([str(self.system / "Gothic2.exe"), "-zwindow"], cwd=str(self.system))
         self._job = _kill_on_close_job(self._process)
         self.starts += 1
-        self._world_loaded = False
+        self._reset_world_state()
         self._stop_watcher = threading.Event()
         threading.Thread(target=self._watch_dialogs, args=(self._process, self._stop_watcher), daemon=True).start()
         deadline = time.time() + self.start_timeout
@@ -233,7 +237,13 @@ class EngineBackend:
             self._remove_after_exit(self.game_dir / "_work" / "Data" / "Meshes" / _COMPILE_MESH)
             self._remove_after_exit(self.system / "zenbridge-shots" / _SHOT_NAME)
         self._job = None
+        self._reset_world_state()
+
+    def _reset_world_state(self):
         self._world_loaded = False
+        self._active_slot = None
+        self._unconfirmed_slots = set()
+        self._menu_ready = False
 
     def _call(self, command, **params):
         if not self.running:
@@ -270,44 +280,68 @@ class EngineBackend:
         self.start()
         folder = self.game_dir / "_work" / "Data" / "Worlds"
         folder.mkdir(parents=True, exist_ok=True)
-        current = self._slot if self._world_loaded else None  # tego pliku silnik na pewno używa
-        order = [(self._slot + 1 + i) % len(LIVE_WORLDS) for i in range(len(LIVE_WORLDS))] if current is not None else list(range(len(LIVE_WORLDS)))
-        target = None
-        for index in order:
-            if index == current:
+        active = self._active_slot if self._world_loaded else None  # tego pliku silnik na pewno używa
+        protected = set(self._unconfirmed_slots) | ({active} if active is not None else set())  # i tych mógł użyć po nieudanej próbie
+        start_at = (active + 1) if active is not None else 0
+        order = [(start_at + i) % len(LIVE_WORLDS) for i in range(len(LIVE_WORLDS))]
+        target, index = None, None
+        for candidate_index in order:
+            if candidate_index in protected:
                 continue
-            candidate = folder / LIVE_WORLDS[index]
+            candidate = folder / LIVE_WORLDS[candidate_index]
             for attempt in range(6):  # ok. 2,5 s na slot; zajęty slot pomijamy zamiast czekać w nieskończoność
                 try:
                     self._remove(candidate)
-                    target = candidate
+                    target, index = candidate, candidate_index
                     break
                 except PermissionError:
                     time.sleep(0.5)
             if target is not None:
-                self._slot = index
                 break
+        if target is None and self._unconfirmed_slots:
+            # Zostały tylko sloty, o których nie wiadomo, czy silnik ich używa po nieudanych próbach: restart gry rozstrzyga to jednoznacznie.
+            self.stop()
+            return self.open_world(zen_path)
         if target is None:
             raise ZbError("engine_file_busy", "wszystkie pliki podglądu są zajęte przez inny proces", {"folder": str(folder)})
         name = target.name
-        shutil.move(str(zen_path), str(target))
-        first = not self._world_loaded
+        try:
+            shutil.move(str(zen_path), str(target))
+        except OSError as e:
+            self._remove_quietly(target)  # ewentualna połowa pliku; aktywny slot się nie zmienia
+            raise ZbError("engine_move_failed", f"nie udało się przenieść świata do pliku podglądu: {e}", {"target": str(target)}) from e
+        # Od tej chwili silnik może już używać nowego pliku, choć jeszcze tego nie potwierdził.
+        self._unconfirmed_slots.add(index)
         result = self._call("open", name=name)
         loaded = str(result.get("loaded_world", "")).upper()
         if loaded != name[:-4]:
+            if loaded + ".ZEN" in LIVE_WORLDS:  # silnik zmienił świat na inny nasz plik: wiemy, który jest aktywny
+                self._active_slot = LIVE_WORLDS.index(loaded + ".ZEN")
+                self._unconfirmed_slots = set()
+                self._world_loaded = True
             raise ZbError("engine_open_failed", "silnik nie wczytał świata podglądu", {"loaded_world": loaded})
+        # Silnik potwierdził wczytanie: ten slot jest aktywny, niezależnie od tego, czy dalsze kroki się powiodą.
+        self._active_slot = index
+        self._unconfirmed_slots = set()
+        self._world_loaded = True
         for other in LIVE_WORLDS:  # poprzednie pliki nie są już potrzebne; jeśli gra któryś trzyma, zniknie przy następnej okazji
             if other != name:
                 try:
                     self._remove(folder / other)
                 except PermissionError:
                     pass
-        if first:
+        if not self._menu_ready:
             self._call("suppress_menu", mode="on")
             self._call("screen_clear")
+            self._menu_ready = True
         self._call("cam_own")
         self._call("freeze_world", mode="on")
-        self._world_loaded = True
+
+    def _remove_quietly(self, path):
+        try:
+            self._remove(path)
+        except OSError:
+            pass
 
     # ------------------------------------------------ kompilatory silnika
 

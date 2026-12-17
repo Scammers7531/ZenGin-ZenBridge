@@ -1106,6 +1106,121 @@ class PerceptionTools(CoreTestCase):
 MATERIAL_FOR_PROPERTIES = "OCODWABIGWOODMI"
 
 
+class PreviewSlots(unittest.TestCase):
+    """Slot podglądu: aktywny (potwierdzony przez silnik) a docelowy; porażki przeniesienia, wczytania i konfiguracji."""
+
+    def setUp(self):
+        from zenbridge.engine_backend import EngineBackend, LIVE_WORLDS
+        self.live = LIVE_WORLDS
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        game = self.tmp / "game"
+        (game / "System").mkdir(parents=True)
+        (game / "_work/Data/Worlds").mkdir(parents=True)
+        self.folder = game / "_work/Data/Worlds"
+        self.engine = EngineBackend(game, self.tmp / "plugin.dll", self.tmp / "orig")
+        self.calls = []
+        self.fail = {}
+        self.engine.start = lambda: None
+        self.engine.stop = self._stop
+        self.engine._call = self._call
+        self.stops = 0
+        self.alive = True
+
+    def _stop(self):
+        self.stops += 1
+        self.engine._reset_world_state()
+
+    def _call(self, command, **params):
+        self.calls.append((command, params))
+        failure = self.fail.get(command)
+        if failure is not None:
+            raise failure
+        if command == "open":
+            return {"loaded_world": params["name"][:-4].upper()}
+        return {}
+
+    def _zen(self, text="x"):
+        path = self.tmp / "src.zen"
+        path.write_text(text)
+        return path
+
+    def _present(self):
+        return sorted(f.name for f in self.folder.iterdir())
+
+    def test_successful_open_confirms_the_slot_and_moves_on_next_time(self):
+        self.engine.open_world(self._zen())
+        self.assertEqual(self.engine._active_slot, 0)
+        self.assertEqual(self.engine._unconfirmed_slots, set())
+        self.engine.open_world(self._zen())
+        self.assertEqual(self.engine._active_slot, 1)
+        self.assertEqual(self._present(), [self.live[1]])
+
+    def test_failed_file_move_keeps_the_active_slot_and_its_file(self):
+        self.engine.open_world(self._zen("first"))
+        with mock.patch("zenbridge.engine_backend.shutil.move", side_effect=OSError("dysk pełny")):
+            with self.assertRaises(ZbError) as raised:
+                self.engine.open_world(self._zen("second"))
+        self.assertEqual(raised.exception.code, "engine_move_failed")
+        self.assertEqual(self.engine._active_slot, 0)
+        self.assertEqual(self.engine._unconfirmed_slots, set())
+        self.assertEqual((self.folder / self.live[0]).read_text(), "first")  # plik używany przez silnik nietknięty
+        self.engine.open_world(self._zen("third"))  # po porażce następna próba używa innego slotu niż aktywny
+        self.assertEqual(self.engine._active_slot, 1)
+
+    def test_failed_world_load_does_not_move_the_active_slot_and_protects_the_target(self):
+        self.engine.open_world(self._zen("first"))
+        self.fail["open"] = ZbError("engine_open_failed", "silnik odrzucił")
+        with self.assertRaises(ZbError):
+            self.engine.open_world(self._zen("second"))
+        self.assertEqual(self.engine._active_slot, 0, "aktywny jest nadal slot potwierdzony przez silnik")
+        self.assertEqual(self.engine._unconfirmed_slots, {1}, "slot docelowy jest tylko podejrzany")
+        self.assertEqual((self.folder / self.live[0]).read_text(), "first")
+        del self.fail["open"]
+        self.engine.open_world(self._zen("third"))
+        self.assertEqual(self.engine._active_slot, 2)  # ani aktywny (0), ani podejrzany (1)
+        self.assertEqual(self.engine._unconfirmed_slots, set())
+
+    def test_engine_that_loaded_another_of_our_files_makes_that_one_active(self):
+        self.engine.open_world(self._zen("first"))
+        self.engine._call = lambda command, **p: {"loaded_world": self.live[3][:-4]} if command == "open" else {}
+        with self.assertRaises(ZbError):
+            self.engine.open_world(self._zen("second"))
+        self.assertEqual(self.engine._active_slot, 3)
+        self.assertEqual(self.engine._unconfirmed_slots, set())
+
+    def test_failure_after_the_world_changed_keeps_the_new_slot_active(self):
+        self.engine.open_world(self._zen("first"))
+        self.fail["cam_own"] = ZbError("engine_failed", "konfiguracja kamery")
+        with self.assertRaises(ZbError):
+            self.engine.open_world(self._zen("second"))
+        self.assertEqual(self.engine._active_slot, 1, "silnik już wczytał świat, więc to jest slot aktywny")
+        self.assertTrue(self.engine._world_loaded)
+        del self.fail["cam_own"]
+        self.engine.open_world(self._zen("third"))
+        self.assertEqual(self.engine._active_slot, 2)
+        self.assertEqual(self._present(), [self.live[2]])
+
+    def test_failed_first_setup_is_repeated_not_skipped(self):
+        self.fail["suppress_menu"] = ZbError("engine_failed", "menu")
+        with self.assertRaises(ZbError):
+            self.engine.open_world(self._zen())
+        self.assertFalse(self.engine._menu_ready)
+        self.assertEqual(self.engine._active_slot, 0)
+        del self.fail["suppress_menu"]
+        self.calls.clear()
+        self.engine.open_world(self._zen())
+        self.assertIn("suppress_menu", [c for c, _ in self.calls])
+        self.assertTrue(self.engine._menu_ready)
+
+    def test_only_suspect_slots_left_restarts_the_engine_instead_of_blocking(self):
+        self.engine._active_slot, self.engine._world_loaded = None, False
+        self.engine._unconfirmed_slots = set(range(len(self.live)))
+        self.engine.open_world(self._zen())
+        self.assertEqual(self.stops, 1)
+        self.assertEqual(self.engine._active_slot, 0)
+
+
 class EngineDefaults(unittest.TestCase):
     def test_a_new_light_is_on_static_white_and_the_agent_value_wins(self):
         merged, applied = defaults.with_defaults("zCVobLight", {"range": 800, "color": [255, 0, 0, 255]})
