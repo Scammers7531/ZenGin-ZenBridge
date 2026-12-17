@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from . import catalog, livesync, spatial
+from . import defaults as engine_defaults
 from .binding import Binding, EngineVob
 from .errors import BackendLost, EngineLost, ZbError
 from .geometry_ops import GeometryCommands
@@ -346,10 +347,13 @@ class Core(GeometryCommands, Perception):
         with self._lock:
             return self._read("list_properties", id=id)
 
-    def add_object(self, type, name, position, visual=None, parent_id=None, properties=None, yaw=None, rotation=None):
+    def add_object(self, type, name, position, visual=None, parent_id=None, properties=None, yaw=None, rotation=None, defaults=True):
         with self._lock:
             if yaw is not None and rotation is not None:
                 raise ZbError("invalid_params", "podaj yaw albo rotation, nie oba")
+            applied = []
+            if defaults:
+                properties, applied = engine_defaults.with_defaults(type, properties)
             params = {"type": type, "name": name, "position": position}
             if yaw is not None:
                 params["rotation"] = spatial.yaw_matrix(yaw)
@@ -360,7 +364,7 @@ class Core(GeometryCommands, Perception):
                     params[key] = value
             result = self._mutate("add_object", **params)
             return {"id": result["id"], "object": result.get("object"), "revision": self.revision,
-                    "warnings": result.get("warnings", [])}
+                    "warnings": result.get("warnings", []) + engine_defaults.hints(type, properties), "defaults_applied": applied}
 
     def move_object(self, id, position, relative=False, with_children=False):
         with self._lock:

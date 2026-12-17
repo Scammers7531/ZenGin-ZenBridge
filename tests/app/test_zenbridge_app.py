@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "app"))
 
 from zenbridge import __main__ as entry  # noqa: E402
-from zenbridge import catalog, config, geometry, livesync, spatial  # noqa: E402
+from zenbridge import catalog, config, defaults, geometry, livesync, spatial  # noqa: E402
 from zenbridge.api import ZENBRIDGE, Dispatcher, Registry  # noqa: E402
 from zenbridge.binding import Binding, EngineVob, parse_dump  # noqa: E402
 from zenbridge.config import Config  # noqa: E402
@@ -1091,6 +1091,37 @@ class PerceptionTools(CoreTestCase):
 
 
 MATERIAL_FOR_PROPERTIES = "OCODWABIGWOODMI"
+
+
+class EngineDefaults(unittest.TestCase):
+    def test_a_new_light_is_on_static_white_and_the_agent_value_wins(self):
+        merged, applied = defaults.with_defaults("zCVobLight", {"range": 800, "color": [255, 0, 0, 255]})
+        self.assertTrue(merged["on"] and merged["is_static"])
+        self.assertEqual(merged["color"], [255, 0, 0, 255])
+        self.assertEqual(merged["range"], 800)
+        self.assertNotIn("color", applied)
+        self.assertIn("on", applied)
+
+    def test_a_new_trigger_reacts_and_a_new_mover_is_unlocked(self):
+        trigger, _ = defaults.with_defaults("zCTrigger", None)
+        self.assertTrue(trigger["react_to_on_trigger"] and trigger["respond_to_pc"] and trigger["start_enabled"])
+        self.assertEqual(trigger["max_activation_count"], -1)
+        self.assertFalse(defaults.with_defaults("zCMover", None)[0]["locked"])
+
+    def test_classes_without_defaults_are_left_alone(self):
+        self.assertEqual(defaults.with_defaults("zCVob", {"a": 1}), ({"a": 1}, []))
+
+    def test_hints_name_the_setting_that_makes_an_object_inert(self):
+        self.assertTrue(any("range" in h for h in defaults.hints("zCVobLight", {})))
+        self.assertEqual(defaults.hints("zCVobLight", {"range": 500}), [])
+        self.assertTrue(any("sound_name" in h for h in defaults.hints("zCVobSound", {})))
+        self.assertTrue(any("target" in h for h in defaults.hints("zCTrigger", {})))
+        self.assertEqual(defaults.hints("zCVob", {}), [])
+
+    def test_every_default_class_is_known_to_the_property_registry_naming(self):
+        for vob_type, values in defaults.ENGINE_DEFAULTS.items():
+            self.assertTrue(vob_type.startswith(("zC", "oC")), vob_type)
+            self.assertTrue(all(isinstance(k, str) for k in values), vob_type)
 
 
 class PortableLayout(unittest.TestCase):
