@@ -1139,6 +1139,14 @@ class SourceGeometry(unittest.TestCase):
             self.square(name)
         self.assertEqual(self.mesh.validate(), [])
 
+    def test_material_named_after_a_path_from_the_original_newworld_is_accepted(self):
+        name = "G:\\GOTHIC2_RELEASE_118_12-06-02\\_WORK\\DATA\\TEXTURES\\LEVEL\\NEWWORLD\\NW_CITY_BROKENSTONE_01"
+        self.assertEqual(len(name), 89)
+        self.square(name)
+        self.assertEqual(self.mesh.summary()["faces"], 1)
+        with self.assertRaises(geometry.ZbError):
+            self.square("X" * 256)
+
     def test_material_properties_are_validated_and_undone_with_the_workspace(self):
         self.square(MATERIAL_FOR_PROPERTIES)
         self.mesh.checkpoint()

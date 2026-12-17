@@ -16,7 +16,7 @@ from .errors import ZbError
 
 DEFAULT_UV_SCALE = 256.0       # jednostek świata na jedno powtórzenie tekstury
 MAX_TRIANGLES_PER_OBJECT = 20000  # 3DS liczy wierzchołki i ściany obiektu w u16
-MAX_MATERIAL_NAME = 63
+MAX_MATERIAL_NAME = 255  # NEWWORLD ma materiał nazwany pełną ścieżką z dysku twórców (89 znaków)
 _SECTOR_NAME = re.compile(r"^[A-Z0-9]+$")
 
 
@@ -337,7 +337,7 @@ class SourceMesh:
 def _check_material(name):
     # Spacje są dozwolone: oryginalne światy mają takie materiały.
     if not isinstance(name, str) or not name.strip() or len(name) > MAX_MATERIAL_NAME or any(ord(c) < 32 or ord(c) > 126 for c in name):
-        raise ZbError("invalid_params", "nazwa materiału: 1-63 drukowalne znaki ASCII", {"material": name})
+        raise ZbError("invalid_params", f"nazwa materiału: 1-{MAX_MATERIAL_NAME} drukowalne znaki ASCII", {"material": name})
 
 
 def _point(v):

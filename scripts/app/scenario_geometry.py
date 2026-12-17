@@ -11,6 +11,7 @@
                usunięcie (postać przechodzi tam, gdzie stała bryła), undo i nieaktualny warsztat.
   materials  - właściwości materiału (kolizja, animacja, wygładzanie) po rekompilacji i zapisie, zmiana tekstury istniejącego materiału.
   occluder   - GHOSTOCCLUDER w renderingu gry: płyta jest niewidzialna, a bryła stojąca za nią nie jest rysowana.
+  newworld   - to samo co oldworld (bez testu awarii) na NEWWORLD, największym świecie gry. Długa; uruchamiana tylko przez --only newworld.
 
   python scripts/app/scenario_geometry.py               -> build/app-geometry-scenario/<znacznik>/result.json + klatki PNG
   python scripts/app/scenario_geometry.py --only house
@@ -34,6 +35,7 @@ sys.path.insert(0, str(ROOT / "src" / "app"))
 from zenbridge import geometry  # noqa: E402
 
 WORLD = ROOT / "sandbox/worlds/extracted-gothicvdfs/Worlds_Addon/_WORK/DATA/WORLDS/OLDWORLD/OLDWORLD.ZEN"
+NEWWORLD = ROOT / "sandbox/worlds/extracted-gothicvdfs/Worlds_Addon/_WORK/DATA/WORLDS/NEWWORLD/NEWWORLD.ZEN"
 SAVES = ROOT / "sandbox/zenbridge/saves"
 
 GRASS, WALL = "OW_SURFACE_GRASSSTONES_06", "OW_OLDCAMP_WALL_10"
@@ -752,13 +754,100 @@ def part_occluder(run, zb):
     run.check("occluder_itself_is_invisible", ground < 0.02, f"{ground}")
 
 
+# --------------------------------------------------- największy świat gry: NEWWORLD
+
+
+def part_newworld(run, zb):
+    compile_timeout = int(os.environ.get("ZB_NEWWORLD_TIMEOUT", "2400"))  # sekund na samą kompilację
+    zb.timeout = compile_timeout + 3000
+    source_hash = sha256(NEWWORLD)
+
+    run.step("NEWWORLD: stan przed zmianą")
+    info = zb.call("open_world", path=str(NEWWORLD), discard=True)
+    before_bsp = zb.call("bsp_summary")
+    before_geometry = zb.call("geometry_summary")
+    run.measurements["newworld_before"] = {"geometry": before_geometry, "sectors": before_bsp["sector_count"], "objects": info["objects"], "waypoints": info["waypoints"]}
+    wp = None
+    for node in zb.call("list_waypoints", name_contains="NW_", limit=600)["waypoints"]:
+        x, y, z = node["position"]
+        heights = []
+        for dx, dz in ((250, -200), (250, 200), (650, -200), (650, 200), (0, 0)):
+            ray = zb.call("raycast", origin=[x + dx, y + 500, z + dz], direction=[0, -1, 0])
+            if "point" not in ray or abs(ray["point"][1] - y) > 250:
+                break
+            heights.append(ray["point"][1])
+        if len(heights) != 5 or max(heights) - min(heights) > 60:
+            continue
+        sky = zb.call("raycast", origin=[x + 450, max(heights) + 400, z], direction=[0, 1, 0], max_distance=20000)
+        if "point" not in sky:  # otwarte niebo: plac na zewnątrz, nie wnętrze domu ani jaskinia
+            wp, ground = node, heights
+            break
+    run.check("newworld_found_flat_site", wp is not None)
+    x, y, z = wp["position"]
+    g = sum(ground) / len(ground)
+    lo, hi = [x + 250, min(ground) - 80, z - 200], [x + 650, g + 330, z + 200]
+    centre = [(lo[0] + hi[0]) / 2, g + 150, z]
+    view = ([x - 450, g + 480, z - 750], centre)
+    zb.call("refresh_preview")
+    before = settled_shot(run, zb, "newworld_site_before", *view)
+
+    run.step("NEWWORLD: warsztat z siatki świata i nowa bryła")
+    opened = zb.call("geometry_open")
+    run.measurements["newworld_workspace"] = opened
+    run.check("newworld_workspace_from_world", opened["faces"] > 100000, str(opened["faces"]))
+    added = zb.call("geometry_add_box", min=lo, max=hi, material=WALL, skip=["-y"])
+    run.check("newworld_box_added", added["faces_total"] == opened["faces"] + 5)
+
+    run.step("NEWWORLD: kompilacja siatki, BSP, portali i oświetlenia")
+    report = zb.call("compile_geometry", lighting="low", timeout=compile_timeout)
+    run.measurements["newworld_compile"] = report
+    compiled = report["compiled"]
+    was, now = sorted(s["name"] for s in before_bsp["sectors"]), sorted(s["name"] for s in compiled["sectors"])
+    run.check("newworld_sectors_preserved", now == was, f"{len(now)} / {len(was)}; brak: {sorted(set(was) - set(now))[:10]}; nowe: {sorted(set(now) - set(was))[:10]}")
+    run.check("newworld_has_lightmaps", compiled["lightmaps"] > 100, str(compiled["lightmaps"]))
+    long_names = [m["name"] for m in zb.call("list_materials")["items"] if len(m["name"]) > 63]
+    run.check("newworld_path_named_material_survives", any(n.endswith("NW_CITY_BROKENSTONE_01") for n in long_names), json.dumps(long_names[:3]))
+
+    run.step("NEWWORLD: zapis, ponowne otwarcie, gra")
+    name = f"geometry-newworld-{os.getpid()}"
+    saved = zb.call("save_world", name=name)
+    try:
+        run.check("newworld_save_verified", saved["verified"], json.dumps(saved["verification"]))
+        run.check("newworld_waypoints_untouched", saved["verification"]["waypoints"] == info["waypoints"], f"{saved['verification']['waypoints']} / {info['waypoints']}")
+        reopened = zb.call("open_world", path=saved["path"], discard=True)
+        run.check("newworld_objects_untouched", reopened["objects"] == info["objects"], f"{reopened['objects']} / {info['objects']}")
+        preview = zb.call("refresh_preview")
+        run.check("newworld_gothic_opens_saved_world", preview["preview"]["current"])
+        after = settled_shot(run, zb, "newworld_site_after", *view)
+        corners = [[(lo, hi)[i][0], (g + 40, hi[1])[j], (lo, hi)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)]
+        pixels = [p["pixel"] for p in zb.call("project_points", points=corners)["points"]]
+        xs, ys = sorted(p[0] for p in pixels), sorted(p[1] for p in pixels)
+        rect = (int(xs[2]), int(ys[2]), int(xs[5]), int(ys[5]))
+        visible = changed_fraction(before, after, rect=rect)
+        run.check("newworld_box_is_visible", visible > 0.5, f"{visible} rect={rect}")
+
+        run.step("NEWWORLD: nowa bryła ma teksturę i kolizję")
+        ray = zb.call("raycast", origin=[lo[0] - 120, g + 200, z], direction=[1, 0, 0])
+        run.check("newworld_box_in_compiled_mesh", ray.get("material", "").endswith(WALL) and abs(ray["point"][0] - lo[0]) < 15, json.dumps(ray)[:300])
+        track = walk(zb, [x, y + 60, z], [[x + 900, y + 60, z]], seconds=8)
+        run.measurements["newworld_walk_into_box"] = [[round(c) for c in p] for p in track]
+        inside = [p for p in track if lo[0] + 40 < p[0] < hi[0] - 40 and lo[2] + 40 < p[2] < hi[2] - 40 and p[1] < hi[1]]
+        run.check("newworld_box_blocks_hero", track and not inside, str(inside[:3]))
+        run.check("newworld_hero_really_moved", track and max(abs(p[0] - x) + abs(p[2] - z) for p in track) > 80, str(track[-1:]))
+    finally:
+        for path in SAVES.glob(f"{name}.ZEN*"):
+            path.unlink()
+    run.check("newworld_source_unchanged", sha256(NEWWORLD) == source_hash)
+
+
 # Kolejność ma znaczenie: porównanie klatek OLDWORLD wymaga świeżej gry (po świecie bez stref mgły silnik rysuje inną mgłę).
 PARTS = [("oldworld", part_oldworld), ("house", part_house), ("uncompiled", part_uncompiled), ("edits", part_edits), ("materials", part_materials), ("occluder", part_occluder)]
+OPTIONAL_PARTS = [("newworld", part_newworld)]  # długie; tylko na życzenie przez --only
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--only", help="lista części po przecinku: " + ",".join(n for n, _ in PARTS))
+    parser.add_argument("--only", help="lista części po przecinku: " + ",".join(n for n, _ in PARTS + OPTIONAL_PARTS))
     args = parser.parse_args()
     if os.name != "nt":
         sys.exit("scenariusz wymaga Windows i kopii testowej Gothic II")
@@ -777,7 +866,7 @@ def main():
         described = zb.call("describe", group="geometry")
         run.check("describe_lists_geometry_group", {"compile_geometry", "compile_lighting", "geometry_open", "geometry_add_portal"} <= {c["command"] for c in described["commands"]},
                   f"{len(described['commands'])} poleceń")
-        for name, part in PARTS:
+        for name, part in PARTS + OPTIONAL_PARTS:
             if name not in selected:
                 continue
             try:

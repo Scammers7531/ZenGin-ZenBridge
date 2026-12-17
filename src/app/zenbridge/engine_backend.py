@@ -315,7 +315,7 @@ class EngineBackend:
             lines = []
             for name, fields in properties.items():
                 for field, value in fields.items():
-                    lines.append(f"{name} {field} {int(value) if isinstance(value, bool) else value}")
+                    lines.append(f"{name}\t{field} {int(value) if isinstance(value, bool) else value}")
             overrides.write_text("\n".join(lines) + "\n", encoding="latin-1", newline="\n")
         shutil.copyfile(mesh_file, meshes / _COMPILE_MESH)
         previous, self.command_timeout = self.command_timeout, max(self.command_timeout, timeout)

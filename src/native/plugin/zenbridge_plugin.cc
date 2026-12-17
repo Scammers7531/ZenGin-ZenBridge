@@ -910,8 +910,8 @@ void ProcessCommandOnEngineThread() {
         std::map<std::string, std::vector<std::string>> overrides;
         std::ifstream file(world_dir_path() + "ZENBRIDGE_MATERIALS.TXT");
         for (std::string line; std::getline(file, line);) {
-          const size_t space = line.find(' ');
-          if (space != std::string::npos) overrides[line.substr(0, space)].push_back(line.substr(space + 1));
+          const size_t tab = line.find('\t');  // nazwa materialu moze zawierac spacje
+          if (tab != std::string::npos) overrides[line.substr(0, tab)].push_back(line.substr(tab + 1));
         }
         std::set<zCMaterial*> seen;
         for (zCTree<zCVob>* node = world->globalVobTree.firstChild; node && !overrides.empty(); node = node->next) {

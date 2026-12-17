@@ -34,12 +34,14 @@ class ApiError(Exception):
 
 
 class Client:
+    timeout = 600  # sekund na jedno polecenie; kompilacja dużego świata wymaga więcej
+
     def __init__(self, url, token):
         parts = urlsplit(url)
         self.host, self.port, self.token = parts.hostname, parts.port, token
 
     def call(self, command, /, **params):
-        conn = http.client.HTTPConnection(self.host, self.port, timeout=600)
+        conn = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
         try:
             conn.request("POST", "/api", body=json.dumps({"command": command, "params": params}),
                          headers={"Content-Type": "application/json", "X-ZenBridge-Token": self.token})
