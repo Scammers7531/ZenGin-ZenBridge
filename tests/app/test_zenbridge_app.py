@@ -1421,6 +1421,82 @@ class PortableLayout(unittest.TestCase):
         self.assertEqual(cfg.work_dir, self.root / "dane")
 
 
+class CompileProgress(unittest.TestCase):
+    def make(self):
+        from zenbridge.geometry_ops import GeometryCommands
+
+        class Engine:
+            stops = 0
+
+            def stop(self):
+                self.stops += 1
+
+            def log_tail(self, lines=4):
+                return ["compile_light before GenerateStaticWorldLighting"]
+
+        class Fake(GeometryCommands):
+            pass
+        fake = Fake()
+        fake.engine = Engine()
+        fake._session_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, fake._session_dir, True)
+        return fake
+
+    def test_idle_progress_and_cancel(self):
+        fake = self.make()
+        self.assertEqual(fake.compile_progress(), {"running": False})
+        self.assertFalse(fake.compile_cancel()["cancelled"])
+
+    def test_progress_during_a_compile_and_cancel_without_retry(self):
+        fake = self.make()
+        entered, release, calls, outcome = threading.Event(), threading.Event(), [], {}
+
+        def action():
+            calls.append(1)
+            entered.set()
+            release.wait(5)
+            raise EngineLost("gra zakończyła działanie")
+
+        def run():
+            try:
+                fake._compile_stage("lighting", action)
+            except ZbError as e:
+                outcome["error"] = e
+        thread = threading.Thread(target=run)
+        thread.start()
+        self.assertTrue(entered.wait(5))
+        progress = fake.compile_progress()  # działa w trakcie kompilacji, bez blokady
+        self.assertTrue(progress["running"])
+        self.assertEqual(progress["stage"], "lighting")
+        self.assertIn("compile_light", progress["engine_log"][0])
+        cancelled = fake.compile_cancel()
+        self.assertTrue(cancelled["cancelled"])
+        self.assertTrue(fake.compile_progress()["cancel_requested"])
+        release.set()
+        thread.join(5)
+        self.assertEqual(outcome["error"].code, "compile_cancelled")
+        self.assertEqual(len(calls), 1, "po anulowaniu nie ma ponowienia")
+        self.assertEqual(fake.compile_progress(), {"running": False})
+
+    def test_lighting_is_retried_once_after_an_engine_failure_but_geometry_is_not(self):
+        fake = self.make()
+        attempts = []
+
+        def flaky():
+            attempts.append(1)
+            if len(attempts) == 1:
+                raise EngineLost("c0000005")
+            return "ok"
+        self.assertEqual(fake._compile_stage("lighting", flaky), "ok")
+        self.assertEqual(len(attempts), 2)
+
+        def broken():
+            raise EngineLost("c0000005")
+        with self.assertRaises(ZbError) as raised:
+            fake._compile_stage("geometry", broken)
+        self.assertEqual(raised.exception.code, "compile_failed")
+
+
 class SourceGeometry(unittest.TestCase):
     """Geometria źródłowa poziomu: orientacja, portale, T-złącza, OBJ i 3DS. Bez gry i bez backendów."""
 

@@ -26,6 +26,32 @@ class GeometryCommands:
             _remove(path)
         self._geometry_files = []
 
+    # ---- postęp i anulowanie kompilacji (bez blokady sesji: działa równolegle z trwającym compile_*, przez HTTP/GUI)
+
+    def compile_progress(self):
+        """Stan trwającej kompilacji: etap, czas, pliki pośrednie i ogon dziennika silnika. Nie czeka na zakończenie kompilacji."""
+        state = getattr(self, "_compile_state", None)
+        if state is None:
+            return {"running": False}
+        out = {"running": True, "stage": state["stage"], "elapsed_seconds": round(time.time() - state["started"], 1),
+               "cancel_requested": bool(getattr(self, "_compile_cancelled", False)),
+               "note": "polecenie można wywołać z drugiego połączenia HTTP; compile_cancel przerywa kompilację bez zmiany świata"}
+        try:
+            out["engine_log"] = self.engine.log_tail(4)
+            out["intermediate_files"] = sorted(p.name for p in self._session_dir.glob("geometry-*.ZEN")) if self._session_dir.exists() else []
+        except Exception:  # diagnostyka nie może przeszkadzać
+            pass
+        return out
+
+    def compile_cancel(self):
+        """Przerywa trwającą kompilację (zamyka proces silnika). Świat w sesji zostaje bez zmian, a kompilujące polecenie kończy się błędem compile_cancelled."""
+        state = getattr(self, "_compile_state", None)
+        if state is None:
+            return {"cancelled": False, "reason": "żadna kompilacja nie trwa"}
+        self._compile_cancelled = True
+        self.engine.stop()
+        return {"cancelled": True, "stage": state["stage"], "elapsed_seconds": round(time.time() - state["started"], 1)}
+
     def _geometry_id(self):
         for revision in reversed(self._revisions[:self._cursor + 1]):
             if revision in self._geometry_of:
@@ -326,11 +352,20 @@ class GeometryCommands:
         self._preview_error = None
 
     def _compile_stage(self, stage, action):
+        self._compile_state = {"stage": stage, "started": time.time()}
+        self._compile_cancelled = False
+        try:
+            return self._compile_stage_run(stage, action)
+        finally:
+            self._compile_state = None
+            self._compile_cancelled = False
+
+    def _compile_stage_run(self, stage, action):
         try:
             try:
                 return action()
             except EngineLost as e:
-                if stage != "lighting":
+                if stage != "lighting" or self._compile_cancelled:
                     raise
                 # Obserwacja z testu na NEWWORLD: silnik zakończył się awarią po 400 s, a identyczne ponowienie przeszło (przyczyna niepotwierdzona,
                 # prawdopodobnie brak pamięci przy równoległym obciążeniu). Oświetlenie nie zmienia sesji, więc jedno automatyczne ponowienie jest bezpieczne.
@@ -339,6 +374,8 @@ class GeometryCommands:
                 return action()
         except EngineLost as e:
             self.engine.stop()
+            if self._compile_cancelled:
+                raise ZbError("compile_cancelled", "kompilację przerwano poleceniem compile_cancel; świat w sesji nie został zmieniony", {"stage": stage}) from None
             raise ZbError("compile_failed", "silnik przerwał pracę podczas kompilacji; świat w sesji nie został zmieniony, a gra uruchomi się ponownie przy następnym poleceniu",
                           {"stage": stage, "reason": str(e), "engine_log": self.engine.log_tail()})
         except ZbError as e:

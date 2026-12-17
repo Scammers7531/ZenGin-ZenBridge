@@ -160,6 +160,8 @@ ZENBRIDGE = {
         "geometry_open": ("Otwiera warsztat geometrii: ściany poziomu w postaci źródłowej, do edycji poleceniami geometry_*. Świat zmienia się dopiero po compile_geometry.",
                           {"empty": _opt("boolean", "zacznij od pustej geometrii zamiast od siatki otwartego świata"),
                            "sectors": _opt("boolean", "dołącz nazwy sektorów portalowych (domyślnie tylko ich liczba)")}),
+        "compile_progress": ("Postęp trwającej kompilacji (etap, czas, pliki pośrednie, dziennik silnika). Nie czeka na kompilację i nie blokuje sesji: wywołaj z drugiego połączenia HTTP (przez stdio polecenia idą po kolei, więc tam zwróci stan dopiero po kompilacji).", {}),
+        "compile_cancel": ("Przerywa trwającą kompilację (zamyka silnik gry); świat w sesji zostaje bez zmian, a kompilujące polecenie kończy się błędem compile_cancelled. Wywołaj z drugiego połączenia HTTP.", {}),
         "geometry_status": ("Stan warsztatu: liczba ścian, materiałów, liczba sektorów z portali (nazwy: sectors=true), bryła.",
                             {"sectors": _opt("boolean", "dołącz nazwy sektorów portalowych")}),
         "geometry_faces": ("Ściany warsztatu z materiałem, wierzchołkami, UV i stroną widoczną (facing). Bez filtra: wszystkie, stronicowane.",
