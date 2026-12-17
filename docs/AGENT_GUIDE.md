@@ -1,0 +1,68 @@
+# Instrukcja dla agentów AI: tworzenie lokacji w ZenBridge
+
+[English version](AGENT_GUIDE.en.md)
+
+ZenBridge zastępuje Spacera II agentowi AI: edycja świata Gothic II Noc Kruka (obiekty, WayNet, światła, strefy, dźwięk, wyzwalacze, movery, geometria poziomu z kompilacją BSP, portali i oświetlenia) przez jeden interfejs poleceń JSON, z podglądem z oryginalnego silnika. Nie klikasz niczego: wszystko jest poleceniem. Ten dokument to instrukcja pracy; pełny opis programu: [APP.md](APP.md), granice: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+
+## 1. Start
+
+```powershell
+.\zenbridge.cmd stdio
+```
+
+Czyta jedno polecenie JSON na wiersz i odpowiada jednym wierszem. Żądanie: `{"command": "open_world", "params": {"path": "worlds/NEWWORLD.ZEN"}}`. Odpowiedź: `{"ok": true, "result": {...}}` albo `{"ok": false, "error": {"code": "...", "message": "...", "details": {...}}}`. Alternatywa: `.\zenbridge.cmd serve` (HTTP na `127.0.0.1`, token w pierwszym wierszu) i ten sam JSON w `POST /api`. Przykładowy klient w Pythonie: `examples/agent/`.
+
+Przed pierwszym użyciem uruchom `Install-ZenBridge.cmd` (zob. [USER_GUIDE.md](USER_GUIDE.md)). Oryginalne światy są w `worlds/` (`NEWWORLD.ZEN` to Khorinis z dodatku Noc Kruka).
+
+## 2. Zasady, których nie wolno łamać
+
+- Pracujesz na **kopii**: `open_world` kopiuje plik do sesji, a wynik zapisujesz poleceniem `save_world` (nowy plik w `work/saves/`, zweryfikowany ponownym odczytem). Oryginałów w `worlds/` i instalacji gry nie zmieniasz.
+- Nie uruchamiaj Gothica ani edytorów ręcznie i nie edytuj plików gry poza ZenBridge. Podgląd obsługuje `refresh_preview`.
+- Każda zmiana jest rewizją; `undo`/`redo` ją cofa. `save_world` zeruje historię `undo`, więc zapisuj po sprawdzeniu, nie przed.
+- Nie zgaduj: gdy polecenie zwróci błąd, przeczytaj `message` i `details`; nie powtarzaj go bez zmiany parametrów.
+
+## 3. Odkrywanie poleceń
+
+Poleceń jest ponad 170. `describe` bez parametrów zwraca grupy, `{"group": "perception"}` polecenia grupy, `{"command": "evaluate_placement"}` schemat jednego polecenia. Zaczynaj od grup `perception`, `queries`, `editing`, `geometry`.
+
+## 4. Pętla pracy
+
+1. **Rozpoznaj**: `open_world`, `refresh_preview` (pierwszy podgląd ok. 45 s), `observe` (klatka PNG + obiekty w kadrze z identyfikatorami, pozycjami i prostokątami w pikselach), `frame_view` (kamera na obiekt albo obszar), `find_near`, `find_in_box`, `raycast`, `surroundings`.
+2. **Zaplanuj** z danych: `navigation_analysis`, `evaluate_placement`, `placement_check`.
+3. **Zmień**: pojedyncze polecenia albo operacje złożone (jedna rewizja, jeden `undo`). Najpierw `dry_run`, gdzie polecenie go ma.
+4. **Zweryfikuj**: `refresh_preview`, `observe`/`screenshot`, `object_visibility` (czy obiekt jest naprawdę widoczny), `pick` (co jest pod pikselem), `waypoint_path`, `engine_hero_walk` (czy postać przejdzie), `validate_world`.
+5. **Zapisz**: `save_world` z nazwą. Wynik zawiera `verified` i szczegóły weryfikacji.
+
+Obraz i dane są spójne: piksel `(0, 0)` to lewy górny róg klatki; `pick` i `project_points` przeliczają piksele na świat i z powrotem; identyfikatory (`vob:<n>`) są stabilne w sesji i, dzięki tabeli `<świat>.zbids.json`, między zapisami.
+
+## 5. Receptury
+
+**Obiekty.** `asset_mount_game` (raz na sesję) i `asset_list` (`contains`, `extension`) wskazują modele i tekstury z archiwów gry. `preview_model` pokazuje model bez dodawania. `evaluate_placement` zwraca pozycję po postawieniu na podłożu i problemy (nachylenie, zawieszenie, kolizje, brak miejsca nad głową). Potem `add_object` (`type`, `name`, `visual`, `position`, `rotation`), `list_properties`/`set_property` dla pól klasy, `rotate_object`, `move_object`, `reparent_object`. Rozmieszczanie masowe: `scatter_objects`, `array_objects`, `populate_region` (zawsze najpierw `dry_run`). Prefaby: `export_region_prefab`, `import_prefab`.
+
+**WayNet i freepointy.** `add_waypoint`, `connect_waypoints`, `waypoint_path`, `suggest_waypoints` (`apply=true` dodaje jednym krokiem), `navigation_analysis` (pokrycie, przeszkody). Silnik koryguje wysokość punktu do podłoża. Nazwy punktów muszą być unikalne; freepointy mają nazwy zaczynające się od `FP_`.
+
+**Światła.** Dodaj `zCVobLight` (zasięg, kolor, `is_static`). Światła statyczne wpływają na lightmapy dopiero po `compile_lighting` (jakość `low`, `mid`, `hi`); dynamiczne działają od razu. `light_preset_create`/`light_preset_apply` przenoszą zestawy ustawień.
+
+**Strefy, dźwięk, muzyka.** Klasy `zCZone*`/`oCZone*` (mgła, muzyka), `zCVobSound`, `zCVobSoundDaytime`; wartości przez `set_property`. Stan dźwięku w grze: `engine_sound_state`.
+
+**Wyzwalacze, movery, obiekty interaktywne.** `zCTrigger`/`zCMover`/`oCMobInter` i pochodne; powiązania przez pola `target` i `vob_target`. Mapę powiązań daje `dependency_graph`; zachowanie w grze: `engine_trigger_fire`, `engine_mover_state`. Po zmianie sprawdź łańcuch w grze, nie tylko w danych.
+
+**Geometria poziomu.** Siatka skompilowanego świata jest pocięta przez BSP, więc edytujesz **warsztat**: `geometry_open` (z bieżącego świata albo `{"empty": true}`), `geometry_add_box`, `geometry_add_faces`, `geometry_add_portal`, `geometry_set_material`, `geometry_set_uv`, `geometry_transform`, `geometry_move_vertices`, `geometry_import_obj`, `geometry_remove`, `geometry_validate`, potem `compile_geometry` (siatka, BSP, portale, sektory i oświetlenie jako jedna rewizja). Portal to para ścian `P:A_B` i `P:B_A` w otworze między sektorami (`geometry_add_portal` tworzy obie); zewnętrze to pusta nazwa. Czasy kompilacji: dom kilka sekund, OLDWORLD ok. 3 minut, NEWWORLD ok. godziny (ustaw odpowiedni `timeout`). Sprawdź wynik w grze: `refresh_preview`, `raycast`, `engine_hero_walk`.
+
+**Spójność ze skryptami.** `script_load_dir`, `check_world_scripts`, `check_world_assets` wykrywają odwołania do nieistniejących instancji, modeli i tekstur. Uruchom je przed zapisem.
+
+## 6. Czas i zasoby
+
+Pierwszy podgląd ok. 45 s, pełne wczytanie ok. 22 s (`sync.mode: full`), zmiana na żywo 0,1–0,4 s (`sync.mode: live`). Po zmianie WayNetu, właściwości albo operacji złożonej podgląd wczytuje się w całości. Jeden świat naraz. Sesja trzyma ok. 200–350 MB; zapisuj i zamykaj (`shutdown`) po pracy.
+
+## 7. Błędy i odzyskiwanie
+
+`status` mówi o stanie podglądu (`current`, `stale`, `failed`, `engine_down`). `backend_recovered` oznacza, że backend padł i sesja została odtworzona: zmiany sprzed awarii są zachowane, ale polecenie, które ją wywołało, trzeba powtórzyć świadomie. `compile_failed` zostawia świat bez zmian. `unsaved_changes` przy `open_world`: zapisz albo użyj `discard=true`. `engine_down`: `refresh_preview` uruchomi grę ponownie.
+
+## 8. Czego ZenBridge nie robi
+
+Zob. [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) i [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md): m.in. koloru materiału poziomu nie da się ustawić (silnik liczy go z tekstury), oświetlenie po rekompilacji nie odtwarza oryginalnych lightmap piksel w piksel, klasy VOb spoza wiedzy ZenKit mogą nie być zachowane. Gdy zadanie wymaga funkcji spoza listy, napisz o tym w raporcie zamiast obchodzić ograniczenie.
+
+## 9. Raport końcowy
+
+Po pracy podaj: co zmieniono (`compare_with` względem oryginału), jakie sprawdzenia wykonano w silniku i z jakim wynikiem, czego nie udało się zweryfikować, oraz ścieżkę zapisanego świata.

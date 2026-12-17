@@ -1,6 +1,6 @@
 # Obsługa ZenBridge przez agentów AI
 
-Dokument opisuje **docelowy** sposób użycia. ZenBridge nie jest jeszcze wykonywalny przez agenta AI. Kierunek: [PROJECT_VISION.md](PROJECT_VISION.md).
+**Aktualna instrukcja pracy agenta: [AGENT_GUIDE.md](AGENT_GUIDE.md)** (PL; [EN](AGENT_GUIDE.en.md)). Poniżej zasady projektowe i opis backendu offline z etapów 9–11. Kierunek: [PROJECT_VISION.md](PROJECT_VISION.md).
 
 ## Zasady
 

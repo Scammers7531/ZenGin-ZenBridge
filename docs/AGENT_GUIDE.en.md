@@ -1,0 +1,68 @@
+# Guide for AI agents: building a location with ZenBridge
+
+[Polska wersja](AGENT_GUIDE.md) (authoritative)
+
+ZenBridge replaces Spacer II for an AI agent: editing a Gothic II Night of the Raven world (objects, WayNet, lights, zones, sound, triggers, movers, level geometry with BSP, portal and lighting compilation) through one JSON command interface, with a preview from the original engine. You click nothing: everything is a command. This is the working guide; the full program description is in [APP.en.md](APP.en.md) (Polish: [APP.md](APP.md)), limits in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) (Polish).
+
+## 1. Start
+
+```powershell
+.\zenbridge.cmd stdio
+```
+
+It reads one JSON command per line and answers with one line. Request: `{"command": "open_world", "params": {"path": "worlds/NEWWORLD.ZEN"}}`. Response: `{"ok": true, "result": {...}}` or `{"ok": false, "error": {"code": "...", "message": "...", "details": {...}}}`. Alternative: `.\zenbridge.cmd serve` (HTTP on `127.0.0.1`, token on the first line) and the same JSON in `POST /api`. A sample Python client is in `examples/agent/`.
+
+Run `Install-ZenBridge.cmd` before first use (see [USER_GUIDE.en.md](USER_GUIDE.en.md)). The original worlds are in `worlds/` (`NEWWORLD.ZEN` is Khorinis from the Night of the Raven add-on).
+
+## 2. Rules you must not break
+
+- You work on a **copy**: `open_world` copies the file into the session, and you store the result with `save_world` (a new file in `work/saves/`, verified by re-reading). You never change the originals in `worlds/` or the game installation.
+- Do not start Gothic or editors by hand and do not edit game files outside ZenBridge. `refresh_preview` runs the preview.
+- Every change is a revision; `undo`/`redo` reverts it. `save_world` clears the `undo` history, so save after checking, not before.
+- Do not guess: when a command returns an error, read `message` and `details`; do not repeat it without changing the parameters.
+
+## 3. Discovering commands
+
+There are over 170 commands. `describe` with no parameters returns the groups, `{"group": "perception"}` the commands of a group, `{"command": "evaluate_placement"}` the schema of one command. Start with the groups `perception`, `queries`, `editing`, `geometry`.
+
+## 4. Working loop
+
+1. **Look around**: `open_world`, `refresh_preview` (first preview about 45 s), `observe` (PNG frame + objects in view with identifiers, positions and pixel rectangles), `frame_view` (camera on an object or area), `find_near`, `find_in_box`, `raycast`, `surroundings`.
+2. **Plan** from data: `navigation_analysis`, `evaluate_placement`, `placement_check`.
+3. **Change**: single commands or compound operations (one revision, one `undo`). Use `dry_run` first where the command has it.
+4. **Verify**: `refresh_preview`, `observe`/`screenshot`, `object_visibility` (is the object really visible), `pick` (what is under a pixel), `waypoint_path`, `engine_hero_walk` (can the character walk it), `validate_world`.
+5. **Save**: `save_world` with a name. The result contains `verified` and the verification details.
+
+Image and data agree: pixel `(0, 0)` is the top-left corner of the frame; `pick` and `project_points` convert pixels to the world and back; identifiers (`vob:<n>`) are stable within a session and, thanks to the `<world>.zbids.json` table, across saves.
+
+## 5. Recipes
+
+**Objects.** `asset_mount_game` (once per session) and `asset_list` (`contains`, `extension`) show models and textures from the game archives. `preview_model` shows a model without adding it. `evaluate_placement` returns the position once placed on the ground and the problems (slope, floating, collisions, no headroom). Then `add_object` (`type`, `name`, `visual`, `position`, `rotation`), `list_properties`/`set_property` for class fields, `rotate_object`, `move_object`, `reparent_object`. Bulk placement: `scatter_objects`, `array_objects`, `populate_region` (always `dry_run` first). Prefabs: `export_region_prefab`, `import_prefab`.
+
+**WayNet and freepoints.** `add_waypoint`, `connect_waypoints`, `waypoint_path`, `suggest_waypoints` (`apply=true` adds in one step), `navigation_analysis` (coverage, obstacles). The engine corrects a point's height to the ground. Point names must be unique; freepoint names start with `FP_`.
+
+**Lights.** Add a `zCVobLight` (range, colour, `is_static`). Static lights affect lightmaps only after `compile_lighting` (quality `low`, `mid`, `hi`); dynamic ones work at once. `light_preset_create`/`light_preset_apply` carry sets of settings.
+
+**Zones, sound, music.** The classes `zCZone*`/`oCZone*` (fog, music), `zCVobSound`, `zCVobSoundDaytime`; values through `set_property`. Sound state in the game: `engine_sound_state`.
+
+**Triggers, movers, interactive objects.** `zCTrigger`/`zCMover`/`oCMobInter` and derived classes; links through the `target` and `vob_target` fields. `dependency_graph` gives the map of links; behaviour in the game: `engine_trigger_fire`, `engine_mover_state`. After a change, check the chain in the game, not only in the data.
+
+**Level geometry.** The mesh of a compiled world is cut by the BSP, so you edit a **workspace**: `geometry_open` (from the current world or `{"empty": true}`), `geometry_add_box`, `geometry_add_faces`, `geometry_add_portal`, `geometry_set_material`, `geometry_set_uv`, `geometry_transform`, `geometry_move_vertices`, `geometry_import_obj`, `geometry_remove`, `geometry_validate`, then `compile_geometry` (mesh, BSP, portals, sectors and lighting as one revision). A portal is a pair of faces `P:A_B` and `P:B_A` in the opening between sectors (`geometry_add_portal` creates both); the outside is an empty name. Compile times: a house a few seconds, OLDWORLD about 3 minutes, NEWWORLD about an hour (set a suitable `timeout`). Check the result in the game: `refresh_preview`, `raycast`, `engine_hero_walk`.
+
+**Consistency with scripts.** `script_load_dir`, `check_world_scripts`, `check_world_assets` detect references to non-existent instances, models and textures. Run them before saving.
+
+## 6. Time and resources
+
+First preview about 45 s, full reload about 22 s (`sync.mode: full`), live change 0.1–0.4 s (`sync.mode: live`). After a WayNet change, a property change or a compound operation the preview reloads in full. One world at a time. A session holds about 200–350 MB; save and close (`shutdown`) after the work.
+
+## 7. Errors and recovery
+
+`status` reports the preview state (`current`, `stale`, `failed`, `engine_down`). `backend_recovered` means the backend crashed and the session was rebuilt: changes made before the crash are kept, but the command that triggered it must be repeated deliberately. `compile_failed` leaves the world unchanged. `unsaved_changes` on `open_world`: save or use `discard=true`. `engine_down`: `refresh_preview` starts the game again.
+
+## 8. What ZenBridge does not do
+
+See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) and [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md): among others, a level material's colour cannot be set (the engine computes it from the texture), lighting after recompilation does not reproduce the original lightmaps pixel for pixel, and VOb classes unknown to ZenKit may not be preserved. When a task needs a function outside the list, say so in the report instead of working around the limit.
+
+## 9. Final report
+
+After the work give: what changed (`compare_with` against the original), which checks you ran in the engine and with what result, what you could not verify, and the path of the saved world.
