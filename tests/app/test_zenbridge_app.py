@@ -88,6 +88,8 @@ class FakeOffline:
             self.crash_on = None
             self.stop()
             raise BackendLost("worker_crashed: injected")
+        if command == "model_preview":
+            raise ZbError("asset_not_found", "brak zasobu dla wizualizacji")
         if command == "open_world":
             self.doc = json.loads(Path(p["path"]).read_text(encoding="utf-8"))
             self.counter += 1
@@ -1160,6 +1162,28 @@ class FindObjectsFilters(unittest.TestCase):
         self.assertEqual(len(every), len(set(every)))
 
 
+class BaseDefaults(unittest.TestCase):
+    def test_mobs_collide_with_the_player_but_not_the_level(self):
+        merged, applied = defaults.with_defaults("oCMobInter", None)
+        self.assertEqual((merged["cd_static"], merged["cd_dynamic"], merged["vob_static"]), (False, True, True))
+        self.assertEqual((merged["hp"], merged["state_count"]), (10, 1))
+        self.assertIn("state_count", applied)
+        self.assertTrue(defaults.with_defaults("oCMobContainer", None)[0]["cd_static"])
+
+    def test_lights_and_sounds_have_no_collision(self):
+        for cls in ("zCVobLight", "zCVobSound", "zCPFXController", "oCZoneMusic", "zCVobSpot"):
+            merged, _ = defaults.with_defaults(cls, None)
+            self.assertEqual((merged["cd_static"], merged["cd_dynamic"]), (False, False), cls)
+
+    def test_the_agent_value_wins_over_the_base_default(self):
+        merged, applied = defaults.with_defaults("oCMobInter", {"cd_static": True, "hp": 50})
+        self.assertEqual((merged["cd_static"], merged["hp"]), (True, 50))
+        self.assertNotIn("hp", applied)
+
+    def test_an_unlisted_class_gets_nothing(self):
+        self.assertEqual(defaults.with_defaults("zCVob", None), ({}, []))
+
+
 class NewWorld(CoreTestCase):
     def test_new_world_writes_an_empty_archive_and_opens_it(self):
         with mock.patch.object(self.core, "open_world", return_value={"objects": 0}) as opened:
@@ -1249,6 +1273,16 @@ class SourceGeometry(unittest.TestCase):
             ids = self.mesh.add_box([0, 0, 0], [10, 20, 30], "STONE", inward=inward)
             self.assertEqual(geometry.facing_of(self.mesh.faces[ids["+x"]].points), (sign, 0, 0))
             self.assertEqual(geometry.facing_of(self.mesh.faces[ids["-y"]].points), (0, -sign, 0))
+
+    def test_a_small_box_inside_a_big_face_selects_it_only_with_touching(self):
+        self.mesh.add_box([0, 0, 0], [1000, 10, 1000], "GROUND")  # duże ściany, jak trójkąty terenu
+        small = ([100, -5, 100], [200, 20, 200])
+        self.assertEqual(self.mesh.select(box_min=small[0], box_max=small[1]), [])
+        touched = self.mesh.select(box_min=small[0], box_max=small[1], touching=True)
+        self.assertTrue(touched)
+        self.assertTrue(all(f.material == "GROUND" for f in touched))
+        far = self.mesh.select(box_min=[5000, 0, 5000], box_max=[5100, 10, 5100], touching=True)
+        self.assertEqual(far, [])
 
     def test_portal_is_a_pair_of_opposite_faces(self):
         a, b = self.mesh.add_portal([[0, 0, 0], [0, 0, 100], [0, 100, 100], [0, 100, 0]], [1, 0, 0], "room1", "")

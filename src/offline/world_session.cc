@@ -2466,8 +2466,7 @@ json WorldSession::add_object(const std::string& type,
 		throw OfflineError("unsupported_type", "tego typu nie można jeszcze utworzyć w interfejsie",
 		                   {{"type", type}, {"creatable", creatable_types()}});
 	}
-	const std::string stored_name = checked_name(json(name), "name");
-	if (name.empty()) throw OfflineError("invalid_params", "name nie może być pusty");
+	const std::string stored_name = checked_name(json(name), "name"); // pusta nazwa jest dozwolona (większość dekoracji w oryginalnych światach jej nie ma)
 	zenkit::Vec3 pos = to_vec3(position);
 	require_finite(pos, "position");
 
@@ -2487,6 +2486,28 @@ json WorldSession::add_object(const std::string& type,
 	}
 	std::vector<std::string> property_warnings;
 	for (auto const& [key, value] : properties.items()) {
+		// Pola bazowe VOba (nie zależą od klasy) można podać razem z klasowymi, więc nowy obiekt powstaje w jednej rewizji.
+		if (key == "cd_static" || key == "cd_dynamic" || key == "vob_static" || key == "show_visual") {
+			if (!value.is_boolean()) throw OfflineError("invalid_params", key + " musi być wartością logiczną");
+			bool& target = key == "cd_static" ? obj->cd_static : key == "cd_dynamic" ? obj->cd_dynamic : key == "vob_static" ? obj->vob_static : obj->show_visual;
+			target = value.get<bool>();
+			continue;
+		}
+		if (key == "bbox") {
+			if (!value.is_object() || !value.contains("min") || !value.contains("max")) throw OfflineError("invalid_params", "bbox: wymagany obiekt {min:[x,y,z], max:[x,y,z]}");
+			for (const char* k : {"min", "max"}) {
+				if (!value[k].is_array() || value[k].size() != 3) throw OfflineError("invalid_params", "bbox: min i max to 3 liczby");
+				for (auto const& x : value[k]) if (!x.is_number()) throw OfflineError("invalid_params", "bbox: wymagane liczby");
+			}
+			auto lo = to_vec3(array3(value["min"]));
+			auto hi = to_vec3(array3(value["max"]));
+			require_finite(lo, "bbox.min");
+			require_finite(hi, "bbox.max");
+			if (lo.x > hi.x || lo.y > hi.y || lo.z > hi.z) throw OfflineError("invalid_params", "bbox: min musi być <= max");
+			obj->bbox.min = lo;
+			obj->bbox.max = hi;
+			continue;
+		}
 		const auto* prop = find_class_property(*obj, key);
 		if (!prop) {
 			throw OfflineError("unknown_property", "właściwość nie istnieje dla tej klasy",
@@ -4206,9 +4227,14 @@ json WorldSession::raycast(const std::array<float, 3>& origin, const std::array<
 	if (!hit) return json {{"hit", false}, {"polygons_tested", mesh.geometry.size()}};
 	auto const& poly = mesh.geometry[best.polygon];
 	std::string mat = poly.material < mesh.materials.size() ? mesh.materials[poly.material].name : "?";
+	// normal zwracamy zwróconą ku promieniowi (dla terenu widzianego z góry wskazuje w górę); surowa normalna wielokąta z danych świata
+	// jest w polygon_normal, a front_face mówi, czy promień trafił stronę, ku której ta normalna wskazuje.
+	const double facing = double(best.normal[0]) * d[0] + double(best.normal[1]) * d[1] + double(best.normal[2]) * d[2];
+	const double sign = facing > 0 ? -1.0 : 1.0;
 	return json {{"hit", true}, {"distance", best.t},
 	             {"point", json::array({o[0] + d[0] * best.t, o[1] + d[1] * best.t, o[2] + d[2] * best.t})},
-	             {"normal", json::array({best.normal[0], best.normal[1], best.normal[2]})},
+	             {"normal", json::array({sign * best.normal[0], sign * best.normal[1], sign * best.normal[2]})},
+	             {"polygon_normal", json::array({best.normal[0], best.normal[1], best.normal[2]})}, {"front_face", facing <= 0},
 	             {"polygon", best.polygon}, {"material", mat}};
 }
 

@@ -75,6 +75,14 @@ Image and data agree: pixel `(0, 0)` is the top-left corner of the frame; `pick`
 
 First preview about 45 s, full reload about 22 s (`sync.mode: full`), live change 0.1–0.4 s (`sync.mode: live`). After a WayNet change, a property change or a compound operation the preview reloads in full. One world at a time. A session holds about 200–350 MB; save and close (`shutdown`) after the work.
 
+Notes from testing:
+- `asset_mount_game` (needs an open world; a relative path counts from the program folder, and `status.game_dir` gives the game copy) does not mount `_work/Data/Worlds` or `Meshes`: they are working folders ZenBridge overwrites on preview and compile. A mounted file would be locked and `refresh_preview` would fail with `engine_file_busy`.
+- `compile_geometry` and `compile_lighting` take a `timeout` (seconds); a large world (NEWWORLD) takes about 40–50 minutes in the BSP compile on a dual-core CPU, so give a big limit.
+- After each compile an intermediate `geometry-*.ZEN` file stays in `work/session` (up to about 75 MB for NEWWORLD); it goes away when the world is closed or another one is opened.
+- Beds in the original worlds have class `oCMobDoor` or `oCMobInter` with a `BEDHIGH_*` visual; the class `oCMobBed` exists but the originals do not use it there. When making beds, check how the original does a similar one.
+- `raycast` returns `normal` facing the ray (terrain from above: up); the raw polygon normal is in `polygon_normal`.
+- Right after the program restarts, the verifier process sometimes failed to start for a few seconds (`verifier_unavailable`); `open_world` therefore retries once after 3 s, and if the error comes back, retry after 5 s.
+
 ## 7. Errors and recovery
 
 `status` reports the preview state (`current`, `stale`, `failed`, `engine_down`). `backend_recovered` means the backend crashed and the session was rebuilt: changes made before the crash are kept, but the command that triggered it must be repeated deliberately. `compile_failed` leaves the world unchanged. `unsaved_changes` on `open_world`: save or use `discard=true`. `engine_down`: `refresh_preview` starts the game again.

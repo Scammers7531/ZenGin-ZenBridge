@@ -251,7 +251,7 @@ Montuje zasoby instalacji Gothica: archiwa Data/*.vdf, potem Data/*.mod (wszystk
 
 - `game_dir`* (string): Katalog gry (zawierający Data) albo sam katalog Data
 - `order` (string): Kolejność archiwów: mtime (domyślnie, jak silnik — hipoteza) | name
-- `include_loose` (boolean): Montuj też _work/Data (domyślnie true)
+- `include_loose` (boolean): Montuj też podkatalogi _work/Data poza Worlds i Meshes, które ZenBridge nadpisuje (domyślnie true)
 
 ## `asset_stats`
 
@@ -553,7 +553,7 @@ Dodaje węzły i krawędzie z danych zenbridge-waynet-1 (obiekt data lub plik pa
 
 ## `raycast`
 
-Promień względem siatki świata: najbliższe trafienie (odległość, punkt, normalna, materiał).
+Promień względem siatki świata: najbliższe trafienie (odległość, punkt, normal zwrócona ku promieniowi, polygon_normal z danych świata, front_face, materiał).
 
 - `session`* (string): Identyfikator sesji
 - `origin`* (vec3 [x,y,z]): Początek promienia

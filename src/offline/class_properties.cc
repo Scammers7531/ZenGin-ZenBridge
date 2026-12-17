@@ -99,6 +99,38 @@ ClassProperty mover_enum(const char* name, uint32_t max_value, bool speed) {
 	return p;
 }
 
+// Cele listy wyzwalaczy (zCTriggerList): tablica {"name": "<vobName>", "delay": <sekundy>}.
+ClassProperty trigger_list_targets() {
+	ClassProperty p;
+	p.name = "targets";
+	p.owner_class = "VTriggerList";
+	p.kind = PropKind::Json;
+	p.applies = [](const VirtualObject& o) { return dynamic_cast<const zenkit::VTriggerList*>(&o) != nullptr; };
+	p.get = [](const VirtualObject& o) {
+		json arr = json::array();
+		for (auto const& t : static_cast<const zenkit::VTriggerList&>(o).targets) arr.push_back({{"name", t.name}, {"delay", t.delay}});
+		return arr;
+	};
+	p.set = [](VirtualObject& o, const json& v) {
+		if (!v.is_array() || v.size() > 1000) bad("targets", "array of up to 1000 {name, delay}");
+		std::vector<zenkit::VTriggerList::Target> out;
+		for (auto const& item : v) {
+			if (!item.is_object() || !item.contains("name") || !item["name"].is_string()) bad("targets", "objects with a string name");
+			zenkit::VTriggerList::Target t;
+			t.name = item["name"].get<std::string>();
+			for (unsigned char c : t.name) if (c < 0x20 || c == 0x7f) bad("targets", "names without control characters");
+			if (item.contains("delay")) {
+				if (!item["delay"].is_number()) bad("targets", "numeric delay");
+				t.delay = item["delay"].get<float>();
+				if (!std::isfinite(t.delay) || t.delay < 0) bad("targets", "delay >= 0");
+			}
+			out.push_back(std::move(t));
+		}
+		static_cast<zenkit::VTriggerList&>(o).targets = std::move(out);
+	};
+	return p;
+}
+
 // Klatki kluczowe movera: tablica {"position":[x,y,z], "rotation":[x,y,z,w]} (kwaternion).
 ClassProperty mover_keyframes() {
 	ClassProperty p;
@@ -593,6 +625,14 @@ const std::vector<ClassProperty>& registry() {
 	    mover_enum("lerp_mode", 1, false),
 	    mover_enum("speed_mode", 6, true),
 	    mover_keyframes(),
+	    // Zachowanie movera: 0 przełącznik, 1 sterowany wyzwalaczem (otwarcie/zamknięcie), 2 otwarcie na stay_open_time_sec, 3 pętla.
+	    make_enum<zenkit::VMover, zenkit::MoverBehavior>("VMover", "behavior", &zenkit::VMover::behavior, 3),
+	    // Dźwięk: tryb 0 pętla, 1 jednorazowo, 2 losowo; kształt strefy 0 kula, 1 elipsoida.
+	    make_enum<zenkit::VSound, zenkit::SoundMode>("VSound", "mode", &zenkit::VSound::mode, 2),
+	    make_enum<zenkit::VSound, zenkit::SoundTriggerVolumeType>("VSound", "volume_type", &zenkit::VSound::volume_type, 1),
+	    // Lista wyzwalaczy: tryb 0 wszystkie, 1 kolejny, 2 losowy; cele z opóźnieniami.
+	    make_enum<zenkit::VTriggerList, zenkit::TriggerBatchMode>("VTriggerList", "mode", &zenkit::VTriggerList::mode, 2),
+	    trigger_list_targets(),
 	};
 	return all;
 }

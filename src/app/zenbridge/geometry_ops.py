@@ -50,7 +50,17 @@ class GeometryCommands:
 
     # ------------------------------------------------------- warsztat
 
-    def geometry_open(self, empty=False):
+    @staticmethod
+    def _summary_view(summary, sectors):
+        """Lista sektorów portalowych ma w dużych światach ok. 150 nazw; domyślnie podajemy liczbę, a nazwy na żądanie."""
+        out = dict(summary)
+        names = out.pop("portal_sectors", [])
+        out["portal_sector_count"] = len(names)
+        if sectors:
+            out["portal_sectors"] = names
+        return out
+
+    def geometry_open(self, empty=False, sectors=False):
         with self._lock:
             self._require_world()
             mesh = geometry.SourceMesh()
@@ -66,12 +76,12 @@ class GeometryCommands:
                     _remove(obj.with_suffix(".mtl"))
             self._workspace = mesh
             self._workspace_base = self._geometry_id()
-            return {**mesh.summary(), "from": "empty" if empty else "world", "revision": self.revision}
+            return {**self._summary_view(mesh.summary(), sectors), "from": "empty" if empty else "world", "revision": self.revision}
 
-    def geometry_status(self):
+    def geometry_status(self, sectors=False):
         with self._lock:
             ws = self._ws()
-            return {**ws.summary(), "stale": self._workspace_base != self._geometry_id(), "revision": self.revision}
+            return {**self._summary_view(ws.summary(), sectors), "stale": self._workspace_base != self._geometry_id(), "revision": self.revision}
 
     def geometry_discard(self):
         with self._lock:
@@ -85,13 +95,13 @@ class GeometryCommands:
             ws.undo()
             return {"faces_total": len(ws.faces)}
 
-    def geometry_faces(self, ids=None, material=None, box_min=None, box_max=None, limit=100, offset=0):
+    def geometry_faces(self, ids=None, material=None, box_min=None, box_max=None, limit=100, offset=0, touching=False):
         with self._lock:
             ws = self._ws()
             if ids is None and material is None and box_min is None and box_max is None:
                 faces = list(ws.faces.values())
             else:
-                faces = ws.select(ids, material, box_min, box_max)
+                faces = ws.select(ids, material, box_min, box_max, touching=bool(touching))
             limit = max(1, min(int(limit), 2000))
             page = faces[offset:offset + limit]
             return {"total_matches": len(faces), "has_more": offset + len(page) < len(faces), "faces": [f.to_json() for f in page]}

@@ -187,7 +187,7 @@ class SourceMesh:
 
     # ------------------------------------------------------------- wybieranie
 
-    def select(self, ids=None, material=None, box_min=None, box_max=None):
+    def select(self, ids=None, material=None, box_min=None, box_max=None, touching=False):
         if ids is None and material is None and box_min is None and box_max is None:
             raise ZbError("invalid_params", "wskaż ściany: ids, material albo box_min i box_max")
         if (box_min is None) != (box_max is None):
@@ -204,7 +204,10 @@ class SourceMesh:
             faces = [f for f in faces if f.material.upper() == key]
         if box_min is not None:
             lo, hi = _point(box_min), _point(box_max)
-            faces = [f for f in faces if all(lo[i] <= p[i] <= hi[i] for p in f.points for i in range(3))]
+            if touching:  # ściany, których prostopadłościan otaczający przecina bryłę (teren to duże trójkąty, więc "w całości" często nic nie daje)
+                faces = [f for f in faces if all(min(p[i] for p in f.points) <= hi[i] and max(p[i] for p in f.points) >= lo[i] for i in range(3))]
+            else:
+                faces = [f for f in faces if all(lo[i] <= p[i] <= hi[i] for p in f.points for i in range(3))]
         return faces
 
     # --------------------------------------------------------------- zmiany

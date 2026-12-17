@@ -388,7 +388,7 @@ std::vector<CommandSpec> build_commands() {
 
 	add("asset_mount_game", "Montuje zasoby instalacji Gothica: archiwa Data/*.vdf, potem Data/*.mod (wszystkie, także dodatku Noc Kruka: *_Addon.vdf) i luźne pliki z _work/Data, w kolejności rosnącego priorytetu (tylko odczyt).",
 	    {req("game_dir", S, "Katalog gry (zawierający Data) albo sam katalog Data"), opt("order", S, "Kolejność archiwów: mtime (domyślnie, jak silnik — hipoteza) | name"),
-	     opt("include_loose", B, "Montuj też _work/Data (domyślnie true)")},
+	     opt("include_loose", B, "Montuj też podkatalogi _work/Data poza Worlds i Meshes, które ZenBridge nadpisuje (domyślnie true)")},
 	    false, false, [](CommandApi& api, const Params& p) {
 		    namespace fs = std::filesystem;
 		    std::error_code ec;
@@ -425,7 +425,7 @@ std::vector<CommandSpec> build_commands() {
 		    };
 		    sorter(vdf);
 		    sorter(mod);
-		    json mounted = json::array(), failed = json::array();
+		    json mounted = json::array(), failed = json::array(), loose_skipped = json::array();
 		    int priority = 0;
 		    auto mount_one = [&](const fs::path& path) {
 			    try {
@@ -433,7 +433,12 @@ std::vector<CommandSpec> build_commands() {
 				    mounted.push_back({{"path", path.filename().string()}, {"priority", priority}, {"archive_files", r["archive_files"]}});
 				    ++priority;
 			    } catch (OfflineError const& e) {
-				    failed.push_back({{"path", path.filename().string()}, {"error", e.code()}, {"message", e.what()}});
+				    // Union.vdf (dodatek Union, nie zasób gry) jest skompresowany, a ZenKit w tej wersji takich VDF nie czyta: to nie awaria.
+				    if (std::string(e.what()).find("compressed VDF") != std::string::npos) {
+					    loose_skipped.push_back(path.filename().string() + " (skompresowany VDF, ZenKit go nie czyta; nie zawiera zasobów świata)");
+				    } else {
+					    failed.push_back({{"path", path.filename().string()}, {"error", e.code()}, {"message", e.what()}});
+				    }
 			    }
 		    };
 		    for (auto const& v : vdf) mount_one(v);
@@ -446,10 +451,23 @@ std::vector<CommandSpec> build_commands() {
 				    loose = next;
 				    if (loose.empty()) break;
 			    }
-			    if (!loose.empty()) mount_one(loose);
+			    // Luźne pliki są mapowane w pamięci, a system nie pozwala nadpisać zmapowanego pliku. Worlds (podgląd, wynik kompilacji)
+			    // i Meshes (siatka wejściowa kompilatora) to katalogi robocze, które ZenBridge sam nadpisuje, więc ich nie montujemy.
+			    // Podkatalogi montujemy osobno: nazwy zasobów są płaskie (bez ścieżki), więc wynik jest taki sam.
+			    if (!loose.empty()) {
+				    for (auto const& e : fs::directory_iterator(loose, ec)) {
+					    if (!e.is_directory(ec)) continue;
+					    auto name = e.path().filename().string();
+					    if (ieq(name, "worlds") || ieq(name, "meshes")) {
+						    loose_skipped.push_back("_work/Data/" + name + " (katalog roboczy ZenBridge, nadpisywany przy podglądzie i kompilacji)");
+						    continue;
+					    }
+					    mount_one(e.path());
+				    }
+			    }
 		    }
 		    if (mounted.empty()) throw OfflineError("file_not_found", "w Data nie ma archiwów VDF/MOD", {{"data", data.string()}});
-		    return json {{"data", data.string()}, {"order", order}, {"mounted", mounted}, {"failed", failed}, {"entries", api.assets().stats()["entries"]},
+		    return json {{"data", data.string()}, {"order", order}, {"mounted", mounted}, {"failed", failed}, {"skipped", loose_skipped}, {"entries", api.assets().stats()["entries"]},
 		                 {"note", "kolejność ładowania archiwów w silniku (czas modyfikacji, później = wyższy priorytet) to hipoteza; luźne pliki _work/Data mają najwyższy priorytet"}};
 	    });
 
@@ -788,7 +806,7 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).waynet_import(data, p.boolean("skip_existing", false));
 	    });
 
-	add("raycast", "Promień względem siatki świata: najbliższe trafienie (odległość, punkt, normalna, materiał).",
+	add("raycast", "Promień względem siatki świata: najbliższe trafienie (odległość, punkt, normal zwrócona ku promieniowi, polygon_normal z danych świata, front_face, materiał).",
 	    {req("session", S, "Identyfikator sesji"), req("origin", V, "Początek promienia"), req("direction", V, "Kierunek"),
 	     opt("max_distance", N, "Maks. odległość (domyślnie 100000)")},
 	    false, false, [](CommandApi& api, const Params& p) {
@@ -817,9 +835,16 @@ std::vector<CommandSpec> build_commands() {
 		    auto res = api.assets().resolve_visual(p.str("visual"));
 		    if (res["found"].is_null()) throw OfflineError("asset_not_found", "brak zasobu dla wizualizacji", {{"visual", p.str("visual")}});
 		    std::string mrm = res["found"].get<std::string>();
-		    if (mrm.size() < 4 || mrm.substr(mrm.size() - 4) != ".MRM") throw OfflineError("unsupported_asset", "podgląd bbox jest dostępny dla MRM (statyczne wizualizacje .3DS)", {{"asset", mrm}});
+		    const std::string dependency_asset = mrm; // zależności (tekstury) czytamy z oryginalnego zasobu (MRM/MDM/MDL)
+		    // Model animowany: bbox leży w hierarchii (.MDH), którą mają zarówno osobne pliki MDM+MDH, jak i spakowany MDL.
+		    if (mrm.size() >= 4 && (mrm.substr(mrm.size() - 4) == ".MDM" || mrm.substr(mrm.size() - 4) == ".MDL")) mrm = mrm.substr(0, mrm.size() - 4) + ".MDH";
+		    const bool is_model = mrm.size() >= 4 && mrm.substr(mrm.size() - 4) == ".MDH";
+		    if (!is_model && (mrm.size() < 4 || mrm.substr(mrm.size() - 4) != ".MRM")) throw OfflineError("unsupported_asset", "podgląd bbox jest dostępny dla MRM (statyczne wizualizacje .3DS) i modele animowane (.MDS, .MDL, .ASC)", {{"asset", mrm}});
 		    auto info = api.assets().info(mrm);
-		    auto const& mesh = info["mesh"];
+		    // MDL: bbox z hierarchii modelu (zapisany w pliku), bez liczby wierzchołków siatki.
+		    json mesh = is_model ? json {{"bbox_min", info["hierarchy"]["bbox_min"]}, {"bbox_max", info["hierarchy"]["bbox_max"]}, {"vertices", nullptr},
+		                                 {"sub_meshes", nullptr}}
+		                         : info["mesh"];
 		    auto pos = p.vec3("position", {});
 		    auto rot = p.mat9("rotation");
 		    std::array<float, 9> m = rot ? *rot : std::array<float, 9> {1, 0, 0, 0, 1, 0, 0, 0, 1};
@@ -841,7 +866,7 @@ std::vector<CommandSpec> build_commands() {
 		    std::array<float, 3> center {(pmin[0] + wmax[0]) * 0.5f, (pmin[1] + wmax[1]) * 0.5f, (pmin[2] + wmax[2]) * 0.5f};
 		    std::array<float, 3> half {(wmax[0] - pmin[0]) * 0.5f, (wmax[1] - pmin[1]) * 0.5f, (wmax[2] - pmin[2]) * 0.5f};
 		    json placement = api.session(p).placement_check(center, half);
-		    json deps = api.assets().dependencies(mrm);
+		    json deps = api.assets().dependencies(dependency_asset);
 		    bool ready = placement["colliding_vobs"].get<size_t>() == 0 && placement["overlapping_polygons"].get<size_t>() == 0 && deps["missing"].get<size_t>() == 0;
 		    return json {{"asset", mrm}, {"position", {pos[0], pos[1], pos[2]}}, {"rotation", m},
 		                 {"local_bbox", {{"min", {lo[0], lo[1], lo[2]}}, {"max", {hi[0], hi[1], hi[2]}}}},
@@ -1552,7 +1577,7 @@ json CommandApi::run_script_instance(const std::string& name, const std::string&
 	if (verifier_.empty() || !std::filesystem::exists(verifier_, ec)) {
 		throw OfflineError("verifier_unavailable", "uruchomienie VM wymaga procesu potomnego (zenbridge-offline)", {{"verifier", verifier_.string()}});
 	}
-	auto tmp = std::filesystem::temp_directory_path(ec) / ("zenbridge_script_" + std::to_string(next_session_++) + ".json");
+	auto tmp = std::filesystem::temp_directory_path(ec) / ("zenbridge_script_" + epoch_ + "_" + std::to_string(next_session_++) + ".json");
 	auto proc = run_process(verifier_, {"--script-instance", chosen->path().string(), name}, tmp, open_timeout_ms_, std::uint64_t(child_memory_mb_) << 20);
 	json out;
 	{
@@ -1596,7 +1621,7 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 	// Obcięte pliki ZEN potrafią zawiesić odczyt w ZenKit (pętla na końcu pliku), a uszkodzone mogą zakończyć proces
 	// awarią, więc przed odczytem w procesie głównym sprawdzamy plik w procesie potomnym z limitem czasu.
 	if (isolated_check && !verifier_.empty() && std::filesystem::exists(verifier_, ec) && std::filesystem::exists(path, ec)) {
-		auto tmp = std::filesystem::temp_directory_path(ec) / ("zenbridge_open_" + std::to_string(next_session_) + ".tmp");
+		auto tmp = std::filesystem::temp_directory_path(ec) / ("zenbridge_open_" + epoch_ + "_" + std::to_string(next_session_) + ".tmp");
 		// Sprawdzamy tylko, czy plik się wczytuje; pełny odcisk (--fingerprint) kosztował ok. 30 s na NEWWORLD i nie był czytany.
 		auto proc = run_process(verifier_, {"--check-load", path.string()}, tmp, open_timeout_ms_, std::uint64_t(child_memory_mb_) << 20);
 		std::filesystem::remove(tmp, ec);

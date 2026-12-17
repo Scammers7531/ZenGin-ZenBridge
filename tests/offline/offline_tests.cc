@@ -1475,6 +1475,33 @@ TEST_CASE("trigger flag properties are stored in the raw ZEN bytes and survive a
 	CHECK(found->respond_to_npc);
 }
 
+TEST_CASE("add_object accepts base VOb fields, a bbox and an empty name in one revision") {
+	auto s = WorldSession::open("t", make_fixture("base_fields.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	s->begin_edit();
+	auto added = s->add_object("oCMobContainer", "", {10, 20, 30}, std::nullopt, std::nullopt, std::nullopt,
+	                           json {{"cd_static", false}, {"cd_dynamic", true}, {"vob_static", true}, {"hp", 10}, {"state_count", 1},
+	                                 {"bbox", {{"min", {0, 0, 0}}, {"max", {20, 40, 60}}}}});
+	auto obj = s->get_object(added["id"]);
+	CHECK(obj["name"] == "");
+	CHECK(obj["cd_static"] == false);
+	CHECK(obj["cd_dynamic"] == true);
+	CHECK(obj["vob_static"] == true);
+	CHECK(obj["bbox"]["max"][2] == 60.0);
+	CHECK_THROWS_AS(s->add_object("zCVob", "X", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt, json {{"cd_static", 1}}), OfflineError);
+	CHECK_THROWS_AS(s->add_object("zCVob", "X", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt,
+	                              json {{"bbox", {{"min", {5, 0, 0}}, {"max", {0, 0, 0}}}}}), OfflineError);
+	s->commit_edit();
+	auto out = temp_dir() / "base_fields_out.zen";
+	fs::remove(out);
+	try {
+		s->save_experimental(out);
+	} catch (OfflineError const& e) {
+		FAIL(e.details().dump());
+	}
+	CHECK(fs::exists(out));
+}
+
 namespace {
 std::unique_ptr<zenkit::World> make_net_world() {
 	auto w = std::make_unique<zenkit::World>();
@@ -3857,7 +3884,9 @@ TEST_CASE("stage 11: asset_mount_game mounts base and addon archives in order an
 	auto root = temp_dir() / "game11";
 	fs::remove_all(root);
 	fs::create_directories(root / "Data");
+	fs::create_directories(root / "_work" / "Data" / "Anims");
 	fs::create_directories(root / "_work" / "Data" / "Meshes");
+	fs::create_directories(root / "_work" / "Data" / "Worlds");
 	auto make_vdf = [&](const char* archive, const char* file) {
 		auto src = temp_dir() / (std::string("src11_") + archive);
 		fs::remove_all(src);
@@ -3869,12 +3898,25 @@ TEST_CASE("stage 11: asset_mount_game mounts base and addon archives in order an
 	};
 	make_vdf("Meshes.vdf", "TREE.MRM");
 	make_vdf("Meshes_Addon.vdf", "ADDON_ROCK.MRM"); // archiwum dodatku
-	std::ofstream(root / "_work" / "Data" / "Meshes" / "LOOSE.MRM", std::ios::binary) << "y";
+	std::ofstream(root / "_work" / "Data" / "Anims" / "LOOSE.MRM", std::ios::binary) << "y";
+	// Katalogi robocze ZenBridge (Worlds, Meshes) nie są montowane: zmapowany plik blokowałby nadpisanie przy podglądzie i kompilacji.
+	std::ofstream(root / "_work" / "Data" / "Meshes" / "ZB_COMPILE.MRM", std::ios::binary) << "z";
+	std::ofstream(root / "_work" / "Data" / "Worlds" / "ZB_LIVE.ZEN", std::ios::binary) << "w";
 
 	CommandApi api;
 	auto m = api.execute({{"command", "asset_mount_game"}, {"params", {{"game_dir", root.string()}, {"order", "name"}}}});
 	REQUIRE(m["ok"] == true);
-	CHECK(m["result"]["mounted"].size() == 3); // dwa archiwa + luźne pliki
+	CHECK(m["result"]["mounted"].size() == 3); // dwa archiwa + luźne pliki (Anims)
+	CHECK(m["result"]["skipped"].size() == 2); // Meshes i Worlds
+	CHECK(api.assets().list("ZB_COMPILE", "", 10, 0)["total_matches"] == 0);
+	CHECK(api.assets().list("LOOSE", "", 10, 0)["total_matches"] == 1);
+	{
+		// Plik roboczy można nadpisać mimo zamontowanych zasobów (na Windows zmapowany plik by to uniemożliwił).
+		std::ofstream again(root / "_work" / "Data" / "Worlds" / "ZB_LIVE.ZEN", std::ios::binary | std::ios::trunc);
+		CHECK(again.good());
+		std::ofstream again_mesh(root / "_work" / "Data" / "Meshes" / "ZB_COMPILE.MRM", std::ios::binary | std::ios::trunc);
+		CHECK(again_mesh.good());
+	}
 	CHECK(m["result"]["mounted"][0]["path"] == "Meshes.vdf");
 	CHECK(m["result"]["mounted"][1]["path"] == "Meshes_Addon.vdf");
 	CHECK(api.execute({{"command", "asset_mount_game"}, {"params", {{"game_dir", (root / "nie_ma").string()}}}})["error"]["code"] == "file_not_found");

@@ -243,7 +243,14 @@ class Core(GeometryCommands, Perception):
 
             self.offline.start()
             try:
-                summary = self.offline.call("open_world", path=str(base))
+                try:
+                    summary = self.offline.call("open_world", path=str(base))
+                except ZbError as e:
+                    if e.code != "verifier_unavailable":
+                        raise
+                    # Tuż po restarcie programu proces weryfikujący potrafił się nie uruchomić (obserwacja testera, przyczyna niepotwierdzona): jedna ponowna próba.
+                    time.sleep(3.0)
+                    summary = self.offline.call("open_world", path=str(base))
             except BackendLost as e:
                 raise ZbError("open_failed", "backend offline nie otworzył świata", {"reason": str(e)})
             self._session = summary["session"]
@@ -447,17 +454,35 @@ class Core(GeometryCommands, Perception):
         with self._lock:
             return self._read("list_properties", id=id)
 
-    def add_object(self, type, name, position, visual=None, parent_id=None, properties=None, yaw=None, rotation=None, defaults=True):
+    def _model_bbox(self, visual, position, rotation):
+        """Pudełko obiektu w świecie z wizualizacji (siatka 3DS/MRM albo model MDS/MDL); None, gdy zasobu nie ma w katalogu zasobów."""
+        try:
+            params = {"visual": visual, "position": position}
+            if rotation is not None:
+                params["rotation"] = rotation
+            box = self._read("model_preview", **params)["world_bbox"]
+            return {"min": box["min"], "max": box["max"]}
+        except ZbError:
+            return None
+
+    def add_object(self, type, name="", position=None, visual=None, parent_id=None, properties=None, yaw=None, rotation=None, defaults=True):
         with self._lock:
             if yaw is not None and rotation is not None:
                 raise ZbError("invalid_params", "podaj yaw albo rotation, nie oba")
+            if position is None:
+                raise ZbError("invalid_params", "brak position [x,y,z]")
             applied = []
+            if yaw is not None:
+                rotation = spatial.yaw_matrix(yaw)
             if defaults:
                 properties, applied = engine_defaults.with_defaults(type, properties)
+                if visual and "bbox" not in properties:
+                    box = self._model_bbox(visual, position, rotation)
+                    if box:
+                        properties["bbox"] = box
+                        applied.append("bbox")
             params = {"type": type, "name": name, "position": position}
-            if yaw is not None:
-                params["rotation"] = spatial.yaw_matrix(yaw)
-            elif rotation is not None:
+            if rotation is not None:
                 params["rotation"] = rotation
             for key, value in (("visual", visual), ("parent_id", parent_id), ("properties", properties)):
                 if value:
@@ -745,6 +770,9 @@ class Core(GeometryCommands, Perception):
                     if params.get(key) is not None:
                         params[key] = str(self._export_path(params[key]))
                 return self._read(command, **params)
+            for key in ("game_dir", "path"):  # ścieżki względne liczą się od katalogu programu, tak samo jak w open_world
+                if command in ("asset_mount_game", "asset_mount") and isinstance(params.get(key), str) and not Path(params[key]).is_absolute():
+                    params[key] = str(self.config.root / params[key])
             if command == "list_classes":
                 return self._list_classes(params)
             if command in catalog.READ or (command == "suggest_waypoints" and not params.get("apply")):
@@ -769,6 +797,9 @@ class Core(GeometryCommands, Perception):
         if name:
             defaults, _ = engine_defaults.with_defaults(name, {})
             for prop in result["properties"]:
+                labels = engine_defaults.ENUM_LABELS.get((prop.get("declared_in"), prop["name"]))
+                if labels:
+                    prop["values"] = {str(k): v for k, v in labels.items()}
                 if prop["name"] in defaults:
                     prop["initial"] = defaults[prop["name"]]
                     prop["engine_default"] = True
@@ -856,6 +887,8 @@ class Core(GeometryCommands, Perception):
             result = self._engine(self.engine.runtime, plugin_command, args)
             if simulates:
                 self._engine_dirty = True
+            if command == "engine_world_time" and isinstance(result, dict):
+                result = {**result, "frozen": bool(params["frozen"])}  # pole "on" wtyczki znaczy "zegar zatrzymany"; to samo mówi frozen
             return result
 
     def set_resolution(self, width, height):

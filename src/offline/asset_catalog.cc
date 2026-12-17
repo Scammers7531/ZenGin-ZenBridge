@@ -551,7 +551,8 @@ json AssetCatalog::info(const std::string& name) const {
 			mh.load(r.get());
 			json names = json::array();
 			for (size_t i = 0; i < mh.nodes.size() && i < 64; ++i) names.push_back(mh.nodes[i].name);
-			out["hierarchy"] = {{"nodes", mh.nodes.size()}, {"node_names", names}};
+			out["hierarchy"] = {{"nodes", mh.nodes.size()}, {"node_names", names},
+			                    {"bbox_min", {mh.bbox.min.x, mh.bbox.min.y, mh.bbox.min.z}}, {"bbox_max", {mh.bbox.max.x, mh.bbox.max.y, mh.bbox.max.z}}};
 		} else if (ext == ".MAN") {
 			zenkit::ModelAnimation an;
 			an.load(r.get());
@@ -566,7 +567,9 @@ json AssetCatalog::info(const std::string& name) const {
 			zenkit::Model m;
 			m.load(r.get());
 			out["model"] = {{"soft_skin_meshes", m.mesh.meshes.size()}, {"attachments", m.mesh.attachments.size()},
-			                {"nodes", m.hierarchy.nodes.size()}};
+			                {"nodes", m.hierarchy.nodes.size()},
+			                {"bbox_min", {m.hierarchy.bbox.min.x, m.hierarchy.bbox.min.y, m.hierarchy.bbox.min.z}},
+			                {"bbox_max", {m.hierarchy.bbox.max.x, m.hierarchy.bbox.max.y, m.hierarchy.bbox.max.z}}};
 		}
 	} catch (std::exception const& ex) {
 		out["parse_error"] = ex.what();

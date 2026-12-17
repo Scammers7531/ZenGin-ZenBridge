@@ -270,7 +270,9 @@ class Perception:
             camera = self.set_camera(position, center)["camera"]
             return {"camera": camera, "azimuth": azimuth, "elevation": elevation, "distance": round(distance, 1),
                     "score": round(score, 4), "target_bounds": {"min": [round(v, 2) for v in lo], "max": [round(v, 2) for v in hi]},
-                    "unobstructed": score > 0, "candidates": tried}
+                    "unobstructed": score > 0.04, "candidates": tried,
+                    "note": "score to ułamek promieni skanu, które trafiły w cel; poniżej 0.04 cel jest zasłonięty (np. koroną drzewa, ścianą) albo za mały w kadrze. "
+                            "Sprawdź kadr: observe albo screenshot, object_visibility dla jednego obiektu."}
 
     # ---------------------------------------------------- modele i ocena miejsca
 

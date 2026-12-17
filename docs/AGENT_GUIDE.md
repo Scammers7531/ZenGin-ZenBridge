@@ -75,6 +75,14 @@ Obraz i dane są spójne: piksel `(0, 0)` to lewy górny róg klatki; `pick` i `
 
 Pierwszy podgląd ok. 45 s, pełne wczytanie ok. 22 s (`sync.mode: full`), zmiana na żywo 0,1–0,4 s (`sync.mode: live`). Po zmianie WayNetu, właściwości albo operacji złożonej podgląd wczytuje się w całości. Jeden świat naraz. Sesja trzyma ok. 200–350 MB; zapisuj i zamykaj (`shutdown`) po pracy.
 
+Dodatkowe uwagi z testów:
+- `asset_mount_game` (wymaga otwartego świata; ścieżka względna liczy się od katalogu programu, a kopię gry podaje `status.game_dir`) nie montuje `_work/Data/Worlds` ani `Meshes`: to katalogi robocze, które ZenBridge nadpisuje przy podglądzie i kompilacji. Zamontowany plik byłby zablokowany i `refresh_preview` kończyłby się błędem `engine_file_busy`.
+- Limit czasu (`timeout`, sekundy) mają `compile_geometry` i `compile_lighting`; duże światy (NEWWORLD) kompilują się w BSP około 40–50 minut na dwurdzeniowym procesorze, więc podaj duży limit.
+- Po każdej kompilacji w `work/session` zostaje plik pośredni `geometry-*.ZEN` (do ok. 75 MB dla NEWWORLD); znikają przy zamknięciu albo otwarciu innego świata.
+- Łóżka w oryginalnych światach mają klasę `oCMobDoor` albo `oCMobInter` z wizualizacją `BEDHIGH_*`; klasa `oCMobBed` istnieje, ale oryginał jej tam nie używa. Przy tworzeniu łóżek sprawdź w oryginale, jak zrobiono podobne.
+- `raycast` zwraca `normal` zwróconą ku promieniowi (teren z góry: w górę); surowa normalna wielokąta jest w `polygon_normal`.
+- Po restarcie programu proces weryfikujący potrafił się przez kilka sekund nie uruchomić (`verifier_unavailable`); `open_world` ponawia więc próbę raz po 3 s, a jeśli błąd wróci, ponów po 5 s.
+
 ## 7. Błędy i odzyskiwanie
 
 `status` mówi o stanie podglądu (`current`, `stale`, `failed`, `engine_down`). `backend_recovered` oznacza, że backend padł i sesja została odtworzona: zmiany sprzed awarii są zachowane, ale polecenie, które ją wywołało, trzeba powtórzyć świadomie. `compile_failed` zostawia świat bez zmian. `unsaved_changes` przy `open_world`: zapisz albo użyj `discard=true`. `engine_down`: `refresh_preview` uruchomi grę ponownie.
