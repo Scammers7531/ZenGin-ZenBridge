@@ -1,0 +1,55 @@
+"""Wypakowuje oryginalne światy Gothica II Noc Kruka z archiwów VDF gry do katalogu (tylko odczyt gry).
+
+Używa backendu offline (asset_mount_game + asset_extract). Zapisuje MANIFEST.txt z sumami SHA-256. Uruchamiany przez Install-ZenBridge.ps1.
+"""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+WORLDS = ("OLDWORLD", "NEWWORLD", "ADDONWORLD")  # z dodatku: Worlds_Addon.vdf ma wyższy priorytet niż Worlds.vdf
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--game", required=True)
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--copy-to", default=None, help="dodatkowy katalog (kopia gry _work/Data/Worlds)")
+    parser.add_argument("--exe", default=None)
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    exe = Path(args.exe) if args.exe else next((root / c for c in ("bin/zenbridge-offline.exe", "build/integration-x64/src/offline/Release/zenbridge-offline.exe") if (root / c).is_file()), None)
+    if not exe:
+        sys.exit("brak zenbridge-offline.exe")
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    requests = [{"command": "asset_mount_game", "params": {"game_dir": str(Path(args.game))}}]
+    requests += [{"command": "asset_extract", "params": {"directory": "extracted", "contains": name, "extension": "ZEN", "max_files": 10}} for name in WORLDS]
+    proc = subprocess.run([str(exe)], input="\n".join(json.dumps(r) for r in requests) + "\n", capture_output=True, text=True, encoding="utf-8", cwd=str(out))
+    replies = [json.loads(line) for line in proc.stdout.splitlines() if line.strip().startswith("{")]
+    if len(replies) != len(requests) or not all(r.get("ok") for r in replies):
+        sys.exit("wypakowanie nie powiodło się: " + json.dumps([r for r in replies if not r.get("ok")])[:400])
+    extracted = out / "extracted"
+    lines = ["# Światy wypakowane z archiwów gry (tylko odczyt gry); sumy SHA-256"]
+    for name in WORLDS:
+        source = extracted / f"{name}.ZEN"
+        if not source.is_file():
+            print(f"uwaga: brak {name}.ZEN w archiwach gry", file=sys.stderr)
+            continue
+        target = out / source.name
+        shutil.move(str(source), str(target))
+        lines.append(f"{hashlib.sha256(target.read_bytes()).hexdigest()}  {target.name}")
+        if args.copy_to:
+            Path(args.copy_to).mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(target, Path(args.copy_to) / target.name)
+        print(f"{target.name}: {target.stat().st_size} B")
+    shutil.rmtree(extracted, ignore_errors=True)
+    (out / "MANIFEST.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

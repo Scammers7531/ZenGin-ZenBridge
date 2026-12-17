@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "app"))
 
 from zenbridge import __main__ as entry  # noqa: E402
-from zenbridge import catalog, geometry, livesync, spatial  # noqa: E402
+from zenbridge import catalog, config, geometry, livesync, spatial  # noqa: E402
 from zenbridge.api import ZENBRIDGE, Dispatcher, Registry  # noqa: E402
 from zenbridge.binding import Binding, EngineVob, parse_dump  # noqa: E402
 from zenbridge.config import Config  # noqa: E402
@@ -1067,6 +1067,35 @@ class PerceptionTools(CoreTestCase):
 
 
 MATERIAL_FOR_PROPERTIES = "OCODWABIGWOODMI"
+
+
+class PortableLayout(unittest.TestCase):
+    """Folder przenośny (Install-ZenBridge.ps1): bin/, game-copy/, work/ obok programu; config z BOM (PowerShell 5.1)."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+
+    def test_defaults_follow_the_portable_layout_when_bin_exists(self):
+        (self.root / "bin").mkdir()
+        (self.root / "bin" / "zenbridge-offline.exe").write_bytes(b"")
+        cfg = config.load(self.root)
+        self.assertEqual(cfg.offline_exe, self.root / "bin" / "zenbridge-offline.exe")
+        self.assertEqual(cfg.plugin_dll, self.root / "bin" / "ZenBridgeNative.dll")
+        self.assertEqual(cfg.game_dir, self.root / "game-copy")
+        self.assertEqual(cfg.work_dir, self.root / "work")
+
+    def test_defaults_follow_the_repository_layout_without_bin(self):
+        cfg = config.load(self.root)
+        self.assertEqual(cfg.game_dir, self.root / "sandbox" / "native-regression" / "game")
+        self.assertEqual(cfg.work_dir, self.root / "sandbox" / "zenbridge")
+
+    def test_local_config_with_a_byte_order_mark_is_read(self):
+        (self.root / "config").mkdir()
+        (self.root / "config" / "local.zenbridge.json").write_bytes(b"\xef\xbb\xbf" + json.dumps({"game_dir": "kopia", "work_dir": "dane"}).encode())
+        cfg = config.load(self.root)
+        self.assertEqual(cfg.game_dir, self.root / "kopia")
+        self.assertEqual(cfg.work_dir, self.root / "dane")
 
 
 class SourceGeometry(unittest.TestCase):
