@@ -523,8 +523,17 @@ class Core(GeometryCommands, Perception):
 
     def rotate_object(self, id, axis, degrees):
         with self._lock:
+            mover = False
+            try:
+                mover = self._read("get_object", id=id).get("type") == "zCMover"
+            except ZbError:
+                pass
             result = self._mutate("rotate_object", id=id, axis=axis, degrees=degrees)
-            return {**result, "revision": self.revision}
+            out = {**result, "revision": self.revision}
+            if mover:
+                out["warnings"] = list(out.get("warnings", [])) + [
+                    "zCMover: obrót obraca też klatki kluczowe (keyframes) wokół pozycji movera; ustaw keyframes (set_property albo mover_key) dopiero po ostatnim obrocie i sprawdź get_object po zapisie"]
+            return out
 
     @staticmethod
     def format_container_items(items):

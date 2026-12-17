@@ -95,6 +95,7 @@ class Perception:
             state = self._preview_state()
             return {"image": {"path": str(path), "width": width, "height": height}, "camera": camera.to_json(),
                     "world_revision": self.revision, "preview_revision": state["revision"], "current": state["current"],
+                    **({} if state["current"] else {"warning": "obraz pochodzi z podglądu starszego niż świat (current=false): wywołaj refresh_preview, żeby zobaczyć ostatnie zmiany"}),
                     "grid": [columns, rows],
                     "share": {"objects": round(sum(e["samples"] for e in objects.values()) / total, 4),
                               "world_geometry": round(world / total, 4), "no_hit": round(sky / total, 4)},

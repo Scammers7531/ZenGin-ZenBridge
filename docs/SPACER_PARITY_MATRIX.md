@@ -62,7 +62,8 @@ Do wersji 1.0 brakuje przede wszystkim zachowania nieznanych klas i pól (3, 25)
 
 | Luka | Stan |
 |---|---|
-| G-01 domyślne wartości nowych obiektów | [test]; zachowanie w grze niesprawdzone |
+| G-01 domyślne wartości nowych obiektów | [test] i [gra]: światła z samymi wartościami domyślnymi oświetlają pokoje (scenariusz „dom”, 32/32); nowy trigger i mover przeżywają zapis, a mover rusza po wyzwoleniu (`scenario_modder`) |
+| G-02 wczytanie klas w silniku | [gra]: 43 z 44 klas tworzonych przez `add_object` wczytuje silnik i widzi je po nazwie (`scenario_modder --only classes`); `oCNpc` poza zakresem (minimalny NPC w ZEN kończy działanie silnika, ROADMAP B6) |
 | G-04 reguły raportu błędów Spacera | `check_spacer_rules`, ok. 40 reguł [test]; bez reguł materiałów i sektorów |
 | G-05 nowy świat od zera | `new_world` [test] |
 | G-06 zapis z nieznanymi klasami | jawna zgoda `allow_class_loss` [test]; zachowanie bajtów nieznanych klas: brak |
@@ -73,4 +74,4 @@ Do wersji 1.0 brakuje przede wszystkim zachowania nieznanych klas i pól (3, 25)
 | G-19 zawartość skrzyni | `container_set_items` [test] |
 | G-03 pola klas (część) | `behavior`, `mode`, `volume_type`, `targets` [test] |
 
-**Nadal otwarte:** G-02 test wczytania klas w grze (potwierdzone w grze tylko 6 z 44 klas), G-07 klasy nieznane ZenKit, G-09 kontrola tekstur i dźwięków, G-10 światło w regionie, G-11 spawn NPC, G-14 czas, deszcz i tryby renderowania, G-15 grupa materiału, G-16 presety silnika, G-18 podgląd PFX, G-20 import 3DS oraz reszta G-03 i G-17.
+**Nadal otwarte:** G-07 klasy nieznane ZenKit, G-09 kontrola tekstur i dźwięków, G-10 światło w regionie, G-11 spawn NPC, G-14 czas, deszcz i tryby renderowania, G-15 grupa materiału, G-16 presety silnika, G-18 podgląd PFX, G-20 import 3DS oraz reszta G-03 i G-17.

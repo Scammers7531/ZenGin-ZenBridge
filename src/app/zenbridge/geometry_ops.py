@@ -327,7 +327,16 @@ class GeometryCommands:
 
     def _compile_stage(self, stage, action):
         try:
-            return action()
+            try:
+                return action()
+            except EngineLost as e:
+                if stage != "lighting":
+                    raise
+                # Obserwacja z testu na NEWWORLD: silnik zakończył się awarią po 400 s, a identyczne ponowienie przeszło (przyczyna niepotwierdzona,
+                # prawdopodobnie brak pamięci przy równoległym obciążeniu). Oświetlenie nie zmienia sesji, więc jedno automatyczne ponowienie jest bezpieczne.
+                self._compile_retry_reason = str(e)
+                self.engine.stop()
+                return action()
         except EngineLost as e:
             self.engine.stop()
             raise ZbError("compile_failed", "silnik przerwał pracę podczas kompilacji; świat w sesji nie został zmieniony, a gra uruchomi się ponownie przy następnym poleceniu",

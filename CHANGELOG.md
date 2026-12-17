@@ -7,6 +7,9 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 ## Niewydane
 
 ### 2026-12-17 — Reguły Spacera i poprawki po teście modderskim
+- Potwierdzone w prawdziwym Gothic II (`scripts/app/scenario_modder.py`, `scenario_geometry.py --only house`): `asset_mount_game` z domyślnymi opcjami nie blokuje już podglądu i kompilacji; nowy `zCTrigger` i `zCMover` zapisują się z weryfikacją i mover rusza po wyzwoleniu; światła z wartościami domyślnymi oświetlają pokoje; silnik wczytuje 43 z 44 klas z `add_object` (poza `oCNpc`).
+- `compile_lighting` po błędzie silnika jest ponawiane raz (w teście na NEWWORLD identyczne ponowienie przechodziło). `observe` ostrzega, gdy obraz jest starszy od świata. `rotate_object` movera ostrzega o obrocie klatek kluczowych.
+- Poprawka audytu P2 (`engine_backend`): slot podglądu aktywny (potwierdzony przez silnik) jest oddzielony od docelowego; nieudane przeniesienie pliku, wczytanie i konfiguracja nie przesuwają go ani nie narażają pliku używanego przez silnik.
 - `check_spacer_rules`: ok. 40 reguł raportu błędów Spacera (nazwy, strefy domyślne, skrzynie i klucze, dźwięki, wyzwalacze, światła, WayNet); reguły zależne od skryptów po `script_load_dir`. Nie obejmuje reguł materiałów ani sektorów BSP. Świat oryginalny też dostaje zgłoszenia (np. OLDWORLD: 23 krytyczne).
 - Nowe: `mover_key`, `container_set_items`, `add_object(at)`, `add_waypoint` z automatyczną nazwą i `connect_nearest`.
 - `asset_mount_game` nie montuje `_work/Data/Worlds` ani `Meshes` (zmapowane pliki blokowały podgląd i kompilację); `add_object` przyjmuje pola bazowe i `bbox`, a bbox nowego obiektu liczy z modelu (także animowanego); `raycast` zwraca `normal` ku promieniowi; `list_classes` podaje etykiety wartości wyliczeniowych.

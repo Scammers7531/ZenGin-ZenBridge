@@ -97,7 +97,7 @@ ZENBRIDGE = {
         "move_object": ("Przesuwa obiekt.",
                         {"id": ID, "position": _req("vec3", "pozycja albo wektor przesunięcia"), "relative": _opt("boolean", "traktuj position jako przesunięcie"),
                          "with_children": _opt("boolean", "przesuń też potomków")}),
-        "rotate_object": ("Obraca obiekt wokół osi świata.", {"id": ID, "axis": _req("vec3", "oś obrotu"), "degrees": _req("number", "kąt w stopniach")}),
+        "rotate_object": ("Obraca obiekt wokół osi świata. Uwaga: obrót movera (zCMover) obraca też jego klatki kluczowe wokół pozycji movera.", {"id": ID, "axis": _req("vec3", "oś obrotu"), "degrees": _req("number", "kąt w stopniach")}),
         "delete_object": ("Usuwa obiekt.", {"id": ID, "recursive": _opt("boolean", "usuń także potomków")}),
         "set_property": ("Ustawia pole obiektu: name, preset_name, visual, show_visual, cd_static, cd_dynamic, vob_static, position, rotation, bbox ({min,max} we współrzędnych świata) albo właściwość klasy (list_properties, list_classes).",
                          {"id": ID, "field": _req("string", "nazwa pola"), "value": _req("any", "nowa wartość")}),

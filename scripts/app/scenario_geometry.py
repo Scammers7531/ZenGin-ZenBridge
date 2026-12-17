@@ -270,7 +270,10 @@ def part_house(run, zb):
 
     def light(name, position, colour, light_range):
         obj = zb.call("add_object", type="zCVobLight", name=name, position=position)["id"]
-        for field, value in (("light_type", 0), ("range", light_range), ("is_static", True), ("color", colour)):
+        # Typ i statyczność pochodzą z wartości domyślnych add_object (potwierdzone w grze: pokoje świecą); ZB_LIGHT_EXPLICIT=1 ustawia je jawnie
+        fields = (("range", light_range), ("color", colour)) if not os.environ.get("ZB_LIGHT_EXPLICIT") else (
+            ("light_type", 0), ("range", light_range), ("is_static", True), ("color", colour))
+        for field, value in fields:
             zb.call("set_property", id=obj, field=field, value=value)
         return obj
 

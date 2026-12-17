@@ -1515,7 +1515,15 @@ std::vector<CommandSpec> build_commands() {
 			    ++checked;
 			    auto name = r["value"].get<std::string>();
 			    auto expect = r["expect"].get<std::string>();
-			    bool ok = expect == "FUNCTION" ? api.scripts_have_function(name) : api.scripts_have_instance_of(name, expect);
+			    bool ok;
+			    if (expect == "FUNCTION") {
+				    ok = api.scripts_have_function(name);
+			    } else if (expect == "FUNCTION_STATE") {
+				    ok = false;
+				    for (const char* suffix : {"_S0", "_S1", "_S2", "_S3", "_S4"}) ok = ok || api.scripts_have_function(name + suffix) || api.scripts_have_symbol(name + suffix);
+			    } else {
+				    ok = api.scripts_have_instance_of(name, expect);
+			    }
 			    if (!ok) {
 				    ++missing_total;
 				    if (missing.size() < limit) missing.push_back(r);

@@ -62,7 +62,8 @@ What separates this from 1.0 is mainly preserving unknown classes and fields (3,
 
 | Gap | State |
 |---|---|
-| G-01 default values of new objects | [test]; behaviour in game not checked |
+| G-01 default values of new objects | [test] and [game]: lights with default values only light rooms (the "house" scenario, 32/32); a new trigger and mover survive a save and the mover moves when fired (`scenario_modder`) |
+| G-02 loading classes in the engine | [game]: the engine loads 43 of the 44 classes created by `add_object` and finds them by name (`scenario_modder --only classes`); `oCNpc` is out of scope (a minimal NPC in ZEN makes the engine exit, ROADMAP B6) |
 | G-04 Spacer error report rules | `check_spacer_rules`, about 40 rules [test]; no material or sector rules |
 | G-05 new world from scratch | `new_world` [test] |
 | G-06 saving with unknown classes | explicit consent `allow_class_loss` [test]; keeping the bytes of unknown classes: missing |
@@ -73,4 +74,4 @@ What separates this from 1.0 is mainly preserving unknown classes and fields (3,
 | G-19 container contents | `container_set_items` [test] |
 | G-03 class fields (part) | `behavior`, `mode`, `volume_type`, `targets` [test] |
 
-**Still open:** G-02 loading classes in game (only 6 of 44 confirmed in game), G-07 classes unknown to ZenKit, G-09 texture and sound checks, G-10 lighting of a region, G-11 NPC spawn, G-14 time, rain and render modes, G-15 material group, G-16 engine presets, G-18 PFX preview, G-20 3DS import, and the rest of G-03 and G-17.
+**Still open:** G-07 classes unknown to ZenKit, G-09 texture and sound checks, G-10 lighting of a region, G-11 NPC spawn, G-14 time, rain and render modes, G-15 material group, G-16 engine presets, G-18 PFX preview, G-20 3DS import, and the rest of G-03 and G-17.

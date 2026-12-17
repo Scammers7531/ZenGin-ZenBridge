@@ -1704,7 +1704,8 @@ json WorldSession::script_references() const {
 	struct Ref { const char* prop; const char* expect; };
 	static const Ref kRefs[] = {{"instance", "C_ITEM"}, {"npc_instance", "C_NPC"}, {"pfx_name", "C_PARTICLEFX"},
 	                            {"start_ai_state", "FUNCTION"}, {"function", "FUNCTION"}, {"condition_function", "FUNCTION"},
-	                            {"on_state_change_function", "FUNCTION"}};
+	                            // Funkcja stanu obiektu interaktywnego to przedrostek: skrypty mają NAZWA_S0 .. NAZWA_S4 (jak w kontroli Spacera).
+	                            {"on_state_change_function", "FUNCTION_STATE"}};
 	json out = json::array();
 	visit([&](const VirtualObject& o, const VirtualObject*, int) {
 		auto id = id_of(&o);
