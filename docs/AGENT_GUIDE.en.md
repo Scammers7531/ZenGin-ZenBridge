@@ -51,6 +51,26 @@ Image and data agree: pixel `(0, 0)` is the top-left corner of the frame; `pick`
 
 **Consistency with scripts.** `script_load_dir`, `check_world_scripts`, `check_world_assets` detect references to non-existent instances, models and textures. Run them before saving.
 
+### Map: task → command
+
+| Task | Commands |
+|---|---|
+| New, empty world | `new_world`, then `geometry_open {"empty": true}`, `geometry_add_box`, `compile_geometry` |
+| Which classes can I create and what fields they have | `list_classes` (no parameters: the list; `{"name": "zCMover"}`: fields and initial values), `list_properties` for an existing object |
+| Find objects | `find_objects` (`category`: lights, sounds, mobs, triggers, movers, zones, particles, items, markers, cameras; `types`; `where` on fields), `find_near`, `find_in_box`, `get_hierarchy` |
+| Add and set an object | `add_object` (new objects get engine default values; `defaults=false` turns that off), `set_property`, `move_object`, `rotate_object`, `place_on_ground` |
+| Many objects at once | `bulk_set_property`, `bulk_move`, `array_objects`, `scatter_objects`, `populate_region`, `group_objects`, `reparent_object`, `rename_object` |
+| Zone, music, sound, fog | `add_object` with class `oCZoneMusic`, `zCZoneZFog`, `zCZoneVobFarPlane`, `zCVobSound`; in-game state: `engine_sound_state` |
+| Door, chest, bed, fire | `add_object` with class `oCMobDoor`, `oCMobContainer`, `oCMobBed`, `oCMobFire`, `oCMobInter`; `dependency_graph`, `engine_mob_state` |
+| Secret passage | `zCTrigger` + `zCMover` (fields `target`, `vob_target`, `keyframes`), test: `engine_trigger_fire`, `engine_mover_state` |
+| WayNet and freepoints | `add_waypoint`, `connect_waypoints`, `suggest_waypoints`, `waynet_analysis`, `waypoint_path`, `freepoint_report` |
+| Lighting | `add_object` with `zCVobLight`, `light_preset_apply`, `compile_lighting` |
+| Geometry | `geometry_*`, `compile_geometry`; materials: `set_material`, `set_polygon_material`, `set_polygon_uv` |
+| Game assets | `asset_mount_game`, `asset_list`, `asset_info`, `preview_model`, `asset_thumbnail`, `asset_extract` |
+| See the world | `refresh_preview`, `set_camera`, `frame_view`, `observe`, `screenshot`, `pick`, `object_visibility` |
+| Check it will work | `validate_world`, `diagnose_world`, `check_world_assets`, `check_world_scripts`, `placement_check`, `raycast`, `engine_hero_walk` |
+| Undo, compare, save | `undo`, `redo`, `history_log`, `compare_with`, `save_world` (`format`: binsafe, binary, ascii; `allow_class_loss`) |
+
 ## 6. Time and resources
 
 First preview about 45 s, full reload about 22 s (`sync.mode: full`), live change 0.1–0.4 s (`sync.mode: live`). After a WayNet change, a property change or a compound operation the preview reloads in full. One world at a time. A session holds about 200–350 MB; save and close (`shutdown`) after the work.

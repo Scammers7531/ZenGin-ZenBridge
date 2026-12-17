@@ -1107,11 +1107,14 @@ MATERIAL_FOR_PROPERTIES = "OCODWABIGWOODMI"
 class EngineDefaults(unittest.TestCase):
     def test_a_new_light_is_on_static_white_and_the_agent_value_wins(self):
         merged, applied = defaults.with_defaults("zCVobLight", {"range": 800, "color": [255, 0, 0, 255]})
-        self.assertTrue(merged["on"] and merged["is_static"])
+        self.assertTrue(merged["is_static"])
+        self.assertNotIn("on", merged)  # ZEN nie zapisuje on dla świateł statycznych
+        dynamic, _ = defaults.with_defaults("zCVobLight", {"is_static": False, "range": 300})
+        self.assertTrue(dynamic["on"] and not dynamic["can_move"])
         self.assertEqual(merged["color"], [255, 0, 0, 255])
         self.assertEqual(merged["range"], 800)
         self.assertNotIn("color", applied)
-        self.assertIn("on", applied)
+        self.assertIn("quality", applied)
 
     def test_a_new_trigger_reacts_and_a_new_mover_is_unlocked(self):
         trigger, _ = defaults.with_defaults("zCTrigger", None)
@@ -1155,6 +1158,26 @@ class FindObjectsFilters(unittest.TestCase):
         from zenbridge.core import Core
         every = [c for classes in Core.CATEGORIES.values() for c in classes]
         self.assertEqual(len(every), len(set(every)))
+
+
+class NewWorld(CoreTestCase):
+    def test_new_world_writes_an_empty_archive_and_opens_it(self):
+        with mock.patch.object(self.core, "open_world", return_value={"objects": 0}) as opened:
+            result = self.core.new_world("MOJA_LOKACJA")
+        path = Path(result["created"])
+        self.assertTrue(path.is_file())
+        self.assertIn("zCWayNet", path.read_text(encoding="ascii"))
+        opened.assert_called_once()
+        with self.assertRaises(ZbError):
+            self.core.new_world("MOJA_LOKACJA")
+        with self.assertRaises(ZbError):
+            self.core.new_world("../zle")
+
+    def test_a_failed_open_leaves_no_file_behind(self):
+        with mock.patch.object(self.core, "open_world", side_effect=ZbError("x", "y")):
+            with self.assertRaises(ZbError):
+                self.core.new_world("NIEUDANY")
+        self.assertFalse((Path(self.core.config.work_dir) / "new_worlds" / "NIEUDANY.ZEN").exists())
 
 
 class PortableLayout(unittest.TestCase):

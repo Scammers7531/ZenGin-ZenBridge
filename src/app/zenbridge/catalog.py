@@ -13,7 +13,7 @@ READ = {
     "find_polygons", "waynet_analysis", "nearest_waypoints", "waypoint_path", "waypoint_reachable", "find_close_waypoints",
     "light_presets", "raycast", "find_overlaps", "placement_check", "model_preview", "diagnose_world",
     "navigation_analysis", "uv_analysis", "geometry_analysis", "find_near", "find_in_box", "surroundings",
-    "find_references", "list_selections", "get_hierarchy",
+    "find_references", "list_selections", "get_hierarchy", "list_classes",
     "asset_stats", "asset_list", "asset_info", "asset_mounts", "asset_duplicates", "asset_compare", "asset_dependencies",
     "asset_resolve",
     "script_list", "script_find", "script_instance", "script_instance_to_daedalus", "check_world_scripts",

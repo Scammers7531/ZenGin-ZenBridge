@@ -39,6 +39,12 @@ Szczegóły polecenia z automatycznie zbudowanym przykładem żądania.
 
 - `name`* (string): Nazwa polecenia
 
+## `list_classes`
+
+Klasy VOb możliwe do utworzenia przez add_object. Bez name: lista klas z liczbą właściwości; z name: właściwości klasy (nazwa, rodzaj, wartość początkowa).
+
+- `name` (string): Nazwa klasy, np. zCMover; bez niej zwracana jest lista wszystkich
+
 ## `backend_info`
 
 Opis backendu i kontraktu: wersja kontraktu, funkcje dostępne i zarezerwowane dla backendu natywnego.

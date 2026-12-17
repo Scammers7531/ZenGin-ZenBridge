@@ -14,7 +14,7 @@ Agent otwiera świat, rozgląda się po nim, przestawia obiekty, sprawdza efekt 
 
 | | |
 |---|---|
-| **Jednolite API** | 176 poleceń za jednym interfejsem (stdio albo HTTP na `127.0.0.1`). Agent odkrywa je sam poleceniem `describe`. |
+| **Jednolite API** | 179 poleceń za jednym interfejsem (stdio albo HTTP na `127.0.0.1`). Agent odkrywa je sam poleceniem `describe`. |
 | **Edycja świata** | VOby (dodawanie, usuwanie, przesuwanie, obracanie, właściwości, hierarchia, prefaby, operacje masowe) i WayNet (punkty, połączenia, analiza, ścieżki). |
 | **Geometria poziomu** | Edycja ścian, materiałów, portali i sektorów; siatkę, BSP i oświetlenie kompiluje oryginalny silnik. |
 | **Podgląd 3D** | Renderuje oryginalny silnik Gothic II, nie przybliżenie. Zrzuty PNG z informacją, której rewizji świata dotyczą. |
@@ -199,7 +199,7 @@ Celem jest wersja 1.0 o możliwościach Spacera II, obsługiwana programowo ([GO
 ## Jak to jest zbudowane
 
 - `src/app/` — program ZenBridge: jednolite API, sesja, podgląd, percepcja (Python, tylko biblioteka standardowa);
-- `src/offline/` — backend `zenbridge-offline`: odczyt, edycja i zapis plików ZEN (130 poleceń niskiego poziomu), C++20 i [ZenKit](https://github.com/GothicKit/ZenKit);
+- `src/offline/` — backend `zenbridge-offline`: odczyt, edycja i zapis plików ZEN (131 poleceń niskiego poziomu), C++20 i [ZenKit](https://github.com/GothicKit/ZenKit);
 - `src/native/` — wtyczka do oryginalnego silnika (C++, Union API).
 
 Agent rozmawia tylko z programem; pozostałych dwóch składników nie musi znać.

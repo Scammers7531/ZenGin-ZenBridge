@@ -1435,6 +1435,46 @@ TEST_CASE("specialised VOb properties can be set and survive a verified save") {
 	CHECK(saved.contains("verification"));
 }
 
+TEST_CASE("trigger flag properties are stored in the raw ZEN bytes and survive a verified save") {
+	// ZEN zapisuje flagi wyzwalacza jako bajty flags/filterFlags; samo pole logiczne znikałoby przy zapisie.
+	auto s = WorldSession::open("t", make_fixture("trigger_flags.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	s->begin_edit();
+	auto trigger = s->add_object("zCTrigger", "TF", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt,
+	                             json {{"start_enabled", true}, {"send_untrigger", true}, {"react_to_on_trigger", true}, {"react_to_on_touch", true},
+	                                   {"react_to_on_damage", true}, {"respond_to_object", true}, {"respond_to_pc", true}, {"respond_to_npc", true},
+	                                   {"target", "ANY"}});
+	s->set_property(trigger["id"], "react_to_on_touch", json(false)); // zmiana na zero też musi zostać w bajcie
+	s->commit_edit();
+	auto out = temp_dir() / "trigger_flags_out.zen";
+	fs::remove(out);
+	try {
+		s->save_experimental(out); // weryfikacja odcisków w procesie potomnym zgłosiłaby różnicę
+	} catch (OfflineError const& e) {
+		FAIL(e.details().dump());
+	}
+	zenkit::World loaded;
+	auto rd = zenkit::Read::from(out);
+	loaded.load(rd.get());
+	zenkit::VTrigger* found = nullptr;
+	std::function<void(std::vector<std::shared_ptr<zenkit::VirtualObject>> const&)> walk = [&](auto const& list) {
+		for (auto const& o : list) {
+			if (auto* t = dynamic_cast<zenkit::VTrigger*>(o.get()); t && t->vob_name == "TF") found = t;
+			walk(o->children);
+		}
+	};
+	walk(loaded.world_vobs);
+	REQUIRE(found != nullptr);
+	CHECK(found->start_enabled);
+	CHECK(found->send_untrigger);
+	CHECK(found->react_to_on_trigger);
+	CHECK_FALSE(found->react_to_on_touch);
+	CHECK(found->react_to_on_damage);
+	CHECK(found->respond_to_object);
+	CHECK(found->respond_to_pc);
+	CHECK(found->respond_to_npc);
+}
+
 namespace {
 std::unique_ptr<zenkit::World> make_net_world() {
 	auto w = std::make_unique<zenkit::World>();

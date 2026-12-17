@@ -2,6 +2,8 @@
 #include "offline/model_import.hh"
 
 #include "offline/errors.hh"
+#include "offline/vob_types.hh"
+#include "offline/class_properties.hh"
 #include "offline/process.hh"
 
 #include <chrono>
@@ -173,6 +175,40 @@ std::vector<CommandSpec> build_commands() {
 			    return spec;
 		    }
 		    throw OfflineError("unknown_command", "nieznane polecenie", {{"command", p.str("name")}});
+	    });
+
+	add("list_classes", "Klasy VOb możliwe do utworzenia przez add_object. Bez name: lista klas z liczbą właściwości; z name: właściwości klasy (nazwa, rodzaj, wartość początkowa).",
+	    {opt("name", S, "Nazwa klasy, np. zCMover; bez niej zwracana jest lista wszystkich")}, false, false, [](CommandApi&, const Params& p) {
+		    auto describe = [](zenkit::VirtualObjectType type, bool with_properties) {
+			    auto obj = create_vob(type);
+			    json entry = {{"name", std::string(vob_type_name(type))}};
+			    json props = json::array();
+			    if (obj) {
+				    for (auto const* cp : class_properties_for(*obj)) {
+					    json item = {{"name", cp->name}, {"kind", prop_kind_name(cp->kind)}, {"declared_in", cp->owner_class}};
+					    try {
+						    item["initial"] = cp->get(*obj);
+					    } catch (std::exception const&) {
+					    }
+					    props.push_back(std::move(item));
+				    }
+			    }
+			    entry["property_count"] = props.size();
+			    if (with_properties) entry["properties"] = std::move(props);
+			    return entry;
+		    };
+		    if (p.has("name")) {
+			    auto type = vob_type_from_name(p.str("name"));
+			    if (!type) throw OfflineError("invalid_params", "nieznany typ VOb", {{"type", p.str("name")}});
+			    if (!vob_type_is_creatable(*type)) throw OfflineError("unsupported_type", "tego typu nie można jeszcze utworzyć w interfejsie", {{"type", p.str("name")}});
+			    return describe(*type, true);
+		    }
+		    json classes = json::array();
+		    for (int i = 0; i <= 43; ++i) {
+			    auto type = static_cast<zenkit::VirtualObjectType>(i);
+			    if (vob_type_is_creatable(type)) classes.push_back(describe(type, false));
+		    }
+		    return json {{"classes", classes}, {"count", classes.size()}};
 	    });
 
 	add("backend_info", "Opis backendu i kontraktu: wersja kontraktu, funkcje dostępne i zarezerwowane dla backendu natywnego.", {},

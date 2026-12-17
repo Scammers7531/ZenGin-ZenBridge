@@ -196,6 +196,26 @@ class Core(GeometryCommands, Perception):
 
     # ------------------------------------------------------- świat i historia
 
+    EMPTY_WORLD = ("ZenGin Archive\nver 1\nzCArchiverGeneric\nASCII\nsaveGame 0\ndate 1.1.2000 0:00:00\nuser ZenBridge\nEND\nobjects 2        \nEND\n\n"
+                   "[% oCWorld:zCWorld 64513 0]\n\t[VobTree % 0 0]\n\t\tchilds0=int:0\n\t[]\n\t[WayNet % 0 0]\n\t\t[% zCWayNet 0 1]\n"
+                   "\t\t\twaynetVersion=int:1\n\t\t\tnumWaypoints=int:0\n\t\t\tnumWays=int:0\n\t\t[]\n\t[]\n\t[EndMarker % 0 0]\n\t[]\n[]\n")
+
+    def new_world(self, name, discard=False):
+        """Pusty świat bez siatki i obiektów (jak nowy świat w Spacerze). Dalej: geometry_open {"empty": true}, geometry_*, compile_geometry."""
+        if not _NAME_RE.match(name or ""):
+            raise ZbError("invalid_name", "nazwa świata: litery, cyfry, _ i -, bez rozszerzenia i ścieżki", {"name": name})
+        directory = Path(self.config.work_dir) / "new_worlds"
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / f"{name}.ZEN"
+        if path.exists():
+            raise ZbError("output_exists", "świat o tej nazwie już istnieje; wybierz inną nazwę albo otwórz go open_world", {"path": str(path)})
+        path.write_text(self.EMPTY_WORLD, encoding="ascii", newline="\n")
+        try:
+            return {**self.open_world(str(path), discard=discard), "created": str(path)}
+        except ZbError:
+            path.unlink(missing_ok=True)
+            raise
+
     def open_world(self, path, discard=False):
         with self._lock:
             if self._session is not None and self.revision != self._saved_revision and not discard:
@@ -725,6 +745,8 @@ class Core(GeometryCommands, Perception):
                     if params.get(key) is not None:
                         params[key] = str(self._export_path(params[key]))
                 return self._read(command, **params)
+            if command == "list_classes":
+                return self._list_classes(params)
             if command in catalog.READ or (command == "suggest_waypoints" and not params.get("apply")):
                 return self._read(command, **params)
             if command in catalog.STATE:
@@ -739,6 +761,18 @@ class Core(GeometryCommands, Perception):
             self._log.append((command, params))
             self._advance(livesync.touched_by(command, params, result))
             return {**result, "revision": self.revision, "changed": True}
+
+    def _list_classes(self, params):
+        """list_classes backendu z wartościami początkowymi, jakie nada add_object (domyślne wartości silnika zamiast zer)."""
+        result = self._read("list_classes", **params)
+        name = result.get("name")
+        if name:
+            defaults, _ = engine_defaults.with_defaults(name, {})
+            for prop in result["properties"]:
+                if prop["name"] in defaults:
+                    prop["initial"] = defaults[prop["name"]]
+                    prop["engine_default"] = True
+        return result
 
     def _change_count(self):
         return len(self._read("changes")["changes"])

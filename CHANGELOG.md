@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-17 — Domyślne wartości silnika, nowe polecenia, flagi wyzwalaczy
+- `add_object` nadaje nowym obiektom domyślne wartości silnika (światło statyczne białe, wyzwalacz reaguje i odpowiada na wszystkich, dźwięk 100/1200, mover odblokowany, strefy muzyki i dalekiej płaszczyzny) oraz ostrzega o martwych obiektach (zasięg światła 0, brak nazwy dźwięku, efektu albo celu wyzwalacza). Wyłączane parametrem `defaults=false`.
+- Nowe polecenia: `new_world` (pusty świat), `list_classes` (klasy możliwe do utworzenia i ich pola z wartościami początkowymi). `find_objects` przyjmuje `category`, `types` i `where` (warunki na polach). `save_world` przyjmuje `format` (binsafe, binary, ascii) i `allow_class_loss`.
+- Poprawka: flagi wyzwalacza (`start_enabled`, `react_to_*`, `respond_to_*`, `send_untrigger`) są zapisywane w surowych bajtach ZEN; wcześniej ustawienie ich na `true` znikało przy zapisie i weryfikacja zapisu zgłaszała różnicę. Test regresji w `offline_tests`.
+- Poprawka: podgląd w silniku używa czterech plików na przemian zamiast dwóch i pomija zajęty plik (uwaga testera: `engine_file_busy` po wczytaniu dużego świata, potem innego).
+- Mapa „zadanie → polecenie” w `AGENT_GUIDE`.
+
 ### 2026-12-17 — GUI i dziennik zmian
 - `history_log`: wspólny dziennik zmian sesji (kto: `gui`, `stdio`, `api`; polecenie, rewizja, błąd). Serwer HTTP oznacza klienta nagłówkiem `X-ZenBridge-Client`. GUI ma panele **Zmiany** (na żywo także zmiany agenta, z odświeżeniem zaznaczenia i drzewa), **Zasoby** (wyszukiwanie w archiwach gry, `asset_info`, podgląd modelu w silniku, wpisanie modelu do „Nowy obiekt”) i **Geometria** (warsztat, kompilacja, oświetlenie), a właściwości zaznaczonego obiektu są edytowalne (`list_properties`, `set_property`). `/view.png?name=` serwuje zrzut o podanej nazwie z katalogu `screens`. Testy: dziennik, zgodność poleceń GUI z katalogiem.
 - Przenośne środowisko w jednym folderze: `scripts/package-portable-app.py`, `Install-ZenBridge.ps1` (kopia gry, Union, wtyczka, światy z archiwów, konfiguracja), dokumentacja `USER_GUIDE` i `AGENT_GUIDE` (PL/EN).

@@ -19,7 +19,8 @@ from .spatial import Camera
 from .offline_backend import zenbridge_client
 
 # Dwie nazwy używane na zmianę: silnik potrafi trzymać otwarty plik wczytanego świata, więc nowy nigdy go nie nadpisuje.
-LIVE_WORLDS = ("ZB_LIVE.ZEN", "ZB_LIVE2.ZEN")
+# Cztery sloty: silnik potrafi jeszcze trzymać plik świata sprzed dwóch wczytań (duży świat), więc kolejny podgląd idzie do wolnego slotu.
+LIVE_WORLDS = ("ZB_LIVE.ZEN", "ZB_LIVE2.ZEN", "ZB_LIVE3.ZEN", "ZB_LIVE4.ZEN")
 _SHOT_NAME = "zenbridge-app.tga"
 # Pliki wymiany z kompilatorem silnika w kopii testowej; powstają na czas jednej kompilacji.
 _COMPILE_MESH = "ZB_COMPILE.3DS"
@@ -269,28 +270,38 @@ class EngineBackend:
         self.start()
         folder = self.game_dir / "_work" / "Data" / "Worlds"
         folder.mkdir(parents=True, exist_ok=True)
-        if self._world_loaded:
-            self._slot = 1 - self._slot
-        name = LIVE_WORLDS[self._slot]
-        target = folder / name
-        for attempt in range(20):
-            try:
-                self._remove(target)
+        current = self._slot if self._world_loaded else None  # tego pliku silnik na pewno używa
+        order = [(self._slot + 1 + i) % len(LIVE_WORLDS) for i in range(len(LIVE_WORLDS))] if current is not None else list(range(len(LIVE_WORLDS)))
+        target = None
+        for index in order:
+            if index == current:
+                continue
+            candidate = folder / LIVE_WORLDS[index]
+            for attempt in range(6):  # ok. 2,5 s na slot; zajęty slot pomijamy zamiast czekać w nieskończoność
+                try:
+                    self._remove(candidate)
+                    target = candidate
+                    break
+                except PermissionError:
+                    time.sleep(0.5)
+            if target is not None:
+                self._slot = index
                 break
-            except PermissionError:
-                if attempt == 19:
-                    raise ZbError("engine_file_busy", "plik podglądu jest trzymany przez inny proces", {"path": str(target)})
-                time.sleep(0.5)
+        if target is None:
+            raise ZbError("engine_file_busy", "wszystkie pliki podglądu są zajęte przez inny proces", {"folder": str(folder)})
+        name = target.name
         shutil.move(str(zen_path), str(target))
         first = not self._world_loaded
         result = self._call("open", name=name)
         loaded = str(result.get("loaded_world", "")).upper()
         if loaded != name[:-4]:
             raise ZbError("engine_open_failed", "silnik nie wczytał świata podglądu", {"loaded_world": loaded})
-        try:  # poprzedni plik nie jest już potrzebny; jeśli gra go jeszcze trzyma, zniknie przy następnej okazji
-            self._remove(folder / LIVE_WORLDS[1 - self._slot])
-        except PermissionError:
-            pass
+        for other in LIVE_WORLDS:  # poprzednie pliki nie są już potrzebne; jeśli gra któryś trzyma, zniknie przy następnej okazji
+            if other != name:
+                try:
+                    self._remove(folder / other)
+                except PermissionError:
+                    pass
         if first:
             self._call("suppress_menu", mode="on")
             self._call("screen_clear")

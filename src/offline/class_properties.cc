@@ -139,6 +139,27 @@ ClassProperty mover_keyframes() {
 	return p;
 }
 
+// ZEN zapisuje flagi wyzwalacza jako surowe bajty `flags` i `filterFlags` (Trigger.cc), a nie z pól logicznych. Ustawienie samego pola
+// logicznego znikałoby przy zapisie (weryfikacja zgłaszała różnicę), więc setter aktualizuje też bit w bajcie.
+ClassProperty make_trigger_flag(const char* name, bool zenkit::VTrigger::*member, std::uint8_t zenkit::VTrigger::*raw, int bit) {
+	ClassProperty p;
+	p.name = name;
+	p.owner_class = "VTrigger";
+	p.kind = PropKind::Bool;
+	p.applies = [](const VirtualObject& o) { return dynamic_cast<const zenkit::VTrigger*>(&o) != nullptr; };
+	p.get = [member](const VirtualObject& o) { return json(static_cast<const zenkit::VTrigger&>(o).*member); };
+	std::string n = name;
+	p.set = [member, raw, bit, n](VirtualObject& o, const json& v) {
+		if (!v.is_boolean()) bad(n, "boolean");
+		auto& t = static_cast<zenkit::VTrigger&>(o);
+		const bool on = v.get<bool>();
+		t.*member = on;
+		const auto mask = static_cast<std::uint8_t>(1u << bit);
+		t.*raw = on ? static_cast<std::uint8_t>(t.*raw | mask) : static_cast<std::uint8_t>(t.*raw & ~mask);
+	};
+	return p;
+}
+
 template <class T, class E, class C, class M>
 ClassProperty make_enum(const char* owner, const char* name, M C::*member, std::uint32_t max_value) {
 	ClassProperty p;
@@ -476,14 +497,14 @@ const std::vector<ClassProperty>& registry() {
 	    ZB_P(VCodeMaster, untriggered_cancels),
 
 	    ZB_P(VTrigger, target),
-	    ZB_P(VTrigger, start_enabled),
-	    ZB_P(VTrigger, send_untrigger),
-	    ZB_P(VTrigger, react_to_on_trigger),
-	    ZB_P(VTrigger, react_to_on_touch),
-	    ZB_P(VTrigger, react_to_on_damage),
-	    ZB_P(VTrigger, respond_to_object),
-	    ZB_P(VTrigger, respond_to_pc),
-	    ZB_P(VTrigger, respond_to_npc),
+	    make_trigger_flag("start_enabled", &zenkit::VTrigger::start_enabled, &zenkit::VTrigger::flags, 0),
+	    make_trigger_flag("send_untrigger", &zenkit::VTrigger::send_untrigger, &zenkit::VTrigger::flags, 2),
+	    make_trigger_flag("react_to_on_trigger", &zenkit::VTrigger::react_to_on_trigger, &zenkit::VTrigger::filter_flags, 0),
+	    make_trigger_flag("react_to_on_touch", &zenkit::VTrigger::react_to_on_touch, &zenkit::VTrigger::filter_flags, 1),
+	    make_trigger_flag("react_to_on_damage", &zenkit::VTrigger::react_to_on_damage, &zenkit::VTrigger::filter_flags, 2),
+	    make_trigger_flag("respond_to_object", &zenkit::VTrigger::respond_to_object, &zenkit::VTrigger::filter_flags, 3),
+	    make_trigger_flag("respond_to_pc", &zenkit::VTrigger::respond_to_pc, &zenkit::VTrigger::filter_flags, 4),
+	    make_trigger_flag("respond_to_npc", &zenkit::VTrigger::respond_to_npc, &zenkit::VTrigger::filter_flags, 5),
 	    ZB_P(VTrigger, vob_target),
 	    ZB_P(VTrigger, max_activation_count),
 	    ZB_P(VTrigger, retrigger_delay_sec),

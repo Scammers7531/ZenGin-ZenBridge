@@ -10,7 +10,9 @@ _TRIGGER = {"react_to_on_trigger": True, "react_to_on_touch": True, "react_to_on
             "respond_to_npc": True, "start_enabled": True, "max_activation_count": -1, "send_untrigger": True}
 
 ENGINE_DEFAULTS = {
-    "zCVobLight": {"on": True, "is_static": True, "light_type": 0, "quality": 0, "color": [255, 255, 255, 255], "can_move": False},
+    # on i can_move ZEN zapisuje tylko dla świateł dynamicznych (ZenKit Light.cc), więc dla statycznego (domyślnego) nie ustawiamy ich:
+    # wartość spoza pliku nie przeszłaby weryfikacji zapisu. Dla is_static=false patrz with_defaults.
+    "zCVobLight": {"is_static": True, "light_type": 0, "quality": 0, "color": [255, 255, 255, 255]},
     "zCVobSound": {"volume": 100.0, "radius": 1200.0, "initially_playing": True, "random_delay": 5.0, "random_delay_var": 2.0, "obstruction": False},
     "zCVobSoundDaytime": {"volume": 100.0, "radius": 1200.0, "initially_playing": True, "random_delay": 5.0, "random_delay_var": 2.0, "obstruction": False},
     "zCTrigger": dict(_TRIGGER),
@@ -31,6 +33,8 @@ def with_defaults(vob_type, properties):
     defaults = ENGINE_DEFAULTS.get(vob_type)
     merged = dict(properties or {})
     applied = []
+    if vob_type == "zCVobLight" and merged.get("is_static") is False:
+        defaults = {**(defaults or {}), "is_static": False, "on": True, "can_move": False}  # światło dynamiczne: włączone, nieruchome
     if defaults:
         for key, value in defaults.items():
             if key not in merged:

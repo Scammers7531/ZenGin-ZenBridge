@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-17 — Engine defaults, new commands, trigger flags
+- `add_object` gives new objects the engine's default values (white static light, trigger that reacts to and answers everything, sound 100/1200, unlocked mover, music and far-plane zones) and warns about dead objects (light range 0, no sound name, effect or trigger target). Turn off with `defaults=false`.
+- New commands: `new_world` (empty world), `list_classes` (classes that can be created and their fields with initial values). `find_objects` accepts `category`, `types` and `where` (conditions on fields). `save_world` accepts `format` (binsafe, binary, ascii) and `allow_class_loss`.
+- Fix: trigger flags (`start_enabled`, `react_to_*`, `respond_to_*`, `send_untrigger`) are written into the raw ZEN bytes; before, setting them to `true` disappeared on save and save verification reported a difference. Regression test in `offline_tests`.
+- Fix: the engine preview uses four files in turn instead of two and skips a busy one (tester report: `engine_file_busy` after loading a large world, then another).
+- A "task → command" map in `AGENT_GUIDE`.
+
 ### 2026-12-17 — GUI and change journal
 - `history_log`: a shared session change journal (who: `gui`, `stdio`, `api`; command, revision, error). The HTTP server tags the client with the `X-ZenBridge-Client` header. The GUI gains the panels **Changes** (live, including the agent's changes, refreshing the selection and tree), **Resources** (search in the game archives, `asset_info`, model preview in the engine, putting a model into "New object") and **Geometry** (workspace, compilation, lighting), and the selected object's properties are editable (`list_properties`, `set_property`). `/view.png?name=` serves a screenshot of the given name from the `screens` folder. Tests: the journal, GUI command compatibility with the catalogue.
 - Portable one-folder environment: `scripts/package-portable-app.py`, `Install-ZenBridge.ps1` (game copy, Union, plugin, worlds from the archives, configuration), `USER_GUIDE` and `AGENT_GUIDE` documentation (PL/EN).

@@ -51,6 +51,26 @@ Obraz i dane są spójne: piksel `(0, 0)` to lewy górny róg klatki; `pick` i `
 
 **Spójność ze skryptami.** `script_load_dir`, `check_world_scripts`, `check_world_assets` wykrywają odwołania do nieistniejących instancji, modeli i tekstur. Uruchom je przed zapisem.
 
+### Mapa: zadanie → polecenie
+
+| Zadanie | Polecenia |
+|---|---|
+| Nowy, pusty świat | `new_world`, potem `geometry_open {"empty": true}`, `geometry_add_box`, `compile_geometry` |
+| Jakie klasy mogę utworzyć i jakie mają pola | `list_classes` (bez parametrów: lista; `{"name": "zCMover"}`: pola i wartości początkowe), `list_properties` dla istniejącego obiektu |
+| Znaleźć obiekty | `find_objects` (`category`: lights, sounds, mobs, triggers, movers, zones, particles, items, markers, cameras; `types`; `where` na polach), `find_near`, `find_in_box`, `get_hierarchy` |
+| Dodać i ustawić obiekt | `add_object` (nowe obiekty dostają domyślne wartości silnika; `defaults=false` je wyłącza), `set_property`, `move_object`, `rotate_object`, `place_on_ground` |
+| Wiele obiektów naraz | `bulk_set_property`, `bulk_move`, `array_objects`, `scatter_objects`, `populate_region`, `group_objects`, `reparent_object`, `rename_object` |
+| Strefa, muzyka, dźwięk, mgła | `add_object` z klasą `oCZoneMusic`, `zCZoneZFog`, `zCZoneVobFarPlane`, `zCVobSound`; stan w grze: `engine_sound_state` |
+| Drzwi, skrzynia, łóżko, ognisko | `add_object` z klasą `oCMobDoor`, `oCMobContainer`, `oCMobBed`, `oCMobFire`, `oCMobInter`; `dependency_graph`, `engine_mob_state` |
+| Sekretne przejście | `zCTrigger` + `zCMover` (pola `target`, `vob_target`, `keyframes`), test: `engine_trigger_fire`, `engine_mover_state` |
+| WayNet i freepointy | `add_waypoint`, `connect_waypoints`, `suggest_waypoints`, `waynet_analysis`, `waypoint_path`, `freepoint_report` |
+| Światło | `add_object` z `zCVobLight`, `light_preset_apply`, `compile_lighting` |
+| Geometria | `geometry_*`, `compile_geometry`; materiały: `set_material`, `set_polygon_material`, `set_polygon_uv` |
+| Zasoby gry | `asset_mount_game`, `asset_list`, `asset_info`, `preview_model`, `asset_thumbnail`, `asset_extract` |
+| Zobaczyć świat | `refresh_preview`, `set_camera`, `frame_view`, `observe`, `screenshot`, `pick`, `object_visibility` |
+| Sprawdzić, czy się uda | `validate_world`, `diagnose_world`, `check_world_assets`, `check_world_scripts`, `placement_check`, `raycast`, `engine_hero_walk` |
+| Cofnąć, porównać, zapisać | `undo`, `redo`, `history_log`, `compare_with`, `save_world` (`format`: binsafe, binary, ascii; `allow_class_loss`) |
+
 ## 6. Czas i zasoby
 
 Pierwszy podgląd ok. 45 s, pełne wczytanie ok. 22 s (`sync.mode: full`), zmiana na żywo 0,1–0,4 s (`sync.mode: live`). Po zmianie WayNetu, właściwości albo operacji złożonej podgląd wczytuje się w całości. Jeden świat naraz. Sesja trzyma ok. 200–350 MB; zapisuj i zamykaj (`shutdown`) po pracy.

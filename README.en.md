@@ -14,7 +14,7 @@ An agent opens a world, looks around it, rearranges objects, checks the result i
 
 | | |
 |---|---|
-| **One API** | 176 commands behind a single interface (stdio, or HTTP on `127.0.0.1`). An agent discovers them itself with `describe`. |
+| **One API** | 179 commands behind a single interface (stdio, or HTTP on `127.0.0.1`). An agent discovers them itself with `describe`. |
 | **World editing** | VObs (add, remove, move, rotate, properties, hierarchy, prefabs, bulk operations) and the WayNet (points, connections, analysis, paths). |
 | **Level geometry** | Editing faces, materials, portals and sectors; the mesh, BSP and lighting are compiled by the original engine. |
 | **3D preview** | Rendered by the original Gothic II engine, not an approximation. PNG screenshots that state which world revision they show. |
@@ -199,7 +199,7 @@ The goal is a 1.0 with the capabilities of Spacer II, driven programmatically ([
 ## How it is built
 
 - `src/app/` — the ZenBridge program: unified API, session, preview, perception (Python, standard library only);
-- `src/offline/` — the `zenbridge-offline` backend: reading, editing and saving ZEN files (C++20, [ZenKit](https://github.com/GothicKit/ZenKit); 130 low-level commands, of which the program exposes the relevant ones in its API);
+- `src/offline/` — the `zenbridge-offline` backend: reading, editing and saving ZEN files (C++20, [ZenKit](https://github.com/GothicKit/ZenKit); 131 low-level commands, of which the program exposes the relevant ones in its API);
 - `src/native/` — the plugin for the original engine (C++, Union API).
 
 An agent only talks to the program; it does not need to know the other two components.

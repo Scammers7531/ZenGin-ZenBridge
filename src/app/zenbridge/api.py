@@ -53,6 +53,8 @@ ZENBRIDGE = {
         "status": ("Stan programu: otwarty świat, rewizja, aktualność podglądu, backendy.", {}),
         "open_world": ("Otwiera kopię roboczą świata ZEN. Plik źródłowy nie jest zmieniany.",
                        {"path": _req("string", "ścieżka do pliku .ZEN"), "discard": _opt("boolean", "porzuć niezapisane zmiany otwartego świata")}),
+        "new_world": ("Tworzy pusty świat (bez siatki i obiektów) i otwiera go. Dalej: geometry_open z empty=true, geometry_*, compile_geometry, save_world.",
+                      {"name": _req("string", "nazwa świata (litery, cyfry, _ i -)"), "discard": _opt("boolean", "porzuć niezapisane zmiany otwartego świata")}),
         "close_world": ("Zamyka otwarty świat.", {"discard": _opt("boolean", "porzuć niezapisane zmiany")}),
         "save_world": ("Zapisuje świat do nowego pliku z weryfikacją i kopią zapasową. Zeruje historię cofania.",
                        {"name": _req("string", "nazwa zapisu bez rozszerzenia; plik powstaje w katalogu saves"),
