@@ -7,6 +7,7 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 ## Niewydane
 
 ### 2026-12-17 — Reguły Spacera i poprawki po teście modderskim
+- `check_world_textures`: czy tekstury materiałów świata (i detali) istnieją w zamontowanych zasobach; OLDWORLD: 287 tekstur, 0 brakujących.
 - Potwierdzone w prawdziwym Gothic II (`scripts/app/scenario_modder.py`, `scenario_geometry.py --only house`): `asset_mount_game` z domyślnymi opcjami nie blokuje już podglądu i kompilacji; nowy `zCTrigger` i `zCMover` zapisują się z weryfikacją i mover rusza po wyzwoleniu; światła z wartościami domyślnymi oświetlają pokoje; silnik wczytuje 43 z 44 klas z `add_object` (poza `oCNpc`).
 - `compile_lighting` po błędzie silnika jest ponawiane raz (w teście na NEWWORLD identyczne ponowienie przechodziło). `observe` ostrzega, gdy obraz jest starszy od świata. `rotate_object` movera ostrzega o obrocie klatek kluczowych.
 - Poprawka audytu P2 (`engine_backend`): slot podglądu aktywny (potwierdzony przez silnik) jest oddzielony od docelowego; nieudane przeniesienie pliku, wczytanie i konfiguracja nie przesuwają go ani nie narażają pliku używanego przez silnik.

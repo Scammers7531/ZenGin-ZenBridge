@@ -7,6 +7,7 @@ No release has been published yet.
 ## Unreleased — preparation stage
 
 ### 2026-12-17 — Spacer rules and fixes after the modder test
+- `check_world_textures`: whether the textures (and details) of the world's materials exist in the mounted assets; OLDWORLD: 287 textures, 0 missing.
 - Confirmed in real Gothic II (`scripts/app/scenario_modder.py`, `scenario_geometry.py --only house`): `asset_mount_game` with default options no longer blocks the preview and compile; a new `zCTrigger` and `zCMover` save with verification and the mover moves when fired; lights with default values light rooms; the engine loads 43 of the 44 classes from `add_object` (except `oCNpc`).
 - `compile_lighting` is retried once after an engine failure (an identical retry passed in the NEWWORLD test). `observe` warns when the image is older than the world. `rotate_object` on a mover warns that keyframes rotate too.
 - Audit P2 fix (`engine_backend`): the active preview slot (confirmed by the engine) is separate from the target slot; a failed file move, load or configuration neither shifts it nor endangers the file the engine uses.

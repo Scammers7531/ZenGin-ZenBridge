@@ -596,6 +596,33 @@ class Core(GeometryCommands, Perception):
             self._mutate("set_property", id=id, field="keyframes", value=keys)
             return {"id": id, "keyframes": keys, "count": len(keys), "revision": self.revision}
 
+    def check_world_textures(self, limit=100):
+        """Czy tekstury materiałów skompilowanej siatki świata (i detale) istnieją w zamontowanym katalogu zasobów (-C.TEX)."""
+        with self._lock:
+            self._require_world()
+            known, offset = set(), 0
+            while True:
+                page = self._read("asset_list", extension="TEX", limit=1000, offset=offset)
+                known.update(e["name"].upper() for e in page["entries"])
+                if not page.get("has_more") or not page["entries"]:
+                    break
+                offset += len(page["entries"])
+            if not known:
+                raise ZbError("assets_not_mounted", "katalog zasobów jest pusty; najpierw asset_mount_game (game_dir = katalog gry albo kopii testowej)")
+            used = {}
+            for material in self._read("list_materials")["items"]:
+                for field in ("texture", "detail_object"):
+                    texture = (material.get(field) or "").strip()
+                    if texture:
+                        used.setdefault(texture.upper(), []).append(material["name"])
+            missing = []
+            for texture, materials in sorted(used.items()):
+                stem = texture.rsplit(".", 1)[0]
+                if stem + "-C.TEX" not in known and stem + ".TEX" not in known:
+                    missing.append({"texture": texture, "materials": sorted(set(materials))[:5], "materials_count": len(set(materials))})
+            return {"textures": len(used), "missing": missing[:max(1, int(limit))], "missing_count": len(missing),
+                    "note": "sprawdzane tylko wśród zamontowanych archiwów i luźnych plików; tekstura dodana jako własny plik TGA/TEX musi być zamontowana (asset_mount)"}
+
     def container_set_items(self, id, items):
         """Ustawia zawartość skrzyni (oCMobContainer): lista {instance, count}. Pusta lista czyści skrzynię."""
         with self._lock:

@@ -1313,6 +1313,44 @@ class ContainerItems(unittest.TestCase):
                 self.fmt(bad)
 
 
+class WorldTextures(unittest.TestCase):
+    def core(self, tex_names, materials):
+        core = Core.__new__(Core)
+        core._lock = threading.RLock()
+        core._require_world = lambda: None
+
+        def read(command, **p):
+            if command == "asset_list":
+                names = sorted(tex_names)
+                page = names[p.get("offset", 0):p.get("offset", 0) + p["limit"]]
+                return {"entries": [{"name": n} for n in page], "has_more": p.get("offset", 0) + len(page) < len(names)}
+            if command == "list_materials":
+                return {"items": materials}
+            raise AssertionError(command)
+        core._read = read
+        return core
+
+    def test_missing_textures_and_details_are_reported_with_their_materials(self):
+        core = self.core({"WALL_01-C.TEX", "FLOOR-C.TEX"}, [
+            {"name": "M_WALL", "texture": "WALL_01.TGA", "detail_object": ""},
+            {"name": "M_GONE", "texture": "GONE.TGA", "detail_object": ""},
+            {"name": "M_GONE2", "texture": "gone.tga", "detail_object": "NODETAIL.TGA"},
+            {"name": "M_NONE", "texture": "", "detail_object": ""}])
+        result = core.check_world_textures()
+        self.assertEqual(result["missing_count"], 2)
+        missing = {m["texture"]: m for m in result["missing"]}
+        self.assertEqual(set(missing), {"GONE.TGA", "NODETAIL.TGA"})
+        self.assertEqual(missing["GONE.TGA"]["materials"], ["M_GONE", "M_GONE2"])
+
+    def test_empty_catalog_asks_for_mounting_and_long_catalogs_are_paged(self):
+        with self.assertRaises(ZbError) as raised:
+            self.core(set(), []).check_world_textures()
+        self.assertEqual(raised.exception.code, "assets_not_mounted")
+        names = {f"T{i:05d}-C.TEX" for i in range(2500)}
+        core = self.core(names, [{"name": "A", "texture": "T02499.TGA"}, {"name": "B", "texture": "T00000.TGA"}])
+        self.assertEqual(core.check_world_textures()["missing_count"], 0)
+
+
 class MoverKeys(unittest.TestCase):
     edit = staticmethod(__import__("zenbridge.core", fromlist=["Core"]).Core.edit_keyframes)
     base = [{"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0]}, {"position": [0.0, 100.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0]}]

@@ -69,6 +69,7 @@ Obraz i dane są spójne: piksel `(0, 0)` to lewy górny róg klatki; `pick` i `
 | Zasoby gry | `asset_mount_game`, `asset_list`, `asset_info`, `preview_model`, `asset_thumbnail`, `asset_extract` |
 | Zobaczyć świat | `refresh_preview`, `set_camera`, `frame_view`, `observe`, `screenshot`, `pick`, `object_visibility` |
 | Sprawdzić, czy się uda | `validate_world`, `diagnose_world`, `check_world_assets`, `check_world_scripts`, `placement_check`, `raycast`, `engine_hero_walk` |
+| Sprawdzić, czy tekstury materiałów świata istnieją | `asset_mount_game`, potem `check_world_textures` |
 | Sprawdzić świat jak raport błędów Spacera | `script_load_dir`, potem `check_spacer_rules` (`severity`, `rules`); `container_set_items`, `mover_key` do poprawek |
 | Cofnąć, porównać, zapisać | `undo`, `redo`, `history_log`, `compare_with`, `save_world` (`format`: binsafe, binary, ascii; `allow_class_loss`) |
 

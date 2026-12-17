@@ -92,6 +92,8 @@ ZENBRIDGE = {
         "mover_key": ("Edytuje klatki kluczowe movera: add (na końcu), insert (przed index), remove, set. Pozycje bezwzględne, rotacja jako kwaternion [x,y,z,w] (domyślnie bez obrotu). Stan w grze: engine_mover_state.",
                       {"id": ID, "op": _req("string", "add | insert | remove | set"), "index": _opt("integer", "numer klatki od 0 (insert, remove, set)"),
                        "position": _opt("vec3", "pozycja klatki"), "rotation": _opt("array", "kwaternion [x,y,z,w]")}),
+        "check_world_textures": ("Sprawdza, czy tekstury materiałów świata (i tekstury detali) istnieją w zamontowanym katalogu zasobów; wymaga asset_mount_game.",
+                                 {"limit": _opt("integer", "limit listy brakujących (domyślnie 100)")}),
         "container_set_items": ("Ustawia zawartość skrzyni (oCMobContainer) jako listę przedmiotów; nazwy instancji sprawdzi check_spacer_rules po script_load_dir.",
                                 {"id": ID, "items": _req("array", 'lista {"instance": "ITFO_APPLE", "count": 3} (count domyślnie 1); pusta lista czyści skrzynię')}),
         "move_object": ("Przesuwa obiekt.",
