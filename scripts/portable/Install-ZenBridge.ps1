@@ -76,6 +76,13 @@ if ($Check) {
     return
 }
 
+# 2b. Pliki Union sprawdzamy PRZED kopiowaniem gry: brak pliku nie moze zostawic polowicznej kopii, ktora wymaga potem -Recreate.
+$unionFilesRequired = @('Data\Union.vdf', 'System\Union.patch', 'System\shw32.dll', 'System\vdfs32g.dll', 'System\VDFS.CFG', 'System\msvcp100.dll', 'System\msvcr100.dll')
+if (-not (Test-Path -LiteralPath (Join-Path $GamePath 'System\Union.patch')) -and (Test-Path -LiteralPath $UnionFrom)) {
+    $missingEarly = $unionFilesRequired | Where-Object { -not (Test-Path -LiteralPath (Join-Path $UnionFrom $_)) }
+    if ($missingEarly) { throw ("W $UnionFrom brakuje plikow Union: " + ($missingEarly -join ', ') + ". Nic nie skopiowano.") }
+}
+
 # 3. Kopia gry bez zapisow, launchera, nagran dialogow i filmow.
 if (Test-Path -LiteralPath $Target) {
     if (-not $Recreate) { throw "Kopia juz istnieje: $Target (uzyj -Recreate, aby odtworzyc)." }
@@ -96,7 +103,11 @@ if (Test-Path -LiteralPath (Join-Path $Target 'System\Union.patch')) {
 } elseif (Test-Path -LiteralPath $UnionFrom) {
     $missing = $unionFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $UnionFrom $_)) }
     if ($missing) { throw ("W $UnionFrom brakuje plikow Union: " + ($missing -join ', ')) }
-    Copy-Item -Path (Join-Path $UnionFrom '*') -Destination $Target -Recurse -Force
+    foreach ($file in $unionFiles) {  # tylko pliki Union, nic więcej z folderu źródłowego (może to być cała gra z własnymi światami)
+        $destination = Join-Path $Target $file
+        New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
+        Copy-Item -LiteralPath (Join-Path $UnionFrom $file) -Destination $destination -Force
+    }
     Write-Step "Union skopiowany z $UnionFrom do kopii (oryginalna gra nietknieta)."
 } else {
     $problems += 'Brak Union: podglad 3D i kompilacja nie beda dzialac. Uruchom ponownie z -UnionFrom <folder z plikami Union> (instalator Union 1.0m: strona Gothic Modding Community, dzial Union).'
