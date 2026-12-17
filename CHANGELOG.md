@@ -8,7 +8,8 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ### 2026-12-17 — NEWWORLD
 - Pierwsza próba geometrii NEWWORLD znalazła błąd: jeden z 1400 materiałów ma w oryginale nazwę będącą pełną ścieżką z dysku twórców (89 znaków), a warsztat dopuszczał 63. Limit podniesiono do 255 (test regresji w `tests/app`). Plik właściwości materiałów rozdziela teraz nazwę tabulatorem, bo nazwy mogą zawierać spacje.
-- NEWWORLD ma 478 698 poligonów (OLDWORLD 87 tys.). Kompilacja BSP na tym komputerze (dwurdzeniowy AMD GX-217GA 1,65 GHz, 3,8 GB RAM) liczy na jednym rdzeniu bez wzrostu pamięci i trwała ponad 40 minut; część `newworld` scenariusza (tylko `--only newworld`, limit w `ZB_NEWWORLD_TIMEOUT`) jest uruchamiana osobno.
+- NEWWORLD (478 698 trójkątów) i ADDONWORLD przekompilowane przez API w oryginalnym Gothic II: 34/34 sprawdzeń (sektory 154/154 i 74/74, zapis bez różnic, obiekty i waypointy nietknięte, bryła widoczna i blokująca). Kompilacja BSP liczy na jednym rdzeniu bez wzrostu pamięci (dwurdzeniowy AMD GX-217GA 1,65 GHz, 3,8 GB RAM): NEWWORLD ok. 40–50 minut, ADDONWORLD ok. 25. Części `newworld` i `addonworld` scenariusza uruchamiane osobno (`--only newworld,addonworld`, limit w `ZB_NEWWORLD_TIMEOUT`).
+- Test utraty materiałów dopuszcza tylko utratę materiałów ze zdegenerowanych poligonów (kompilator je odrzuca); test widoczności bryły używa korelacji struktury luminancji, bo przeliczone oświetlenie zmienia jasność całej sceny.
 
 ### 2026-12-17 — miejsce na dysku
 - Po audycie dysku i za zgodą właściciela usunięto zduplikowane kopie światów i wyniki zakończonych testów (3,7 GB, każdy plik z hashem w manifeście), zamieniono 304 zrzuty TGA na PNG po weryfikacji piksel po pikselu (1,55 GB → 0,61 GB) i odchudzono kopię testową gry (2,65 GB). Wolne miejsce: z 2,1 do 9,0 GB. Logi, raporty i oryginalna instalacja gry bez zmian.

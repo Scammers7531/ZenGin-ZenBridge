@@ -18,7 +18,7 @@ A status describes the whole area compared with Spacer. ✅ does not mean that e
 | # | Area | Status | State |
 |---|---|---|---|
 | 1 | Open, save, merge worlds | 🟡 | `open_world`, verified `save_world`; edit–save–reopen in the game on three worlds. Copying objects from another world: `copy_from_world`. No level-mesh merging |
-| 2 | World (BSP, portals) and light compilation | ✅ | `compile_geometry` and `compile_lighting` on the original engine. In the game: modifying OLDWORLD (38/38 sectors), a house with portals from scratch, an uncompiled world (`scripts/app/scenario_geometry.py`) |
+| 2 | World (BSP, portals) and light compilation | ✅ | `compile_geometry` and `compile_lighting` on the original engine. In the game: modifying OLDWORLD (38/38 sectors), NEWWORLD (154/154) and ADDONWORLD (74/74), a house with portals from scratch, an uncompiled world (`scripts/app/scenario_geometry.py`) |
 | 3 | Create and remove VObs, classes | 🟡 | Adding and removing many classes offline. No mod classes unknown to ZenKit; `oCNpc` only in minimal form |
 | 4 | Property editing | 🟡 | `list_properties`, `set_property` for supported classes. Not every field of every class; not every one checked in the game |
 | 5 | Selection | 🟡 | Selection sets (`select`) and picking an object from the image (`pick`, `observe`). Fewer filters than in Spacer |

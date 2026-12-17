@@ -6,7 +6,8 @@
 
 - **Potwierdzone w grze** (`scripts/app/scenario_geometry.py`): agent przez API modyfikuje geometrię poziomu, kompiluje siatkę, BSP, portale i oświetlenie, zapisuje wynik i otwiera go ponownie w oryginalnym Gothic II — na kopii OLDWORLD, na domu zbudowanym od zera i na świecie nieskompilowanym. Zakres i granice: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 - **Potwierdzone w grze (2026-12-17):** każda operacja edycji (materiał, UV, przesuwanie, OBJ, usuwanie), właściwości materiałów przez rekompilację i zapis, `GHOSTOCCLUDER` w renderingu. Wspólny przebieg pięciu części bez OLDWORLD: 76/76.
-- **Niesprawdzone:** rekompilacja NEWWORLD (wstrzymana: za mało miejsca na dysku); część OLDWORLD scenariusza nie była powtarzana po zmianie wtyczki z 2026-12-17.
+- **Potwierdzone w grze (2026-12-17):** rekompilacja przez API także na największych światach: NEWWORLD (461 tys. poligonów, 154 sektory, 7880 lightmap) i ADDONWORLD (316 tys., 74 sektory, 5586 lightmap) — wszystkie sektory zachowane z nazwami, zapis zweryfikowany bez różnic, 23 288 / 10 134 obiektów i 2959 / 1510 waypointów nietknięte, nowa bryła widoczna z teksturą, trafiana promieniem i blokująca bohatera. Przebieg `--only newworld,addonworld`: 34/34, ok. 90 minut. Pierwsza próba znalazła błąd: jeden z 1400 materiałów NEWWORLD ma nazwę będącą 89-znakową ścieżką z dysku twórców, a warsztat dopuszczał 63 znaki (limit 255, test regresji).
+- **Ograniczenia ujawnione przez te testy:** kompilator odrzuca zdegenerowane poligony (dwa materiały sektorowe NEWWORLD po jednym trójkącie znikają); oświetlenie liczone ponownie różni się od oryginału (ADDONWORLD jaśniejszy). Szczegóły: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 - **Test statyczny:** testy geometrii źródłowej w `tests/app/`, regresja łatki ZenKit 0016 w `tests/offline/`.
 - **Otwarte na kolejne etapy:** zachowanie nieznanych klas i pól, dystrybucja, niezależny test modderski innym agentem.
 

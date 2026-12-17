@@ -8,7 +8,8 @@ No release has been published yet.
 
 ### 2026-12-17 — NEWWORLD
 - The first attempt at NEWWORLD geometry found a bug: one of its 1,400 materials is named, in the original, with a full path from the developers' disk (89 characters), and the workspace allowed 63. The limit was raised to 255 (regression test in `tests/app`). The material-properties file now separates the name with a tab, because names may contain spaces.
-- NEWWORLD has 478,698 polygons (OLDWORLD 87k). On this computer (dual-core AMD GX-217GA 1.65 GHz, 3.8 GB RAM) the BSP build runs on a single core with no memory growth and took over 40 minutes; the `newworld` part of the scenario (only via `--only newworld`, limit in `ZB_NEWWORLD_TIMEOUT`) is run separately.
+- NEWWORLD (478,698 triangles) and ADDONWORLD recompiled through the API in the original Gothic II: 34/34 checks (sectors 154/154 and 74/74, save without differences, objects and waypoints untouched, the box visible and blocking). The BSP build runs on a single core with no memory growth (dual-core AMD GX-217GA 1.65 GHz, 3.8 GB RAM): NEWWORLD about 40–50 minutes, ADDONWORLD about 25. The `newworld` and `addonworld` scenario parts run separately (`--only newworld,addonworld`, limit in `ZB_NEWWORLD_TIMEOUT`).
+- The material-loss test only allows losing materials made of degenerate polygons (the compiler discards them); the box-visibility test uses the structural correlation of luminance, because recomputed lighting changes the brightness of the whole scene.
 
 ### 2026-12-17 — disk space
 - After a disk audit and with the owner's consent, duplicated world copies and the output of finished tests were deleted (3.7 GB, every file hashed in a manifest), 304 TGA screenshots were converted to PNG after a pixel-by-pixel check (1.55 GB → 0.61 GB) and the test copy of the game was trimmed (2.65 GB). Free space: from 2.1 to 9.0 GB. Logs, reports and the original game installation are unchanged.

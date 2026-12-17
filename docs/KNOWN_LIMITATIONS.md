@@ -12,7 +12,9 @@ Stan: 2026-12-16, gałąź robocza po etapie geometrii i kompilacji (Public Beta
 
 ## Geometria i kompilacja
 
-- Kompilacja wymaga Gothic II z wtyczką. Sprawdzona w grze na OLDWORLD (87 tys. ścian, 38 sektorów) i na małych światach testowych; NEWWORLD i ADDONWORLD nie były przekompilowywane przez to API.
+- Kompilacja wymaga Gothic II z wtyczką. Sprawdzona w grze na wszystkich trzech oryginalnych światach Nocy Kruka: OLDWORLD (87 tys. ścian, 38 sektorów), ADDONWORLD (316 tys. poligonów, 74 sektory) i NEWWORLD (461 tys. poligonów, 154 sektory), oraz na małych światach testowych. Na słabym komputerze (dwa rdzenie 1,65 GHz, 3,8 GB RAM) kompilacja BSP NEWWORLD trwa ok. 40–50 minut, a całość z oświetleniem ok. godziny; ADDONWORLD ok. 30 minut. Limit czasu polecenia trzeba dobrać do świata (`timeout`).
+- Kompilator odrzuca zdegenerowane poligony (trzy wierzchołki na jednej prostej). Materiał złożony wyłącznie z takich poligonów znika z listy materiałów po kompilacji (NEWWORLD: dwa materiały sektorowe po jednym trójkącie). Pozostałe materiały, w tym nazwane pełną ścieżką z dysku twórców (do 255 znaków), zostają.
+- Przeliczone oświetlenie (`lighting`: `low`/`medium`/`high`) nie odtwarza oryginalnych lightmap piksel w piksel: w ADDONWORLD teren po rekompilacji jest jaśniejszy niż w oryginale (hipoteza: oryginał liczony w wyższej jakości; nieporównywane z `medium` i `high` na tym świecie).
 - `compile_geometry` kompiluje **całą** siatkę świata od nowa. Wygląd niezmienionych miejsc się zachowuje, ale podział poligonów, drzewo BSP i lightmapy są nowe, a oświetlenie jest liczone ponownie w wybranej jakości. OLDWORLD: około 3 minut.
 - Warsztat geometrii pracuje na wypukłych ścianach odtworzonych z siatki. Poziomy LOD siatki nie wchodzą do warsztatu.
 - Sektor powstaje tylko wtedy, gdy ściany pomieszczenia łączą się krawędziami z portalem. Nieutworzony sektor jest zgłaszany jako `sector_not_created`; program nie naprawia szczelin innych niż T-złącza.
