@@ -2024,6 +2024,32 @@ class RenderView(CoreTestCase):
         self.assertEqual(self.engine.synced, [])
 
 
+class ReconcileCounts(unittest.TestCase):
+    """Rozliczenie liczby obiektów offline kontra silnik (scripts/app/reconcile_counts.py, G-07)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("reconcile_counts", ROOT / "scripts" / "app" / "reconcile_counts.py")
+        cls.rc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.rc)
+
+    def test_known_differences_pass(self):
+        offline = [{"type": "zCPFXController"}, {"type": "zCVob"}]
+        engine = [{"cls": "zCPFXControler"}, {"cls": "zCVob"}, {"cls": "oCVisualFX"}]
+        result = self.rc.reconcile(offline, engine)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["total_diff"], 1)
+        self.assertIn("oCVisualFX", result["explained"])
+
+    def test_unknown_difference_fails(self):
+        offline = [{"type": "zCVob"}]
+        engine = [{"cls": "zCVob"}, {"cls": "zCMover"}]
+        result = self.rc.reconcile(offline, engine)
+        self.assertFalse(result["ok"])
+        self.assertIn("zCMover", result["unexplained"])
+
+
 class PackageGameData(unittest.TestCase):
     """Publiczny pakiet nie zawiera zasobów Gothic II (scripts/package-portable-app.py, check_no_game_data)."""
 
