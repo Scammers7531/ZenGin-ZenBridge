@@ -14,7 +14,7 @@ Agent otwiera świat, rozgląda się po nim, przestawia obiekty, sprawdza efekt 
 
 | | |
 |---|---|
-| **Jednolite API** | 187 poleceń za jednym interfejsem (stdio albo HTTP na `127.0.0.1`). Agent odkrywa je sam poleceniem `describe`. |
+| **Jednolite API** | 188 poleceń za jednym interfejsem (stdio albo HTTP na `127.0.0.1`). Agent odkrywa je sam poleceniem `describe`. |
 | **Edycja świata** | VOby (dodawanie, usuwanie, przesuwanie, obracanie, właściwości, hierarchia, prefaby, operacje masowe) i WayNet (punkty, połączenia, analiza, ścieżki). |
 | **Geometria poziomu** | Edycja ścian, materiałów, portali i sektorów; siatkę, BSP i oświetlenie kompiluje oryginalny silnik. |
 | **Podgląd 3D** | Renderuje oryginalny silnik Gothic II, nie przybliżenie. Zrzuty PNG z informacją, której rewizji świata dotyczą. |

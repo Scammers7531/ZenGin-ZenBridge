@@ -508,3 +508,8 @@ class EngineBackend:
     def waypoint_info(self, name):
         self._require_world()
         return self._call("waypoint_info", name=name)
+
+    def spawn_state(self):
+        # Diagnostyka wstawiania NPC: wywołania CheckInsertNpcs, lista spawnu, zasięgi (tylko odczyt).
+        self._require_world()
+        return self._call("spawn_hook")

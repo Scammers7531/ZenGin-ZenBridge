@@ -584,6 +584,13 @@ std::string RunScan(oCWorld* world, zCCamera* cam, int cols, int rows) {
   return buf;
 }
 
+// Czy w swiecie gry jest punkt WayNet o tej nazwie (sprawdzane przed SpawnNpc, zob. npc_spawn).
+static bool NpcWaypointExists(oCGame* game, const char* name) {
+  oCWorld* world = game ? dynamic_cast<oCWorld*>(game->GetGameWorld()) : nullptr;
+  zCWayNet* wn = world ? world->wayNet : nullptr;
+  return wn && wn->GetWaypoint(zSTRING(name)) != nullptr;
+}
+
 void ProcessCommandOnEngineThread() {
   if (!g_commandsEnabled || g_inCommand) return;
   const DWORD now = GetTickCount();
@@ -2127,6 +2134,9 @@ void ProcessCommandOnEngineThread() {
       oCSpawnManager* sm = ogame->GetSpawnManager();
       if (idx < 0 || !sm) {
         std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"npc_spawn\",\"error\":\"no_instance_or_spawn_manager\",\"index\":%d}", idx);
+      } else if (!NpcWaypointExists(ogame, wpBuf)) {
+        // Sprawdzamy punkt przed SpawnNpc: wcześniej odrzucony waypoint i tak tworzył NPC (N19).
+        std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"npc_spawn\",\"error\":\"waypoint_not_found\",\"instance\":\"%s\",\"waypoint\":\"%s\"}", instBuf, wpBuf);
       } else {
         oCNpc* npc = sm->SpawnNpc(idx, zSTRING(wpBuf), 0.0f);
         if (!npc) {
@@ -2524,8 +2534,10 @@ void ProcessCommandOnEngineThread() {
     oCWorld* shWorld = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
     oCSpawnManager* shSm = ogame ? ogame->GetSpawnManager() : nullptr;
     const int listed = shSm ? shSm->spawnList.GetNumInList() : -1;
-    std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"spawn_hook\",\"check_insert_calls\":%d,\"spawn_list\":%d,\"world\":%s,\"spawning_enabled\":%d,\"insert_range\":%.1f,\"remove_range\":%.1f}",
-                  g_checkInsertNpcsCalls, listed, shWorld ? "true" : "false", shSm ? shSm->spawningEnabled : -1,
+    // Liczba NPC na liście NPC świata (voblist_npcs): odróżnia "NPC jest w świecie" od "NPC nie został wstawiony".
+    const int worldNpcs = (shWorld && shWorld->voblist_npcs) ? shWorld->voblist_npcs->GetNumInList() : -1;
+    std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"spawn_hook\",\"check_insert_calls\":%d,\"spawn_list\":%d,\"world_npcs\":%d,\"world\":%s,\"spawning_enabled\":%d,\"insert_range\":%.1f,\"remove_range\":%.1f}",
+                  g_checkInsertNpcsCalls, listed, worldNpcs, shWorld ? "true" : "false", shSm ? shSm->spawningEnabled : -1,
                   oCSpawnManager::GetInsertRange(), oCSpawnManager::GetRemoveRange());
   } else if (cmd == "freeze_world on" || cmd == "freeze_world off") {
     g_freezeWorldTimer = (cmd == "freeze_world on");

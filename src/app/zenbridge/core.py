@@ -923,6 +923,12 @@ class Core(GeometryCommands, Perception):
             found = [v.to_json() for v in self._binding.vobs if v is not None and v.name.upper() == name.upper()]
             return {"count": len(found), "objects": found[:100], "current": self._preview_state()["current"]}
 
+    def engine_spawn_state(self):
+        with self._lock:
+            self._require_preview()
+            state = self._engine(self.engine.spawn_state)
+            return {"spawn": state, "current": self._preview_state()["current"]}
+
     def engine_waypoint(self, name):
         with self._lock:
             self._require_preview()

@@ -56,10 +56,17 @@ def main():
         pos = wp["position"]
         zb.call("engine_hero_teleport", position=[pos[0], pos[1] + 50.0, pos[2]])
         time.sleep(3)
+        state_before = zb.call("engine_spawn_state")["spawn"]
+        run.measurements["spawn_state_before"] = state_before
 
         spawn = zb.call("engine_npc_spawn", instance=INSTANCE, waypoint=WAYPOINT)
         run.measurements["spawn_valid"] = spawn
         run.check("spawn_valid_reports_queued", spawn.get("inserted") == 1, json.dumps(spawn)[:300])
+        time.sleep(5)
+        state_after = zb.call("engine_spawn_state")["spawn"]
+        run.measurements["spawn_state_after"] = state_after
+        run.check("engine_runs_check_insert_npcs", state_after.get("check_insert_calls", 0) > state_before.get("check_insert_calls", 0),
+                  f"{state_before.get('check_insert_calls')} -> {state_after.get('check_insert_calls')}")
 
         bad = None
         try:
@@ -67,17 +74,23 @@ def main():
         except sa.ApiError as e:
             bad = {"error": str(e)}
         run.measurements["spawn_bad_waypoint"] = bad
+        run.check("npc_in_world_npc_list", state_after.get("world_npcs", -1) > state_before.get("world_npcs", -1),
+                  f"world_npcs {state_before.get('world_npcs')} -> {state_after.get('world_npcs')}")
         run.check("spawn_bad_waypoint_is_refused", isinstance(bad, dict) and "waypoint_not_found" in json.dumps(bad), json.dumps(bad)[:300])
+        state_bad = zb.call("engine_spawn_state")["spawn"]
+        run.check("refused_spawn_creates_no_npc", state_bad.get("world_npcs") == state_after.get("world_npcs"),
+                  f"{state_after.get('world_npcs')} -> {state_bad.get('world_npcs')}")
 
         # NPC może pojawić się po kilku sekundach, gdy silnik przetworzy listę spawnu.
         name = spawn.get("name") or INSTANCE
         time.sleep(10)
-        # engine_find czyta migawkę z refresh_preview, więc NPC trzeba zobaczyć po pełnym odświeżeniu z silnika.
-        zb.call("refresh_preview", full=True)
-        found = zb.call("engine_find", name=name)
-        seen = found.get("objects", []) if isinstance(found, dict) else []
+        # engine_find i vob_dump nie widzą NPC (czytają drzewo VObów), więc prawdą jest lista NPC świata z spawn_hook.
+        state_end = zb.call("engine_spawn_state")["spawn"]
+        run.measurements["spawn_state_end"] = state_end
+        seen = [1] if state_end.get("world_npcs", 0) > state_before.get("world_npcs", 0) else []
+        run.measurements["engine_find_for_npc"] = zb.call("engine_find", name=name)
         run.measurements["found"] = seen
-        run.check("npc_appears_in_engine", bool(seen), f"name={name}, found={len(seen)}")
+        run.check("npc_appears_in_engine", bool(seen), f"world NPC list: {state_before.get("world_npcs")} -> {state_end.get("world_npcs")}")
         zb.call("shutdown")
         program.wait(timeout=60)
     except Exception as e:  # zapis wyniku nawet przy błędzie
