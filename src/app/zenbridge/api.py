@@ -342,7 +342,7 @@ class Dispatcher:
         except Exception as e:  # błąd programu nie może zerwać kanału agenta
             response["ok"] = False
             response["error"] = {"code": "internal_error", "message": f"{type(e).__name__}: {e}", "details": {}}
-        if isinstance(request, dict) and isinstance(request.get("command"), str) and request["command"] not in ("history_log", "status", "describe", "shutdown"):
+        if isinstance(request, dict) and isinstance(request.get("command"), str) and request["command"] not in ("history_log", "status", "describe", "shutdown", "compile_progress", "compile_cancel"):
             params = request.get("params") if isinstance(request.get("params"), dict) else {}
             error = None if response["ok"] else response["error"].get("code")
             self.core.record_journal(request["command"], params, client, response["ok"], before, error)

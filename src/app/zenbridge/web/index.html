@@ -108,6 +108,7 @@
         <button data-tab="changes" class="active">Zmiany</button>
         <button data-tab="assets">Zasoby</button>
         <button data-tab="geometry">Geometria</button>
+        <button data-tab="commands">Polecenia</button>
       </div>
       <div id="tab-changes" class="tabpane"><div id="journal"></div><div id="journalEmpty" class="muted">Jeszcze nic się nie zmieniło. Tu pojawi się każda zmiana świata, także wykonana przez agenta.</div></div>
       <div id="tab-assets" class="tabpane" hidden>
@@ -120,6 +121,13 @@
         <div class="row"><select id="geoLighting"><option>none</option><option>vertex</option><option selected>low</option><option>mid</option><option>hi</option></select><button id="geoCompile" class="primary">Kompiluj siatkę, BSP, portale i światło</button><button id="geoLight">Tylko światło</button></div>
         <div class="muted">Kompilacja używa oryginalnego silnika; mały świat to sekundy, Khorinis ok. godziny. Wynik jest jedną rewizją (można cofnąć).</div>
         <pre id="geoInfo"></pre>
+      </div>
+      <div id="tab-commands" class="tabpane" hidden>
+        <div class="row"><select id="cmdGroup" title="grupa poleceń"></select><select id="cmdName" title="polecenie"></select></div>
+        <div id="cmdDesc" class="muted"></div>
+        <div id="cmdForm"></div>
+        <div class="row"><button id="cmdRun" class="primary">Wykonaj</button></div>
+        <pre id="cmdOut"></pre>
       </div>
     </div>
     <div id="busy"><span class="badge" id="busyText">Pracuję…</span></div>
@@ -598,6 +606,84 @@ $("geoCompile").onclick = () => run("Kompiluję świat (może potrwać)", async 
   showGeo(report); await grabFrameIfLive(); return "Skompilowano. Odśwież podgląd, aby zobaczyć wynik.";
 });
 $("geoLight").onclick = () => run("Liczę oświetlenie", async () => { showGeo(await call("compile_lighting", { quality: $("geoLighting").value, timeout: 10800 })); return "Oświetlenie przeliczone."; });
+// --------------------------------------------------------- wszystkie polecenia API
+// Formularz powstaje z opisu parametrów (describe): każde polecenie API jest dostępne z GUI, także bez osobnego ekranu.
+const DESTRUCTIVE = new Set(["new_world", "close_world", "geometry_discard", "geometry_remove", "shutdown"]);
+let commandCatalog = null;
+async function ensureCommands() {
+  if (commandCatalog) return commandCatalog;
+  const root = await call("describe");
+  const catalog = {};
+  for (const g of root.groups) {
+    const detail = await call("describe", { group: g.group });
+    for (const c of detail.commands) catalog[c.command] = { group: g.group, description: c.description, params: c.params || {} };
+  }
+  commandCatalog = catalog;
+  const groups = [...new Set(Object.values(catalog).map(c => c.group))];
+  $("cmdGroup").innerHTML = groups.map(g => `<option>${g}</option>`).join("");
+  showCommandGroup();
+  return catalog;
+}
+function showCommandGroup() {
+  const group = $("cmdGroup").value;
+  const names = Object.keys(commandCatalog).filter(n => commandCatalog[n].group === group).sort();
+  $("cmdName").innerHTML = names.map(n => `<option>${n}</option>`).join("");
+  showCommand();
+}
+function showCommand() {
+  const name = $("cmdName").value;
+  const entry = commandCatalog && commandCatalog[name];
+  if (!entry) return;
+  $("cmdDesc").textContent = entry.description;
+  const rows = Object.entries(entry.params).map(([pn, p]) => {
+    const id = "cmdp-" + pn, req = p.required ? " *" : "";
+    const hint = p.description ? `<div class="muted">${p.description}</div>` : "";
+    let input;
+    if (p.type === "boolean") input = `<input type="checkbox" id="${id}">`;
+    else if (p.type === "integer" || p.type === "number") input = `<input type="number" step="${p.type === "integer" ? 1 : "any"}" id="${id}">`;
+    else if (p.type === "string") input = `<input type="text" id="${id}">`;
+    else if (p.type === "vec3") input = `<input type="text" id="${id}" placeholder="x, y, z">`;
+    else input = `<textarea id="${id}" rows="2" placeholder="JSON"></textarea>`;
+    return `<label>${pn}${req} <span class="muted">(${p.type})</span></label>${input}${hint}`;
+  });
+  $("cmdForm").innerHTML = rows.join("") || `<div class="muted">To polecenie nie ma parametrów.</div>`;
+}
+function readCommandParams(params) {
+  const out = {};
+  for (const [pn, p] of Object.entries(params)) {
+    const el = document.getElementById("cmdp-" + pn);
+    if (!el) continue;
+    if (p.type === "boolean") { if (el.checked) out[pn] = true; continue; }
+    const raw = el.value.trim();
+    if (raw === "") { if (p.required) throw new Error("brak wymaganego parametru: " + pn); continue; }
+    if (p.type === "integer" || p.type === "number") {
+      const v = Number(raw);
+      if (!Number.isFinite(v) || (p.type === "integer" && !Number.isInteger(v))) throw new Error(pn + ": liczba" + (p.type === "integer" ? " całkowita" : "") + " oczekiwana");
+      out[pn] = v;
+    } else if (p.type === "string") out[pn] = raw;
+    else if (p.type === "vec3") {
+      const parts = raw.split(/[\s,;]+/).filter(Boolean).map(Number);
+      if (parts.length !== 3 || parts.some(v => !Number.isFinite(v))) throw new Error(pn + ": podaj trzy liczby, np. 0, 120, 300");
+      out[pn] = parts;
+    } else {
+      try { out[pn] = JSON.parse(raw); } catch (e) { throw new Error(pn + ": niepoprawny JSON"); }
+    }
+  }
+  return out;
+}
+$("cmdGroup").onchange = showCommandGroup;
+$("cmdName").onchange = showCommand;
+$("cmdRun").onclick = () => run("Wykonuję polecenie", async () => {
+  const name = $("cmdName").value;
+  if (!commandCatalog) await ensureCommands();
+  if (DESTRUCTIVE.has(name) && !confirm("Na pewno wykonać " + name + "? Zmiany w otwartym świecie mogą przepaść.")) return "Anulowano.";
+  const params = readCommandParams(commandCatalog[name].params);
+  const result = await call(name, params);
+  $("cmdOut").textContent = JSON.stringify(result, null, 2).slice(0, 20000);
+  return "Wykonano " + name + ".";
+});
+for (const b of document.querySelectorAll("#tabs [data-tab='commands']")) b.addEventListener("click", () => ensureCommands().catch(e => say(e.message, true)));
+
 async function grabFrameIfLive() { if (state && (state.preview.state === "current" || state.preview.state === "stale")) await grabFrame(); }
 
 refreshStatus().then(() => {
