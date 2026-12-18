@@ -842,6 +842,13 @@ class Http(CoreTestCase):
     def test_wrong_token(self):
         self.assertEqual(self.post({"command": "status"}, token="guess")[0], 401)
 
+    def test_wrong_token_with_large_body_gets_an_answer(self):
+        # Duża treść zostaje w gnieździe, dopóki serwer jej nie przeczyta; wtedy odpowiedź 401 musi dojść do klienta.
+        for _ in range(5):
+            status, payload = self.post({"command": "status", "pad": "x" * 300000}, token="guess")
+            self.assertEqual(status, 401)
+            self.assertEqual(payload["error"], "bad_token")
+
     def test_foreign_host_header(self):
         self.assertEqual(self.post({"command": "status"}, host="evil.example")[0], 403)
 

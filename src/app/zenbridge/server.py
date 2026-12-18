@@ -64,21 +64,32 @@ class AppServer:
                     return self._send(HTTPStatus.OK, "image/png", path.read_bytes())
                 return self._json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
+            def _read_request_body(self):
+                # Treść czytamy zanim cokolwiek odpowiemy. Odpowiedź bez przeczytania treści i zamknięcie gniazda
+                # daje klientowi błąd połączenia (na Windows WinError 10053) zamiast kodu HTTP.
+                try:
+                    length = int(self.headers.get("Content-Length", ""))
+                except ValueError:
+                    return None, HTTPStatus.LENGTH_REQUIRED
+                if not 0 <= length <= _MAX_BODY:
+                    self.close_connection = True
+                    return None, HTTPStatus.REQUEST_ENTITY_TOO_LARGE
+                return self.rfile.read(length), None
+
             def do_POST(self):
+                body, problem = self._read_request_body()
                 if not self._host_ok():
                     return self._json(HTTPStatus.FORBIDDEN, {"error": "bad_host"})
                 if urlsplit(self.path).path != "/api":
                     return self._json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
                 if not self._token_ok(self.headers.get("X-ZenBridge-Token")):
                     return self._json(HTTPStatus.UNAUTHORIZED, {"error": "bad_token"})
-                try:
-                    length = int(self.headers.get("Content-Length", ""))
-                except ValueError:
+                if problem == HTTPStatus.LENGTH_REQUIRED:
                     return self._json(HTTPStatus.LENGTH_REQUIRED, {"error": "length_required"})
-                if not 0 <= length <= _MAX_BODY:
+                if problem is not None:
                     return self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "too_large"})
                 try:
-                    request = json.loads(self.rfile.read(length).decode("utf-8"))
+                    request = json.loads(body.decode("utf-8"))
                 except (UnicodeDecodeError, ValueError):
                     return self._json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": {"code": "invalid_request", "message": "treść żądania nie jest JSON w UTF-8", "details": {}}})
                 client = "gui" if self.headers.get("X-ZenBridge-Client") == "gui" else "api"
