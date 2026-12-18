@@ -567,6 +567,8 @@ Pary VObów o nakładających się bboxach (bez par przodek-potomek).
 - `session`* (string): Identyfikator sesji
 - `type` (string): Ogranicz do klasy
 - `margin` (number): Margines
+- `area_min` (vec3 [x,y,z]): Początek obszaru: pary, w których przynajmniej jeden VOb przecina obszar (opcjonalnie)
+- `area_max` (vec3 [x,y,z]): Koniec obszaru (wymagany razem z area_min)
 - `limit` (integer): Limit par (domyślnie 100)
 
 ## `placement_check`
@@ -801,11 +803,12 @@ VOby w promieniu od punktu, posortowane od najbliższego (z polem distance).
 
 ## `find_in_box`
 
-VOby w prostopadłościanie osiowym [min, max].
+VOby w prostopadłościanie osiowym [min, max] (domyślnie środek obiektu; intersect=true: bbox przecina prostopadłościan).
 
 - `session`* (string): Identyfikator sesji
 - `min`* (vec3 [x,y,z]): Narożnik min
 - `max`* (vec3 [x,y,z]): Narożnik max
+- `intersect` (boolean): Dopasuj bbox przecinający prostopadłościan zamiast pozycji (domyślnie false)
 - `type` (string): Typ VOb
 - `limit` (integer): Maks. wyników (domyślnie 100)
 

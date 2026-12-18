@@ -2761,8 +2761,13 @@ json WorldSession::find_near(const std::array<float, 3>& center, float radius, s
 	return json {{"total_matches", hits.size()}, {"returned", items.size()}, {"objects", items}};
 }
 
+namespace {
+bool aabb_overlap(const zenkit::AxisAlignedBoundingBox& a, const zenkit::AxisAlignedBoundingBox& b, float margin);
+bool bbox_valid(const zenkit::AxisAlignedBoundingBox& b);
+} // namespace
+
 json WorldSession::find_in_box(const std::array<float, 3>& min, const std::array<float, 3>& max,
-                               std::optional<std::string> type, size_t limit) const {
+                               std::optional<std::string> type, size_t limit, bool intersect) const {
 	for (int i = 0; i < 3; ++i) {
 		if (!std::isfinite(min[static_cast<size_t>(i)]) || !std::isfinite(max[static_cast<size_t>(i)]) ||
 		    min[static_cast<size_t>(i)] > max[static_cast<size_t>(i)]) {
@@ -2770,16 +2775,25 @@ json WorldSession::find_in_box(const std::array<float, 3>& min, const std::array
 		}
 	}
 	if (type && !vob_type_from_name(*type)) throw OfflineError("invalid_params", "nieznany typ VOb", {{"type", *type}});
+	zenkit::AxisAlignedBoundingBox box {};
+	box.min = {min[0], min[1], min[2]};
+	box.max = {max[0], max[1], max[2]};
 	json items = json::array();
 	size_t total = 0;
 	visit([&](const VirtualObject& o, const VirtualObject*, int) {
 		if (type && vob_type_name(vob_type_of(o)) != *type) return;
-		const auto& p = o.position;
-		if (p.x < min[0] || p.x > max[0] || p.y < min[1] || p.y > max[1] || p.z < min[2] || p.z > max[2]) return;
+		if (intersect && bbox_valid(o.bbox)) {
+			// Tryb przecięcia: obiekt pasuje, gdy jego bbox dotyka prostopadłościanu (np. drzwi przy ścianie).
+			if (!aabb_overlap(o.bbox, box, 0)) return;
+		} else {
+			// Tryb domyślny albo obiekt bez bboxa: liczy się pozycja (środek).
+			const auto& p = o.position;
+			if (p.x < min[0] || p.x > max[0] || p.y < min[1] || p.y > max[1] || p.z < min[2] || p.z > max[2]) return;
+		}
 		++total;
 		if (items.size() < limit) items.push_back(vob_json(o, false));
 	});
-	return json {{"total_matches", total}, {"returned", items.size()}, {"objects", items}};
+	return json {{"total_matches", total}, {"returned", items.size()}, {"objects", items}, {"intersect", intersect}};
 }
 
 json WorldSession::surroundings(const std::string& id, float radius) const {
@@ -4248,12 +4262,26 @@ json WorldSession::raycast(const std::array<float, 3>& origin, const std::array<
 	             {"polygon", best.polygon}, {"material", mat}};
 }
 
-json WorldSession::find_overlaps(std::optional<std::string> type, float margin, size_t limit) const {
+json WorldSession::find_overlaps(std::optional<std::string> type, float margin, size_t limit,
+                                 std::optional<std::array<float, 3>> area_min,
+                                 std::optional<std::array<float, 3>> area_max) const {
 	if (!(margin >= 0) || !std::isfinite(margin)) throw OfflineError("invalid_params", "margin musi być >= 0");
 	if (type && !vob_type_from_name(*type)) throw OfflineError("invalid_params", "nieznany typ VOb", {{"type", *type}});
+	if (area_min.has_value() != area_max.has_value()) throw OfflineError("invalid_params", "area_min i area_max trzeba podać razem");
+	zenkit::AxisAlignedBoundingBox area {};
+	if (area_min) {
+		for (size_t k = 0; k < 3; ++k) {
+			if (!std::isfinite((*area_min)[k]) || !std::isfinite((*area_max)[k]) || (*area_min)[k] > (*area_max)[k]) {
+				throw OfflineError("invalid_params", "area: area_min musi być <= area_max i skończone");
+			}
+		}
+		area.min = {(*area_min)[0], (*area_min)[1], (*area_min)[2]};
+		area.max = {(*area_max)[0], (*area_max)[1], (*area_max)[2]};
+	}
 	struct Item {
 		const VirtualObject* obj;
 		zenkit::AxisAlignedBoundingBox box;
+		bool in_area;
 	};
 	std::vector<Item> items;
 	size_t without_bbox = 0;
@@ -4263,7 +4291,7 @@ json WorldSession::find_overlaps(std::optional<std::string> type, float margin, 
 			++without_bbox;
 			return;
 		}
-		items.push_back({&o, o.bbox});
+		items.push_back({&o, o.bbox, !area_min || aabb_overlap(o.bbox, area, 0)});
 	});
 	std::sort(items.begin(), items.end(), [](Item const& a, Item const& b) { return a.box.min.x < b.box.min.x; });
 	auto is_ancestor = [&](const VirtualObject* anc, const VirtualObject* node) {
@@ -4277,6 +4305,8 @@ json WorldSession::find_overlaps(std::optional<std::string> type, float margin, 
 	for (size_t i = 0; i < items.size(); ++i) {
 		for (size_t j = i + 1; j < items.size(); ++j) {
 			if (items[j].box.min.x - margin > items[i].box.max.x) break; // sweep po osi X
+			// Filtr obszaru: co najmniej jeden z pary musi przecinać area (gdy area podano).
+			if (!items[i].in_area && !items[j].in_area) continue;
 			if (!aabb_overlap(items[i].box, items[j].box, margin)) continue;
 			if (is_ancestor(items[i].obj, items[j].obj) || is_ancestor(items[j].obj, items[i].obj)) continue;
 			++total;
@@ -4287,7 +4317,7 @@ json WorldSession::find_overlaps(std::optional<std::string> type, float margin, 
 		}
 	}
 	return json {{"total_pairs", total}, {"returned", pairs.size()}, {"pairs", pairs},
-	             {"objects_without_bbox", without_bbox},
+	             {"objects_without_bbox", without_bbox}, {"area_filter", area_min.has_value()},
 	             {"note", "bboxy pochodzą z pliku; obiekty dodane w sesji nie mają bboxa i są pomijane"}};
 }
 

@@ -5440,6 +5440,26 @@ TEST_CASE("ZenKit patch 0016: a binary archive header does not swallow data that
 	}
 }
 
+TEST_CASE("find_in_box intersect mode and find_overlaps area filter") {
+	// OBJ_0 stoi w (0,5,0) z bboxem x[-20,20] z[-20,20]; OBJ_1 w (37,5,91) z bboxem x[17,57] z[71,111].
+	auto s = WorldSession::from_world("box", make_large_world(10, 64, 0));
+	CHECK(s->find_in_box({15, 0, 15}, {30, 10, 30}, std::nullopt, 10)["total_matches"] == 0);
+	auto touching = s->find_in_box({15, 0, 15}, {30, 10, 30}, std::nullopt, 10, true);
+	REQUIRE(touching["total_matches"] == 1);
+	CHECK(touching["objects"][0]["name"] == "OBJ_0");
+	CHECK(touching["intersect"] == true);
+	CHECK(s->find_in_box({15, 0, 15}, {30, 10, 30}, std::nullopt, 10, false)["intersect"] == false);
+
+	auto all = s->find_overlaps(std::nullopt, 0.0f, 100);
+	auto distant = s->find_overlaps(std::nullopt, 0.0f, 100, std::array<float, 3> {-9000, -10, -9000}, std::array<float, 3> {-8000, 10, -8000});
+	CHECK(distant["total_pairs"] == 0);
+	CHECK(distant["area_filter"] == true);
+	auto everything = s->find_overlaps(std::nullopt, 0.0f, 100, std::array<float, 3> {-1e6f, -1e6f, -1e6f}, std::array<float, 3> {1e6f, 1e6f, 1e6f});
+	CHECK(everything["total_pairs"] == all["total_pairs"]);
+	CHECK_THROWS_AS(s->find_overlaps(std::nullopt, 0.0f, 100, std::array<float, 3> {0, 0, 0}, std::nullopt), OfflineError);
+	CHECK_THROWS_AS(s->find_overlaps(std::nullopt, 0.0f, 100, std::array<float, 3> {5, 5, 5}, std::array<float, 3> {1, 1, 1}), OfflineError);
+}
+
 TEST_CASE("raycast grid index follows a replaced mesh through undo and redo") {
 	// Indeks siatki powstaje leniwie na pierwszym raycast; podmiana geometrii (i undo/redo) musi go unieważnić (N16).
 	auto donor_world = make_large_world(0, 65, 0);

@@ -815,11 +815,15 @@ std::vector<CommandSpec> build_commands() {
 	    });
 
 	add("find_overlaps", "Pary VObów o nakładających się bboxach (bez par przodek-potomek).",
-	    {req("session", S, "Identyfikator sesji"), opt("type", S, "Ogranicz do klasy"), opt("margin", N, "Margines"),
+	    {req("session", S, "Identyfikator sesji"), opt("type", S, "Ogranicz do klasy"), opt("margin", N, "Margines"), opt("area_min", V, "Początek obszaru: pary, w których przynajmniej jeden VOb przecina obszar (opcjonalnie)"),
+		     opt("area_max", V, "Koniec obszaru (wymagany razem z area_min)"),
 	     opt("limit", I, "Limit par (domyślnie 100)")},
 	    false, false, [](CommandApi& api, const Params& p) {
 		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 5000));
-		    return api.session(p).find_overlaps(p.opt_str("type"), static_cast<float>(p.has("margin") ? p.number("margin") : 0.0), limit);
+		    std::optional<std::array<float, 3>> area_min, area_max;
+			    if (p.has("area_min")) area_min = p.vec3("area_min", {});
+			    if (p.has("area_max")) area_max = p.vec3("area_max", {});
+			    return api.session(p).find_overlaps(p.opt_str("type"), static_cast<float>(p.has("margin") ? p.number("margin") : 0.0), limit, area_min, area_max);
 	    });
 
 	add("placement_check", "Czy w prostopadłościanie jest miejsce: podłoże, kolidujące VOby i wielokąty.",
@@ -1154,12 +1158,12 @@ std::vector<CommandSpec> build_commands() {
 		                                    p.opt_str("type"), limit);
 	    });
 
-	add("find_in_box", "VOby w prostopadłościanie osiowym [min, max].",
-	    {req("session", S, "Identyfikator sesji"), req("min", V, "Narożnik min"), req("max", V, "Narożnik max"),
+	add("find_in_box", "VOby w prostopadłościanie osiowym [min, max] (domyślnie środek obiektu; intersect=true: bbox przecina prostopadłościan).",
+	    {req("session", S, "Identyfikator sesji"), req("min", V, "Narożnik min"), req("max", V, "Narożnik max"), opt("intersect", B, "Dopasuj bbox przecinający prostopadłościan zamiast pozycji (domyślnie false)"),
 	     opt("type", S, "Typ VOb"), opt("limit", I, "Maks. wyników (domyślnie 100)")},
 	    false, false, [](CommandApi& api, const Params& p) {
 		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 5000));
-		    return api.session(p).find_in_box(p.vec3("min", {}), p.vec3("max", {}), p.opt_str("type"), limit);
+		    return api.session(p).find_in_box(p.vec3("min", {}), p.vec3("max", {}), p.opt_str("type"), limit, p.boolean("intersect", false));
 	    });
 
 	add("surroundings", "Otoczenie obiektu: liczności po typach, najbliższe obiekty, waypoint i freepoint.",

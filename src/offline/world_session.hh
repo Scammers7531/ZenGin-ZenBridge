@@ -96,7 +96,7 @@ public:
 	[[nodiscard]] nlohmann::json find_near(const std::array<float, 3>& center, float radius,
 	                                       std::optional<std::string> type, size_t limit) const;
 	[[nodiscard]] nlohmann::json find_in_box(const std::array<float, 3>& min, const std::array<float, 3>& max,
-	                                         std::optional<std::string> type, size_t limit) const;
+	                                         std::optional<std::string> type, size_t limit, bool intersect = false) const;
 	[[nodiscard]] nlohmann::json surroundings(const std::string& id, float radius) const;
 	[[nodiscard]] nlohmann::json geometry_analysis() const;
 	/// Analiza współrzędnych tekstur: wartości nieskończone/NaN, skrajne, wielokąty o jednakowych UV (tylko odczyt).
@@ -105,7 +105,9 @@ public:
 	[[nodiscard]] nlohmann::json raycast(const std::array<float, 3>& origin, const std::array<float, 3>& direction,
 	                                     float max_distance) const;
 	/// Pary VObów o nakładających się bboxach (z marginesem), bez par przodek-potomek.
-	[[nodiscard]] nlohmann::json find_overlaps(std::optional<std::string> type, float margin, size_t limit) const;
+	[[nodiscard]] nlohmann::json find_overlaps(std::optional<std::string> type, float margin, size_t limit,
+										  std::optional<std::array<float, 3>> area_min = std::nullopt,
+										  std::optional<std::array<float, 3>> area_max = std::nullopt) const;
 	/// Kontrola miejsca na obiekt: podłoże pod środkiem, kolidujące VOby i wielokąty siatki w prostopadłościanie.
 	[[nodiscard]] nlohmann::json placement_check(const std::array<float, 3>& center,
 	                                             const std::array<float, 3>& half_extents) const;
