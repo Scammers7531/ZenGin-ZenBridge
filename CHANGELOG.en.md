@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-18 — G-07 in the game: id order fix, structure-change scenario (partial)
+- Session: ids of known VObs in file order are now computed after the `.zbids.json` table is applied, not before (`src/offline/world_session.cc`). Without this the app path (`refresh_preview`) refused a world with unknown classes as `unknown_classes_would_be_lost`. After the fix `scripts/app/scenario_g07_engine.py` passes loading the source and the saved copy.
+- Scenario: option `--structure` adds a known VOb and removes a named leaf before saving. The offline save passes (`structure: spliced`, 0 differences), but in the engine the added object is not visible (`engine_find` = 0) and `ITPL_BLUEPLANT` count in the copy is 176 instead of the expected 169. Cause unknown; G-07 in the game after a structure change is **still open**.
+- The `gothic_ini_restored` check failed in this run: the game rewrites the test copy's `Gothic.ini` on exit. Reported, not hidden.
+- Class conversion (G-17 `convert_object`) is not done: an unfinished attempt was reverted, because copying the base part needs separate work (the `VirtualObject` assignment operator is deleted).
+- Offline tests: 157/157 (47,624 assertions).
+
 ### 2026-12-18 — P1 (read limits before authentication), G-07 on structure change, G-03 decal, N15 bbox
 - HTTP server (`src/app/zenbridge/server.py`): a request has a 10 s timeout (`request_timeout`), at most 32 connections at once (extra ones are closed at once), and the POST body is limited to 1 MiB. The body is read before the 401 answer, so the client does not get a connection reset. Test: a client that announces a body and never sends it is disconnected after the timeout and the next request is served; the 33rd connection is refused. This does not replace verifying the Windows package on CI.
 - G-07: units of unknown classes in `VobTree` are carried into the save also after known objects are added or removed. Known VOBs are matched by session id, a unit goes after its last surviving previous sibling, and `childsN` counters are numbered in stream order. The save is refused (`unit_parent_removed`) when the parent of a unit disappears, unless `allow_class_loss` is given. Offline tests: 3 G-07 cases (adding, removing, parent). On a NEWWORLD copy with one unknown object: adding and removing a known leaf, save `spliced`, 0 verification differences, class kept on reopen.

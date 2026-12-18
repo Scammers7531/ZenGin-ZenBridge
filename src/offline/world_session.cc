@@ -460,7 +460,6 @@ std::unique_ptr<WorldSession> WorldSession::open(std::string session_id, const s
 	s->source_ = path;
 	s->world_ = load_world(path, s->version_, &s->unknown_classes_, &s->partial_classes_, &s->reader_errors_);
 	s->assign_ids_from_scratch();
-	s->source_vob_ids_ = s->vob_ids_preorder();
 	const auto table = id_table_path(path);
 	std::error_code tec;
 	if (std::filesystem::exists(table, tec)) {
@@ -482,6 +481,8 @@ std::unique_ptr<WorldSession> WorldSession::open(std::string session_id, const s
 			s->id_report_ = json {{"error", "unreadable"}, {"detail", e.what()}};
 		}
 	}
+	// Identyfikatory znanych VOb-ów w kolejności pliku liczymy po zastosowaniu tabeli, bo to one są teraz w sesji (G-07).
+	s->source_vob_ids_ = s->vob_ids_preorder();
 	return s;
 }
 

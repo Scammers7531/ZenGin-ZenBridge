@@ -28,6 +28,7 @@ GAME_DLL = ROOT / "sandbox/native-regression/game/System/Autorun/ZenBridgeNative
 NEW_DLL = ROOT / "build/integration-native-x86/Release/ZenBridgeNative.dll"
 OFFLINE = ROOT / "build/integration-x64/src/offline/Release/zenbridge-offline.exe"
 ENGINE_SRC = ROOT / "sandbox/g07-engine/NEWWORLD_TOUCHANIM.ZEN"
+STRUCTURAL = "--structure" in sys.argv  # zmiana struktury znanych VOb-ów przed zapisem (dodanie i usunięcie)
 # Klasyczny NEWWORLD (nie Addon): z niego powstała kopia testowa, więc nazwy i punkt odniesienia muszą być stąd.
 CLASSIC_WORLD = ROOT / "sandbox/worlds/extracted-gothicvdfs/Worlds/_WORK/DATA/WORLDS/NEWWORLD/NEWWORLD.ZEN"
 CLASS_NAME = "zCTouchAnimate"
@@ -57,8 +58,15 @@ class Offline:
                 self.proc.kill()
 
 
+STRUCT_ADDED = "G07_STRUCT_NEW"  # obiekt dodany w sesji przed zapisem (zmiana struktury znanych VOb-ów)
+
+
 def offline_part(run, out_dir):
-    """Zwraca listę nazw kontrolerów z oryginału; zapisuje kopię wynikową i raport zapisu."""
+    """Zwraca listę nazw kontrolerów z oryginału; zapisuje kopię wynikową i raport zapisu.
+
+    Zmiana struktury: przed zapisem dodajemy znany VOb i usuwamy nazwany znany liść. Jednostki nieznanej klasy
+    (kontrolery) muszą zostać na miejscu, a silnik ma widzieć dodany obiekt i nie widzieć usuniętego.
+    """
     names = []
     src = Offline()
     try:
@@ -88,6 +96,18 @@ def offline_part(run, out_dir):
         opened = off.call("open_world", path=str(ENGINE_SRC), isolated_check=False)
         run.check("engine_copy_reports_unknown_class", CLASS_NAME in json.dumps(opened.get("unknown_classes", [])),
                   json.dumps(opened.get("unknown_classes", []))[:200])
+        removed_name = None
+        if STRUCTURAL:
+            off.call("begin_edit", session=opened["session"])
+            off.call("add_object", session=opened["session"], type="zCVob", name=STRUCT_ADDED, position=[0.0, 0.0, 0.0])
+            page = off.call("find_vobs", session=opened["session"], name_contains="", limit=1000)
+            for obj in page["objects"]:
+                if obj["children_count"] == 0 and obj["name"] and obj["name"] != STRUCT_ADDED:
+                    off.call("remove_object", session=opened["session"], id=obj["id"], recursive=False)
+                    removed_name = obj["name"]
+                    break
+            off.call("commit_edit", session=opened["session"])
+            run.check("structure_changed_before_save", removed_name is not None, f"usunięty liść: {removed_name}")
         saved = off.call("save_experimental", session=opened["session"], output=str(out_path), enabled=True,
                          backup_dir=str(backup_dir))
         run.measurements["save"] = saved
@@ -103,10 +123,10 @@ def offline_part(run, out_dir):
         off.call("close_world", session=reopened["session"])
     finally:
         off.close()
-    return names, out_path
+    return names, out_path, (removed_name if STRUCTURAL else None)
 
 
-def engine_part(run, names, out_path):
+def engine_part(run, names, out_path, removed_name=None):
     """Silnik Gothic II: każda nazwa kontrolera musi istnieć w wczytanej kopii źródłowej i w wyniku zapisu."""
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
     program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=ROOT, env=env,
@@ -121,18 +141,31 @@ def engine_part(run, names, out_path):
         run.measurements["engine_find_original"] = baseline
         run.check("engine_finds_named_controllers_in_original", all(c >= 1 for c in baseline.values()), json.dumps(baseline)[:200])
         counts = {}
+        extra = [STRUCT_ADDED] + ([removed_name] if removed_name else [])
         for label, path in (("source", ENGINE_SRC), ("saved", out_path)):
             zb.call("open_world", path=str(path))
             zb.call("refresh_preview")
             found = {}
             for name in names:
                 found[name] = zb.call("engine_find", name=name)["count"]
+            if STRUCTURAL:
+                for name in extra:
+                    found[name] = zb.call("engine_find", name=name)["count"]
             counts[label] = found
             run.measurements[f"engine_find_{label}"] = found
-            run.check(f"engine_loads_all_named_objects_{label}", all(c >= 1 for c in found.values()),
+            run.check(f"engine_loads_all_named_objects_{label}", all(found[name] >= 1 for name in names),
                       json.dumps(found)[:200])
-        run.check("engine_sees_same_objects_in_saved_copy", counts["source"] == counts["saved"],
-                  "identyczne liczniki" if counts["source"] == counts["saved"] else json.dumps(counts)[:200])
+        controllers_same = all(counts["source"][n] == counts["saved"][n] for n in names)
+        run.check("engine_sees_same_objects_in_saved_copy", controllers_same,
+                  "identyczne liczniki kontrolerów" if controllers_same else json.dumps(counts)[:200])
+        if STRUCTURAL:
+            run.measurements["engine_struct_counts"] = {"source": {n: counts["source"][n] for n in extra},
+                                                        "saved": {n: counts["saved"][n] for n in extra}}
+            run.check("engine_sees_added_object_after_structure_change", counts["saved"][STRUCT_ADDED] == 1 and counts["source"][STRUCT_ADDED] == 0,
+                      json.dumps(run.measurements["engine_struct_counts"])[:200])
+            if removed_name:
+                run.check("engine_no_longer_sees_removed_leaf", counts["saved"][removed_name] == counts["source"][removed_name] - 1,
+                          f"{removed_name}: źródło {counts['source'][removed_name]}, wynik {counts['saved'][removed_name]}")
         zb.call("shutdown")
         program.wait(timeout=60)
     except Exception as e:  # wynik zapisujemy nawet przy błędzie
@@ -158,8 +191,8 @@ def main():
     world_hash = sa.sha256(CLASSIC_WORLD)
     ini_hash = sa.sha256(sa.INI)
     try:
-        names, out_path = offline_part(run, out_dir)
-        engine_part(run, names, out_path)
+        names, out_path, removed_name = offline_part(run, out_dir)
+        engine_part(run, names, out_path, removed_name)
     except Exception as e:
         run.check("scenario_completed", False, f"{type(e).__name__}: {e}")
     finally:

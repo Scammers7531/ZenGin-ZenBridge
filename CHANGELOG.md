@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-18 — G-07 w grze: poprawka kolejności identyfikatorów, scenariusz ze zmianą struktury (częściowo)
+- Sesja: identyfikatory znanych VOb-ów w kolejności pliku liczone są po zastosowaniu tabeli `.zbids.json`, a nie przed nią (`src/offline/world_session.cc`). Bez tego ścieżka aplikacji (`refresh_preview`) odrzucała świat z nieznanymi klasami jako `unknown_classes_would_be_lost`. Po poprawce scenariusz `scripts/app/scenario_g07_engine.py` przechodzi wczytanie źródła i kopii zapisanej.
+- Scenariusz: opcja `--structure` dodaje znany VOb i usuwa nazwany liść przed zapisem. Zapis offline przechodzi (`structure: spliced`, różnice 0), ale w silniku dodany obiekt nie jest widoczny (`engine_find` = 0), a liczba `ITPL_BLUEPLANT` w kopii wynosi 176 zamiast oczekiwanych 169. Przyczyna nieznana; G-07 w grze po zmianie struktury jest **nadal otwarte**.
+- Sprawdzenie `gothic_ini_restored` w tym przebiegu nie przeszło: gra zapisuje `Gothic.ini` kopii testowej przy wyjściu. Zgłoszone, nie ukrywane.
+- Konwersja klasy VOba (G-17 `convert_object`) nie jest zrobiona: wycofano niedokończoną próbę, bo kopiowanie części bazowej wymaga osobnej pracy (operator przypisania `VirtualObject` jest usunięty).
+- Testy offline: 157/157 (47 624 asercji).
+
 ### 2026-12-18 — P1 (limity odczytu przed uwierzytelnieniem), G-07 przy zmianie struktury, G-03 dekal, N15 bbox
 - Serwer HTTP (`src/app/zenbridge/server.py`): żądanie ma limit czasu 10 s (`request_timeout`), połączeń jest najwyżej 32 jednocześnie (nadmiar zamykany od razu), a treść POST jest ograniczona do 1 MiB. Treść jest czytana przed odpowiedzią 401, więc klient nie dostaje resetu połączenia. Test: klient, który zapowiada treść i jej nie wysyła, zostaje rozłączony po limicie, a kolejne żądanie przechodzi; 33. połączenie jest odrzucane. To nie zastępuje weryfikacji paczki Windows na CI.
 - G-07: jednostki nieznanych klas w `VobTree` przechodzą przez zapis także po dodaniu lub usunięciu znanych VOb-ów. Znane VOby są dopasowywane po identyfikatorze sesji, jednostka trafia po poprzednim zachowanym rodzeństwie, liczniki `childsN` są numerowane w kolejności strumienia. Zapis jest odrzucany (`unit_parent_removed`), gdy znika rodzic jednostki, chyba że podano `allow_class_loss`. Testy offline: 3 przypadki G-07 (dodanie, usunięcie, rodzic). Na kopii NEWWORLD z jednym nieznanym obiektem: dodanie i usunięcie znanego liścia, zapis `spliced`, 0 różnic weryfikacji, klasa zachowana po ponownym otwarciu.
