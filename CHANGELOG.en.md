@@ -6,6 +6,14 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-18 — G-07: lossless keeping of objects of unknown classes
+- A BIN_SAFE save carries objects of classes ZenKit does not know byte for byte from the source file (`src/offline/binsafe_raw.cc`). The unit is an object with its descendants; in the flattened `VobTree` it also includes children that ZenKit skips. References (`§`) to carried objects are rebuilt from the original, and the `childsN` counters of known parents are restored to their original values.
+- For BIN_SAFE, `allow_class_loss` is no longer needed as long as the known objects keep their structure in the session. Adding or removing an object blocks the save (`unknown_classes_would_be_lost`, reason `structure_changed`); only `allow_class_loss` saves without those objects, and the result says so (`unknown_objects.lost`). ASCII and BINARY formats, and a world without a source file, still need the consent.
+- The assembled file is checked before verification: the sequence of tags and keys, the bytes of carried entries, indices and object count. A mismatch means nothing is written; the verifier in the child process checks the result as before.
+- The engine preview (`export_preview`) carries these objects the same way. The partial-read block counts only classes ZenKit did not skip (ZenKit also logs "Object not fully loaded" for skipped classes).
+- Tests: 4 new `G-07*` cases in `tests/offline/offline_tests.cc`; full offline suite 151/151 (46,923 assertions); application tests 183 OK. On real worlds (`scripts/offline/unknown_class_preservation_test.py`, VOb class changed in a copy): OLDWORLD 8,923 objects inside units, NEWWORLD 13,050; verification shows no differences; the full element sequence matches the source copy (checked with an independent Python prototype: 88,055 and 253,856 elements). Local results in `build/g07/`.
+- Not checked in the game, nor a save after a structural change of known objects without consent (needs matching objects by identifiers).
+
 ### 2026-12-17 — Spacer rules and fixes after the modder test
 - `light_presets_import_engine` and `light_presets_export_engine`: light presets from the engine's `LIGHTPRESETS.ZEN` (the 11 original ones) into the session library and back to an ASCII archive in `exports` (parser checked on the original file, write and re-read lossless); game files are not changed.
 - `compile_progress` and `compile_cancel`: progress (stage, time, intermediate files, engine log tail) and cancelling a running compile from a second HTTP connection, leaving the world unchanged (compiling NEWWORLD takes about 90 minutes). Over stdio commands run one after another, so they cannot be used there during a compile.

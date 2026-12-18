@@ -66,7 +66,8 @@ What separates this from 1.0 is mainly preserving unknown classes and fields (3,
 | G-02 loading classes in the engine | [game]: the engine loads 43 of the 44 classes created by `add_object` and finds them by name (`scenario_modder --only classes`); `oCNpc` is out of scope (a minimal NPC in ZEN makes the engine exit, ROADMAP B6) |
 | G-04 Spacer error report rules | `check_spacer_rules`, about 40 rules [test]; no material or sector rules |
 | G-05 new world from scratch | `new_world` [test] |
-| G-06 saving with unknown classes | explicit consent `allow_class_loss` [test]; keeping the bytes of unknown classes: missing |
+| G-06 saving with unknown classes | BIN_SAFE: objects of unknown classes kept byte for byte (see G-07) [test]; `allow_class_loss` needed only for a structural change, for ASCII/BINARY and without a source file [test] |
+| G-07 classes unknown to ZenKit (saving) | `preserve_unknown_objects` (BIN_SAFE): objects of unknown classes with descendants, references and `childsN` counters [test]: 4 `G-07*` cases and real worlds OLDWORLD/NEWWORLD (`scripts/offline/unknown_class_preservation_test.py`, element sequence identical to the copy); not checked in the game; a structural change of known objects still needs consent |
 | G-08 search by field | `find_objects(category, types, where)` [test] |
 | G-12 mover keyframes | `mover_key` [test]; the tester confirmed in game a mover copied from an original [game] |
 | G-13 save formats | `save_world(format)`; no save without mesh |
@@ -85,4 +86,4 @@ What separates this from 1.0 is mainly preserving unknown classes and fields (3,
 
 **G-11 NPC spawn — closed in the game:** `engine_npc_spawn` adds the NPC to the world NPC list (1 → 2), an unknown waypoint creates no NPC, and `engine_live_find` finds the spawned NPC by name [game] (11/11 checks, `scripts/app/scenario_npc.py`). `engine_find` reads the snapshot from `refresh_preview` and does not see NPCs spawned after it.
 
-**Still open:** G-07 classes unknown to ZenKit, G-10 lighting of a region (the box reaches the engine, but a room outside the box changed in the game: `scripts/app/scenario_geometry.py --only house`, 2 checks failing), G-11 a full preview refresh does not keep NPCs spawned in the game, G-14 render modes, class visibility, view range and rain intensity, G-15 confirmation of the material group in the game, G-18 PFX preview, and the rest of G-03 and G-17.
+**Still open:** G-07 saving after a structural change of known objects and a check in the game, G-10 lighting of a region (the box reaches the engine, but a room outside the box changed in the game: `scripts/app/scenario_geometry.py --only house`, 2 checks failing), G-11 a full preview refresh does not keep NPCs spawned in the game, G-14 render modes, class visibility, view range and rain intensity, G-15 confirmation of the material group in the game, G-18 PFX preview, and the rest of G-03 and G-17.

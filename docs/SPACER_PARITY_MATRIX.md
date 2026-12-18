@@ -66,7 +66,8 @@ Do wersji 1.0 brakuje przede wszystkim zachowania nieznanych klas i pól (3, 25)
 | G-02 wczytanie klas w silniku | [gra]: 43 z 44 klas tworzonych przez `add_object` wczytuje silnik i widzi je po nazwie (`scenario_modder --only classes`); `oCNpc` poza zakresem (minimalny NPC w ZEN kończy działanie silnika, ROADMAP B6) |
 | G-04 reguły raportu błędów Spacera | `check_spacer_rules`, ok. 40 reguł [test]; bez reguł materiałów i sektorów |
 | G-05 nowy świat od zera | `new_world` [test] |
-| G-06 zapis z nieznanymi klasami | jawna zgoda `allow_class_loss` [test]; zachowanie bajtów nieznanych klas: brak |
+| G-06 zapis z nieznanymi klasami | BIN_SAFE: obiekty nieznanych klas zachowane bajt w bajt (patrz G-07) [test]; `allow_class_loss` wymagany tylko przy zmianie struktury, w ASCII/BINARY i bez pliku źródłowego [test] |
+| G-07 klasy nieznane ZenKit (zapis) | `preserve_unknown_objects` (BIN_SAFE): obiekty nieznanych klas z potomkami, referencje i liczniki `childsN` [test]: 4 przypadki `G-07*` i prawdziwe światy OLDWORLD/NEWWORLD (`scripts/offline/unknown_class_preservation_test.py`, sekwencja elementów identyczna z kopią); w grze nie sprawdzono; zmiana struktury znanych obiektów nadal wymaga zgody |
 | G-08 wyszukiwanie po polach | `find_objects(category, types, where)` [test] |
 | G-12 klatki kluczowe movera | `mover_key` [test]; działanie w grze potwierdził tester dla movera skopiowanego z oryginału [gra] |
 | G-13 formaty zapisu | `save_world(format)`; brak zapisu bez siatki |
@@ -85,4 +86,4 @@ Do wersji 1.0 brakuje przede wszystkim zachowania nieznanych klas i pól (3, 25)
 
 **G-11 spawn NPC — zamknięte w grze:** `engine_npc_spawn` dodaje NPC na listę NPC świata (1 → 2), odrzucony waypoint nie tworzy NPC, a `engine_live_find` znajduje zespawnowanego NPC po nazwie [gra] (11/11 sprawdzeń, `scripts/app/scenario_npc.py`). `engine_find` czyta migawkę z `refresh_preview` i nie widzi NPC zespawnowanych po odświeżeniu.
 
-**Nadal otwarte:** G-07 klasy nieznane ZenKit, G-10 światło w regionie (pudło przekazane do silnika, ale pokój poza pudłem zmienił się w grze: `scripts/app/scenario_geometry.py --only house`, 2 sprawdzenia niezaliczone), G-11 pełne odświeżenie podglądu nie zachowuje NPC zespawnowanych w grze, G-14 tryby renderowania, widoczność klas, zasięg widoku i intensywność deszczu, G-15 potwierdzenie grupy materiału w grze, G-18 podgląd PFX oraz reszta G-03 i G-17.
+**Nadal otwarte:** G-07 zapis po zmianie struktury znanych obiektów oraz sprawdzenie w grze, G-10 światło w regionie (pudło przekazane do silnika, ale pokój poza pudłem zmienił się w grze: `scripts/app/scenario_geometry.py --only house`, 2 sprawdzenia niezaliczone), G-11 pełne odświeżenie podglądu nie zachowuje NPC zespawnowanych w grze, G-14 tryby renderowania, widoczność klas, zasięg widoku i intensywność deszczu, G-15 potwierdzenie grupy materiału w grze, G-18 podgląd PFX oraz reszta G-03 i G-17.

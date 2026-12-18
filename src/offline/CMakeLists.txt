@@ -16,6 +16,8 @@ add_library(zenbridge_offline
   script_catalog.cc
   world_session.hh
   world_session.cc
+  binsafe_raw.hh
+  binsafe_raw.cc
   sha256.hh
   sha256.cc
   world_navigation.cc

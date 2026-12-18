@@ -5,6 +5,7 @@
 #include <limits>
 #include "offline/world_session.hh"
 
+#include "offline/binsafe_raw.hh"
 #include "offline/class_properties.hh"
 #include "offline/fingerprint.hh"
 #include "offline/process.hh"
@@ -3446,6 +3447,36 @@ json WorldSession::disconnect_waypoints(const std::string& a, const std::string&
 // Zapis eksperymentalny
 // ---------------------------------------------------------------------------
 
+namespace {
+// ZenKit zapisuje „Object not fully loaded” także dla pominiętych obiektów nieznanych klas, więc lista częściowych
+// odczytów zawiera te klasy. Do strat liczą się tylko częściowe odczyty klas, których ZenKit nie pominął.
+std::vector<std::string> partial_without_unknown(const std::vector<std::string>& partial, const std::vector<std::string>& unknown) {
+	std::vector<std::string> out;
+	for (const auto& c : partial) {
+		if (std::find(unknown.begin(), unknown.end(), c) == unknown.end()) out.push_back(c);
+	}
+	return out;
+}
+
+// G-07: obiekty klas nieznanych ZenKit przenoszone są bajt w bajt do zapisu BIN_SAFE (moduł binsafe_raw).
+// Bez zgody błąd (brak zapisu); z zgodą zapis powstaje bez tych obiektów i wynik to jawnie oznacza.
+json carry_unknown_objects(const std::filesystem::path& source, const std::filesystem::path& work,
+                           const std::vector<std::string>& unknown, bool allow_loss) {
+	const std::set<std::string> classes(unknown.begin(), unknown.end());
+	try {
+		return preserve_unknown_objects(source, work, classes);
+	} catch (const OfflineError& e) {
+		if (!allow_loss) {
+			throw OfflineError("unknown_classes_would_be_lost",
+			                   "obiektów klas nieznanych ZenKit nie da się zachować bajt w bajt; zapis zablokowany "
+			                   "(set allow_class_loss=true, aby świadomie zapisać bez nich)",
+			                   {{"classes", unknown}, {"cause", e.code()}, {"details", e.details()}});
+		}
+		return {{"preserved", false}, {"lost", true}, {"classes", unknown}, {"cause", e.code()}, {"details", e.details()}};
+	}
+}
+} // namespace
+
 json WorldSession::export_preview(const std::filesystem::path& output) {
 	std::error_code ec;
 	if (std::filesystem::exists(output, ec)) {
@@ -3454,9 +3485,11 @@ json WorldSession::export_preview(const std::filesystem::path& output) {
 	if (!source_.empty() && std::filesystem::weakly_canonical(output, ec) == std::filesystem::weakly_canonical(source_, ec)) {
 		throw OfflineError("output_is_source", "eksport podglądu nie może nadpisać pliku źródłowego");
 	}
-	if ((!unknown_classes_.empty() || !partial_classes_.empty()) && !allow_class_loss_) {
+	// Obiekty nieznanych klas trafiają do podglądu bajt w bajt (G-07); brakujące pola (partial) nadal wymagają zgody.
+	const auto partial_real = partial_without_unknown(partial_classes_, unknown_classes_);
+	if (!partial_real.empty() && !allow_class_loss_) {
 		throw OfflineError("unknown_classes_would_be_lost", "świat zawiera dane, których ZenKit nie odczytał; podgląd pokazywałby niepełny świat",
-		                   {{"classes", unknown_classes_}, {"partial_classes", partial_classes_}});
+		                   {{"partial_classes", partial_real}});
 	}
 	auto pre = validate();
 	if (!pre["ok"].get<bool>()) throw OfflineError("invalid_world", "stan świata w pamięci nie przechodzi walidacji", pre);
@@ -3484,13 +3517,23 @@ json WorldSession::export_preview(const std::filesystem::path& output) {
 		std::filesystem::remove(work, ec);
 		throw OfflineError("write_failed", std::string("eksport podglądu nie powiódł się: ") + e.what());
 	}
+	json unknown_objects = nullptr;
+	if (!unknown_classes_.empty()) {
+		try {
+			unknown_objects = carry_unknown_objects(source_, work, unknown_classes_, allow_class_loss_);
+		} catch (...) {
+			std::filesystem::remove(work, ec);
+			throw;
+		}
+	}
 	std::filesystem::rename(work, output, ec);
 	if (ec) {
 		const auto message = ec.message();
 		std::filesystem::remove(work, ec);
 		throw OfflineError("write_failed", "nie można zatwierdzić pliku podglądu", {{"error", message}});
 	}
-	return json {{"output", output.string()}, {"bytes", std::filesystem::file_size(output, ec)}, {"verified", false}, {"in_edit", edit_active_}};
+	return json {{"output", output.string()}, {"bytes", std::filesystem::file_size(output, ec)}, {"verified", false}, {"in_edit", edit_active_},
+	             {"unknown_objects", unknown_objects}};
 }
 
 json WorldSession::fingerprint() const { return world_fingerprint(*world_); }
@@ -3544,15 +3587,17 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 		                   {{"verifier", verifier_.string()}});
 	}
 	// Nieznane klasy maja pierwszenstwo: ich brak zwykle powoduje tez czesciowe odczyty rodzicow.
-	if (unknown_classes_.empty() && !partial_classes_.empty() && !allow_class_loss_) {
+	const auto partial_real = partial_without_unknown(partial_classes_, unknown_classes_);
+	if (!partial_real.empty() && !allow_class_loss_) {
 		throw OfflineError("fields_would_be_lost",
 		                   "plik zawiera pola, ktorych ZenKit nie odczytal; zapis zgubilby je (set allow_class_loss=true, aby swiadomie zapisac bez nich)",
-		                   {{"classes", partial_classes_}});
+		                   {{"classes", partial_real}});
 	}
-	if (!unknown_classes_.empty() && !allow_class_loss_) {
+	// G-07: obiekty klas nieznanych ZenKit przenoszone są bajt w bajt tylko w BIN_SAFE z pliku źródłowego.
+	if (!unknown_classes_.empty() && !allow_class_loss_ && (!binsafe || source_.empty())) {
 		throw OfflineError("unknown_classes_would_be_lost",
-		                   "plik zawierał obiekty klas nieznanych ZenKit; zostały pominięte przy odczycie i zniknęłyby z zapisu "
-		                   "(set allow_class_loss=true, aby świadomie zapisać bez nich)",
+		                   "plik zawierał obiekty klas nieznanych ZenKit; ten format albo świat bez pliku źródłowego nie zachowa ich "
+		                   "bajt w bajt (set allow_class_loss=true, aby świadomie zapisać bez nich)",
 		                   {{"classes", unknown_classes_}});
 	}
 	// Nie zapisujemy stanu, który sam łamie niezmienniki.
@@ -3634,6 +3679,17 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	} catch (std::exception const& e) {
 		std::filesystem::remove(work, ec);
 		throw OfflineError("write_failed", std::string("zapis nie powiódł się: ") + e.what());
+	}
+
+	// G-07: obiekty nieznanych klas wstawiane są do pliku zapisanego przez ZenKit, zanim plik zostanie zweryfikowany.
+	json unknown_objects = nullptr;
+	if (!unknown_classes_.empty()) {
+		try {
+			unknown_objects = carry_unknown_objects(source_, work, unknown_classes_, allow_class_loss_);
+		} catch (...) {
+			std::filesystem::remove(work, ec);
+			throw;
+		}
 	}
 
 	// Odcisk stanu w pamięci liczy się równolegle z weryfikacją w procesie potomnym: oba tylko czytają.
@@ -3795,6 +3851,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	     "właściwości klas), WayNet, siatka (w tym materiały) i BSP. NIE sprawdzono: dataRaw, zgodność bajtowa, odczyt w grze."},
 	    {"verification", summary},
 	    {"backup", backup_info},
+	    {"unknown_objects", unknown_objects},
 	};
 }
 

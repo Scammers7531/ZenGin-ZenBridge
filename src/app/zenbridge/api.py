@@ -59,7 +59,7 @@ ZENBRIDGE = {
         "save_world": ("Zapisuje świat do nowego pliku z weryfikacją i kopią zapasową. Zeruje historię cofania.",
                        {"name": _req("string", "nazwa zapisu bez rozszerzenia; plik powstaje w katalogu saves"),
                         "format": _opt("string", "binsafe (domyślnie, jak oryginalne światy) | binary | ascii (eksperymentalny, liczby do 6 miejsc)"),
-                        "allow_class_loss": _opt("boolean", "zapisz mimo klas, których ZenKit nie zna (ich obiekty razem z poddrzewem NIE trafią do pliku); domyślnie false")}),
+                        "allow_class_loss": _opt("boolean", "zapisz bez obiektów klas, których ZenKit nie zna, gdy nie da się ich zachować bajt w bajt (zmieniona struktura świata, format inny niż BIN_SAFE); obiekty nieznanych klas z pliku BIN_SAFE są zachowywane bez tej zgody; domyślnie false")}),
         "undo": ("Cofa ostatnią zmianę.", {}),
         "redo": ("Ponawia cofniętą zmianę.", {}),
         "history_log": ("Dziennik zmian sesji: kto (gui, stdio, api), jakim poleceniem, kiedy i w której rewizji. Wspólny dla GUI i agentów; since pozwala odczytać tylko nowe wpisy.",

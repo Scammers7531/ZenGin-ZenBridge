@@ -6,6 +6,14 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-18 — G-07: bezstratne zachowanie obiektów nieznanych klas
+- Zapis BIN_SAFE przenosi obiekty klas, których ZenKit nie zna, bajt w bajt z pliku źródłowego (`src/offline/binsafe_raw.cc`). Jednostką jest obiekt wraz z potomkami; w spłaszczonym `VobTree` także dzieci, które ZenKit pomija. Referencje (`§`) do przeniesionych obiektów są odtwarzane z oryginału, a liczniki `childsN` znanych rodziców wracają do wartości z oryginału.
+- Dla BIN_SAFE nie trzeba już `allow_class_loss`, o ile znane obiekty nie zmieniły struktury w sesji. Dodanie lub usunięcie obiektu blokuje zapis (`unknown_classes_would_be_lost`, powód `structure_changed`); dopiero `allow_class_loss` zapisuje bez tych obiektów, a wynik to oznacza (`unknown_objects.lost`). Formaty ASCII i BINARY oraz świat bez pliku źródłowego nadal wymagają zgody.
+- Złożony plik jest sprawdzany przed weryfikacją: sekwencja znaczników i kluczy, bajty przeniesionych wpisów, indeksy i liczba obiektów. Błąd oznacza brak zapisu; weryfikator w procesie potomnym sprawdza wynik jak dotąd.
+- Podgląd silnika (`export_preview`) przenosi te obiekty tak samo. Blokada częściowych odczytów liczy tylko klasy, których ZenKit nie pominął (ZenKit zapisuje „Object not fully loaded” także dla pominiętych klas).
+- Testy: 4 nowe przypadki `G-07*` w `tests/offline/offline_tests.cc`; pełny zestaw offline 151/151 (46 923 asercji); testy aplikacji 183 OK. Na prawdziwych światach (`scripts/offline/unknown_class_preservation_test.py`, klasa VOb zmieniona w kopii): OLDWORLD 8 923 obiekty w jednostkach, NEWWORLD 13 050 obiektów w jednostkach; weryfikacja bez różnic; pełna sekwencja elementów identyczna z kopią źródłową (sprawdzona niezależnym prototypem w Pythonie: 88 055 i 253 856 elementów). Wyniki lokalnie w `build/g07/`.
+- Nie sprawdzono w grze ani zapisu po zmianie struktury znanych obiektów bez zgody (wymaga dopasowania obiektów po identyfikatorach).
+
 ### 2026-12-17 — Reguły Spacera i poprawki po teście modderskim
 - `light_presets_import_engine` i `light_presets_export_engine`: presety świateł z `LIGHTPRESETS.ZEN` silnika (11 oryginalnych) do biblioteki sesji i z powrotem do archiwum ASCII w `exports` (parser sprawdzony na oryginalnym pliku, zapis i ponowny odczyt bez strat); pliki gry nie są zmieniane.
 - `compile_progress` i `compile_cancel`: postęp (etap, czas, pliki pośrednie, ogon dziennika silnika) i przerwanie trwającej kompilacji z drugiego połączenia HTTP, bez zmiany świata (kompilacja NEWWORLD trwa ok. 90 minut). Przez stdio polecenia idą po kolei, więc tam nie da się ich użyć w trakcie kompilacji.

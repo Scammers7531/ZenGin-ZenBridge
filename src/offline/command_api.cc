@@ -1349,7 +1349,7 @@ std::vector<CommandSpec> build_commands() {
 	     req("enabled", B, "Musi być true, aby zapis został wykonany"),
 	     opt("backup_dir", S, "Katalog kopii zapasowej pliku źródłowego (kopia obowiązkowa; domyślnie zenbridge_backups obok pliku wynikowego)"),
 	     opt("format", S, "binsafe (domyślnie; BIN_SAFE jak oryginalne światy; wartości zastane zachowane), binary (format BINARY ZenKit; bez nagłówka BIN_SAFE) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)"),
-	     opt("allow_class_loss", B, "Zezwól na zapis mimo pominiętych nieznanych klas obiektów (utrata danych; domyślnie false)"),
+	     opt("allow_class_loss", B, "Zezwól na zapis bez obiektów nieznanych klas, których nie da się zachować bajt w bajt (zmieniona struktura świata, format inny niż BIN_SAFE); obiekty nieznanych klas z pliku BIN_SAFE są zachowywane bez tej zgody. Domyślnie false"),
 	     opt("keep_failed", B, "Przy niezgodnym odczycie zachowaj plik jako <output>.verification_failed do diagnozy (domyślnie false; błąd zawiera differences_by_field i listę różnic z typem/nazwą obiektu)"),
 	     opt("allow_mesh_reserialization", B, "Zgoda na ponowną serializację zmienionej albo ponownie serializowanej siatki/BSP (niezgodne z silnikiem). Świat bez MeshAndBsp (np. zapis nieskompilowany przez silnik) i świat z niezmienioną siatką zapisują się bez zgody; domyślnie false")},
 	    false, true, [](CommandApi& api, const Params& p) {

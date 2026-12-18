@@ -66,7 +66,8 @@ std::shared_ptr<VirtualObject> make_vob(const std::string& name, float x, float 
 //         - "LAMP" (vob:4)
 //   "FLAG" (vob:5)
 // WayNet: "WP_A", "FP_ROAM_1" (freepoint), "WP_B"; krawędzie A-FP, FP-B.
-fs::path make_fixture(const std::string& file, bool with_extra = false) {
+fs::path make_fixture(const std::string& file, bool with_extra = false,
+                      zenkit::ArchiveFormat format = zenkit::ArchiveFormat::BINARY) {
 	zenkit::World world;
 
 	// Uwaga: ZenKit nie zachowuje typu innego niż zCVob przy zapisie synthetycznym, więc wszystkie VOby są zCVob.
@@ -101,9 +102,28 @@ fs::path make_fixture(const std::string& file, bool with_extra = false) {
 	auto path = temp_dir() / file;
 	std::shared_ptr<zenkit::Object> root(&world, [](zenkit::Object*) {});
 	auto out = zenkit::Write::to(path);
-	auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINARY);
+	auto ar = zenkit::WriteArchive::to(out.get(), format);
 	ar->write_object(root, zenkit::GameVersion::GOTHIC_2);
+	if (format == zenkit::ArchiveFormat::BINSAFE) ar->write_header(); // BIN_SAFE: tabela skrótów na końcu
 	return path;
+}
+
+// Kopia świata z jedną klasą VOb zamienioną na nieznaną ZenKit (ta sama długość, struktura pliku bez zmian).
+fs::path make_unknown_copy(const fs::path& good, const std::string& file) {
+	std::ifstream in(good, std::ios::binary);
+	std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	size_t pos = 0, found = std::string::npos;
+	while ((pos = bytes.find("zCVob", pos)) != std::string::npos) {
+		const char prev = pos > 0 ? bytes[pos - 1] : ' ';
+		const char next = pos + 5 < bytes.size() ? bytes[pos + 5] : ' ';
+		if (!std::isalpha(static_cast<unsigned char>(prev)) && !std::isalpha(static_cast<unsigned char>(next))) { found = pos; break; }
+		pos += 5;
+	}
+	REQUIRE(found != std::string::npos);
+	bytes[found + 2] = 'X';
+	auto bad = temp_dir() / file;
+	{ std::ofstream o(bad, std::ios::binary); o << bytes; }
+	return bad;
 }
 
 } // namespace
@@ -2454,38 +2474,82 @@ TEST_CASE("uv analysis flags non-finite, extreme and identical UVs") {
 	CHECK(s3->uv_analysis(1000.0f, 10)["non_finite_uv"] == 1);
 }
 
-TEST_CASE("objects of unknown classes are reported and block save unless explicitly allowed") {
-	auto good = make_fixture("unk_src.zen", true);
-	std::ifstream in(good, std::ios::binary);
-	std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-	// Pierwsze wystąpienie "zCVob" zaraz po znaku niebędącym literą (nie wewnątrz dłuższej nazwy) -> "zCXob".
-	size_t pos = 0, found = std::string::npos;
-	while ((pos = bytes.find("zCVob", pos)) != std::string::npos) {
-		char next = pos + 5 < bytes.size() ? bytes[pos + 5] : ' ';
-		if (!std::isalpha(static_cast<unsigned char>(next))) { found = pos; break; }
-		pos += 5;
-	}
-	REQUIRE(found != std::string::npos);
-	bytes[found + 2] = 'X';
-	auto bad = temp_dir() / "unk_mut.zen";
-	{ std::ofstream o(bad, std::ios::binary); o << bytes; }
-	auto s = WorldSession::open("u", bad);
+TEST_CASE("G-07: objects of unknown classes are reported and carried byte for byte into a binsafe save") {
+	auto good = make_fixture("g07_src.zen", true, zenkit::ArchiveFormat::BINSAFE);
+	auto bad = make_unknown_copy(good, "g07_unknown.zen");
+	auto s = WorldSession::open("g07", bad);
 	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
 	CHECK(s->summary()["unknown_classes"].size() >= 1);
-	auto out = temp_dir() / "unk_out.zen";
+
+	// Bez zgody na utratę danych zapis przechodzi: obiekt nieznanej klasy trafia do pliku bez zmian.
+	auto out = temp_dir() / "g07_out.zen";
+	fs::remove(out);
+	auto r = s->save_experimental(out);
+	CHECK(r["verification"]["differences"] == 0);
+	CHECK(r["unknown_objects"]["preserved"] != false);
+	CHECK(r["unknown_objects"]["unknown_objects"] >= 1);
+	CHECK(r["unknown_objects"]["units"] >= 1);
+	CHECK(fs::exists(out));
+
+	// Ponowny odczyt: klasa nieznana nadal występuje w pliku, a znane VOby się nie zmieniły.
+	auto back = WorldSession::open("g07_back", out);
+	CHECK(back->summary()["unknown_classes"].size() == s->summary()["unknown_classes"].size());
+	CHECK(back->summary()["vob_count"] == s->summary()["vob_count"]);
+	CHECK(fs::exists(out.string() + ".zbraw.tmp") == false);
+}
+
+TEST_CASE("G-07: a save that changes the known structure is refused without class loss and written only with it") {
+	auto good = make_fixture("g07s_src.zen", true, zenkit::ArchiveFormat::BINSAFE);
+	auto bad = make_unknown_copy(good, "g07s_unknown.zen");
+	auto s = WorldSession::open("g07s", bad);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	s->begin_edit();
+	s->add_object("zCVob", "G07_NEW", {1.0f, 2.0f, 3.0f}, std::nullopt, std::nullopt, std::nullopt);
+	s->commit_edit();
+
+	auto out = temp_dir() / "g07s_out.zen";
 	fs::remove(out);
 	try {
 		s->save_experimental(out);
-		FAIL("save should have been refused");
+		FAIL("save with a changed structure should have been refused");
+	} catch (OfflineError const& e) {
+		CHECK(e.code() == "unknown_classes_would_be_lost");
+		CHECK(e.details()["details"]["reason"] == "structure_changed");
+	}
+	CHECK_FALSE(fs::exists(out));
+
+	s->set_allow_class_loss(true);
+	auto r = s->save_experimental(out);
+	CHECK(r["unknown_objects"]["lost"] == true);
+	CHECK(r["verification"]["differences"] == 0);
+	CHECK(fs::exists(out));
+}
+
+TEST_CASE("G-07: a binary source (no BIN_SAFE) keeps the refusal unless class loss is allowed") {
+	auto good = make_fixture("g07b_src.zen", true);
+	auto bad = make_unknown_copy(good, "g07b_unknown.zen");
+	auto s = WorldSession::open("g07b", bad);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto out = temp_dir() / "g07b_out.zen";
+	fs::remove(out);
+	try {
+		s->save_experimental(out);
+		FAIL("binary source without BIN_SAFE should have been refused");
 	} catch (OfflineError const& e) {
 		CHECK(e.code() == "unknown_classes_would_be_lost");
 	}
-	CHECK(!fs::exists(out));
-	s->set_allow_class_loss(true);
-	auto r = s->save_experimental(out);
-	CHECK(r["verification"]["differences"] == 0);
-	// Świat bez nieznanych klas nie zgłasza ostrzeżeń.
-	CHECK(WorldSession::open("g", good)->summary()["unknown_classes"].empty());
+	CHECK_FALSE(fs::exists(out));
+}
+
+TEST_CASE("G-07: the engine preview keeps objects of unknown classes too") {
+	auto good = make_fixture("g07p_src.zen", true, zenkit::ArchiveFormat::BINSAFE);
+	auto bad = make_unknown_copy(good, "g07p_unknown.zen");
+	auto s = WorldSession::open("g07p", bad);
+	auto out = temp_dir() / "g07p_preview.zen";
+	fs::remove(out);
+	auto r = s->export_preview(out);
+	CHECK(r["unknown_objects"]["preserved"] != false);
+	CHECK_FALSE(WorldSession::open("g07p_back", out)->summary()["unknown_classes"].empty());
 }
 
 #if !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
