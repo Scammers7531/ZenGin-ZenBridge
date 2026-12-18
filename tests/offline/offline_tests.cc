@@ -109,14 +109,19 @@ fs::path make_fixture(const std::string& file, bool with_extra = false,
 }
 
 // Kopia świata z jedną klasą VOb zamienioną na nieznaną ZenKit (ta sama długość, struktura pliku bez zmian).
-fs::path make_unknown_copy(const fs::path& good, const std::string& file) {
+// `occurrence` wybiera który zCVob (0 = pierwszy w pliku).
+fs::path make_unknown_copy(const fs::path& good, const std::string& file, size_t occurrence = 0) {
 	std::ifstream in(good, std::ios::binary);
 	std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 	size_t pos = 0, found = std::string::npos;
+	size_t seen = 0;
 	while ((pos = bytes.find("zCVob", pos)) != std::string::npos) {
 		const char prev = pos > 0 ? bytes[pos - 1] : ' ';
 		const char next = pos + 5 < bytes.size() ? bytes[pos + 5] : ' ';
-		if (!std::isalpha(static_cast<unsigned char>(prev)) && !std::isalpha(static_cast<unsigned char>(next))) { found = pos; break; }
+		if (!std::isalpha(static_cast<unsigned char>(prev)) && !std::isalpha(static_cast<unsigned char>(next))) {
+			if (seen == occurrence) { found = pos; break; }
+			++seen;
+		}
 		pos += 5;
 	}
 	REQUIRE(found != std::string::npos);
@@ -2573,23 +2578,65 @@ TEST_CASE("G-07: objects of unknown classes are reported and carried byte for by
 	CHECK(fs::exists(out.string() + ".zbraw.tmp") == false);
 }
 
-TEST_CASE("G-07: a save that changes the known structure is refused without class loss and written only with it") {
-	auto good = make_fixture("g07s_src.zen", true, zenkit::ArchiveFormat::BINSAFE);
-	auto bad = make_unknown_copy(good, "g07s_unknown.zen");
-	auto s = WorldSession::open("g07s", bad);
+TEST_CASE("G-07: adding a known object keeps unknown objects in the save (structure changed)") {
+	auto good = make_fixture("g07a_src.zen", true, zenkit::ArchiveFormat::BINSAFE);
+	auto bad = make_unknown_copy(good, "g07a_unknown.zen");
+	auto s = WorldSession::open("g07a", bad);
 	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
 	s->begin_edit();
 	s->add_object("zCVob", "G07_NEW", {1.0f, 2.0f, 3.0f}, std::nullopt, std::nullopt, std::nullopt);
+	s->commit_edit();
+
+	auto out = temp_dir() / "g07a_out.zen";
+	fs::remove(out);
+	auto r = s->save_experimental(out);
+	CHECK(r["verification"]["differences"] == 0);
+	CHECK(r["unknown_objects"]["preserved"] != false);
+	CHECK(r["unknown_objects"]["lost"].is_null());
+	CHECK(r["unknown_objects"]["structure"] == "spliced");
+	CHECK(fs::exists(out));
+	auto back = WorldSession::open("g07a_back", out);
+	CHECK(back->summary()["unknown_classes"].size() == s->summary()["unknown_classes"].size());
+	CHECK(back->summary()["vob_count"] == s->summary()["vob_count"]);
+}
+
+TEST_CASE("G-07: removing a known object keeps unknown objects in the save") {
+	auto good = make_fixture("g07r_src.zen", true, zenkit::ArchiveFormat::BINSAFE);
+	auto bad = make_unknown_copy(good, "g07r_unknown.zen");
+	auto s = WorldSession::open("g07r", bad);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	s->begin_edit();
+	s->remove_object(s->find_vobs(std::string("FLAG"), std::nullopt, std::nullopt, 5)["objects"][0]["id"].get<std::string>(), false);
+	s->commit_edit();
+
+	auto out = temp_dir() / "g07r_out.zen";
+	fs::remove(out);
+	auto r = s->save_experimental(out);
+	CHECK(r["verification"]["differences"] == 0);
+	CHECK(r["unknown_objects"]["preserved"] != false);
+	auto back = WorldSession::open("g07r_back", out);
+	CHECK(back->summary()["vob_count"] == s->summary()["vob_count"]);
+	CHECK(back->summary()["unknown_classes"].size() == s->summary()["unknown_classes"].size());
+}
+
+TEST_CASE("G-07: removing the parent of an unknown object is refused without class loss and written only with it") {
+	auto good = make_fixture("g07s_src.zen", true, zenkit::ArchiveFormat::BINSAFE);
+	// Drugi zCVob w pliku to dziecko LEVEL (CHEST): jednostka nieznanej klasy ma znany rodzic.
+	auto bad = make_unknown_copy(good, "g07s_unknown.zen", 1);
+	auto s = WorldSession::open("g07s", bad);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	s->begin_edit();
+	s->remove_object(s->find_vobs(std::string("LEVEL"), std::nullopt, std::nullopt, 5)["objects"][0]["id"].get<std::string>(), true);
 	s->commit_edit();
 
 	auto out = temp_dir() / "g07s_out.zen";
 	fs::remove(out);
 	try {
 		s->save_experimental(out);
-		FAIL("save with a changed structure should have been refused");
+		FAIL("save without the parent of an unknown object should have been refused");
 	} catch (OfflineError const& e) {
 		CHECK(e.code() == "unknown_classes_would_be_lost");
-		CHECK(e.details()["details"]["reason"] == "structure_changed");
+		CHECK(e.details()["details"]["reason"] == "unit_parent_removed");
 	}
 	CHECK_FALSE(fs::exists(out));
 
@@ -2598,6 +2645,70 @@ TEST_CASE("G-07: a save that changes the known structure is refused without clas
 	CHECK(r["unknown_objects"]["lost"] == true);
 	CHECK(r["verification"]["differences"] == 0);
 	CHECK(fs::exists(out));
+}
+
+TEST_CASE("G-03: decal fields exist only for a decal visual, are validated and survive a verified save") {
+	zenkit::World world;
+	auto decal_vob = make_vob("DECAL_TEST", 1, 2, 3);
+	auto dv = std::make_shared<zenkit::VisualDecal>();
+	// ZenKit zapisuje wizualizację tylko z nazwą i typem (DECAL); bez nich dekal znika przy zapisie.
+	dv->name = "DECAL_TEST.TGA";
+	dv->type = zenkit::VisualType::DECAL;
+	dv->dimension = zenkit::Vec2(120, 80);
+	dv->offset = zenkit::Vec2(5, 6);
+	dv->two_sided = true;
+	dv->alpha_func = zenkit::AlphaFunction::BLEND;
+	dv->texture_anim_fps = 2.5f;
+	dv->alpha_weight = 200;
+	decal_vob->visual = dv;
+	auto plain = make_vob("PLAIN_TEST", 4, 5, 6);
+	world.world_vobs = {decal_vob, plain};
+	std::shared_ptr<zenkit::Object> root(&world, [](zenkit::Object*) {});
+	auto src = temp_dir() / "g03d_src.zen";
+	{
+		auto out = zenkit::Write::to(src);
+		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINSAFE);
+		ar->write_object(root, zenkit::GameVersion::GOTHIC_2);
+		ar->write_header();
+	}
+
+	auto s = WorldSession::open("g03d", src);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	const std::string decal_id = s->find_vobs(std::string("DECAL_TEST"), std::nullopt, std::nullopt, 5)["objects"][0]["id"].get<std::string>();
+	const std::string plain_id = s->find_vobs(std::string("PLAIN_TEST"), std::nullopt, std::nullopt, 5)["objects"][0]["id"].get<std::string>();
+
+	auto has = [](const json& listed, const std::string& field) {
+		for (auto const& p : listed["properties"]) if (p["name"] == field) return true;
+		return false;
+	};
+	CHECK(has(s->list_properties(decal_id), "decal_dimension"));
+	CHECK_FALSE(has(s->list_properties(plain_id), "decal_dimension"));
+	CHECK(s->get_object(decal_id)["properties"]["decal_dimension"] == json::array({120.0, 80.0}));
+
+	s->begin_edit();
+	s->set_property(decal_id, "decal_two_sided", false);
+	s->set_property(decal_id, "decal_alpha_weight", 17);
+	s->set_property(decal_id, "decal_offset", json::array({-3.0, 2.5}));
+	s->set_property(decal_id, "decal_alpha_func", 3);
+	CHECK_THROWS_AS(s->set_property(decal_id, "decal_alpha_weight", 300), OfflineError);
+	CHECK_THROWS_AS(s->set_property(decal_id, "decal_dimension", json::array({-1.0, 4.0})), OfflineError);
+	CHECK_THROWS_AS(s->set_property(decal_id, "decal_alpha_func", 9), OfflineError);
+	CHECK_THROWS_AS(s->set_property(plain_id, "decal_two_sided", true), OfflineError);
+	s->commit_edit();
+
+	auto out = temp_dir() / "g03d_out.zen";
+	fs::remove(out);
+	auto r = s->save_experimental(out);
+	CHECK(r["verification"]["differences"] == 0);
+	auto back = WorldSession::open("g03d_back", out);
+	const std::string back_id = back->find_vobs(std::string("DECAL_TEST"), std::nullopt, std::nullopt, 5)["objects"][0]["id"].get<std::string>();
+	const auto got = back->get_object(back_id)["properties"];
+	CHECK(got["decal_two_sided"] == false);
+	CHECK(got["decal_alpha_weight"] == 17);
+	CHECK(got["decal_alpha_func"] == 3);
+	CHECK(got["decal_offset"] == json::array({-3.0, 2.5}));
+	CHECK(got["decal_dimension"] == json::array({120.0, 80.0}));
+	CHECK(got["decal_tex_ani_fps"] == doctest::Approx(2.5));
 }
 
 TEST_CASE("G-07: a binary source (no BIN_SAFE) keeps the refusal unless class loss is allowed") {

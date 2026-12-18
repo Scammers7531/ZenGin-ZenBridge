@@ -460,6 +460,7 @@ std::unique_ptr<WorldSession> WorldSession::open(std::string session_id, const s
 	s->source_ = path;
 	s->world_ = load_world(path, s->version_, &s->unknown_classes_, &s->partial_classes_, &s->reader_errors_);
 	s->assign_ids_from_scratch();
+	s->source_vob_ids_ = s->vob_ids_preorder();
 	const auto table = id_table_path(path);
 	std::error_code tec;
 	if (std::filesystem::exists(table, tec)) {
@@ -3515,10 +3516,11 @@ std::vector<std::string> partial_without_unknown(const std::vector<std::string>&
 // G-07: obiekty klas nieznanych ZenKit przenoszone są bajt w bajt do zapisu BIN_SAFE (moduł binsafe_raw).
 // Bez zgody błąd (brak zapisu); z zgodą zapis powstaje bez tych obiektów i wynik to jawnie oznacza.
 json carry_unknown_objects(const std::filesystem::path& source, const std::filesystem::path& work,
-                           const std::vector<std::string>& unknown, bool allow_loss) {
+                           const std::vector<std::string>& unknown, bool allow_loss,
+                           const std::vector<std::string>& source_ids, const std::vector<std::string>& written_ids) {
 	const std::set<std::string> classes(unknown.begin(), unknown.end());
 	try {
-		return preserve_unknown_objects(source, work, classes);
+		return preserve_unknown_objects(source, work, classes, source_ids, written_ids);
 	} catch (const OfflineError& e) {
 		if (!allow_loss) {
 			throw OfflineError("unknown_classes_would_be_lost",
@@ -3574,7 +3576,7 @@ json WorldSession::export_preview(const std::filesystem::path& output) {
 	json unknown_objects = nullptr;
 	if (!unknown_classes_.empty()) {
 		try {
-			unknown_objects = carry_unknown_objects(source_, work, unknown_classes_, allow_class_loss_);
+			unknown_objects = carry_unknown_objects(source_, work, unknown_classes_, allow_class_loss_, source_vob_ids_, vob_ids_preorder());
 		} catch (...) {
 			std::filesystem::remove(work, ec);
 			throw;
@@ -3588,6 +3590,16 @@ json WorldSession::export_preview(const std::filesystem::path& output) {
 	}
 	return json {{"output", output.string()}, {"bytes", std::filesystem::file_size(output, ec)}, {"verified", false}, {"in_edit", edit_active_},
 	             {"unknown_objects", unknown_objects}};
+}
+
+std::vector<std::string> WorldSession::vob_ids_preorder() const {
+	std::vector<std::string> ids;
+	std::function<void(const VirtualObject&)> visit = [&](const VirtualObject& obj) {
+		ids.push_back(id_of(&obj));
+		for (auto const& ch : obj.children) visit(*ch);
+	};
+	for (auto const& root : world_->world_vobs) visit(*root);
+	return ids;
 }
 
 json WorldSession::fingerprint() const { return world_fingerprint(*world_); }
@@ -3739,7 +3751,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	json unknown_objects = nullptr;
 	if (!unknown_classes_.empty()) {
 		try {
-			unknown_objects = carry_unknown_objects(source_, work, unknown_classes_, allow_class_loss_);
+			unknown_objects = carry_unknown_objects(source_, work, unknown_classes_, allow_class_loss_, source_vob_ids_, vob_ids_preorder());
 		} catch (...) {
 			std::filesystem::remove(work, ec);
 			throw;

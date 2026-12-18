@@ -98,6 +98,25 @@ std::array<std::array<float, 2>, 2> nav_area(const Params& p) {
 	}
 	return out;
 }
+// N15: bounding box wizualizacji w przestrzeni obiektu (MRM statyczny albo hierarchia modelu). Gdy zasobu
+// nie ma albo nie da się go odczytać, zwraca null, a nowy obiekt zostaje bez bbox (jak dotąd).
+json visual_object_bbox(CommandApi& api, const std::string& visual) {
+	try {
+		auto res = api.assets().resolve_visual(visual);
+		if (res["found"].is_null()) return nullptr;
+		std::string mrm = res["found"].get<std::string>();
+		if (mrm.size() >= 4 && (mrm.substr(mrm.size() - 4) == ".MDM" || mrm.substr(mrm.size() - 4) == ".MDL")) mrm = mrm.substr(0, mrm.size() - 4) + ".MDH";
+		const bool is_model = mrm.size() >= 4 && mrm.substr(mrm.size() - 4) == ".MDH";
+		if (!is_model && (mrm.size() < 4 || mrm.substr(mrm.size() - 4) != ".MRM")) return nullptr;
+		const auto info = api.assets().info(mrm);
+		const json mesh = is_model ? info["hierarchy"] : info["mesh"];
+		if (!mesh.is_object() || !mesh.contains("bbox_min") || !mesh.contains("bbox_max")) return nullptr;
+		return json {{"min", mesh["bbox_min"]}, {"max", mesh["bbox_max"]}};
+	} catch (const OfflineError&) {
+		return nullptr;
+	}
+}
+
 std::vector<CommandSpec> build_commands() {
 	std::vector<CommandSpec> c;
 	auto add = [&](std::string name, std::string desc, std::vector<ParamSpec> params, bool edit, bool experimental,
@@ -931,8 +950,13 @@ std::vector<CommandSpec> build_commands() {
 	     opt("visual", S, "Nazwa pliku mesh (np. wizualizacja)"), opt("parent_id", S, "Rodzic w hierarchii"),
 	     opt("properties", O, "Właściwości klasy, np. {\"range\": 500} (patrz list_properties)")},
 	    true, false, [](CommandApi& api, const Params& p) {
+		    auto properties = p.object_or_empty("properties");
+		    // N15: bez jawnego bbox nowy obiekt z wizualizacją dostaje bbox z modelu (bbox 0,0,0 psuł find_overlaps).
+		    if (const auto visual = p.opt_str("visual"); visual && properties.is_object() && !properties.contains("bbox")) {
+			    if (auto box = visual_object_bbox(api, *visual); !box.is_null()) properties["bbox"] = box;
+		    }
 		    return api.session(p).add_object(p.str("type"), p.str("name"), p.vec3("position", {}), p.mat9("rotation"),
-		                                     p.opt_str("visual"), p.opt_str("parent_id"), p.object_or_empty("properties"));
+		                                     p.opt_str("visual"), p.opt_str("parent_id"), properties);
 	    });
 
 	add("diagnose_world", "Diagnostyka świata z propozycjami napraw (pole fix = polecenie do wykonania; safe=true oznacza naprawę bez utraty informacji).",

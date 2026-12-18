@@ -357,9 +357,9 @@ std::string read_file(const std::filesystem::path& path, const char* what) {
 
 } // namespace
 
-json preserve_unknown_objects(const std::filesystem::path& source,
-                              const std::filesystem::path& written,
-                              const std::set<std::string>& unknown_classes) {
+json preserve_identical_structure(const std::filesystem::path& source,
+                                  const std::filesystem::path& written,
+                                  const std::set<std::string>& unknown_classes) {
 	if (unknown_classes.empty()) {
 		return {{"units", 0}, {"unknown_objects", 0}, {"objects_in_units", 0}, {"classes", json::object()}, {"childs_patched", 0}};
 	}
@@ -670,6 +670,487 @@ json preserve_unknown_objects(const std::filesystem::path& source,
 	        {"classes", classes},
 	        {"childs_patched", childs_patched},
 	        {"bytes_added", res.size() - b.bytes.size()}};
+}
+
+// ---------------------------------------------------------------------------
+// G-07: przeniesienie jednostek także przy zmienionej strukturze (dodane lub usunięte znane VOby).
+// Znane VOby dopasowujemy po identyfikatorze sesji; jednostkę wstawiamy po poprzednim zachowanym rodzeństwie
+// (albo na początku rodzica), a liczniki childsN i ich numerację przepisujemy tak, jak zrobiłby to ZenKit.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct VobNode {
+	std::size_t open = 0;      // indeks elementu Open
+	std::size_t close = 0;     // indeks elementu Close
+	std::size_t counter = 0;   // indeks wpisu childsN (liczba dzieci)
+	std::size_t end = 0;       // indeks elementu za poddrzewem
+	std::size_t parent = npos; // węzeł rodzica (npos = korzeń VobTree)
+	bool unknown = false;      // korzeń jednostki nieznanej klasy
+	bool in_unit = false;      // węzeł należy do jednostki (korzeń lub potomek)
+	std::vector<std::size_t> kids;
+};
+
+struct VobForest {
+	std::vector<VobNode> nodes; // kolejność preorder, jak w zapisie ZenKit
+	std::vector<std::size_t> roots;
+	std::size_t root_counter = npos;
+};
+
+VobForest walk_forest(const Doc& d, const std::set<std::string>& unknown) {
+	VobForest f;
+	const auto n = d.items.size();
+	std::vector<std::size_t> close_of(n, npos);
+	{
+		std::vector<std::size_t> stack;
+		for (std::size_t i = 0; i < n; ++i) {
+			const auto& it = d.items[i];
+			if (it.kind == Item::Kind::Open) {
+				stack.push_back(i);
+			} else if (it.kind == Item::Kind::Close) {
+				if (stack.empty()) malformed("zamknięcie bez otwarcia");
+				close_of[stack.back()] = i;
+				stack.pop_back();
+			}
+		}
+		if (!stack.empty()) malformed("obiekt bez zamknięcia");
+	}
+	auto is_unknown = [&](const Item& it) {
+		return it.kind == Item::Kind::Open && it.cls != "%" && it.cls != kRefClass && unknown.count(it.cls) > 0;
+	};
+	std::function<std::size_t(std::size_t, std::size_t, bool)> visit = [&](std::size_t j, std::size_t parent, bool inside) -> std::size_t {
+		if (j >= n || d.items[j].kind != Item::Kind::Open) malformed("węzeł VOb nie zaczyna się obiektem");
+		const std::size_t id = f.nodes.size();
+		f.nodes.emplace_back();
+		const bool unk = is_unknown(d.items[j]);
+		f.nodes[id].open = j;
+		f.nodes[id].close = close_of[j];
+		f.nodes[id].parent = parent;
+		f.nodes[id].unknown = unk && !inside;
+		f.nodes[id].in_unit = inside || unk;
+		if (parent == npos) {
+			f.roots.push_back(id);
+		} else {
+			f.nodes[parent].kids.push_back(id);
+		}
+		const std::size_t cnt_at = close_of[j] + 1;
+		if (cnt_at >= n || d.items[cnt_at].kind != Item::Kind::Entry || d.items[cnt_at].vtype != kTypeInt ||
+		    !starts_with(d.keys[d.items[cnt_at].key], "childs")) {
+			malformed("brak wpisu liczby dzieci po obiekcie VOb");
+		}
+		f.nodes[id].counter = cnt_at;
+		const auto count = static_cast<std::int32_t>(rd32(d.bytes, d.items[cnt_at].start + 6));
+		if (count < 0) malformed("ujemna liczba dzieci");
+		std::size_t k = cnt_at + 1;
+		for (std::int32_t c = 0; c < count; ++c) k = visit(k, id, inside || unk);
+		f.nodes[id].end = k;
+		return k;
+	};
+
+	std::size_t tree = npos;
+	for (std::size_t i = 0; i < n; ++i) {
+		const auto& it = d.items[i];
+		if (it.kind != Item::Kind::Open || it.name != "VobTree") continue;
+		if (tree != npos) malformed("więcej niż jedno VobTree");
+		tree = i;
+	}
+	if (tree == npos) malformed("brak VobTree");
+	const auto close = close_of[tree];
+	std::size_t k = tree + 1;
+	if (k >= close || d.items[k].kind != Item::Kind::Entry || d.items[k].vtype != kTypeInt || !starts_with(d.keys[d.items[k].key], "childs")) {
+		malformed("VobTree bez liczby korzeni");
+	}
+	f.root_counter = k;
+	const auto roots = static_cast<std::int32_t>(rd32(d.bytes, d.items[k].start + 6));
+	if (roots < 0) malformed("ujemna liczba korzeni");
+	++k;
+	for (std::int32_t r = 0; r < roots; ++r) k = visit(k, npos, false);
+	if (k != close) malformed("korzenie VobTree nie kończą się przed zamknięciem ciała");
+	return f;
+}
+
+// Miejsce wstawienia jednostki: przed elementem `at` zapisu (indeks elementu, `items.size()` = koniec strumienia).
+struct Placement {
+	std::size_t at = 0;
+	std::size_t seq = 0;
+	std::size_t unit = 0;      // indeks węzła korzenia jednostki w źródle
+	std::size_t target = npos; // węzeł zapisu będący rodzicem (npos = korzeń VobTree)
+};
+
+
+json splice_units(const Doc& a, const Doc& b, const std::set<std::string>& unknown,
+                  const std::vector<std::string>& source_ids, const std::vector<std::string>& written_ids,
+                  std::string& result_bytes) {
+	const VobForest fa = walk_forest(a, unknown);
+	const VobForest fb = walk_forest(b, {});
+
+	// Znane węzły źródła w kolejności preorder odpowiadają identyfikatorom z sesji (kolejność wczytania).
+	std::vector<std::size_t> known_nodes;
+	std::vector<std::size_t> known_of(fa.nodes.size(), npos);
+	for (std::size_t i = 0; i < fa.nodes.size(); ++i) {
+		if (fa.nodes[i].in_unit) continue;
+		known_of[i] = known_nodes.size();
+		known_nodes.push_back(i);
+	}
+	if (known_nodes.size() != source_ids.size()) {
+		not_preserved("ids_mismatch", "liczba znanych VOb-ów w źródle nie zgadza się z sesją", {{"source", known_nodes.size()}, {"session", source_ids.size()}});
+	}
+	if (fb.nodes.size() != written_ids.size()) {
+		not_preserved("ids_mismatch", "liczba VOb-ów w zapisie nie zgadza się z sesją", {{"written", fb.nodes.size()}, {"session", written_ids.size()}});
+	}
+	std::map<std::string, std::size_t> wmap;
+	for (std::size_t w = 0; w < written_ids.size(); ++w) wmap.emplace(written_ids[w], w);
+
+	// Dopasowanie znanych węzłów: ten sam identyfikator i ta sama klasa (nazwa może się zmienić).
+	std::vector<std::size_t> surviving(known_nodes.size(), npos);
+	for (std::size_t k = 0; k < known_nodes.size(); ++k) {
+		const auto it = wmap.find(source_ids[k]);
+		if (it == wmap.end()) continue;
+		const auto& sa = a.items[fa.nodes[known_nodes[k]].open];
+		const auto& sb = b.items[fb.nodes[it->second].open];
+		if (sa.cls != sb.cls) not_preserved("class_changed", "klasa znanego VOb-a zmieniła się w sesji; jednostki nie można bezpiecznie umieścić", {{"id", source_ids[k]}});
+		surviving[k] = it->second;
+	}
+	auto item_at = [&](std::size_t idx) { return idx < b.items.size() ? b.items[idx].start : b.hash_off; };
+
+	// Miejsca jednostek: po poprzednim zachowanym rodzeństwie albo na początku rodzica.
+	std::vector<std::size_t> units;
+	for (std::size_t i = 0; i < fa.nodes.size(); ++i) {
+		if (fa.nodes[i].unknown) units.push_back(i);
+	}
+	auto siblings_of = [&](std::size_t parent) -> const std::vector<std::size_t>& {
+		return parent == npos ? fa.roots : fa.nodes[parent].kids;
+	};
+	std::map<std::size_t, Placement> placed;
+	std::vector<Placement> plan;
+	std::vector<std::size_t> added(fb.nodes.size(), 0); // liczba dołożonych jednostek na węzeł zapisu
+	std::size_t added_roots = 0;                        // dołożone jednostki na korzeń VobTree
+	for (const auto u : units) {
+		const auto parent = fa.nodes[u].parent;
+		std::size_t target = npos;
+		if (parent != npos) {
+			const auto kp = known_of[parent];
+			if (surviving[kp] == npos) {
+				not_preserved("unit_parent_removed", "obiekt nadrzędny jednostki nieznanej klasy został usunięty; zapis zgubiłby jednostkę",
+				              {{"unit_class", a.items[fa.nodes[u].open].cls}, {"parent_id", source_ids[kp]}});
+			}
+			target = surviving[kp];
+		}
+		const auto& sib = siblings_of(parent);
+		const auto pos = static_cast<std::size_t>(std::find(sib.begin(), sib.end(), u) - sib.begin());
+		Placement p;
+		p.unit = u;
+		p.target = target;
+		p.seq = plan.size();
+		bool anchored = false;
+		for (std::size_t j = pos; j-- > 0 && !anchored;) {
+			const auto s = sib[j];
+			if (fa.nodes[s].unknown) {
+				p.at = placed.at(s).at; // poprzednia jednostka tego rodzeństwa już ma miejsce
+				anchored = true;
+				break;
+			}
+			const auto w = surviving[known_of[s]];
+			if (w == npos || fb.nodes[w].parent != target) continue;
+			p.at = fb.nodes[w].end;
+			anchored = true;
+		}
+		if (!anchored) {
+			p.at = target == npos ? fb.root_counter + 1 : fb.nodes[target].counter + 1;
+		}
+		placed[u] = p;
+		plan.push_back(p);
+		if (target == npos) {
+			++added_roots;
+		} else {
+			++added[target];
+		}
+	}
+
+	// Liczniki i numeracja: ZenKit numeruje childsN kolejno w strumieniu (korzeń VobTree zawsze childs0).
+	std::set<std::size_t> counter_items_src;
+	for (const auto& node : fa.nodes) counter_items_src.insert(node.counter);
+	std::vector<std::size_t> node_of_counter(b.items.size(), npos); // element licznika zapisu -> węzeł
+	for (std::size_t w = 0; w < fb.nodes.size(); ++w) node_of_counter[fb.nodes[w].counter] = w;
+
+	std::vector<std::string> key_names = b.keys;
+	std::vector<std::uint32_t> key_hashes = b.key_hash;
+	std::map<std::string, std::uint32_t> key_ids;
+	for (std::uint32_t i = 0; i < b.keys.size(); ++i) key_ids.emplace(b.keys[i], i);
+	auto key_for = [&](const std::string& name) -> std::uint32_t {
+		if (auto it = key_ids.find(name); it != key_ids.end()) return it->second;
+		const auto id = static_cast<std::uint32_t>(key_names.size());
+		key_names.push_back(name);
+		key_hashes.push_back(hash_key(name));
+		key_ids.emplace(name, id);
+		return id;
+	};
+
+	// Indeksy obiektów: znane zachowują indeksy zapisu, jednostki dostają kolejne wolne.
+	std::map<std::uint32_t, std::uint32_t> known_map; // indeks w źródle -> indeks w zapisie
+	std::uint32_t max_out_idx = 0;
+	for (const auto& it : b.items) {
+		if (it.kind == Item::Kind::Open && it.cls != "%" && it.cls != kRefClass) max_out_idx = std::max(max_out_idx, it.idx + 1);
+	}
+	for (std::size_t k = 0; k < known_nodes.size(); ++k) {
+		if (surviving[k] == npos) continue;
+		known_map[a.items[fa.nodes[known_nodes[k]].open].idx] = b.items[fb.nodes[surviving[k]].open].idx;
+	}
+	std::map<std::uint32_t, std::uint32_t> raw_map; // indeks w źródle -> nowy indeks
+	std::uint32_t next_idx = std::max(b.count, max_out_idx);
+	json classes = json::object();
+	std::size_t objects_in_units = 0;
+	std::size_t unknown_objects = 0;
+	for (const auto u : units) {
+		for (std::size_t i = fa.nodes[u].open; i < fa.nodes[u].end; ++i) {
+			const auto& it = a.items[i];
+			if (it.kind != Item::Kind::Open || it.cls == "%" || it.cls == kRefClass) continue;
+			++objects_in_units;
+			if (unknown.count(it.cls)) {
+				++unknown_objects;
+				classes[it.cls] = classes.value(it.cls, 0) + 1;
+			}
+			if (known_map.count(it.idx) || raw_map.count(it.idx)) not_preserved("duplicate_index", "powtórzony indeks obiektu w pliku źródłowym", {{"index", it.idx}});
+			raw_map[it.idx] = next_idx++;
+		}
+	}
+	auto map_ref = [&](std::uint32_t target) -> std::uint32_t {
+		if (auto it = raw_map.find(target); it != raw_map.end()) return it->second;
+		if (auto it = known_map.find(target); it != known_map.end()) return it->second;
+		not_preserved("reference_unresolved", "referencja z przenoszonego obiektu wskazuje obiekt, którego zapis nie zawiera", {{"target", target}});
+	};
+
+	std::size_t ord = 0; // numer następnego licznika childsN
+	std::size_t childs_patched = 0;
+	auto put_counter = [&](std::string& res, std::uint32_t value) {
+		res.push_back(static_cast<char>(kTypeHash));
+		put32(res, key_for("childs" + std::to_string(ord++)));
+		res.push_back(static_cast<char>(kTypeInt));
+		put32(res, value);
+	};
+	auto emit_unit = [&](std::string& res, std::size_t u) {
+		const auto first = fa.nodes[u].open;
+		const auto last = fa.nodes[u].end; // wyłącznie
+		for (std::size_t i = first; i < last; ++i) {
+			const auto& it = a.items[i];
+			switch (it.kind) {
+			case Item::Kind::Open: {
+				std::uint32_t idx = it.idx;
+				if (it.cls == kRefClass) {
+					idx = map_ref(it.idx);
+				} else if (it.cls != "%") {
+					idx = raw_map.at(it.idx);
+				}
+				const auto s = "[" + it.name + " " + it.cls + " " + std::to_string(it.version) + " " + std::to_string(idx) + "]";
+				res.push_back(static_cast<char>(kTypeString));
+				put16(res, static_cast<std::uint16_t>(s.size()));
+				res += s;
+				break;
+			}
+			case Item::Kind::Close:
+				res.append(a.bytes, it.start, it.end - it.start);
+				break;
+			case Item::Kind::Entry:
+				if (counter_items_src.count(i)) {
+					const auto value = rd32(a.bytes, it.start + 6);
+					put_counter(res, value);
+				} else {
+					res.push_back(static_cast<char>(kTypeHash));
+					put32(res, key_for(a.keys[it.key]));
+					res.append(a.bytes, it.start + 5, it.end - (it.start + 5));
+				}
+				break;
+			}
+			res.append(a.bytes, it.end, it.next - it.end); // blok surowy po obiekcie (MeshAndBsp)
+		}
+	};
+
+	std::vector<Placement> sorted = plan;
+	std::stable_sort(sorted.begin(), sorted.end(), [](const Placement& x, const Placement& y) {
+		return x.at != y.at ? x.at < y.at : x.seq < y.seq;
+	});
+
+	// Złożenie strumienia: nagłówek, elementy zapisu (z poprawionymi licznikami) i jednostki we wskazanych miejscach.
+	std::string res;
+	res.reserve(b.bytes.size() + a.bytes.size());
+	res.append(b.bytes, 0, b.tok_start);
+	std::size_t pi = 0;
+	for (std::size_t i = 0; i <= b.items.size(); ++i) {
+		while (pi < sorted.size() && sorted[pi].at == i) {
+			emit_unit(res, sorted[pi].unit);
+			++pi;
+		}
+		if (i == b.items.size()) break;
+		const auto& it = b.items[i];
+		if (i == fb.root_counter || node_of_counter[i] != npos) {
+			std::uint32_t value = rd32(b.bytes, it.start + 6);
+			const std::size_t dopisane = i == fb.root_counter ? added_roots : added[node_of_counter[i]];
+			if (dopisane > 0) {
+				value += static_cast<std::uint32_t>(dopisane);
+				++childs_patched;
+			}
+			if (i == fb.root_counter) {
+				// Korzeń VobTree ma zawsze nazwę childs0 i nie zajmuje numeru w liczeniu obiektów.
+				res.push_back(static_cast<char>(kTypeHash));
+				put32(res, key_for(b.keys[it.key]));
+				res.push_back(static_cast<char>(kTypeInt));
+				put32(res, value);
+			} else {
+				put_counter(res, value);
+			}
+		} else {
+			res.append(b.bytes, it.start, it.next - it.start);
+		}
+	}
+	// Ogon strumienia znaczników (zwykle pusty) przed tabelą skrótów.
+	const auto tail_from = b.items.empty() ? b.tok_start : b.items.back().next;
+	res.append(b.bytes, tail_from, b.hash_off - tail_from);
+	const auto final_count = next_idx;
+
+	// Tabela skrótów w układzie ZenKit.
+	const auto table_pos = res.size();
+	put32(res, static_cast<std::uint32_t>(key_names.size()));
+	for (std::uint32_t id = 0; id < key_names.size(); ++id) {
+		put16(res, static_cast<std::uint16_t>(key_names[id].size()));
+		put16(res, static_cast<std::uint16_t>(id));
+		put32(res, key_hashes[id] % 0x61u);
+		res += key_names[id];
+	}
+	put32_at(res, b.tok_start - 8, final_count);
+	put32_at(res, b.tok_start - 4, static_cast<std::uint32_t>(table_pos));
+
+	// Weryfikacja: struktura po złożeniu, jednostki i znane VOby muszą odpowiadać źródłu i zapisowi.
+	try {
+		Doc r = parse_doc(res);
+		if (r.count != final_count) not_preserved("verification_failed", "liczba obiektów po złożeniu nie zgadza się", {{"expected", final_count}, {"actual", r.count}});
+		const VobForest fr = walk_forest(r, unknown);
+		std::vector<std::size_t> r_known, r_units;
+		for (std::size_t i = 0; i < fr.nodes.size(); ++i) {
+			if (!fr.nodes[i].in_unit) r_known.push_back(i);
+			if (fr.nodes[i].unknown) r_units.push_back(i);
+		}
+		if (r_known.size() != fb.nodes.size()) not_preserved("verification_failed", "liczba znanych VOb-ów po złożeniu nie zgadza się", {{"expected", fb.nodes.size()}, {"actual", r_known.size()}});
+		for (std::size_t j = 0; j < r_known.size(); ++j) {
+			const auto& ro = r.items[fr.nodes[r_known[j]].open];
+			const auto& bo = b.items[fb.nodes[j].open];
+			if (ro.cls != bo.cls || ro.name != bo.name) not_preserved("verification_failed", "znany VOb po złożeniu ma inną klasę lub nazwę", {{"position", j}});
+		}
+		if (r_units.size() != units.size()) not_preserved("verification_failed", "liczba jednostek po złożeniu nie zgadza się", {{"expected", units.size()}, {"actual", r_units.size()}});
+		// Każda jednostka: ten sam kształt, klasy, nazwy, wersje, wartości (oprócz numerów liczników i indeksów przemapowanych).
+		for (std::size_t ui = 0; ui < units.size(); ++ui) {
+			const auto& ua = fa.nodes[units[ui]];
+			const auto& ur = fr.nodes[r_units[ui]];
+			const auto len_a = ua.end - ua.open;
+			const auto len_r = ur.end - ur.open;
+			if (len_a != len_r) not_preserved("verification_failed", "jednostka po złożeniu ma inną długość", {{"unit", ui}});
+			for (std::size_t t = 0; t < len_a; ++t) {
+				const auto& sa = a.items[ua.open + t];
+				const auto& dr = r.items[ur.open + t];
+				if (signature(a, sa) != signature(r, dr)) not_preserved("verification_failed", "element jednostki ma inny znacznik lub klucz", {{"unit", ui}, {"offset", t}});
+				if (sa.kind == Item::Kind::Open) {
+					if (dr.version != sa.version) not_preserved("verification_failed", "obiekt jednostki ma inną wersję", {{"unit", ui}});
+					const auto want = sa.cls == kRefClass ? map_ref(sa.idx) : (sa.cls == "%" ? sa.idx : raw_map.at(sa.idx));
+					if (dr.idx != want) not_preserved("verification_failed", "obiekt jednostki ma inny indeks", {{"unit", ui}});
+				} else if (sa.kind == Item::Kind::Entry && !counter_items_src.count(ua.open + t)) {
+					if (r.bytes.compare(dr.start + 5, dr.end - dr.start - 5, a.bytes, sa.start + 5, sa.end - sa.start - 5) != 0) {
+						not_preserved("verification_failed", "wartość elementu jednostki różni się od oryginału", {{"unit", ui}, {"offset", t}});
+					}
+				}
+			}
+		}
+		// Rodzic każdej jednostki w złożonym pliku jest węzłem zapisu wskazanym w planie (albo korzeniem).
+		std::vector<std::size_t> r_known_pos(fr.nodes.size(), npos);
+		for (std::size_t j = 0; j < r_known.size(); ++j) r_known_pos[r_known[j]] = j;
+		for (std::size_t ui = 0; ui < units.size(); ++ui) {
+			const auto target = placed.at(units[ui]).target;
+			const auto rp = fr.nodes[r_units[ui]].parent;
+			const bool ok = target == npos ? rp == npos : (rp != npos && r_known_pos[rp] == target);
+			if (!ok) not_preserved("verification_failed", "jednostka po złożeniu jest pod innym rodzicem niż wynika z planu", {{"unit", ui}});
+		}
+		// Liczniki znanych VOb-ów: zgodne z zapisem plus dołożone jednostki (parsowanie już sprawdziło liczbę dzieci).
+		for (std::size_t w = 0; w < fb.nodes.size(); ++w) {
+			const auto kids = fr.nodes[r_known[w]].kids.size();
+			const auto expected = fb.nodes[w].kids.size() + added[w];
+			if (kids != expected) not_preserved("verification_failed", "liczba dzieci VOb-a po złożeniu nie zgadza się", {{"position", w}, {"expected", expected}, {"actual", kids}});
+		}
+	} catch (const OfflineError& e) {
+		if (e.code() == "unknown_objects_not_preserved") throw;
+		not_preserved("verification_failed", std::string("złożony plik nie przeszedł kontroli: ") + e.what());
+	}
+
+	result_bytes = std::move(res);
+	return {{"units", units.size()},
+	        {"dependent_references", 0},
+	        {"unknown_objects", unknown_objects},
+	        {"objects_in_units", objects_in_units},
+	        {"classes", classes},
+	        {"childs_patched", childs_patched},
+	        {"placed", plan.size()},
+	        {"structure", "spliced"},
+	        {"bytes_added", result_bytes.size() - b.bytes.size()}};
+}
+
+} // namespace
+
+
+json preserve_unknown_objects(const std::filesystem::path& source,
+                              const std::filesystem::path& written,
+                              const std::set<std::string>& unknown_classes,
+                              const std::vector<std::string>& source_ids,
+                              const std::vector<std::string>& written_ids) {
+	if (unknown_classes.empty()) {
+		return {{"units", 0}, {"unknown_objects", 0}, {"objects_in_units", 0}, {"classes", json::object()}, {"childs_patched", 0}};
+	}
+	Doc a = parse_doc(read_file(source, "źródłowego"));
+	Doc b = parse_doc(read_file(written, "zapisanego"));
+	const Analysis ana = analyze(a, unknown_classes);
+	if (ana.units.empty()) {
+		return {{"units", 0}, {"unknown_objects", 0}, {"objects_in_units", 0}, {"classes", json::object()}, {"childs_patched", 0}};
+	}
+	// Jednostki w VobTree (z identyfikatorami sesji) przenosimy także przy zmienionej strukturze.
+	// Referencje zachowanych obiektów do jednostek i jednostki poza VobTree zostają przy dotychczasowej procedurze,
+	// która wymaga niezmienionej struktury.
+	const VobForest fa = walk_forest(a, unknown_classes);
+	std::size_t vob_units = 0;
+	for (const auto& node : fa.nodes) {
+		if (node.unknown) ++vob_units;
+	}
+	std::set<std::uint32_t> raw_targets;
+	for (const auto& u : ana.units) {
+		for (std::size_t i = u.first; i <= u.last; ++i) {
+			const auto& it = a.items[i];
+			if (it.kind == Item::Kind::Open && it.cls != "%" && it.cls != kRefClass) raw_targets.insert(it.idx);
+		}
+	}
+	bool dependents = false;
+	for (std::size_t i = 0; i < a.items.size() && !dependents; ++i) {
+		const auto& it = a.items[i];
+		if (!ana.in_unit[i] && it.kind == Item::Kind::Open && it.cls == kRefClass && raw_targets.count(it.idx)) dependents = true;
+	}
+	if (vob_units != ana.units.size() || dependents) {
+		return preserve_identical_structure(source, written, unknown_classes);
+	}
+
+	std::string bytes;
+	json summary = splice_units(a, b, unknown_classes, source_ids, written_ids, bytes);
+	const auto tmp = std::filesystem::path(written.string() + ".zbraw.tmp");
+	std::error_code ec;
+	{
+		std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+		out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+		out.close();
+		if (!out) {
+			std::filesystem::remove(tmp, ec);
+			not_preserved("write_failed", "nie udało się zapisać pliku z obiektami nieznanych klas", {{"path", tmp.string()}});
+		}
+	}
+	// rename zastępuje istniejący plik; przy błędzie zapis ZenKit zostaje nietknięty.
+	std::filesystem::rename(tmp, written, ec);
+	if (ec) {
+		std::filesystem::remove(tmp, ec);
+		not_preserved("write_failed", "nie udało się podmienić zapisu ZenKit", {{"error", ec.message()}});
+	}
+	return summary;
 }
 
 } // namespace zenbridge::offline

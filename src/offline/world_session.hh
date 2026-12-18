@@ -423,6 +423,9 @@ private:
 	mutable std::shared_ptr<TriGrid> grid_;
 	/// Klasy obiektów nieznane ZenKit przy odczycie: takie obiekty są pomijane i znikną przy zapisie.
 	std::vector<std::string> unknown_classes_;
+	// Identyfikatory znanych VOb-ów w kolejności preorder (jak w pliku źródłowym) i odpowiedni wykaz zapisu (G-07).
+	std::vector<std::string> source_vob_ids_;
+	[[nodiscard]] std::vector<std::string> vob_ids_preorder() const;
 	/// ZB-11: klasy, których obiekty nie zostały odczytane w całości (nieznane pola znikną przy zapisie).
 	std::vector<std::string> partial_classes_;
 	std::vector<std::string> reader_errors_;

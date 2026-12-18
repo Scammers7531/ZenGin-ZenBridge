@@ -1,3 +1,4 @@
+#include <map>
 #include <typeindex>
 #include <typeinfo>
 #include <unordered_map>
@@ -13,7 +14,9 @@
 #include <zenkit/vobs/Trigger.hh>
 #include <zenkit/vobs/Zone.hh>
 
+#include <array>
 #include <cmath>
+#include <functional>
 #include <cstdint>
 #include <limits>
 #include <type_traits>
@@ -454,6 +457,40 @@ ClassProperty camera_frames(const char* name, bool target) {
 #define ZB_P(T, field) make<zenkit::T>(#T, #field, &zenkit::T::field)
 #define ZB_PN(T, field, exposed) make<zenkit::T>(#T, exposed, &zenkit::T::field)
 
+// G-03: pola dekalu (zCDecal) leżą w wizualizacji VOba (ZenKit VisualDecal), nie w samym VObie.
+const zenkit::VisualDecal* decal_of(const VirtualObject& o) { return dynamic_cast<const zenkit::VisualDecal*>(o.visual.get()); }
+zenkit::VisualDecal* decal_of_mut(VirtualObject& o) { return dynamic_cast<zenkit::VisualDecal*>(o.visual.get()); }
+
+std::array<float, 2> decal_vec2(const json& v, const std::string& name, bool non_negative) {
+	if (!v.is_array() || v.size() != 2) bad(name, "[x, y]");
+	std::array<float, 2> out {};
+	for (std::size_t i = 0; i < 2; ++i) {
+		if (!v[i].is_number()) bad(name, "[x, y] liczby");
+		const auto x = v[i].get<double>();
+		if (!std::isfinite(x) || std::fabs(x) > 1.0e9 || (non_negative && x < 0.0)) bad(name, non_negative ? "[x, y] nieujemne" : "[x, y] skończone");
+		out[i] = static_cast<float>(x);
+	}
+	return out;
+}
+
+// Właściwość dekalu: dostępna tylko dla VOba z wizualizacją zCDecal; zapis walidowany.
+ClassProperty decal_property(const char* name, PropKind kind, std::function<json(const zenkit::VisualDecal&)> get,
+                             std::function<void(zenkit::VisualDecal&, const json&)> set) {
+	ClassProperty p;
+	p.name = name;
+	p.kind = kind;
+	p.owner_class = "VirtualObject";
+	p.applies = [](const VirtualObject& o) { return decal_of(o) != nullptr; };
+	p.get = [get](const VirtualObject& o) { return get(*decal_of(o)); };
+	const std::string n = name;
+	p.set = [set, n](VirtualObject& o, const json& v) {
+		auto* d = decal_of_mut(o);
+		if (!d) throw OfflineError("invalid_params", "VOb nie ma wizualizacji dekalu (zCDecal)", {{"property", n}});
+		set(*d, v);
+	};
+	return p;
+}
+
 const std::vector<ClassProperty>& registry() {
 	static const std::vector<ClassProperty> all = {
 	    // Pola wspólne dla każdego VOba (zCVob); ZenKit zapisuje je w każdym VObie (G-03).
@@ -658,6 +695,39 @@ const std::vector<ClassProperty>& registry() {
 	    // Lista wyzwalaczy: tryb 0 wszystkie, 1 kolejny, 2 losowy; cele z opóźnieniami.
 	    make_enum<zenkit::VTriggerList, zenkit::TriggerBatchMode>("VTriggerList", "mode", &zenkit::VTriggerList::mode, 2),
 	    trigger_list_targets(),
+	    // G-03: pola dekalu (ZenKit VisualDecal); zakresy zgodne z zapisem ZenKit.
+	    decal_property("decal_dimension", PropKind::Json,
+	                   [](const zenkit::VisualDecal& d) { return json::array({d.dimension.x, d.dimension.y}); },
+	                   [](zenkit::VisualDecal& d, const json& v) { auto xy = decal_vec2(v, "decal_dimension", true); d.dimension = zenkit::Vec2(xy[0], xy[1]); }),
+	    decal_property("decal_offset", PropKind::Json,
+	                   [](const zenkit::VisualDecal& d) { return json::array({d.offset.x, d.offset.y}); },
+	                   [](zenkit::VisualDecal& d, const json& v) { auto xy = decal_vec2(v, "decal_offset", false); d.offset = zenkit::Vec2(xy[0], xy[1]); }),
+	    decal_property("decal_two_sided", PropKind::Bool,
+	                   [](const zenkit::VisualDecal& d) { return json(d.two_sided); },
+	                   [](zenkit::VisualDecal& d, const json& v) { if (!v.is_boolean()) bad("decal_two_sided", "boolean"); d.two_sided = v.get<bool>(); }),
+	    decal_property("decal_ignore_daylight", PropKind::Bool,
+	                   [](const zenkit::VisualDecal& d) { return json(d.ignore_daylight); },
+	                   [](zenkit::VisualDecal& d, const json& v) { if (!v.is_boolean()) bad("decal_ignore_daylight", "boolean"); d.ignore_daylight = v.get<bool>(); }),
+	    decal_property("decal_alpha_weight", PropKind::Int,
+	                   [](const zenkit::VisualDecal& d) { return json(static_cast<int>(d.alpha_weight)); },
+	                   [](zenkit::VisualDecal& d, const json& v) {
+		                   if (!v.is_number_integer() || v.get<int64_t>() < 0 || v.get<int64_t>() > 255) bad("decal_alpha_weight", "liczba całkowita 0..255");
+		                   d.alpha_weight = static_cast<std::uint8_t>(v.get<int64_t>());
+	                   }),
+	    decal_property("decal_tex_ani_fps", PropKind::Float,
+	                   [](const zenkit::VisualDecal& d) { return json(d.texture_anim_fps); },
+	                   [](zenkit::VisualDecal& d, const json& v) {
+		                   if (!v.is_number()) bad("decal_tex_ani_fps", "number");
+		                   const auto x = v.get<double>();
+		                   if (!std::isfinite(x) || x < 0.0 || x > 1.0e6) bad("decal_tex_ani_fps", "liczba nieujemna");
+		                   d.texture_anim_fps = static_cast<float>(x);
+	                   }),
+	    decal_property("decal_alpha_func", PropKind::Int,
+	                   [](const zenkit::VisualDecal& d) { return json(static_cast<int>(d.alpha_func)); },
+	                   [](zenkit::VisualDecal& d, const json& v) {
+		                   if (!v.is_number_integer() || v.get<int64_t>() < 0 || v.get<int64_t>() > 6) bad("decal_alpha_func", "0..6 (AlphaFunction)");
+		                   d.alpha_func = static_cast<zenkit::AlphaFunction>(v.get<int64_t>());
+	                   }),
 	};
 	return all;
 }
@@ -679,8 +749,9 @@ namespace {
 // Wszystkie predykaty `applies` zależą wyłącznie od dynamicznego typu obiektu (dynamic_cast na klasę),
 // więc listę właściwości można zapamiętać per typ (istotne przy dziesiątkach tysięcy obiektów).
 const std::vector<const ClassProperty*>& applicable_for(const VirtualObject& obj) {
-	thread_local std::unordered_map<std::type_index, std::vector<const ClassProperty*>> cache;
-	auto key = std::type_index(typeid(obj));
+	// Klucz: klasa C++ oraz to, czy VOb ma wizualizację dekalu (właściwości dekalu zależą od wizualizacji, nie od klasy).
+	thread_local std::map<std::pair<std::type_index, bool>, std::vector<const ClassProperty*>> cache;
+	auto key = std::make_pair(std::type_index(typeid(obj)), decal_of(obj) != nullptr);
 	auto it = cache.find(key);
 	if (it == cache.end()) {
 		std::vector<const ClassProperty*> out;

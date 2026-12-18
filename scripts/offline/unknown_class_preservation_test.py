@@ -46,6 +46,10 @@ def main():
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--report", required=True)
     ap.add_argument("--class", dest="cls", default="zCVob", help="nazwa klasy do zmiany (ta sama długość)")
+    ap.add_argument("--structure", action="store_true",
+                    help="przed zapisem dodaj jeden znany VOb i usuń jeden znany VOb (zmiana struktury, G-07)")
+    ap.add_argument("--occurrence", type=int, default=-1,
+                    help="w trybie --structure zamień tylko to wystąpienie klasy (0 = pierwsze); -1 = wszystkie")
     args = ap.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
@@ -62,8 +66,23 @@ def main():
     for path in (copy, out):
         if os.path.exists(path):
             os.remove(path)
-    with open(copy, "wb") as f:
-        f.write(data.replace(old, new))
+    if args.structure and args.occurrence >= 0:
+        # Tylko jedno wystąpienie: reszta świata zostaje znana, a nieznany VOb jest jednostką pod znanym rodzicem.
+        import re
+        hits_at = [m.start() for m in re.finditer(re.escape(old), data)
+                   if not (m.start() > 0 and chr(data[m.start() - 1]).isalpha())
+                   and not (m.end() < len(data) and chr(data[m.end()]).isalpha())]
+        if args.occurrence >= len(hits_at):
+            print(f"FAIL: brak wystąpienia {args.occurrence} klasy {args.cls} (jest {len(hits_at)})")
+            return 1
+        at = hits_at[args.occurrence]
+        mutated = bytearray(data)
+        mutated[at + len(old) - 1:at + len(old)] = b"X"
+        with open(copy, "wb") as f:
+            f.write(bytes(mutated))
+    else:
+        with open(copy, "wb") as f:
+            f.write(data.replace(old, new))
 
     checks = []
 
@@ -80,6 +99,28 @@ def main():
         errors = res.get("reader_errors", [])
         check("reader_errors_present", any("Unknown object type" in e for e in errors), f"reader_errors={len(errors)}")
         sid = res.get("session")
+        if args.structure:
+            edit = cli.call("begin_edit", {"session": sid})
+            check("begin_edit", edit.get("ok") is True, json.dumps(edit)[:160])
+            added = cli.call("add_object", {"session": sid, "type": "zCVob", "name": "G07_STRUCT_NEW",
+                                            "position": [1.0, 2.0, 3.0]})
+            check("add_known_object", added.get("ok") is True, str((added.get("error") or {}).get("code", "")))
+            removed_id = None
+            for limit in (20, 200):
+                # Znane liście (bez dzieci) z pustym filtrem nazwy; usuwamy bez poddrzewa.
+                found = cli.call("find_vobs", {"session": sid, "name_contains": "", "limit": limit})
+                for obj in (found.get("result") or {}).get("objects", []):
+                    if obj.get("name") == "G07_STRUCT_NEW" or obj.get("children_count", 1) != 0:
+                        continue
+                    attempt = cli.call("remove_object", {"session": sid, "id": obj["id"], "recursive": False})
+                    if attempt.get("ok") is True:
+                        removed_id = obj["id"]
+                        break
+                if removed_id:
+                    break
+            check("remove_known_object", removed_id is not None, f"id={removed_id}")
+            committed = cli.call("commit_edit", {"session": sid})
+            check("commit_edit", committed.get("ok") is True, str((committed.get("error") or {}).get("code", "")))
         r = cli.call("save_experimental", {"session": sid, "output": os.path.abspath(out), "enabled": True, "format": "binsafe"})
         err = r.get("error")
         check("save_succeeds_without_class_loss", err is None, f"error={(err or {}).get('code')}")
@@ -88,6 +129,8 @@ def main():
               f"unknown_objects={uo.get('unknown_objects')} dependent={uo.get('dependent_references')}")
         diffs = ((r.get("result") or {}).get("verification") or {}).get("differences")
         check("verification_no_differences", diffs == 0, f"differences={diffs}")
+        if args.structure:
+            check("structure_spliced", uo.get("structure") == "spliced", f"structure={uo.get('structure')}")
         if err is None:
             o2 = cli.call("open_world", {"path": os.path.abspath(out)})
             unknown2 = o2.get("result", {}).get("unknown_classes", [])
@@ -98,7 +141,7 @@ def main():
     passed = all(c["passed"] for c in checks)
     os.makedirs(os.path.dirname(os.path.abspath(args.report)), exist_ok=True)
     with open(args.report, "w", encoding="utf-8") as f:
-        json.dump({"source": args.source, "class": args.cls, "occurrences": hits, "passed": passed, "checks": checks},
+        json.dump({"source": args.source, "class": args.cls, "occurrences": hits, "structure": args.structure, "passed": passed, "checks": checks},
                   f, ensure_ascii=False, indent=2)
     print("RESULT", "PASS" if passed else "FAIL")
     return 0 if passed else 1
