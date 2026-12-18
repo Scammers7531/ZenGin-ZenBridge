@@ -81,6 +81,8 @@ ZENBRIDGE = {
         "list_children": ("Obiekty główne świata albo bezpośrednie dzieci wskazanego obiektu.", {"id": _opt("string", "rodzic; brak = korzenie")}),
         "get_object": ("Pełny opis obiektu: pozycja, obrót, flagi, właściwości klasy.", {"id": ID}),
         "list_properties": ("Edytowalne właściwości klasy obiektu.", {"id": ID}),
+        "list_classes": ("Klasy VOb możliwe do utworzenia przez add_object. Bez name: lista klas; z name: właściwości klasy.",
+                         {"name": _opt("string", "nazwa klasy, np. zCMover; bez niej lista wszystkich")}),
         "add_object": ("Dodaje obiekt.",
                        {"type": _req("string", "klasa, np. zCVob"), "name": _opt("string", "nazwa obiektu; może być pusta (jak większość dekoracji w oryginalnych światach)"), "position": _opt("vec3", "pozycja [x,y,z]; zamiast niej można podać at"),
                         "at": _opt("object", 'wskazanie w widoku zamiast position: {"pixel": [x, y]} (punkt powierzchni pod pikselem) albo {"camera_distance": d} (przed kamerą); wymaga podglądu'),

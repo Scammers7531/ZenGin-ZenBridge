@@ -982,6 +982,11 @@ class Core(GeometryCommands, Perception):
             self._advance(livesync.touched_by(command, params, result))
             return {**result, "revision": self.revision, "changed": True}
 
+    def list_classes(self, name=None):
+        """Klasy VOb możliwe do utworzenia (bez name) albo właściwości jednej klasy."""
+        with self._lock:
+            return self._list_classes({} if name is None else {"name": name})
+
     def _list_classes(self, params):
         """list_classes backendu z wartościami początkowymi, jakie nada add_object (domyślne wartości silnika zamiast zer)."""
         result = self._read("list_classes", **params)

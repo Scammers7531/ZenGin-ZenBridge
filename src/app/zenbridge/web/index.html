@@ -142,6 +142,8 @@
       <div class="row"><button id="applyPosition">Przesuń tutaj</button></div>
       <label class="muted">obrót wokół osi Y (stopnie)</label>
       <div class="row"><input id="selDegrees" value="45" size="5"><button id="applyRotation">Obróć</button></div>
+      <label class="muted">klasa (zmiana zachowuje identyfikator, pozycję i dzieci)</label>
+      <div class="row"><select id="selClass"></select><button id="applyClass">Zmień klasę</button></div>
       <div class="row">
         <button id="focus">Pokaż w podglądzie</button>
         <button id="delete" class="danger">Usuń</button>
@@ -190,7 +192,7 @@ async function call(command, params = {}) {
                                          body: JSON.stringify({ command, params }) });
   if (response.status === 401) throw new Error("Brak dostępu: otwórz adres z tokenem wypisany przy uruchomieniu ZenBridge.");
   const payload = await response.json();
-  if (!payload.ok) { const e = new Error(payload.error ? payload.error.message : "nieznany błąd"); e.code = payload.error && payload.error.code; throw e; }
+  if (!payload.ok) { const e = new Error(payload.error ? payload.error.message : "nieznany błąd"); e.code = payload.error && payload.error.code; e.details = payload.error && payload.error.details; throw e; }
   return payload.result;
 }
 
@@ -293,9 +295,19 @@ function markSelected() {
 }
 
 // ------------------------------------------------------------ zaznaczenie
+let classNames = null;
+async function ensureClassNames() {
+  if (!classNames) classNames = (await call("list_classes")).classes.map(c => c.name);
+  return classNames;
+}
+
 async function select(id) {
   const obj = await call("get_object", { id });
   selected = id;
+  const classSelect = $("selClass");
+  classSelect.textContent = "";
+  for (const name of await ensureClassNames()) { const o = document.createElement("option"); o.value = name; o.textContent = name; classSelect.appendChild(o); }
+  classSelect.value = obj.type;
   $("noSelection").hidden = true; $("selection").hidden = false;
   $("selId").textContent = obj.id; $("selType").textContent = obj.type;
   $("selName").value = obj.name || ""; $("selVisual").value = obj.visual || "";
@@ -426,6 +438,21 @@ $("applyPosition").onclick = () => run("Przesuwam", async () => {
 });
 $("applyRotation").onclick = () => run("Obracam", async () => {
   await call("rotate_object", { id: selected, axis: [0, 1, 0], degrees: Number($("selDegrees").value) }); await select(selected); return "Obrócono.";
+});
+$("applyClass").onclick = () => run("Zmieniam klasę", async () => {
+  const type = $("selClass").value;
+  const current = (await call("get_object", { id: selected })).type;  // stan z backendu, nie z panelu
+  if (type === current) return "Obiekt już ma tę klasę.";
+  try {
+    await call("convert_object", { id: selected, type });
+  } catch (e) {
+    if (e.code !== "conversion_would_lose_fields") throw e;
+    const fields = (e.details && e.details.fields) || [];
+    if (!confirm("Nowa klasa nie ma pól: " + (fields.join(", ") || "(nieznane)") + ". Odrzucić je i zmienić klasę?")) return "Anulowano zmianę klasy.";
+    await call("convert_object", { id: selected, type, allow_loss: true });
+  }
+  await select(selected);
+  return "Zmieniono klasę na " + type + ". Odśwież podgląd, aby zobaczyć efekt w silniku. Cofnięcie: Cofnij.";
 });
 $("focus").onclick = () => run("Ustawiam kamerę", async () => { await call("focus_object", { id: selected }); await grabFrame(); });
 $("delete").onclick = () => { $("delete").hidden = true; $("deleteConfirm").hidden = false; };
