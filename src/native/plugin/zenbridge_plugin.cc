@@ -1131,6 +1131,33 @@ void ProcessCommandOnEngineThread() {
       AppendLog("zenbridge-native: compile_light after GenerateStaticWorldLighting");
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"compile_light\",\"compiled\":%d,\"vertex_only\":%s}", world->compiled, vertexOnly ? "true" : "false");
     }
+  } else if (cmd.rfind("compile_light_region ", 0) == 0) {
+    // compile_light_region x0 y0 z0 x1 y1 z1 [hi|mid|low|vertex] : oswietlenie statyczne z pudlem (zTBBox3D).
+    // UWAGA: w grze polygony poza pudlem tez sie zmienialy, wiec ograniczenie zakresu nie jest potwierdzone.
+    // (zCWorld::GenerateStaticWorldLighting z zTBBox3D, jak DoCompileLight z pudlem swiatla w SpacerNET).
+    float b[6] = {0, 0, 0, 0, 0, 0};
+    zCWorld* regionWorld = ogame ? ogame->GetWorld() : nullptr;
+    if (std::sscanf(cmd.c_str() + 20, "%f %f %f %f %f %f", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) != 6 ||
+        !(b[0] <= b[3] && b[1] <= b[4] && b[2] <= b[5])) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"compile_light_region\",\"error\":\"invalid_region\"}");
+    } else if (!regionWorld || !regionWorld->compiled) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"compile_light_region\",\"error\":\"world_not_compiled\"}");
+    } else {
+      const bool vertexOnly = cmd.find("vertex") != std::string::npos;
+      if (!vertexOnly) regionWorld->worldRenderMode = zWLD_RENDER_MODE_LIGHTMAPS;
+      const bool qualHi = cmd.find(" hi") != std::string::npos;
+      const bool qualMid = !qualHi && cmd.find(" mid") != std::string::npos;
+      zCWorld::zTStaticWorldLightMode regionMode = vertexOnly ? zCWorld::zWLD_LIGHT_VERTLIGHT_ONLY
+          : qualHi ? zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_HI_QUAL
+          : qualMid ? zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_MID_QUAL
+          : zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_LOW_QUAL;
+      zTBBox3D regionBox;
+      regionBox.mins = zVEC3(b[0], b[1], b[2]);
+      regionBox.maxs = zVEC3(b[3], b[4], b[5]);
+      regionWorld->GenerateStaticWorldLighting(regionMode, &regionBox);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"compile_light_region\",\"compiled\":%d,\"vertex_only\":%s}",
+                    regionWorld->compiled, vertexOnly ? "true" : "false");
+    }
   } else if (cmd.rfind("export_bsp_3ds ", 0) == 0) {
     // export_bsp_3ds <name.3DS> : zCWorld::SaveBspTreeMesh3DS writes the static world mesh of the BSP tree as a 3DS file
     // (the reverse of the level compo source that CompileWorld uses). The file goes to the world directory.

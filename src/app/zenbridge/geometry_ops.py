@@ -14,6 +14,33 @@ from . import geometry
 from .errors import BackendLost, EngineLost, ZbError
 
 LIGHTING = ("none", "vertex", "low", "mid", "hi")
+
+
+def _light_box(region):
+    """Pudło przeliczenia światła: {center: [x, y, z], radius: r} albo {min: [...], max: [...]}; None = cały świat."""
+    if region is None:
+        return None
+    if not isinstance(region, dict):
+        raise ZbError("invalid_params", "region musi być obiektem {center, radius} albo {min, max}")
+
+    def vec(value, name):
+        if not isinstance(value, (list, tuple)) or len(value) != 3 or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value):
+            raise ZbError("invalid_params", f"{name}: wymagane trzy liczby [x, y, z]")
+        return tuple(float(v) for v in value)
+
+    if "center" in region and "radius" in region:
+        center, radius = vec(region["center"], "center"), region["radius"]
+        if not isinstance(radius, (int, float)) or isinstance(radius, bool) or not 0 < radius <= 100000:
+            raise ZbError("invalid_params", "radius: liczba większa od zera i nie większa niż 100000")
+        lo = tuple(c - radius for c in center)
+        hi = tuple(c + radius for c in center)
+    elif "min" in region and "max" in region:
+        lo, hi = vec(region["min"], "min"), vec(region["max"], "max")
+    else:
+        raise ZbError("invalid_params", "region musi mieć {center, radius} albo {min, max}")
+    if not all(a <= b for a, b in zip(lo, hi)):
+        raise ZbError("invalid_params", "region: min musi być nie większe niż max w każdej osi")
+    return lo, hi
 MODES = ("outdoor", "indoor")
 
 
@@ -321,10 +348,11 @@ class GeometryCommands:
                                  "materials_kept": engine_report.get("materials_kept")},
                     "warnings": warnings, "seconds": seconds}
 
-    def compile_lighting(self, quality="low", timeout=900):
+    def compile_lighting(self, quality="low", timeout=900, region=None):
         with self._lock:
             self._require_world()
             _check_choice("quality", quality, LIGHTING[1:])
+            box = _light_box(region)
             if not self._read("geometry_summary")["polygons"]:
                 raise ZbError("no_compiled_geometry", "świat nie ma skompilowanej geometrii; najpierw compile_geometry")
             started = time.perf_counter()
@@ -334,14 +362,17 @@ class GeometryCommands:
             self._invalidate_preview()
             lit = self._geometry_file("lit")
             try:
-                self._compile_stage("lighting", lambda: self.engine.compile_lighting(host, quality, lit, timeout))
+                self._compile_stage("lighting", lambda: self.engine.compile_lighting(host, quality, lit, timeout, box))
             finally:
                 _remove(host)
             geometry_id = self._geometry_id()
             report = self._install_geometry(lit)
             self._geometry_of[self.revision] = geometry_id  # postać źródłowa się nie zmienia, warsztat zostaje aktualny
-            return {"revision": self.revision, "quality": quality, "lightmaps": report["geometry"]["lightmaps"],
-                    "seconds": round(time.perf_counter() - started, 1)}
+            result = {"revision": self.revision, "quality": quality, "lightmaps": report["geometry"]["lightmaps"],
+                      "seconds": round(time.perf_counter() - started, 1)}
+            if box is not None:
+                result["region"] = {"min": [round(v, 3) for v in box[0]], "max": [round(v, 3) for v in box[1]]}
+            return result
 
     # ------------------------------------------------------- pomocnicze
 

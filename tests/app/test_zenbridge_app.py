@@ -1581,6 +1581,20 @@ class CompileProgress(unittest.TestCase):
         self.assertEqual(raised.exception.code, "compile_failed")
 
 
+class LightRegion(unittest.TestCase):
+    """Pudło przeliczenia światła: walidacja argumentu region (bez gry)."""
+
+    def test_region_box_from_center_radius_or_min_max_and_refusals(self):
+        from zenbridge.geometry_ops import _light_box
+        self.assertIsNone(_light_box(None))
+        self.assertEqual(_light_box({"center": [0, 10, 0], "radius": 5}), ((-5.0, 5.0, -5.0), (5.0, 15.0, 5.0)))
+        self.assertEqual(_light_box({"min": [1, 2, 3], "max": [4, 5, 6]}), ((1.0, 2.0, 3.0), (4.0, 5.0, 6.0)))
+        for bad in ("x", {"center": [0, 0], "radius": 1}, {"center": [0, 0, 0], "radius": 0},
+                    {"center": [0, 0, 0], "radius": True}, {"min": [5, 0, 0], "max": [1, 0, 0]}, {"foo": 1}):
+            with self.assertRaises(ZbError):
+                _light_box(bad)
+
+
 class SourceGeometry(unittest.TestCase):
     """Geometria źródłowa poziomu: orientacja, portale, T-złącza, OBJ i 3DS. Bez gry i bez backendów."""
 

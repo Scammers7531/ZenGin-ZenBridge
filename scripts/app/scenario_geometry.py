@@ -370,6 +370,21 @@ def part_house(run, zb):
     zb.call("refresh_preview")
     green = mean_rgb(shot(run, zb, "house_room1_relit", [900, 300, 1720], [200, 80, 1100]))
     run.check("house_room1_lit_green_after_relight", green[1] > 1.4 * green[0] and green[1] > 1.4 * green[2], str(green))
+
+    run.step("dom: przeliczenie tylko w pudle pokoju 1 (region); pokój 2 zostaje jak był")
+    white = zb.call("find_objects", name_contains="ZB_LIGHT_ROOM1")["objects"][0]["id"]
+    zb.call("set_property", id=white, field="color", value=[255, 255, 255, 255])
+    yellow = zb.call("find_objects", name_contains="ZB_LIGHT_ROOM2")["objects"][0]["id"]
+    zb.call("set_property", id=yellow, field="color", value=[255, 255, 30, 255])
+    region = zb.call("compile_lighting", quality="low", region={"min": [100, 0, 1100], "max": [980, 400, 1760]})
+    run.measurements["house_region_relight"] = region
+    run.check("house_region_reports_box", region.get("region", {}).get("min") == [100.0, 0.0, 1100.0], json.dumps(region)[:200])
+    zb.call("refresh_preview")
+    room1_region = mean_rgb(shot(run, zb, "house_room1_region", [900, 300, 1720], [200, 80, 1100]))
+    run.check("house_room1_region_relit_white", room1_region[1] < 1.2 * room1_region[0] and max(room1_region) < 1.3 * min(room1_region),
+              str(room1_region))
+    room2_region = mean_rgb(shot(run, zb, "house_room2_region", [1900, 300, 1720], [1150, 80, 1100]))
+    run.check("house_room2_outside_region_unchanged_blue", room2_region[2] > 1.4 * room2_region[0], str(room2_region))
     for path in SAVES.glob(f"{name}.ZEN*"):
         path.unlink()
 

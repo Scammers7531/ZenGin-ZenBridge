@@ -378,14 +378,19 @@ class EngineBackend:
         shutil.move(str(produced), str(output))
         return report
 
-    def compile_lighting(self, world, quality, output, timeout):
-        """Liczy oświetlenie statyczne skompilowanego świata (plik jest przenoszony) i zapisuje wynik do output."""
+    def compile_lighting(self, world, quality, output, timeout, box=None):
+        """Liczy oświetlenie statyczne skompilowanego świata (plik jest przenoszony) i zapisuje wynik do output.
+        box: ((x0, y0, z0), (x1, y1, z1)) ogranicza przeliczenie do pudła; None = cały świat."""
         produced = self.game_dir / "_work" / "Data" / "Worlds" / _COMPILE_OUTPUT
         self.open_world(world)
         self._remove(produced)
         previous, self.command_timeout = self.command_timeout, max(self.command_timeout, timeout)
         try:
-            report = self._call("compile_light", args=[quality])
+            if box is None:
+                report = self._call("compile_light", args=[quality])
+            else:
+                corners = [f"{v:.4f}" for v in (*box[0], *box[1])]
+                report = self._call("compile_light_region", args=[*corners, quality])
             self._call("save_world_compiled", args=[_COMPILE_OUTPUT])
         finally:
             self.command_timeout = previous
