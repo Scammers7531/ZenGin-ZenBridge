@@ -173,6 +173,23 @@ ClassProperty mover_keyframes() {
 
 // ZEN zapisuje flagi wyzwalacza jako surowe bajty `flags` i `filterFlags` (Trigger.cc), a nie z pól logicznych. Ustawienie samego pola
 // logicznego znikałoby przy zapisie (weryfikacja zgłaszała różnicę), więc setter aktualizuje też bit w bajcie.
+// Pola zapisywane tylko w zapisie gry (ZenKit: VItem::save przy is_save_game): plik świata ich nie zawiera,
+// więc niezerowa wartość nie przetrwałaby zapisu i blokowała zapis całego świata (N12). Dopuszczamy tylko 0.
+template <class T, class C, class M>
+ClassProperty make_save_game_only(const char* owner, const char* name, M C::*member) {
+	ClassProperty p = make<T, C, M>(owner, name, member);
+	auto inner = p.set;
+	std::string n = name;
+	p.set = [inner, n](VirtualObject& o, const json& v) {
+		if (v.is_number() && v.get<double>() != 0.0) {
+			throw OfflineError("invalid_params", "pole istnieje tylko w zapisie gry; plik świata go nie przechowuje (wartość musi wynosić 0)",
+			                   {{"property", n}, {"value", v}});
+		}
+		inner(o, v);
+	};
+	return p;
+}
+
 ClassProperty make_trigger_flag(const char* name, bool zenkit::VTrigger::*member, std::uint8_t zenkit::VTrigger::*raw, int bit) {
 	ClassProperty p;
 	p.name = name;
@@ -487,8 +504,8 @@ const std::vector<ClassProperty>& registry() {
 	    ZB_P(VSoundDaytime, sound_name2),
 
 	    ZB_P(VItem, instance),
-	    ZB_PN(VItem, s_amount, "amount"),
-	    ZB_PN(VItem, s_flags, "flags"),
+	    make_save_game_only<zenkit::VItem>("VItem", "amount", &zenkit::VItem::s_amount),
+	    make_save_game_only<zenkit::VItem>("VItem", "flags", &zenkit::VItem::s_flags),
 
 	    ZB_P(VMessageFilter, target),
 	    make_enum<zenkit::VMessageFilter, zenkit::MessageFilterAction>("VMessageFilter", "on_trigger", &zenkit::VMessageFilter::on_trigger, 5),

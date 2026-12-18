@@ -5440,6 +5440,21 @@ TEST_CASE("ZenKit patch 0016: a binary archive header does not swallow data that
 	}
 }
 
+TEST_CASE("oCItem amount and flags exist only in save games: only zero is accepted in a world") {
+	auto s = WorldSession::from_world("items", make_large_world(0, 4, 0));
+	s->begin_edit();
+	CHECK_THROWS_AS(s->add_object("oCItem", "I_GOLD", {100, 0, 100}, std::nullopt, std::nullopt, std::nullopt,
+	                              {{"instance", "ITMI_NUGGET"}, {"amount", 3}}),
+	                OfflineError);
+	auto ok = s->add_object("oCItem", "I_ZERO", {100, 0, 100}, std::nullopt, std::nullopt, std::nullopt,
+	                        {{"instance", "ITMI_NUGGET"}, {"amount", 0}});
+	const std::string id = ok["id"].get<std::string>();
+	CHECK_THROWS_AS(s->set_property(id, "amount", json(2)), OfflineError);
+	CHECK_THROWS_AS(s->set_property(id, "flags", json(1)), OfflineError);
+	CHECK(s->set_property(id, "amount", json(0))["after"] == 0);
+	s->commit_edit();
+}
+
 TEST_CASE("find_in_box intersect mode and find_overlaps area filter") {
 	// OBJ_0 stoi w (0,5,0) z bboxem x[-20,20] z[-20,20]; OBJ_1 w (37,5,91) z bboxem x[17,57] z[71,111].
 	auto s = WorldSession::from_world("box", make_large_world(10, 64, 0));
