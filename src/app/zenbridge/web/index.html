@@ -600,7 +600,7 @@ $("assetUse").onclick = () => { $("newVisual").value = visualName(assetChosen); 
 const showGeo = value => { $("geoInfo").textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2).slice(0, 3000); };
 $("geoOpen").onclick = () => run("Otwieram warsztat geometrii", async () => { showGeo(await call("geometry_open")); return "Warsztat otwarty."; });
 $("geoEmpty").onclick = () => run("Otwieram pusty warsztat", async () => { showGeo(await call("geometry_open", { empty: true })); return "Pusty warsztat."; });
-$("geoSummary").onclick = () => run("Czytam stan", async () => { showGeo(await call("geometry_summary")); });
+$("geoSummary").onclick = () => run("Czytam stan", async () => { showGeo(await call("geometry_status")); });
 $("geoCompile").onclick = () => run("Kompiluję świat (może potrwać)", async () => {
   const report = await call("compile_geometry", { lighting: $("geoLighting").value, timeout: 10800 });
   showGeo(report); await grabFrameIfLive(); return "Skompilowano. Odśwież podgląd, aby zobaczyć wynik.";
