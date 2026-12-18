@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-18 (cz. 3) — pakiet przenośny i GUI
+- **Pakiet przenośny** (`scripts/package-portable-app.py --zip`): 98 plików, 25,3 MB, archiwum 12,1 MB, 201 poleceń API w teście dymnym. Sumy SHA-256 z `SHA256SUMS.txt` zgadzają się z zawartością archiwum; w archiwum nie ma zasobów gry.
+- **GUI:** w panelu zaznaczonego obiektu można zmienić klasę (`convert_object`). Gdy nowa klasa nie ma pól, GUI pyta o zgodę z listą pól; odmowa zostawia klasę bez zmian. Sprawdzone w przeglądarce wbudowanej.
+- **Sprzątanie dysku:** usunięto 137 zweryfikowanych klatek PNG z przestarzałych przebiegów scenariuszy (327 MB; wyniki `result.json` zostają; manifest `build/cleanup/manifest-20261218-scenario-frames.json`) oraz pakiet kontrolny (25 MB, odtwarzalny).
+- **Do decyzji właściciela (nie usuwano):** `build/dist/zenbridge-modtest/worlds` (kopie oryginalnych światów, identyczne z wypakowanymi w sandboksie) oraz kopia gry w `DO_USUNIECIA/zenbridge-duplicates-20261218` (1,2 GB).
+- Testy offline: 158/158 (48 028 asercji). Testy aplikacji: OK.
+
 ### 2026-12-18 (cz. 2) — paczka bez zasobów Gothica; convert_object w API; G-10 błąd wtyczki
 - **Paczka 1.0:** z `build/dist/zenbridge-rc1/game-copy` usunięto kopię gry (342 pliki, 1222 MB). 327 plików było identycznych z instalacją `game/` (SHA-256), reszta to pliki Union, konfiguracja testowa, wtyczka i światy robocze. Manifest: `build/cleanup/manifest-20261218-rc1-game-copy.json`. `scripts/package-portable-app.py` odmawia zbudowania pakietu z plikami gry (`check_no_game_data`); gra jest kopiowana z instalacji użytkownika przez `Install-ZenBridge.ps1`.
 - **G-17 w API programu:** `convert_object` (`api.py`, `core.py`, klasyfikacja w `catalog.py`); w silniku `scripts/app/scenario_convert_object.py` 15/15 (klasa zmieniona, pozycja i dziecko zachowane, cofnięcie przywraca klasę).

@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-18 (part 3) — portable package and GUI
+- **Portable package** (`scripts/package-portable-app.py --zip`): 98 files, 25.3 MB, archive 12.1 MB, 201 API commands in the smoke test. The SHA-256 sums in `SHA256SUMS.txt` match the archive contents; the archive holds no game data.
+- **GUI:** the selected-object panel can change the object's class (`convert_object`). If the new class lacks fields, the GUI asks for consent with the field list; a refusal leaves the class unchanged. Checked in the built-in browser.
+- **Disk cleanup:** 137 verified screenshot PNGs of superseded scenario runs were removed (327 MB; the `result.json` files stay; manifest `build/cleanup/manifest-20261218-scenario-frames.json`), and the reproducible check package (25 MB).
+- **Owner decision (not deleted):** `build/dist/zenbridge-modtest/worlds` (copies of the original worlds, identical to the extracted ones in the sandbox) and the game copy in `DO_USUNIECIA/zenbridge-duplicates-20261218` (1.2 GB).
+- Offline tests: 158/158 (48,028 assertions). App tests: OK.
+
 ### 2026-12-18 (part 2) — package without Gothic data; convert_object in the API; G-10 plugin bug
 - **1.0 package:** the game copy was removed from `build/dist/zenbridge-rc1/game-copy` (342 files, 1222 MB). 327 files were identical to the `game/` install (SHA-256); the rest are Union files, test configuration, the plugin and working worlds. Manifest: `build/cleanup/manifest-20261218-rc1-game-copy.json`. `scripts/package-portable-app.py` refuses to build a package with game files (`check_no_game_data`); the game is copied from the user's install by `Install-ZenBridge.ps1`.
 - **G-17 in the app API:** `convert_object` (`api.py`, `core.py`, classification in `catalog.py`); in the engine `scripts/app/scenario_convert_object.py` 15/15 (class changed, position and child kept, undo restores the class).
