@@ -1196,6 +1196,22 @@ TEST_CASE("oCNpc can be created with its instance, warns, and is not duplicable"
 	CHECK(found);
 }
 
+TEST_CASE("material group takes an engine name or number 0..6 and rejects the rest") {
+	auto s = WorldSession::from_world("g", make_geometry_world());
+	s->begin_edit();
+	s->set_material(0, "group", json("stone"));
+	s->set_material(1, "group", json(6));
+	auto items = s->materials()["items"];
+	CHECK(items[0]["group"] == 2);
+	CHECK(items[1]["group"] == 6);
+	CHECK_THROWS_AS(s->set_material(0, "group", json("GLASS")), OfflineError);
+	CHECK_THROWS_AS(s->set_material(0, "group", json(7)), OfflineError);
+	CHECK_THROWS_AS(s->set_material(0, "group", json(-1)), OfflineError);
+	CHECK_THROWS_AS(s->set_material(0, "group", json(true)), OfflineError);
+	CHECK(s->materials()["items"][0]["group"] == 2);
+	s->rollback_edit();
+}
+
 TEST_CASE("material editing validates input, supports undo and is covered by the fingerprint") {
 	auto s = WorldSession::from_world("m", make_geometry_world());
 	s->begin_edit();

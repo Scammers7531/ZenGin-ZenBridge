@@ -946,6 +946,7 @@ void ProcessCommandOnEngineThread() {
               else if (f == "ignore_sun") m->m_bIgnoreSun = on;
               else if (f == "smooth_angle") m->smoothAngle = value;
               else if (f == "texture_anim_fps") m->texAniCtrl.aniFPS = value / 1000.0f;
+              else if (f == "group") m->matGroup = static_cast<zTMat_Group>(static_cast<int>(value));
               else continue;
               ++materialsOverridden;
             }
@@ -2571,6 +2572,40 @@ void ProcessCommandOnEngineThread() {
     std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"spawn_hook\",\"check_insert_calls\":%d,\"spawn_list\":%d,\"world_npcs\":%d,\"first_npc\":\"%s\",\"first_npc_pos\":[%.2f,%.2f,%.2f],\"npcs\":[%s],\"world\":%s,\"spawning_enabled\":%d,\"insert_range\":%.1f,\"remove_range\":%.1f}",
                   g_checkInsertNpcsCalls, listed, worldNpcs, firstNpcName.c_str(), firstNpcX, firstNpcY, firstNpcZ, npcList.c_str(), shWorld ? "true" : "false", shSm ? shSm->spawningEnabled : -1,
                   oCSpawnManager::GetInsertRange(), oCSpawnManager::GetRemoveRange());
+  } else if (cmd.rfind("set_time ", 0) == 0) {
+    // Godzina doby: oCWorldTimer::SetTime; odczyt przez GetTime potwierdza wynik w silniku.
+    int hour = -1, minute = -1;
+    if (std::sscanf(cmd.c_str() + 9, "%d %d", &hour, &minute) != 2 || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"set_time\",\"error\":\"invalid_time\"}");
+    } else if (!ogame || !ogame->GetWorldTimer()) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"set_time\",\"error\":\"no_world_timer\"}");
+    } else {
+      // SetFullTime ze srodkiem minuty: GetTime wylicza minute przez obciecie, wiec 7:30 zostaje 7:30, a nie 7:29.
+      ogame->GetWorldTimer()->SetFullTime(hour + (minute + 0.5f) / 60.0f);
+      // GetTime nie zwraca tu wiarygodnie godziny (odczyt 0:00 przy 7,5 h), więc godzinę i minutę liczymy z GetFullTime.
+      const float full = ogame->GetWorldTimer()->GetFullTime();
+      const int h = static_cast<int>(full);
+      const int m = static_cast<int>((full - h) * 60.0f + 0.001f);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"set_time\",\"hour\":%d,\"minute\":%d,\"full_time\":%.4f}", h, m, full);
+    }
+  } else if (cmd.rfind("set_rain ", 0) == 0) {
+    // Deszcz na niebie zewnetrznym: zCSkyControler_Outdoor::SetRainFXWeight(waga, czas przejscia w s).
+    float weight = -1.0f, smooth = -1.0f;
+    if (std::sscanf(cmd.c_str() + 9, "%f %f", &weight, &smooth) != 2 || !(weight >= 0.0f && weight <= 1.0f) ||
+        !(smooth >= 0.0f && smooth <= 600.0f)) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"set_rain\",\"error\":\"invalid_rain\"}");
+    } else {
+      oCWorld* rainWorld = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+      zCSkyControler_Outdoor* sky = rainWorld ? dynamic_cast<zCSkyControler_Outdoor*>(rainWorld->skyControlerOutdoor) : nullptr;
+      if (!sky) {
+        std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"set_rain\",\"error\":\"no_outdoor_sky\"}");
+      } else {
+        sky->SetRainFXWeight(weight, smooth);
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"set_rain\",\"weight\":%.3f,\"smooth_seconds\":%.1f,\"weight_now\":%.3f,\"raining\":%d,\"start\":%.3f,\"stop\":%.3f,\"sound\":%.3f,\"fx\":%d}",
+                      weight, smooth, sky->rainFX.outdoorRainFXWeight, sky->rainFX.m_bRaining, sky->rainFX.timeStartRain,
+                      sky->rainFX.timeStopRain, sky->rainFX.soundVolume, sky->rainFX.outdoorRainFX ? 1 : 0);
+      }
+    }
   } else if (cmd == "freeze_world on" || cmd == "freeze_world off") {
     g_freezeWorldTimer = (cmd == "freeze_world on");
     wsprintfA(resp, "{\"ok\":true,\"command\":\"freeze_world\",\"on\":%s}", g_freezeWorldTimer ? "true" : "false");

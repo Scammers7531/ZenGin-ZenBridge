@@ -124,6 +124,12 @@ ENGINE = {
     "engine_npc_spawn": ("npc_spawn", "Wstawia NPC do działającej gry przy punkcie WayNet. Nie trafia do zapisu świata.",
                          {"instance": {"type": "string", "required": True, "description": "instancja C_NPC, np. BAU_901_BAUER"},
                           "waypoint": {"type": "string", "required": True, "description": "nazwa punktu WayNet"}}, True),
+    "engine_set_time": ("set_time", "Ustawia godzinę doby w silniku (oCWorldTimer::SetTime). Działa przy zatrzymanym i chodzącym zegarze; wynik odczytywany z silnika.",
+                        {"hour": {"type": "integer", "required": True, "description": "godzina 0..23"},
+                         "minute": {"type": "integer", "required": True, "description": "minuta 0..59"}}, True),
+    "engine_set_rain": ("set_rain", "Włącza albo wyłącza deszcz na niebie zewnętrznym. Wygaszanie jest płynne, gdy smooth_seconds > 0. Silnik nie zachowuje pośredniej intensywności (przy włączonym deszczu waga wynosi 1). Świat wewnętrzny nie ma nieba: zwraca błąd.",
+                        {"weight": {"type": "number", "required": True, "description": "0 = deszcz wyłączony, wartość > 0 = włączony (intensywność nie jest respektowana)"},
+                         "smooth_seconds": {"type": "number", "required": True, "description": "czas przejścia w sekundach 0..600"}}, True),
     "engine_world_time": ("freeze_world", "Zatrzymuje albo wznawia zegar świata w silniku (podgląd startuje zatrzymany).",
                           {"frozen": {"type": "boolean", "required": True, "description": "true = zegar stoi"}}, True),
 }

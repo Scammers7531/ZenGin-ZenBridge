@@ -1,3 +1,4 @@
+#include <cctype>
 #include <ctime>
 #include <map>
 #include <future>
@@ -1305,6 +1306,22 @@ json WorldSession::list_properties(const std::string& id) const {
 }
 
 namespace {
+// Grupa materiału (zMAT_GROUP silnika): nazwa bez względu na wielkość liter albo liczba 0..6.
+zenkit::MaterialGroup material_group_value(const json& value) {
+	static const char* const names[] = {"UNDEFINED", "METAL", "STONE", "WOOD", "EARTH", "WATER", "SNOW"};
+	if (value.is_string()) {
+		std::string up = value.get<std::string>();
+		for (auto& ch : up) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+		for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
+			if (up == names[i]) return static_cast<zenkit::MaterialGroup>(i);
+		}
+	} else if (value.is_number_integer()) {
+		const auto v = value.get<long long>();
+		if (v >= 0 && v <= 6) return static_cast<zenkit::MaterialGroup>(v);
+	}
+	throw OfflineError("invalid_params", "group: nazwa (UNDEFINED, METAL, STONE, WOOD, EARTH, WATER, SNOW) albo liczba 0..6");
+}
+
 json material_json(size_t index, const zenkit::Material& m) {
 	return json {{"index", index}, {"name", m.name}, {"texture", m.texture},
 	             {"color", json::array({m.color.r, m.color.g, m.color.b, m.color.a})},
@@ -1926,6 +1943,7 @@ json WorldSession::set_material(size_t index, const std::string& field, const js
 	else if (field == "ignore_sun") boolean(m.ignore_sun);
 	else if (field == "smooth_angle") number(m.smooth_angle, 0.0f, 360.0f);
 	else if (field == "texture_anim_fps") number(m.texture_anim_fps, 0.0f, 1000.0f);
+	else if (field == "group") m.group = material_group_value(value);
 	else if (field == "color") {
 		if (!value.is_array() || value.size() != 4) throw OfflineError("invalid_params", "color: wymagane [r,g,b,a]");
 		for (size_t i = 0; i < 4; ++i) {
@@ -1936,7 +1954,7 @@ json WorldSession::set_material(size_t index, const std::string& field, const js
 		}
 	} else {
 		throw OfflineError("unknown_field", "nieobsługiwane pole materiału",
-		                   {{"field", field}, {"supported", json::array({"name", "texture", "detail_object", "color", "smooth_angle", "texture_anim_fps", "disable_collision", "disable_lightmap", "dont_collapse", "force_occluder", "ignore_sun"})}});
+		                   {{"field", field}, {"supported", json::array({"name", "texture", "detail_object", "color", "group", "smooth_angle", "texture_anim_fps", "disable_collision", "disable_lightmap", "dont_collapse", "force_occluder", "ignore_sun"})}});
 	}
 	zenkit::Material after_copy = m;
 	MeshMutationGuard guard(*this);

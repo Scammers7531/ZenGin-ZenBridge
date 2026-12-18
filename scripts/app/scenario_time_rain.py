@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Weryfikacja engine_set_time i engine_set_rain w prawdziwym Gothic II na kopii testowej (sandbox/native-regression).
+
+Podmienia wtyczkę natywną w kopii testowej na aktualną z build/integration-native-x86, otwiera świat zewnętrzny
+(NEWWORLD), ustawia godzinę doby i deszcz, sprawdza odczyt zwrotny z silnika i odrzucanie złych wartości.
+Na końcu przywraca poprzednią wtyczkę w kopii testowej. Oryginalnej instalacji Gothica ani źródłowego świata nie dotyka.
+
+  python scripts/app/scenario_time_rain.py
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import scenario_agent as sa  # noqa: E402  (Client, Run, sha256, WORLD, INI, ApiError)
+
+ROOT = sa.ROOT
+GAME_DLL = ROOT / "sandbox/native-regression/game/System/Autorun/ZenBridgeNative.dll"
+NEW_DLL = ROOT / "build/integration-native-x86/Release/ZenBridgeNative.dll"
+
+
+def refused(zb, command, **params):
+    """Zwraca tekst błędu, gdy polecenie zostało odrzucone; pusty tekst, gdy przeszło."""
+    try:
+        zb.call(command, **params)
+    except sa.ApiError as e:
+        return str(e)
+    return ""
+
+
+def main():
+    if os.name != "nt":
+        sys.exit("scenariusz wymaga Windows i kopii testowej Gothic II")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    out_dir = ROOT / "build" / "app-time-rain-scenario" / time.strftime("%Y%m%d-%H%M%S")
+    out_dir.mkdir(parents=True)
+    run = sa.Run(out_dir)
+    old_hash = sa.sha256(GAME_DLL)
+    backup = out_dir / "ZenBridgeNative.dll.previous"
+    shutil.copy2(GAME_DLL, backup)
+    shutil.copy2(NEW_DLL, GAME_DLL)
+    run.check("dll_swapped_in_test_copy", sa.sha256(GAME_DLL) == sa.sha256(NEW_DLL))
+    world_hash = sa.sha256(sa.WORLD)
+    ini_hash = sa.sha256(sa.INI)
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
+    program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=ROOT, env=env,
+                               stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    try:
+        hello = json.loads(program.stdout.readline())
+        zb = sa.Client(hello["url"], hello["token"])
+        zb.call("open_world", path=str(sa.WORLD))
+        zb.call("refresh_preview")
+        zb.call("engine_world_time", frozen=True)  # zegar stoi, żeby odczyt godziny był stabilny
+        time.sleep(2)
+
+        # Godzina doby: odczyt zwrotny z oCWorldTimer::GetTime.
+        t1 = zb.call("engine_set_time", hour=7, minute=30)
+        run.measurements["set_time_7_30"] = t1
+        run.check("set_time_reads_back_07_30", t1.get("hour") == 7 and t1.get("minute") == 30, json.dumps(t1))
+        t2 = zb.call("engine_set_time", hour=23, minute=5)
+        run.measurements["set_time_23_05"] = t2
+        run.check("set_time_reads_back_23_05", t2.get("hour") == 23 and t2.get("minute") == 5, json.dumps(t2))
+        err = refused(zb, "engine_set_time", hour=25, minute=0)
+        run.measurements["set_time_hour_25"] = err
+        run.check("set_time_refuses_hour_25", "invalid_time" in err, err[:200])
+
+        # Deszcz na niebie zewnętrznym: waga po dwóch klatkach (drugie wywołanie czyta stan po przetworzeniu).
+        r1 = zb.call("engine_set_rain", weight=0.7, smooth_seconds=0)
+        time.sleep(2)
+        r2 = zb.call("engine_set_rain", weight=0.7, smooth_seconds=0)
+        run.measurements["rain_0_7"] = {"first": r1, "second": r2}
+        run.check("set_rain_accepted", abs(r1.get("weight", -1) - 0.7) < 0.001, json.dumps(r1))
+        run.check("rain_weight_reached_0_7", abs(r2.get("weight_now", -1) - 0.7) < 0.01, json.dumps(r2))
+        err = refused(zb, "engine_set_rain", weight=1.5, smooth_seconds=0)
+        run.measurements["rain_weight_1_5"] = err
+        run.check("set_rain_refuses_weight_1_5", "invalid_rain" in err, err[:200])
+
+        zb.call("engine_set_rain", weight=0.0, smooth_seconds=0)
+        time.sleep(2)
+        r3 = zb.call("engine_set_rain", weight=0.0, smooth_seconds=0)
+        run.measurements["rain_cleared"] = r3
+        run.check("rain_cleared_reaches_0", abs(r3.get("weight_now", 1) - 0.0) < 0.01, json.dumps(r3))
+        # Wygaszanie: czy silnik schodzi z deszczu przy smooth_seconds > 0 (informacja, nie warunek zaliczenia).
+        fade_start = zb.call("engine_set_rain", weight=0.0, smooth_seconds=5)
+        time.sleep(9)
+        fade_end = zb.call("engine_set_rain", weight=0.0, smooth_seconds=5)
+        run.measurements["rain_fade_out_5s"] = {"start": fade_start, "after_9s": fade_end}
+        run.check("rain_fades_out_in_5s", fade_end.get("raining") == 0 and abs(fade_end.get("weight_now", 1.0)) < 0.01, json.dumps(fade_end)[:200])
+
+        zb.call("shutdown")
+        program.wait(timeout=60)
+    except Exception as e:  # zapis wyniku nawet przy błędzie
+        run.check("scenario_completed", False, f"{type(e).__name__}: {e}")
+    finally:
+        if program.poll() is None:
+            program.kill()
+            program.wait(timeout=15)
+        shutil.copy2(backup, GAME_DLL)
+        run.check("previous_dll_restored", sa.sha256(GAME_DLL) == old_hash)
+    run.check("source_world_unchanged", sa.sha256(sa.WORLD) == world_hash)
+    run.check("gothic_ini_restored", sa.sha256(sa.INI) == ini_hash)
+
+    failed = [c for c in run.checks if not c["passed"]]
+    result = {"passed": not failed, "seconds": round(time.time() - run.started, 1),
+              "measurements": run.measurements, "checks": run.checks}
+    (out_dir / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"{'PASSED' if not failed else 'FAILED'}: {len(run.checks) - len(failed)}/{len(run.checks)} sprawdzeń, "
+          f"{result['seconds']} s -> {out_dir.relative_to(ROOT) / 'result.json'}")
+    return 0 if not failed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

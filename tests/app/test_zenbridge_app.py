@@ -1587,6 +1587,16 @@ class SourceGeometry(unittest.TestCase):
     def setUp(self):
         self.mesh = geometry.SourceMesh()
 
+    def test_material_group_takes_a_name_or_a_number_0_to_6(self):
+        self.mesh.set_properties("STONE", {"group": "stone"})
+        self.assertEqual(self.mesh.properties["STONE"]["group"], 2)
+        self.mesh.set_properties("STONE", {"group": 6})
+        self.assertEqual(self.mesh.properties["STONE"]["group"], 6)
+        for bad in ("GLASS", 7, -1, True, 1.5):
+            with self.assertRaises(ZbError):
+                self.mesh.set_properties("STONE", {"group": bad})
+        self.assertEqual(self.mesh.properties["STONE"]["group"], 6)
+
     def square(self, material="STONE", facing=(0, 1, 0)):
         return self.mesh.add_face(material, [[0, 0, 0], [100, 0, 0], [100, 0, 100], [0, 0, 100]], list(facing))
 

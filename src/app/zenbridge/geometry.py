@@ -82,7 +82,19 @@ class Face:
 
 # Właściwości materiału, które kompilator może nadać: typ logiczny albo zakres liczby. Koloru tu nie ma: silnik liczy go z tekstury.
 MATERIAL_PROPERTIES = {"disable_collision": bool, "disable_lightmap": bool, "dont_collapse": bool, "force_occluder": bool, "ignore_sun": bool,
-                       "smooth_angle": (0, 360), "texture_anim_fps": (0, 1000)}
+                       "smooth_angle": (0, 360), "texture_anim_fps": (0, 1000), "group": (0, 6)}
+
+# Grupy materiału wg zMAT_GROUP silnika (ZenKit: MaterialGroup); liczba to wartość enum.
+MATERIAL_GROUPS = {"UNDEFINED": 0, "METAL": 1, "STONE": 2, "WOOD": 3, "EARTH": 4, "WATER": 5, "SNOW": 6}
+
+
+def _material_group(value):
+    """Grupa materiału: nazwa z MATERIAL_GROUPS (bez względu na wielkość liter) albo liczba całkowita; zakres sprawdza set_properties."""
+    if isinstance(value, str) and value.upper() in MATERIAL_GROUPS:
+        return MATERIAL_GROUPS[value.upper()]
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    raise ZbError("invalid_params", "niepoprawna grupa materiału", {"field": "group", "value": value, "supported": sorted(MATERIAL_GROUPS)})
 
 
 class SourceMesh:
@@ -225,6 +237,8 @@ class SourceMesh:
     def set_properties(self, material, properties):
         if not isinstance(properties, dict) or not properties:
             raise ZbError("invalid_params", "properties musi być niepustym obiektem {pole: wartość}")
+        if "group" in properties:
+            properties = {**properties, "group": _material_group(properties["group"])}
         for field, value in properties.items():
             kind = MATERIAL_PROPERTIES.get(field)
             number = isinstance(value, (int, float)) and not isinstance(value, bool)

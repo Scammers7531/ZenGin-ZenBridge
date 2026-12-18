@@ -46,7 +46,7 @@ Przez HTTP: `POST <url>api` z nagłówkiem `X-ZenBridge-Token`.
 
 ### Odkrywanie poleceń
 
-Poleceń jest 189, więc `describe` działa na trzech poziomach: bez parametrów zwraca grupy z jednozdaniowymi opisami, `{"group": "perception"}` polecenia grupy z parametrami, a `{"command": "evaluate_placement"}` schemat jednego polecenia.
+Poleceń jest 191, więc `describe` działa na trzech poziomach: bez parametrów zwraca grupy z jednozdaniowymi opisami, `{"group": "perception"}` polecenia grupy z parametrami, a `{"command": "evaluate_placement"}` schemat jednego polecenia.
 
 | Grupa | Zawartość | Przykłady |
 |---|---|---|

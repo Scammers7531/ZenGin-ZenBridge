@@ -14,7 +14,7 @@ An agent opens a world, looks around it, rearranges objects, checks the result i
 
 | | |
 |---|---|
-| **One API** | 189 commands behind a single interface (stdio, or HTTP on `127.0.0.1`). An agent discovers them itself with `describe`. |
+| **One API** | 191 commands behind a single interface (stdio, or HTTP on `127.0.0.1`). An agent discovers them itself with `describe`. |
 | **World editing** | VObs (add, remove, move, rotate, properties, hierarchy, prefabs, bulk operations) and the WayNet (points, connections, analysis, paths). |
 | **Level geometry** | Editing faces, materials, portals and sectors; the mesh, BSP and lighting are compiled by the original engine. |
 | **3D preview** | Rendered by the original Gothic II engine, not an approximation. PNG screenshots that state which world revision they show. |

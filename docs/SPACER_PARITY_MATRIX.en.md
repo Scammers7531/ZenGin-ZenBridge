@@ -78,7 +78,10 @@ What separates this from 1.0 is mainly preserving unknown classes and fields (3,
 | G-08 spatial search (extension) | `find_in_box(intersect)` and `find_overlaps(area_min/area_max)` [test]: match by bbox and area filter |
 | G-03 class fields (oCItem) | `amount` and `flags` accept only 0, because ZEN does not store them; before, saving the world was refused [test] |
 | Queries after edits (no G number) | `raycast` and `evaluate_placement` after a mesh swap and after object edits [test] (N13, N16) |
+| G-15 material group (part) | `set_material field group` accepts a name or 0..6 [test]; compiler: `properties.group` reaches `zCMaterial::matGroup` in the plugin [build, not tested in the game] |
+| G-14 time of day | `engine_set_time(hour, minute)`: the hour is set and read back in the engine [game] (7:30 and 23:05; `scripts/app/scenario_time_rain.py`) |
+| G-14 rain (part) | `engine_set_rain(weight, smooth_seconds)`: switch on and smooth fade-out [game] (fade-out in 5 s confirmed). The engine does not honour intermediate intensity: a request of 0.7 gives weight 1.0 [game] |
 
 **G-11 NPC spawn — closed in the game:** `engine_npc_spawn` adds the NPC to the world NPC list (1 → 2), an unknown waypoint creates no NPC, and `engine_live_find` finds the spawned NPC by name [game] (11/11 checks, `scripts/app/scenario_npc.py`). `engine_find` reads the snapshot from `refresh_preview` and does not see NPCs spawned after it.
 
-**Still open:** G-07 classes unknown to ZenKit, G-10 lighting of a region, G-11 a full preview refresh does not keep NPCs spawned in the game, G-14 time, rain and render modes, G-15 material group, G-18 PFX preview, G-20 3DS import, and the rest of G-03 and G-17.
+**Still open:** G-07 classes unknown to ZenKit, G-10 lighting of a region, G-11 a full preview refresh does not keep NPCs spawned in the game, G-14 render modes, class visibility, view range and rain intensity, G-15 confirmation of the material group in the game, G-18 PFX preview, G-20 3DS import, and the rest of G-03 and G-17.

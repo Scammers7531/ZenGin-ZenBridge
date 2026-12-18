@@ -557,7 +557,7 @@ std::vector<CommandSpec> build_commands() {
 		    return res;
 	    });
 
-	add("set_material", "Edytuje materiał siatki świata (indeks z list_materials): name, texture, color, smooth_angle, flagi.",
+	add("set_material", "Edytuje materiał siatki świata (indeks z list_materials): name, texture, color, smooth_angle, group, flagi.",
 	    {req("session", S, "Identyfikator sesji"), req("index", I, "Indeks materiału"), req("field", S, "Pole"), req("value", A, "Wartość")},
 	    true, false, [](CommandApi& api, const Params& p) {
 		    auto index = p.integer("index", -1);

@@ -346,7 +346,7 @@ Sprawdza, czy wizualizacje VOb świata istnieją w zamontowanym katalogu zasobó
 
 ## `set_material` [E]
 
-Edytuje materiał siatki świata (indeks z list_materials): name, texture, color, smooth_angle, flagi.
+Edytuje materiał siatki świata (indeks z list_materials): name, texture, color, smooth_angle, group, flagi.
 
 - `session`* (string): Identyfikator sesji
 - `index`* (integer): Indeks materiału
