@@ -1901,5 +1901,58 @@ class Stdio(CoreTestCase):
         self.assertFalse(self.offline.running)
 
 
+class PfxPreview(CoreTestCase):
+    """G-18: podgląd efektów PFX. Lista pól i polecenia wtyczki muszą zgadzać się z katalogiem; złe nadpisania
+    są odrzucane przed wywołaniem silnika."""
+
+    def plugin_source(self):
+        return (Path(__file__).resolve().parents[2] / "src" / "native" / "plugin" / "zenbridge_plugin.cc").read_text(encoding="utf-8")
+
+    def test_plugin_field_table_matches_the_catalog(self):
+        kinds = {"kFloat": "float", "kInt": "int", "kVec2": "vec2", "kVec3": "vec3"}
+        found = {}
+        for name, kind, lo, hi in re.findall(r'ZB_PFX_FIELD\("(\w+)", (k\w+), ([-\d.]+)f, ([-\d.]+)f, \w+\)', self.plugin_source()):
+            found[name] = (kinds[kind], float(lo), float(hi))
+        self.assertEqual(len(found), 23)
+        self.assertEqual(found, catalog.PFX_FIELDS)
+
+    def test_plugin_answers_the_pfx_commands(self):
+        source = self.plugin_source()
+        for needle in ('cmd.rfind("pfx_preview ", 0)', 'cmd == "pfx_preview_stop"', 'cmd == "pfx_preview_state"', 'cmd.rfind("pfx_emitter ", 0)'):
+            self.assertIn(needle, source)
+
+    def test_preview_sends_name_position_and_override_text(self):
+        self.core.refresh_preview()
+        self.engine.synced.clear()
+        self.core.engine_command("engine_pfx_preview", {"name": "SNOW", "position": [1.234, 2.0, 3.0], "overrides": {"ppsValue": 40, "visSizeStart": [2, 2]}})
+        self.assertEqual(self.engine.synced, [("pfx_preview", ["SNOW", 1.23, 2.0, 3.0, "ppsValue=40.0,visSizeStart=2.0:2.0"])])
+
+    def test_preview_without_overrides_sends_a_dash(self):
+        self.core.refresh_preview()
+        self.engine.synced.clear()
+        self.core.engine_command("engine_pfx_preview", {"name": "SNOW", "position": [0, 0, 0]})
+        self.assertEqual(self.engine.synced, [("pfx_preview", ["SNOW", 0.0, 0.0, 0.0, "-"])])
+
+    def test_bad_overrides_are_refused_before_the_engine_is_called(self):
+        self.core.refresh_preview()
+        self.engine.synced.clear()
+        cases = [{"fooBar": 1}, {"ppsValue": 900}, {"visSizeStart": 3}, {"ppsIsLooping": 0.5}, {"ppsValue": True},
+                 {"ppsValue": float("nan")}, "ppsValue=40"]
+        for bad in cases:
+            with self.subTest(bad=bad):
+                with self.assertRaises(ZbError) as caught:
+                    self.core.engine_command("engine_pfx_preview", {"name": "SNOW", "position": [0, 0, 0], "overrides": bad})
+                self.assertEqual(caught.exception.code, "invalid_params")
+        with self.assertRaises(ZbError) as caught:
+            self.core.engine_command("engine_pfx_preview", {"name": "SN OW", "position": [0, 0, 0], "overrides": {}})
+        self.assertEqual(caught.exception.code, "invalid_params")
+        self.assertEqual(self.engine.synced, [])
+
+    def test_override_text_formats_scalars_and_vectors(self):
+        self.assertEqual(catalog.pfx_override_text({"ppsValue": 40, "visSizeStart": [2, 2], "ppsIsLooping": 1}),
+                         "ppsValue=40.0,visSizeStart=2.0:2.0,ppsIsLooping=1")
+        self.assertEqual(catalog.pfx_override_text(None), "-")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1066,6 +1066,11 @@ class Core(GeometryCommands, Perception):
             plugin_command, _, spec, simulates = catalog.ENGINE[command]
             if command == "engine_world_time":
                 args = ["on" if params["frozen"] else "off"]
+            elif command == "engine_pfx_preview":
+                name = params["name"]
+                if not name or any(ch.isspace() for ch in name):
+                    raise ZbError("invalid_params", "name: nazwa instancji PFX bez spacji")
+                args = [name, *(round(float(v), 2) for v in params["position"]), catalog.pfx_override_text(params.get("overrides"))]
             else:
                 args = []
                 for key in spec:

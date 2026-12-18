@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-18 — G-18: PFX effect preview in the engine (part)
+- New plugin commands: `pfx_preview <emitter> <x> <y> <z> [overrides|-]`, `pfx_preview_stop`, `pfx_preview_state`, `pfx_emitter <emitter>` (`src/native/plugin/zenbridge_plugin.cc`). The preview creates an object with the effect of a preset from PARTICLEFX.DAT at a world point.
+- Overrides apply to 23 emitter fields from an allow-list (`catalog.PFX_FIELDS` and `pfx_preview::kFields`; a test keeps them in step). Changes exist only in the preview: the previous bytes of the fields are remembered and restored on stop, on a new preview and on a world change. Bad overrides (unknown field, wrong number of components, value out of range, not a number) are refused before the engine is called.
+- API: `engine_pfx_preview`, `engine_pfx_preview_stop`, `engine_pfx_preview_state`, `engine_pfx_emitter` (`src/app/zenbridge/catalog.py`, `core.py`).
+- Evidence in the game: `scripts/app/scenario_pfx_preview.py` on the test copy, 21/21 (effect SNOW): zero particles at ppsValue=0, emission with an override, a sweep 40 → 0 and 500 → 9 particles after 12 s (another run 500 → 11), reading the overrides back from the preset, refusal of bad overrides, all 23 fields restored on stop. App tests: 189 OK (6 new).
+- Not done: visual confirmation of the particles in a screenshot (the screenshot is saved, but the effect is not visible on it), the GUI of the preview, writing PARTICLEFX.DAT (needs the Daedalus compiler). The second argument of `SetAndStartEmitter` is set to 0 (the emitter is not owned by the effect); confirmed by the result in the game, not by the engine description.
+
 ### 2026-12-18 — G-03: base VOb properties
 - Added to the property registry (`src/offline/class_properties.cc`) the fields common to every VOb: `far_clip_scale`, `bias`, `ambient`, `anim_strength`, `sprite_camera_facing_mode`, `anim_mode`, `dynamic_shadows`. Values outside the enum range are rejected (`invalid_params`).
 - Test `G-03: base VOb properties are stored, validated and survive a verified binsafe save`: values are written, read back from the file and saved with verification without differences.

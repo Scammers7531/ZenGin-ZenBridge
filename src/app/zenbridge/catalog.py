@@ -4,6 +4,10 @@ Każde polecenie katalogu zenbridge-offline i każde polecenie wtyczki musi być
 z podanym powodem. Pilnują tego testy: nowe polecenie backendu bez wpisu tutaj psuje CI.
 """
 
+import math
+
+from .errors import ZbError
+
 # ----------------------------------------------------------------- zenbridge-offline
 
 # Zapytania bez skutków ubocznych.
@@ -113,6 +117,14 @@ ENGINE = {
     "engine_sound_state_at": ("sound_state_at", "Stan obiektu dźwiękowego w silniku najbliższego pozycji (do 5 jednostek).", _xyz(), False),
     "engine_particles_state": ("pfx_state", "Stan emitera cząsteczek w silniku: efekt, liczba cząsteczek.", _name(), False),
     "engine_particles_trigger": ("pfx_trigger", "Uruchamia emiter cząsteczek w silniku.", _name(), True),
+    "engine_pfx_preview": ("pfx_preview", "Podgląd efektu PFX (preset emitera z PARTICLEFX.DAT) w punkcie świata, z opcjonalnymi nadpisaniami parametrów emitera. Nadpisania dotyczą tylko podglądu: engine_pfx_preview_stop albo zmiana świata przywraca wartości z pliku gry. Wymaga uruchomionego podglądu.",
+                           {"name": {"type": "string", "required": True, "description": "nazwa instancji PFX z PARTICLEFX.DAT, np. MAGICSUN (bez spacji)"},
+                            **_xyz(),
+                            "overrides": {"type": "object", "required": False, "description": "pola emitera do nadpisania, np. {\"ppsValue\": 40, \"visSizeStart\": [2, 2]}; nazwy i zakresy: engine_pfx_emitter"}}, True),
+    "engine_pfx_preview_stop": ("pfx_preview_stop", "Zatrzymuje podgląd PFX, usuwa jego obiekt i przywraca wartości presetu.", {}, True),
+    "engine_pfx_preview_state": ("pfx_preview_state", "Stan podglądu PFX: czy aktywny, liczba żywych cząsteczek, liczba nadpisanych pól.", {}, False),
+    "engine_pfx_emitter": ("pfx_emitter", "Wartości pól presetu emitera PFX, których faktycznie używa silnik.",
+                           {"name": {"type": "string", "required": True, "description": "nazwa instancji PFX z PARTICLEFX.DAT (bez spacji)"}}, False),
     "engine_cutscene_state": ("cscam_state", "Stan odtwarzania kamery fabularnej w silniku.", _name(), False),
     "engine_cutscene_trigger": ("cscam_trigger", "Uruchamia kamerę fabularną w silniku.", _name(), True),
     "engine_mob_state": ("mob_state_at", "Stan obiektu interaktywnego (oCMobInter) najbliższego pozycji (do 150 jednostek).", _xyz(), False),
@@ -133,6 +145,49 @@ ENGINE = {
     "engine_world_time": ("freeze_world", "Zatrzymuje albo wznawia zegar świata w silniku (podgląd startuje zatrzymany).",
                           {"frozen": {"type": "boolean", "required": True, "description": "true = zegar stoi"}}, True),
 }
+
+# Pola emitera PFX, które podgląd może nadpisać: nazwa -> (rodzaj, dolna granica, górna granica).
+# Rodzaje: float, int, vec2 (2 liczby), vec3 (3 liczby). Ta sama lista jest w pfx_preview::kFields wtyczki;
+# test w tests/app porównuje obie listy.
+PFX_FIELDS = {
+    "ppsValue": ("float", 0.0, 500.0), "ppsIsLooping": ("int", 0.0, 1.0),
+    "ppsCreateEmDelay": ("float", 0.0, 60.0), "lspPartAvg": ("float", 0.0, 60.0), "lspPartVar": ("float", 0.0, 60.0),
+    "velAvg": ("float", -1000.0, 1000.0), "velVar": ("float", 0.0, 1000.0),
+    "shpCircleSphereRadius": ("float", 0.0, 10000.0), "shpLineBoxDim": ("vec3", -10000.0, 10000.0),
+    "shpOffsetVec": ("vec3", -10000.0, 10000.0), "flyGravity": ("vec3", -10000.0, 10000.0),
+    "dirAngleHead": ("float", -360.0, 360.0), "dirAngleHeadVar": ("float", 0.0, 360.0),
+    "dirAngleElev": ("float", -360.0, 360.0), "dirAngleElevVar": ("float", 0.0, 360.0),
+    "visSizeStart": ("vec2", 0.0, 10000.0), "visSizeEndScale": ("float", 0.0, 100.0),
+    "visAlphaStart": ("float", 0.0, 1.0), "visAlphaEnd": ("float", 0.0, 1.0),
+    "visTexColorRGBAStart": ("vec3", 0.0, 255.0), "visTexColorRGBAEnd": ("vec3", 0.0, 255.0),
+    "visTexAniFPS": ("float", 0.0, 120.0), "trlWidth": ("float", 0.0, 1000.0),
+}
+
+
+def pfx_override_text(overrides):
+    """Tekst nadpisań dla wtyczki: „nazwa=v” albo „nazwa=x:y:z”, pola po przecinku; brak nadpisań to „-”.
+
+    Sprawdza nazwy, liczbę wartości i zakresy tak jak wtyczka (która i tak odrzuci błędne dane).
+    """
+    if not overrides:
+        return "-"
+    if not isinstance(overrides, dict):
+        raise ZbError("invalid_params", "overrides: obiekt z polami emitera, np. {\"ppsValue\": 40}")
+    parts = []
+    for name, value in overrides.items():
+        if name not in PFX_FIELDS:
+            raise ZbError("invalid_params", f"nieznane pole emitera PFX: {name}")
+        kind, lo, hi = PFX_FIELDS[name]
+        width = {"float": 1, "int": 1, "vec2": 2, "vec3": 3}[kind]
+        values = list(value) if isinstance(value, (list, tuple)) else [value]
+        if len(values) != width or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in values):
+            raise ZbError("invalid_params", f"pole {name}: {width} liczba(y) liczbowa(e) w zakresie {lo}..{hi}")
+        if any(not lo <= v <= hi for v in values) or (kind == "int" and values[0] != int(values[0])):
+            raise ZbError("invalid_params", f"pole {name}: wartość poza zakresem {lo}..{hi}")
+        text = str(int(values[0])) if kind == "int" else ":".join(repr(float(v)) for v in values)
+        parts.append(f"{name}={text}")
+    return ",".join(parts)
+
 
 # Polecenia wtyczki używane przez ZenBridge pod inną nazwą albo celowo niedostępne.
 PLUGIN_INTERNAL = {

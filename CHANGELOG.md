@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-18 — G-18: podgląd efektów PFX w silniku (część)
+- Nowe polecenia wtyczki: `pfx_preview <emiter> <x> <y> <z> [nadpisania|-]`, `pfx_preview_stop`, `pfx_preview_state`, `pfx_emitter <emiter>` (`src/native/plugin/zenbridge_plugin.cc`). Podgląd tworzy obiekt z efektem presetu z PARTICLEFX.DAT w punkcie świata.
+- Nadpisania dotyczą 23 pól emitera z białej listy (`catalog.PFX_FIELDS` i `pfx_preview::kFields`; test pilnuje zgodności). Zmiany są tylko w podglądzie: poprzednie bajty pól są zapamiętywane i przywracane przy zatrzymaniu, przy nowym podglądzie i przy zmianie świata. Błędne nadpisania (nieznane pole, zła liczba składowych, wartość poza zakresem, nie-liczba) są odrzucane przed wywołaniem silnika.
+- API: `engine_pfx_preview`, `engine_pfx_preview_stop`, `engine_pfx_preview_state`, `engine_pfx_emitter` (`src/app/zenbridge/catalog.py`, `core.py`).
+- Dowód w grze: `scripts/app/scenario_pfx_preview.py` na kopii testowej, 21/21 (efekt SNOW): zero cząsteczek przy ppsValue=0, emisja przy nadpisaniu, przegląd 40 → 0 i 500 → 9 cząsteczek po 12 s (w innym przebiegu 500 → 11), odczyt nadpisań z presetu, odrzucenie błędnych nadpisań, przywrócenie wszystkich 23 pól przy zatrzymaniu. Testy aplikacji: 189 OK (6 nowych).
+- Nie zrobione: wizualne potwierdzenie cząsteczek na zrzucie (zrzut zapisany, lecz efektu na nim nie widać), GUI podglądu, zapis do PARTICLEFX.DAT (wymaga kompilatora Daedalus). Drugi argument `SetAndStartEmitter` ustawiony na 0 (emiter nie jest własnością efektu); potwierdzone skutkiem w grze, nie opisem silnika.
+
 ### 2026-12-18 — G-03: pola podstawowe VOb
 - Dodane do rejestru właściwości (`src/offline/class_properties.cc`) pola wspólne dla każdego VOba: `far_clip_scale`, `bias`, `ambient`, `anim_strength`, `sprite_camera_facing_mode`, `anim_mode`, `dynamic_shadows`. Wartości spoza zakresu enumów są odrzucane (`invalid_params`).
 - Test `G-03: base VOb properties are stored, validated and survive a verified binsafe save`: wartości są zapisywane, ponownie odczytane z pliku i zapisane z weryfikacją bez różnic.

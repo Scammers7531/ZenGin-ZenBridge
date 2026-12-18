@@ -22,6 +22,7 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <cmath>
 #include <cstdint>
 #include <map>
@@ -121,6 +122,146 @@ bool g_suppressMenu = false;
 // time-driven updates stop (same mechanism as SpacerNET_Union Spacer_Hooks.cpp
 // oCWorldTimer::Timer_Hook with theApp.holdTime). Used for deterministic screenshots.
 bool g_freezeWorldTimer = false;
+// --- G-18: podglad efektu PFX z nadpisanymi parametrami emitera (tylko kopia testowa) ---
+// Preset emitera (zCParticleEmitter z PARTICLEFX.DAT) jest wspolny dla wszystkich efektow o tej nazwie,
+// wiec nadpisania zapisuja poprzednie bajty pola i przywracaja je przy zatrzymaniu podgladu albo zmianie swiata.
+namespace pfx_preview {
+enum Kind { kFloat = 1, kInt = 2, kVec2 = 3, kVec3 = 4 };
+using FieldAddr = void* (*)(zCParticleEmitter*);
+struct Field { const char* name; int kind; float lo; float hi; FieldAddr addr; };
+#define ZB_PFX_FIELD(NAME, KIND, LO, HI, MEMBER) \
+  Field{NAME, KIND, LO, HI, [](zCParticleEmitter* e) -> void* { return &e->MEMBER; }}
+// Biala lista pol presetu. Lista musi sie zgadzac z catalog.PFX_FIELDS (test w tests/app).
+const Field kFields[] = {
+    ZB_PFX_FIELD("ppsValue", kFloat, 0.0f, 500.0f, ppsValue),
+    ZB_PFX_FIELD("ppsIsLooping", kInt, 0.0f, 1.0f, ppsIsLooping),
+    ZB_PFX_FIELD("ppsCreateEmDelay", kFloat, 0.0f, 60.0f, ppsCreateEmDelay),
+    ZB_PFX_FIELD("lspPartAvg", kFloat, 0.0f, 60.0f, lspPartAvg),
+    ZB_PFX_FIELD("lspPartVar", kFloat, 0.0f, 60.0f, lspPartVar),
+    ZB_PFX_FIELD("velAvg", kFloat, -1000.0f, 1000.0f, velAvg),
+    ZB_PFX_FIELD("velVar", kFloat, 0.0f, 1000.0f, velVar),
+    ZB_PFX_FIELD("shpCircleSphereRadius", kFloat, 0.0f, 10000.0f, shpCircleSphereRadius),
+    ZB_PFX_FIELD("shpLineBoxDim", kVec3, -10000.0f, 10000.0f, shpLineBoxDim),
+    ZB_PFX_FIELD("shpOffsetVec", kVec3, -10000.0f, 10000.0f, shpOffsetVec),
+    ZB_PFX_FIELD("flyGravity", kVec3, -10000.0f, 10000.0f, flyGravity),
+    ZB_PFX_FIELD("dirAngleHead", kFloat, -360.0f, 360.0f, dirAngleHead),
+    ZB_PFX_FIELD("dirAngleHeadVar", kFloat, 0.0f, 360.0f, dirAngleHeadVar),
+    ZB_PFX_FIELD("dirAngleElev", kFloat, -360.0f, 360.0f, dirAngleElev),
+    ZB_PFX_FIELD("dirAngleElevVar", kFloat, 0.0f, 360.0f, dirAngleElevVar),
+    ZB_PFX_FIELD("visSizeStart", kVec2, 0.0f, 10000.0f, visSizeStart),
+    ZB_PFX_FIELD("visSizeEndScale", kFloat, 0.0f, 100.0f, visSizeEndScale),
+    ZB_PFX_FIELD("visAlphaStart", kFloat, 0.0f, 1.0f, visAlphaStart),
+    ZB_PFX_FIELD("visAlphaEnd", kFloat, 0.0f, 1.0f, visAlphaEnd),
+    ZB_PFX_FIELD("visTexColorRGBAStart", kVec3, 0.0f, 255.0f, visTexColorRGBAStart),
+    ZB_PFX_FIELD("visTexColorRGBAEnd", kVec3, 0.0f, 255.0f, visTexColorRGBAEnd),
+    ZB_PFX_FIELD("visTexAniFPS", kFloat, 0.0f, 120.0f, visTexAniFPS),
+    ZB_PFX_FIELD("trlWidth", kFloat, 0.0f, 1000.0f, trlWidth),
+};
+
+int componentCount(int kind) { return kind == kVec3 ? 3 : kind == kVec2 ? 2 : 1; }
+int byteCount(int kind) { return kind == kVec3 ? 12 : kind == kVec2 ? 8 : 4; }
+
+const Field* findField(const std::string& name) {
+  for (const Field& f : kFields) {
+    if (name == f.name) return &f;
+  }
+  return nullptr;
+}
+
+std::string jsonSafe(const std::string& s) {
+  std::string out;
+  for (char c : s) out += (c == '"' || c == '\\' || static_cast<unsigned char>(c) < 0x20) ? '_' : c;
+  return out;
+}
+
+struct Override { const Field* field; float v[3]; };
+
+// "nazwa=v" albo "nazwa=x:y:z", oddzielone przecinkami; pusty tekst albo "-" znaczy brak nadpisan.
+bool parseOverrides(const std::string& spec, std::vector<Override>& out, std::string& badField) {
+  if (spec.empty() || spec == "-") return true;
+  size_t pos = 0;
+  while (true) {
+    size_t comma = spec.find(',', pos);
+    if (comma == std::string::npos) comma = spec.size();
+    const std::string item = spec.substr(pos, comma - pos);
+    const size_t eq = item.find('=');
+    if (eq == std::string::npos) { badField = item; return false; }
+    const std::string name = item.substr(0, eq);
+    const Field* f = findField(name);
+    if (!f) { badField = name; return false; }
+    const int need = componentCount(f->kind);
+    const std::string vals = item.substr(eq + 1);
+    Override o {f, {0.0f, 0.0f, 0.0f}};
+    int got = 0;
+    size_t vpos = 0;
+    while (true) {
+      size_t colon = vals.find(':', vpos);
+      if (colon == std::string::npos) colon = vals.size();
+      const std::string tok = vals.substr(vpos, colon - vpos);
+      char* end = nullptr;
+      const double x = std::strtod(tok.c_str(), &end);
+      if (tok.empty() || end == tok.c_str() || *end != '\0' || !std::isfinite(x) || got >= need ||
+          x < f->lo || x > f->hi || (f->kind == kInt && x != std::floor(x))) {
+        badField = name;
+        return false;
+      }
+      o.v[got++] = static_cast<float>(x);
+      if (colon >= vals.size()) break;
+      vpos = colon + 1;
+    }
+    if (got != need) { badField = name; return false; }
+    out.push_back(o);
+    if (comma >= spec.size()) break;
+    pos = comma + 1;
+  }
+  return true;
+}
+
+struct Preview {
+  oCWorld* world = nullptr;
+  zCVob* vob = nullptr;
+  zCParticleFX* fx = nullptr;
+  zCParticleEmitter* preset = nullptr;
+  std::string name;
+  std::vector<std::pair<void*, std::vector<unsigned char>>> saved; // poprzednie bajty pol presetu
+};
+Preview g_preview;
+
+void restoreSaved(Preview& p) {
+  for (auto it = p.saved.rbegin(); it != p.saved.rend(); ++it) {
+    std::memcpy(it->first, it->second.data(), it->second.size());
+  }
+  p.saved.clear();
+}
+
+// Zatrzymuje podglad. Gdy swiat sie zmienil (albo nie ma swiata), wskazniki na VOb i efekt sa nieaktualne
+// i nie sa dotykane; same bajty presetu zostaja przywrocone.
+void stopPreview(oCWorld* current) {
+  Preview& p = g_preview;
+  if (p.fx && current && p.world == current) {
+    p.fx->StopEmitterOutput();
+    if (p.vob && p.vob->GetHomeWorld()) p.vob->RemoveVobFromWorld();
+  }
+  restoreSaved(p);
+  p = Preview();
+}
+
+std::string fieldJson(const Field& f, zCParticleEmitter* e) {
+  void* p = f.addr(e);
+  char buf[96];
+  if (f.kind == kInt) {
+    std::snprintf(buf, sizeof(buf), "%d", *static_cast<int*>(p));
+  } else if (f.kind == kFloat) {
+    std::snprintf(buf, sizeof(buf), "%.4f", *static_cast<float*>(p));
+  } else {
+    const float* v = static_cast<const float*>(p);
+    if (f.kind == kVec2) std::snprintf(buf, sizeof(buf), "[%.4f,%.4f]", v[0], v[1]);
+    else std::snprintf(buf, sizeof(buf), "[%.4f,%.4f,%.4f]", v[0], v[1], v[2]);
+  }
+  return buf;
+}
+} // namespace pfx_preview
+
 int g_checkInsertNpcsCalls = 0;
 float g_savedInsertRange = -1.0f;  // zasieg przed npc_spawn (do przywrocenia)
 float g_savedRemoveRange = -1.0f;
@@ -2047,6 +2188,97 @@ void ProcessCommandOnEngineThread() {
     } else {
       pfx->OnTrigger(nullptr, nullptr);
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"pfx_trigger\",\"found\":true,\"name\":\"%s\"}", want.c_str());
+    }
+  } else if (cmd.rfind("pfx_preview ", 0) == 0) {
+    // pfx_preview <emiter> <x> <y> <z> [nadpisania|-]: podglad presetu PFX w punkcie swiata (tylko kopia testowa).
+    // Nadpisania: nazwa=v albo nazwa=x:y:z, oddzielone przecinkami (lista pol: pfx_preview::kFields).
+    char nameBuf[256] = {};
+    char specBuf[1024] = {};
+    float px = 0.0f, py = 0.0f, pz = 0.0f;
+    const int parsed = std::sscanf(cmd.c_str() + 12, "%255s %f %f %f %1023s", nameBuf, &px, &py, &pz, specBuf);
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    std::vector<pfx_preview::Override> overrides;
+    std::string badField;
+    zCParticleEmitter* preset = nullptr;
+    if (!world) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"pfx_preview\",\"error\":\"no_world\"}");
+    } else if (parsed < 4 || !std::isfinite(px) || !std::isfinite(py) || !std::isfinite(pz)) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"pfx_preview\",\"error\":\"bad_args\"}");
+    } else if (!pfx_preview::parseOverrides(parsed == 5 ? std::string(specBuf) : std::string("-"), overrides, badField)) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"pfx_preview\",\"error\":\"invalid_override\",\"field\":\"%s\"}",
+                    pfx_preview::jsonSafe(badField).c_str());
+    } else if (!(preset = zCParticleFX::SearchParticleEmitter(zSTRING(nameBuf)))) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"pfx_preview\",\"error\":\"pfx_not_found\",\"name\":\"%s\"}",
+                    pfx_preview::jsonSafe(nameBuf).c_str());
+    } else {
+      pfx_preview::stopPreview(world); // poprzedni podglad przywraca swoje nadpisania przed nowymi
+      std::vector<std::pair<void*, std::vector<unsigned char>>> saved;
+      for (const auto& o : overrides) {
+        void* addr = o.field->addr(preset);
+        const int bytes = pfx_preview::byteCount(o.field->kind);
+        const auto* src = static_cast<const unsigned char*>(addr);
+        saved.emplace_back(addr, std::vector<unsigned char>(src, src + bytes));
+        if (o.field->kind == pfx_preview::kInt) *static_cast<int*>(addr) = static_cast<int>(o.v[0]);
+        else std::memcpy(addr, o.v, static_cast<size_t>(bytes));
+      }
+      zCParticleFX* fx = dynamic_cast<zCParticleFX*>(zCParticleFX::_CreateNewInstance());
+      zCVob* vob = dynamic_cast<zCVob*>(zCVob::_CreateNewInstance());
+      if (!fx || !vob) {
+        for (auto it = saved.rbegin(); it != saved.rend(); ++it) std::memcpy(it->first, it->second.data(), it->second.size());
+        std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"pfx_preview\",\"error\":\"create_failed\"}");
+      } else {
+        world->AddVob(vob);
+        vob->SetPositionWorld(zVEC3(px, py, pz));
+        vob->SetPhysicsEnabled(FALSE);
+        fx->SetAndStartEmitter(preset, 0); // 0: emiter nie jest własnością efektu, preset nie zostanie usunięty
+        vob->SetVisual(fx);
+        pfx_preview::Preview& p = pfx_preview::g_preview;
+        p.world = world;
+        p.vob = vob;
+        p.fx = fx;
+        p.preset = preset;
+        p.name = nameBuf;
+        p.saved = std::move(saved);
+        std::snprintf(resp, sizeof(resp),
+                      "{\"ok\":true,\"command\":\"pfx_preview\",\"name\":\"%s\",\"overrides\":%d,\"visual_set\":%s,\"position\":[%.2f,%.2f,%.2f]}",
+                      pfx_preview::jsonSafe(nameBuf).c_str(), static_cast<int>(overrides.size()),
+                      vob->GetVisual() == fx ? "true" : "false", px, py, pz);
+      }
+    }
+  } else if (cmd == "pfx_preview_stop") {
+    // Zatrzymuje podglad G-18, usuwa jego VOb i przywraca pola presetu.
+    const bool had = pfx_preview::g_preview.fx != nullptr;
+    pfx_preview::stopPreview(ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr);
+    std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"pfx_preview_stop\",\"stopped\":%s}", had ? "true" : "false");
+  } else if (cmd == "pfx_preview_state") {
+    // Stan podgladu: czy aktywny, nazwa efektu, liczba zywych czastek, liczba nadpisanych pol.
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    const pfx_preview::Preview& p = pfx_preview::g_preview;
+    const bool live = p.fx && world && p.world == world;
+    int parts = 0;
+    if (live) {
+      for (zTParticle* part = p.fx->firstPart; part && parts < 100000; part = part->next) ++parts;
+    }
+    std::snprintf(resp, sizeof(resp),
+                  "{\"ok\":true,\"command\":\"pfx_preview_state\",\"active\":%s,\"name\":\"%s\",\"particles\":%d,\"overrides\":%d}",
+                  live ? "true" : "false", live ? pfx_preview::jsonSafe(p.name).c_str() : "", parts, live ? static_cast<int>(p.saved.size()) : 0);
+  } else if (cmd.rfind("pfx_emitter ", 0) == 0) {
+    // pfx_emitter <emiter>: tylko odczyt pol presetu z listy pfx_preview::kFields (wartosci zapisane w silniku).
+    const std::string want = cmd.substr(12);
+    zCParticleEmitter* preset = zCParticleFX::SearchParticleEmitter(zSTRING(want.c_str()));
+    if (!preset) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"pfx_emitter\",\"error\":\"pfx_not_found\",\"name\":\"%s\"}",
+                    pfx_preview::jsonSafe(want).c_str());
+    } else {
+      std::string out = "{\"ok\":true,\"command\":\"pfx_emitter\",\"name\":\"" + pfx_preview::jsonSafe(want) + "\",\"fields\":{";
+      bool first = true;
+      for (const auto& f : pfx_preview::kFields) {
+        if (!first) out += ",";
+        first = false;
+        out += std::string("\"") + f.name + "\":" + pfx_preview::fieldJson(f, preset);
+      }
+      out += "}}";
+      std::snprintf(resp, sizeof(resp), "%s", out.c_str());
     }
   } else if (cmd.rfind("mob_state_at ", 0) == 0 || cmd.rfind("mob_set_state_at ", 0) == 0) {
     // mob_state_at <x> <y> <z>: read-only. Nearest oCMobInter (within 150 units) and its runtime state fields.
