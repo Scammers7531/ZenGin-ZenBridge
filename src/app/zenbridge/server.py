@@ -11,10 +11,36 @@ from urllib.parse import parse_qs, urlsplit
 
 _WEB = Path(__file__).resolve().parent / "web"
 _MAX_BODY = 1 << 20
+_REQUEST_TIMEOUT = 10.0  # s: klient, który przestaje wysyłać nagłówki lub treść, nie trzyma wątku dłużej
+_MAX_CONNECTIONS = 32  # jednoczesnych połączeń; nadmiar zamykany od razu (ochrona przed blokowaniem przez nieuwierzytelnionych)
+
+
+class _BoundedServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, *args, max_connections=_MAX_CONNECTIONS, **kwargs):
+        self._slots = threading.BoundedSemaphore(max_connections)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
 
 
 class AppServer:
-    def __init__(self, dispatcher, core, port=0, token=None):
+    def __init__(self, dispatcher, core, port=0, token=None, request_timeout=_REQUEST_TIMEOUT):
         self.dispatcher = dispatcher
         self.core = core
         self.token = token or secrets.token_urlsafe(24)
@@ -22,6 +48,7 @@ class AppServer:
 
         class Handler(BaseHTTPRequestHandler):
             server_version = "ZenBridge"
+            timeout = request_timeout
 
             def log_message(self, *args):
                 pass
@@ -95,8 +122,7 @@ class AppServer:
                 client = "gui" if self.headers.get("X-ZenBridge-Client") == "gui" else "api"
                 return self._json(HTTPStatus.OK, app.dispatcher.handle(request, client=client))
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-        self.httpd.daemon_threads = True
+        self.httpd = _BoundedServer(("127.0.0.1", port), Handler)
         self.port = self.httpd.server_address[1]
         self.allowed_hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
 

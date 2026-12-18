@@ -849,6 +849,42 @@ class Http(CoreTestCase):
             self.assertEqual(status, 401)
             self.assertEqual(payload["error"], "bad_token")
 
+    def test_stalled_body_does_not_hold_the_server(self):
+        # Klient deklaruje treść, ale jej nie wysyła: połączenie ma zostać zamknięte po limicie czasu,
+        # a kolejne żądania nadal mają być obsłużone.
+        import socket
+        server = AppServer(Dispatcher(self.core), self.core, token="secret", request_timeout=0.5)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.httpd.server_close)
+        self.addCleanup(server.httpd.shutdown)
+        stalled = socket.create_connection(("127.0.0.1", server.port), timeout=10)
+        self.addCleanup(stalled.close)
+        stalled.sendall(b"POST /api HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nX-ZenBridge-Token: secret\r\nContent-Length: 500\r\n\r\n{" % server.port)
+        started = time.monotonic()
+        self.assertEqual(stalled.recv(4096), b"")  # serwer zamknął połączenie po limicie czasu
+        self.assertLess(time.monotonic() - started, 5)
+        conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("POST", "/api", body=json.dumps({"command": "status"}), headers={"Content-Type": "application/json", "X-ZenBridge-Token": "secret"})
+        self.assertEqual(conn.getresponse().status, 200)
+
+    def test_connection_cap_refuses_extra_clients(self):
+        import socket
+        from zenbridge import server as server_module
+        held = []
+        for _ in range(server_module._MAX_CONNECTIONS):
+            held.append(socket.create_connection(("127.0.0.1", self.server.port), timeout=5))
+        self.addCleanup(lambda: [s.close() for s in held])
+        time.sleep(0.2)
+        extra = socket.create_connection(("127.0.0.1", self.server.port), timeout=5)
+        self.addCleanup(extra.close)
+        self.assertEqual(extra.recv(4096), b"")  # nadmiarowe połączenie zamknięte od razu
+        for s in held:
+            s.close()
+        time.sleep(0.2)
+        status, _ = self.post({"command": "status"})
+        self.assertEqual(status, 200)
+
     def test_foreign_host_header(self):
         self.assertEqual(self.post({"command": "status"}, host="evil.example")[0], 403)
 
