@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Weryfikacja engine_npc_spawn w prawdziwym Gothic II na kopii testowej (sandbox/native-regression).
+
+Podmienia wtyczkę natywną w kopii testowej na aktualną z build/integration-native-x86, uruchamia serve,
+teleportuje bohatera do waypointa, wstawia NPC i sprawdza, czy NPC pojawia się w silniku. Na końcu przywraca
+poprzednią wtyczkę w kopii testowej. Oryginalnej instalacji Gothica ani źródłowego świata nie dotyka.
+
+  python scripts/app/scenario_npc.py
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import scenario_agent as sa  # noqa: E402  (Client, Run, sha256, WORLD)
+
+ROOT = sa.ROOT
+GAME_DLL = ROOT / "sandbox/native-regression/game/System/Autorun/ZenBridgeNative.dll"
+NEW_DLL = ROOT / "build/integration-native-x86/Release/ZenBridgeNative.dll"
+WAYPOINT = "NW_CITY_TO_FOREST_10"
+INSTANCE = "BDT_1000_Bandit_L"
+
+
+def main():
+    if os.name != "nt":
+        sys.exit("scenariusz wymaga Windows i kopii testowej Gothic II")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    out_dir = ROOT / "build" / "app-npc-scenario" / time.strftime("%Y%m%d-%H%M%S")
+    out_dir.mkdir(parents=True)
+    run = sa.Run(out_dir)
+    old_hash = sa.sha256(GAME_DLL)
+    backup = out_dir / "ZenBridgeNative.dll.previous"
+    shutil.copy2(GAME_DLL, backup)
+    shutil.copy2(NEW_DLL, GAME_DLL)
+    run.check("dll_swapped_in_test_copy", sa.sha256(GAME_DLL) == sa.sha256(NEW_DLL))
+    world_hash = sa.sha256(sa.WORLD)
+    ini_hash = sa.sha256(sa.INI)
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
+    program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=ROOT, env=env,
+                               stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    try:
+        hello = json.loads(program.stdout.readline())
+        zb = sa.Client(hello["url"], hello["token"])
+        zb.call("open_world", path=str(sa.WORLD))
+        zb.call("refresh_preview")
+        try:
+            zb.call("engine_world_time", frozen=False)
+        except sa.ApiError as e:
+            run.check("world_clock_running", False, str(e))
+        wp = zb.call("engine_waypoint", name=WAYPOINT)
+        run.measurements["waypoint"] = wp
+        pos = wp["position"]
+        zb.call("engine_hero_teleport", position=[pos[0], pos[1] + 50.0, pos[2]])
+        time.sleep(3)
+
+        spawn = zb.call("engine_npc_spawn", instance=INSTANCE, waypoint=WAYPOINT)
+        run.measurements["spawn_valid"] = spawn
+        run.check("spawn_valid_reports_queued", spawn.get("inserted") == 1, json.dumps(spawn)[:300])
+
+        bad = None
+        try:
+            bad = zb.call("engine_npc_spawn", instance=INSTANCE, waypoint="NW_NO_SUCH_WAYPOINT")
+        except sa.ApiError as e:
+            bad = {"error": str(e)}
+        run.measurements["spawn_bad_waypoint"] = bad
+        run.check("spawn_bad_waypoint_is_refused", isinstance(bad, dict) and "waypoint_not_found" in json.dumps(bad), json.dumps(bad)[:300])
+
+        # NPC może pojawić się po kilku sekundach, gdy silnik przetworzy listę spawnu.
+        name = spawn.get("name") or INSTANCE
+        time.sleep(10)
+        # engine_find czyta migawkę z refresh_preview, więc NPC trzeba zobaczyć po pełnym odświeżeniu z silnika.
+        zb.call("refresh_preview", full=True)
+        found = zb.call("engine_find", name=name)
+        seen = found.get("objects", []) if isinstance(found, dict) else []
+        run.measurements["found"] = seen
+        run.check("npc_appears_in_engine", bool(seen), f"name={name}, found={len(seen)}")
+        zb.call("shutdown")
+        program.wait(timeout=60)
+    except Exception as e:  # zapis wyniku nawet przy błędzie
+        run.check("scenario_completed", False, f"{type(e).__name__}: {e}")
+    finally:
+        if program.poll() is None:
+            program.kill()
+            program.wait(timeout=15)
+        shutil.copy2(backup, GAME_DLL)
+        run.check("previous_dll_restored", sa.sha256(GAME_DLL) == old_hash)
+    run.check("source_world_unchanged", sa.sha256(sa.WORLD) == world_hash)
+    run.check("gothic_ini_restored", sa.sha256(sa.INI) == ini_hash)
+
+    failed = [c for c in run.checks if not c["passed"]]
+    result = {"passed": not failed, "seconds": round(time.time() - run.started, 1),
+              "measurements": run.measurements, "checks": run.checks}
+    (out_dir / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"{'PASSED' if not failed else 'FAILED'}: {len(run.checks) - len(failed)}/{len(run.checks)} sprawdzeń, "
+          f"{result['seconds']} s -> {out_dir.relative_to(ROOT) / 'result.json'}")
+    return 0 if not failed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

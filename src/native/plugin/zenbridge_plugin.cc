@@ -2153,12 +2153,16 @@ void ProcessCommandOnEngineThread() {
               oCSpawnManager::SetRemoveRange(1.0e7f);
             }
             sm->InsertInList(node);
+            inserted = 1;  // węzeł w liście spawnu; NPC pojawia się, gdy gracz jest w zasięgu wstawiania
           }
           float px = 0, py = 0, pz = 0;
           npc->GetPositionWorld(px, py, pz);
           const char* nm = npc->GetObjectName().ToChar();
-          std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"npc_spawn\",\"name\":\"%s\",\"instance\":\"%s\",\"waypoint\":\"%s\",\"inserted\":%d,\"pos\":[%.3f,%.3f,%.3f]}",
-                        nm ? nm : "", instBuf, wpBuf, inserted, px, py, pz);
+          // ok tylko gdy węzeł faktycznie trafił do listy spawnu (N19: wcześniej zawsze ok:true, także bez waypointa).
+          const bool queued = inserted > 0;
+          std::snprintf(resp, sizeof(resp), "{\"ok\":%s,\"command\":\"npc_spawn\",\"name\":\"%s\",\"instance\":\"%s\",\"waypoint\":\"%s\",\"inserted\":%d,\"pos\":[%.3f,%.3f,%.3f]%s}",
+                        queued ? "true" : "false", nm ? nm : "", instBuf, wpBuf, inserted, px, py, pz,
+                        queued ? "" : ",\"error\":\"waypoint_not_found\"");
         }
       }
     }
