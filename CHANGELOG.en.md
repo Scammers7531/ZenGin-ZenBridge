@@ -6,6 +6,11 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-18 — G-07: check in the original engine (part)
+- `scripts/app/scenario_g07_engine.py` on the test copy: the classic NEWWORLD with eight `zCPFXControler` objects renamed to `zCTouchAnimate` (same name length; ZenKit does not know this class, the Gothic engine does). A G-07 save with verification and no differences (8 units, 16 objects), reopening keeps the class. The Gothic II engine loads the source and the result: the named object `EVT_TROLL_GRAVE_PFXCONTROLER_01` is present in both and in the original. Result 14/14.
+- Scope: the engine looks objects up by name and only one of the eight controllers has a name; the other seven were checked offline only. A save after adding or removing known objects still needs consent.
+- A test error found on the way: the first runs took names from the Addon world, while the copy was made from the classic NEWWORLD. Fixed by using one source world path.
+
 ### 2026-12-18 — G-18: PFX effect preview in the engine (part)
 - New plugin commands: `pfx_preview <emitter> <x> <y> <z> [overrides|-]`, `pfx_preview_stop`, `pfx_preview_state`, `pfx_emitter <emitter>` (`src/native/plugin/zenbridge_plugin.cc`). The preview creates an object with the effect of a preset from PARTICLEFX.DAT at a world point.
 - Overrides apply to 23 emitter fields from an allow-list (`catalog.PFX_FIELDS` and `pfx_preview::kFields`; a test keeps them in step). Changes exist only in the preview: the previous bytes of the fields are remembered and restored on stop, on a new preview and on a world change. Bad overrides (unknown field, wrong number of components, value out of range, not a number) are refused before the engine is called.

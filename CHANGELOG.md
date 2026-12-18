@@ -6,6 +6,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-18 — G-07: sprawdzenie w oryginalnym silniku (część)
+- `scripts/app/scenario_g07_engine.py` na kopii testowej: klasyczny NEWWORLD, w którym osiem obiektów `zCPFXControler` przepisano na `zCTouchAnimate` (ta sama długość nazwy; ZenKit tej klasy nie zna, silnik Gothica zna). Zapis G-07 z weryfikacją bez różnic (8 jednostek, 16 obiektów), ponowne otwarcie zachowuje klasę. Silnik Gothic II wczytuje źródło i wynik: nazwany obiekt `EVT_TROLL_GRAVE_PFXCONTROLER_01` jest obecny w obu wersjach i w oryginale. Wynik 14/14.
+- Zakres: silnik wyszukuje obiekty po nazwie, a tylko jeden z ośmiu kontrolerów ma nazwę; pozostałe siedem sprawdzono wyłącznie offline. Zapis po dodaniu lub usunięciu znanych obiektów nadal wymaga zgody.
+- Błąd testu wykryty po drodze: pierwsze przebiegi brały nazwy z Addonu, a kopia powstała z klasycznego NEWWORLD. Naprawione przez jedną ścieżkę świata źródłowego.
+
 ### 2026-12-18 — G-18: podgląd efektów PFX w silniku (część)
 - Nowe polecenia wtyczki: `pfx_preview <emiter> <x> <y> <z> [nadpisania|-]`, `pfx_preview_stop`, `pfx_preview_state`, `pfx_emitter <emiter>` (`src/native/plugin/zenbridge_plugin.cc`). Podgląd tworzy obiekt z efektem presetu z PARTICLEFX.DAT w punkcie świata.
 - Nadpisania dotyczą 23 pól emitera z białej listy (`catalog.PFX_FIELDS` i `pfx_preview::kFields`; test pilnuje zgodności). Zmiany są tylko w podglądzie: poprzednie bajty pól są zapamiętywane i przywracane przy zatrzymaniu, przy nowym podglądzie i przy zmianie świata. Błędne nadpisania (nieznane pole, zła liczba składowych, wartość poza zakresem, nie-liczba) są odrzucane przed wywołaniem silnika.
