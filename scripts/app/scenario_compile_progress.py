@@ -135,11 +135,18 @@ def main():
             full_result, full_failure = {}, {}
             run.measurements["geometry_open"] = zb.call("geometry_open")
 
+            # Osobny klient z limitem 6 h: domyślne 600 s zrywa odbiór odpowiedzi w połowie kompilacji geometrii.
+            long_client = sa.Client(hello["url"], hello["token"])
+            long_client.timeout = 6 * 3600
+
             def full_compile():
                 try:
-                    full_result["report"] = zb.call("compile_geometry", lighting="low", timeout=21600)
+                    full_result["report"] = long_client.call("compile_geometry", lighting="low", timeout=21600)
                 except sa.ApiError as e:
                     full_failure["code"] = e.code
+                    full_failure["message"] = str(e)
+                except Exception as e:  # np. zerwane połączenie: zapisz, zamiast gubić w śladzie wątku
+                    full_failure["code"] = type(e).__name__
                     full_failure["message"] = str(e)
 
             worker2 = threading.Thread(target=full_compile)
