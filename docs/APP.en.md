@@ -46,7 +46,7 @@ Over HTTP: `POST <url>api` with the `X-ZenBridge-Token` header.
 
 ### Discovering commands
 
-There are 191 commands, so `describe` works at three levels: without parameters it returns the groups with one-sentence descriptions, `{"group": "perception"}` returns the commands of a group with their parameters, and `{"command": "evaluate_placement"}` the schema of one command.
+There are 192 commands, so `describe` works at three levels: without parameters it returns the groups with one-sentence descriptions, `{"group": "perception"}` returns the commands of a group with their parameters, and `{"command": "evaluate_placement"}` the schema of one command.
 
 | Group | Contents | Examples |
 |---|---|---|

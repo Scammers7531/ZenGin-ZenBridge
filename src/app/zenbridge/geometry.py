@@ -607,3 +607,122 @@ def write_3ds(path, prepared, textures):
     with open(path, "wb") as out:
         out.write(_chunk(0x4D4D, _chunk(0x0002, struct.pack("<I", 3)) + _chunk(0x3D3D, body)))
     return total
+
+
+# ------------------------------------------------------ odczyt 3DS
+
+def _chunks(data, start, end):
+    """Kolejne chunki 3DS w zakresie [start, end): (identyfikator, początek danych, koniec chunka)."""
+    pos = start
+    while pos < end:
+        if pos + 6 > end:
+            raise ValueError("uszkodzony nagłówek chunka 3DS")
+        ident, length = struct.unpack_from("<HI", data, pos)
+        if length < 6 or pos + length > end:
+            raise ValueError("chunk 3DS wykracza poza plik albo ma zły rozmiar")
+        yield ident, pos + 6, pos + length
+        pos += length
+
+
+def _cstring(data, pos, end):
+    stop = data.index(b"\0", pos, end)
+    return data[pos:stop].decode("latin-1"), stop + 1
+
+
+def _read_3ds_material(data, start, end, textures):
+    name = None
+    for ident, b, e in _chunks(data, start, end):
+        if ident == 0xA000:
+            name, _ = _cstring(data, b, e)
+            textures.setdefault(name, "")
+        elif ident == 0xA200 and name is not None:
+            for ident2, b2, e2 in _chunks(data, b, e):
+                if ident2 == 0xA300:
+                    textures[name] = _cstring(data, b2, e2)[0]
+
+
+def _read_3ds_object(data, start, end):
+    name, pos = _cstring(data, start, end)
+    obj = {"name": name, "verts": [], "uv": [], "faces": [], "groups": [], "matrix": None}
+    for ident, b, e in _chunks(data, pos, end):
+        if ident != 0x4100:
+            continue
+        for ident2, b2, e2 in _chunks(data, b, e):
+            if ident2 == 0x4110:
+                count = struct.unpack_from("<H", data, b2)[0]
+                obj["verts"] = [struct.unpack_from("<3f", data, b2 + 2 + 12 * i) for i in range(count)]
+            elif ident2 == 0x4140:
+                count = struct.unpack_from("<H", data, b2)[0]
+                obj["uv"] = [struct.unpack_from("<2f", data, b2 + 2 + 8 * i) for i in range(count)]
+            elif ident2 == 0x4160:
+                obj["matrix"] = struct.unpack_from("<12f", data, b2)
+            elif ident2 == 0x4120:
+                count = struct.unpack_from("<H", data, b2)[0]
+                obj["faces"] = [struct.unpack_from("<3H", data, b2 + 2 + 8 * i) for i in range(count)]
+                for ident3, b3, e3 in _chunks(data, b2 + 2 + 8 * count, e2):
+                    if ident3 == 0x4130:
+                        material, p = _cstring(data, b3, e3)
+                        n = struct.unpack_from("<H", data, p)[0]
+                        obj["groups"].append((material, list(struct.unpack_from(f"<{n}H", data, p + 2))))
+    return obj
+
+
+def _transform_3ds(v, matrix):
+    """Pozycja z pliku 3DS po macierzy obiektu (osie X, Y, Z i przesunięcie T); osie Y i Z zamienione jak przy zapisie."""
+    x, y, z = v
+    if matrix is not None:
+        m = matrix
+        x, y, z = (m[0] * x + m[3] * y + m[6] * z + m[9],
+                   m[1] * x + m[4] * y + m[7] * z + m[10],
+                   m[2] * x + m[5] * y + m[8] * z + m[11])
+    return (x, z, y)
+
+
+def _read_3ds(data, mesh, offset, scale, flip, mapping):
+    if not data:
+        raise ValueError("pusty plik 3DS")
+    textures, objects = {}, []
+    for ident, b, e in _chunks(data, 0, len(data)):
+        if ident != 0x4D4D:
+            raise ValueError("to nie jest plik 3DS (brak głównego chunka 0x4D4D)")
+        for ident2, b2, e2 in _chunks(data, b, e):
+            if ident2 != 0x3D3D:
+                continue
+            for ident3, b3, e3 in _chunks(data, b2, e2):
+                if ident3 == 0xAFFF:
+                    _read_3ds_material(data, b3, e3, textures)
+                elif ident3 == 0x4000:
+                    objects.append(_read_3ds_object(data, b3, e3))
+    added = skipped = 0
+    for obj in objects:
+        verts = [_transform_3ds(v, obj["matrix"]) for v in obj["verts"]]
+        for material_name, indices in obj["groups"]:
+            material = mapping.get(material_name, material_name)
+            _check_material(material)
+            if textures.get(material_name) and material not in mesh.textures:
+                mesh.textures[material] = textures[material_name]
+            for fi in indices:
+                corners = obj["faces"][fi]
+                points = [verts[c] for c in corners]
+                uv = [(obj["uv"][c][0], 1.0 - obj["uv"][c][1]) if c < len(obj["uv"]) else (0.0, 0.0) for c in corners]
+                if flip:
+                    points.reverse()
+                    uv.reverse()
+                points = [tuple(p[i] * scale + offset[i] for i in range(3)) for p in points]
+                if facing_of(points) is None:
+                    skipped += 1
+                    continue
+                mesh._new(material, points, uv)
+                added += 1
+    return added, skipped
+
+
+def read_3ds(path, mesh, offset=(0.0, 0.0, 0.0), scale=1.0, flip=False, material_map=None):
+    """Dodaje ściany trójkątne z pliku 3DS (zapis ZenBridge albo program 3D). Materiał ściany to nazwa grupy 3DS,
+    po zamianie z material_map. Zwraca (dodane, pominięte bez pola). Uszkodzony plik daje ValueError."""
+    with open(path, "rb") as f:
+        data = f.read()
+    try:
+        return _read_3ds(data, mesh, _point(offset), float(scale), bool(flip), material_map or {})
+    except (struct.error, IndexError) as e:
+        raise ValueError(f"uszkodzony plik 3DS: {e}") from None

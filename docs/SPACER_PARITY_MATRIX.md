@@ -81,7 +81,8 @@ Do wersji 1.0 brakuje przede wszystkim zachowania nieznanych klas i pól (3, 25)
 | G-15 grupa materiału (część) | `set_material field group` przyjmuje nazwę albo 0..6 [test]; kompilator: `properties.group` trafia do `zCMaterial::matGroup` w wtyczce [build, bez testu w grze] |
 | G-14 czas doby | `engine_set_time(hour, minute)`: godzina ustawiona i odczytana w silniku [gra] (7:30 i 23:05; `scripts/app/scenario_time_rain.py`) |
 | G-14 deszcz (część) | `engine_set_rain(weight, smooth_seconds)`: włączenie i płynne wygaszenie [gra] (wygaszenie w 5 s potwierdzone). Silnik nie respektuje pośredniej intensywności: przy żądaniu 0,7 waga wynosi 1,0 [gra] |
+| G-20 odczyt 3DS | `geometry_import_3ds`: zapis→odczyt zachowuje pozycje, pole powierzchni i materiały [test]; pliki z zewnętrznych programów 3D nie były jeszcze sprawdzone |
 
 **G-11 spawn NPC — zamknięte w grze:** `engine_npc_spawn` dodaje NPC na listę NPC świata (1 → 2), odrzucony waypoint nie tworzy NPC, a `engine_live_find` znajduje zespawnowanego NPC po nazwie [gra] (11/11 sprawdzeń, `scripts/app/scenario_npc.py`). `engine_find` czyta migawkę z `refresh_preview` i nie widzi NPC zespawnowanych po odświeżeniu.
 
-**Nadal otwarte:** G-07 klasy nieznane ZenKit, G-10 światło w regionie, G-11 pełne odświeżenie podglądu nie zachowuje NPC zespawnowanych w grze, G-14 tryby renderowania, widoczność klas, zasięg widoku i intensywność deszczu, G-15 potwierdzenie grupy materiału w grze, G-18 podgląd PFX, G-20 import 3DS oraz reszta G-03 i G-17.
+**Nadal otwarte:** G-07 klasy nieznane ZenKit, G-10 światło w regionie, G-11 pełne odświeżenie podglądu nie zachowuje NPC zespawnowanych w grze, G-14 tryby renderowania, widoczność klas, zasięg widoku i intensywność deszczu, G-15 potwierdzenie grupy materiału w grze, G-18 podgląd PFX oraz reszta G-03 i G-17.

@@ -1597,6 +1597,43 @@ class SourceGeometry(unittest.TestCase):
                 self.mesh.set_properties("STONE", {"group": bad})
         self.assertEqual(self.mesh.properties["STONE"]["group"], 6)
 
+    @staticmethod
+    def _polygon_area(points):
+        total = 0.0
+        for i in range(1, len(points) - 1):
+            a, b, c = points[0], points[i], points[i + 1]
+            e1 = [b[k] - a[k] for k in range(3)]
+            e2 = [c[k] - a[k] for k in range(3)]
+            cross = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0])
+            total += 0.5 * math.sqrt(sum(x * x for x in cross))
+        return total
+
+    def test_3ds_roundtrip_keeps_positions_materials_and_area(self):
+        self.mesh.add_box((0, 0, 0), (100, 200, 300), "STONE")
+        original = list(self.mesh.faces.values())
+        prepared = [(f.material, f.points, f.uv) for f in original]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "box.3ds"
+            written = geometry.write_3ds(path, prepared, {})
+            back = geometry.SourceMesh()
+            added, skipped = geometry.read_3ds(path, back)
+        self.assertEqual(added, written)
+        self.assertEqual(skipped, 0)
+        area_in = sum(self._polygon_area(f.points) for f in original)
+        area_out = sum(self._polygon_area(f.points) for f in back.faces.values())
+        self.assertAlmostEqual(area_in, area_out, delta=1e-3 * area_in)
+        self.assertEqual({f.material for f in back.faces.values()}, {"STONE"})
+        corners_in = {tuple(round(c, 3) for c in p) for f in original for p in f.points}
+        corners_out = {tuple(round(c, 3) for c in p) for f in back.faces.values() for p in f.points}
+        self.assertEqual(corners_in, corners_out)
+
+    def test_3ds_reader_refuses_a_file_that_is_not_3ds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad.3ds"
+            path.write_bytes(b"not a 3ds file at all")
+            with self.assertRaises(ValueError):
+                geometry.read_3ds(path, geometry.SourceMesh())
+
     def square(self, material="STONE", facing=(0, 1, 0)):
         return self.mesh.add_face(material, [[0, 0, 0], [100, 0, 0], [100, 0, 100], [0, 0, 100]], list(facing))
 

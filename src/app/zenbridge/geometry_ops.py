@@ -218,6 +218,17 @@ class GeometryCommands:
         with self._lock:
             return self._edit(change)
 
+    def geometry_import_3ds(self, path, offset=None, scale=1.0, flip=False, material_map=None):
+        def change(ws):
+            source = self._source_path(path)
+            try:
+                added, skipped = geometry.read_3ds(source, ws, offset or (0.0, 0.0, 0.0), float(scale), bool(flip), material_map)
+            except ValueError as e:
+                raise ZbError("invalid_geometry", "nie można odczytać pliku 3DS", {"path": str(source), "error": str(e)})
+            return {"added": added, "skipped_without_area": skipped}
+        with self._lock:
+            return self._edit(change)
+
     def geometry_export_obj(self, output):
         with self._lock:
             ws = self._ws()
