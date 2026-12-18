@@ -37,7 +37,7 @@ MUTATE = {
     "rename_waypoints_prefix", "merge_waypoints", "light_preset_apply", "waynet_import", "place_on_ground", "import_prefab",
     "repair_world", "array_objects", "scatter_objects", "populate_region", "changeset_apply", "bulk_set_property",
     "bulk_move", "reparent_object", "rename_object", "group_objects", "rotate_group", "replace_in_property", "bulk_remove",
-    "bulk_duplicate", "duplicate_object", "suggest_waypoints", "bulk_reparent", "bulk_rename",
+    "bulk_duplicate", "duplicate_object", "suggest_waypoints", "bulk_reparent", "bulk_rename", "convert_object",
 }
 
 # Zapisują pliki. Wartość: nazwy parametrów ze ścieżką wyjściową; program ogranicza je do katalogu exports/.
@@ -83,7 +83,6 @@ OFFLINE_EXCLUDED = {
     "move_object": "polecenie ZenBridge move_object",
     "rotate_object": "polecenie ZenBridge rotate_object",
     "remove_object": "polecenie ZenBridge delete_object",
-    "convert_object": "zmiana klasy VOba jest w backendzie (G-17) i ma cofanie; program jeszcze jej nie wystawia",
     "set_property": "polecenie ZenBridge set_property",
     "list_waypoints": "polecenie ZenBridge list_waypoints",
     "add_waypoint": "polecenie ZenBridge add_waypoint",

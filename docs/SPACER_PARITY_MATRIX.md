@@ -73,7 +73,7 @@ Do wersji 1.0 brakuje przede wszystkim zachowania nieznanych klas i pól (3, 25)
 | G-13 formaty zapisu | `save_world(format)`; brak zapisu bez siatki |
 | G-09 kontrola zasobów (część) | `check_world_textures` (tekstury materiałów) [test] i dźwięki/przedmioty w `check_spacer_rules` po `script_load_dir` [test]; brak `world_asset_manifest` |
 | G-16 presety świateł silnika | `light_presets_import_engine`/`light_presets_export_engine` [test]; oryginalny plik (11 presetów) odczytany |
-| G-17 wygoda | `add_object(at)`, automatyczne nazwy waypointów i łączenie [test]; `bulk_reparent`, `bulk_rename` (wzorzec `{n:0W}`, atomowo) [test]; konwersja klasy (`convert_object`) [test]: identyfikator, pozycja i poddrzewo zostają, pola, których nowa klasa nie ma, wymagają zgody (`conversion_would_lose_fields`), cofnięcie i ponowienie w sesji edycji (`G-17 convert_object`); program jeszcze jej nie wystawia |
+| G-17 wygoda | `add_object(at)`, automatyczne nazwy waypointów i łączenie [test]; `bulk_reparent`, `bulk_rename` (wzorzec `{n:0W}`, atomowo) [test]; konwersja klasy (`convert_object`) [test + silnik]: identyfikator, pozycja i poddrzewo zostają, pola, których nowa klasa nie ma, wymagają zgody (`conversion_would_lose_fields`), cofnięcie w sesji edycji; wystawiona w API programu; w silniku `scripts/app/scenario_convert_object.py` 15/15 |
 | G-19 zawartość skrzyni | `container_set_items` [test] |
 | G-03 pola klas (część) | `behavior`, `mode`, `volume_type`, `targets` [test] |
 | G-03 pola podstawowe VOb | `far_clip_scale`, `bias`, `ambient`, `anim_strength`, `sprite_camera_facing_mode`, `anim_mode`, `dynamic_shadows`: zapis, walidacja zakresów i zapis z weryfikacją [test]; `sound_material` nie występuje w ZenKit; pola dekalu (`visual_decal`) nadal otwarte |

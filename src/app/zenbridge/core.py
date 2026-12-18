@@ -663,6 +663,11 @@ class Core(GeometryCommands, Perception):
             result = self._mutate("set_property", id=id, field=field, value=value)
             return {**result, "revision": self.revision}
 
+    def convert_object(self, id, type, allow_loss=False):
+        with self._lock:
+            result = self._mutate("convert_object", id=id, type=type, allow_loss=bool(allow_loss))
+            return {**result, "revision": self.revision}
+
     # ----------------------------------------------------------------- WayNet
 
     def list_waypoints(self, name_contains=None, limit=200):

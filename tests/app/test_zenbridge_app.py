@@ -2024,5 +2024,34 @@ class RenderView(CoreTestCase):
         self.assertEqual(self.engine.synced, [])
 
 
+class PackageGameData(unittest.TestCase):
+    """Publiczny pakiet nie zawiera zasobów Gothic II (scripts/package-portable-app.py, check_no_game_data)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("package_portable_app", ROOT / "scripts" / "package-portable-app.py")
+        cls.pk = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.pk)
+
+    def test_refuses_vdf_and_game_folders(self):
+        for rel in ("Data/Textures.vdf", "game-copy/System/Gothic2.exe", "bin/Gothic2.exe", "work/world/NEWWORLD.ZEN"):
+            with tempfile.TemporaryDirectory() as tmp:
+                target = Path(tmp) / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b"x")
+                with self.assertRaises(SystemExit, msg=rel):
+                    self.pk.check_no_game_data(Path(tmp))
+
+    def test_accepts_program_files_and_examples(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "bin").mkdir()
+            (root / "bin" / "zenbridge-offline.exe").write_bytes(b"x")
+            (root / "examples").mkdir()
+            (root / "examples" / "sample.ZEN").write_bytes(b"x")
+            self.pk.check_no_game_data(root)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

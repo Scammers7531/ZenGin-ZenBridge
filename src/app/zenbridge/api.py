@@ -105,6 +105,10 @@ ZENBRIDGE = {
                          "with_children": _opt("boolean", "przesuń też potomków")}),
         "rotate_object": ("Obraca obiekt wokół osi świata. Uwaga: obrót movera (zCMover) obraca też jego klatki kluczowe wokół pozycji movera.", {"id": ID, "axis": _req("vec3", "oś obrotu"), "degrees": _req("number", "kąt w stopniach")}),
         "delete_object": ("Usuwa obiekt.", {"id": ID, "recursive": _opt("boolean", "usuń także potomków")}),
+        "convert_object": ("Zmienia klasę obiektu (VOb) i zachowuje identyfikator, pozycję oraz dzieci. Pola, których nowa klasa nie ma, "
+                           "są odrzucane tylko po zgodzie allow_loss=true. Cofnięcie (undo) przywraca poprzednią klasę.",
+                           {"id": ID, "type": _req("string", "nowa klasa, np. zCVobLight albo zCVob"),
+                            "allow_loss": _opt("boolean", "zgoda na odrzucenie pól, których nowa klasa nie ma (domyślnie false)")}),
         "set_property": ("Ustawia pole obiektu: name, preset_name, visual, show_visual, cd_static, cd_dynamic, vob_static, position, rotation, bbox ({min,max} we współrzędnych świata) albo właściwość klasy (list_properties, list_classes).",
                          {"id": ID, "field": _req("string", "nazwa pola"), "value": _req("any", "nowa wartość")}),
         "copy_from_world": ("Kopiuje obiekty z innego pliku świata do bieżącego. Jedna rewizja.",

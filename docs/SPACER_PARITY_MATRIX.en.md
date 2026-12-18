@@ -73,7 +73,7 @@ What separates this from 1.0 is mainly preserving unknown classes and fields (3,
 | G-13 save formats | `save_world(format)`; no save without mesh |
 | G-09 asset checks (part) | `check_world_textures` (material textures) [test] and sounds/items in `check_spacer_rules` after `script_load_dir` [test]; no `world_asset_manifest` |
 | G-16 engine light presets | `light_presets_import_engine`/`light_presets_export_engine` [test]; the original file (11 presets) is read |
-| G-17 convenience | `add_object(at)`, automatic waypoint names and connecting [test]; `bulk_reparent`, `bulk_rename` (pattern `{n:0W}`, atomic) [test]; class conversion (`convert_object`) [test]: id, position and children stay, fields the new class lacks need consent (`conversion_would_lose_fields`), undo and redo within an edit session (`G-17 convert_object`); the app does not expose it yet |
+| G-17 convenience | `add_object(at)`, automatic waypoint names and connecting [test]; `bulk_reparent`, `bulk_rename` (pattern `{n:0W}`, atomic) [test]; class conversion (`convert_object`) [test + engine]: id, position and children stay, fields the new class lacks need consent (`conversion_would_lose_fields`), undo within an edit session; exposed in the app API; in the engine `scripts/app/scenario_convert_object.py` 15/15 |
 | G-19 container contents | `container_set_items` [test] |
 | G-03 class fields (part) | `behavior`, `mode`, `volume_type`, `targets` [test] |
 | G-03 base VOb properties | `far_clip_scale`, `bias`, `ambient`, `anim_strength`, `sprite_camera_facing_mode`, `anim_mode`, `dynamic_shadows`: stored, range-validated and saved with verification [test]; `sound_material` does not exist in ZenKit; decal fields (`visual_decal`) still open |
