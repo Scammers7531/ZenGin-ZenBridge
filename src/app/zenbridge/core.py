@@ -929,6 +929,15 @@ class Core(GeometryCommands, Perception):
             state = self._engine(self.engine.spawn_state)
             return {"spawn": state, "current": self._preview_state()["current"]}
 
+    def engine_live_find(self, name):
+        # Odczyt żywego silnika (vob_dump na działającym świecie); nie odświeża podglądu i nie wczytuje świata.
+        # Widzi też NPC zespawnowane w trakcie gry, których nie ma w migawce z refresh_preview.
+        with self._lock:
+            self._require_world()
+            rows = self._engine(self.engine.vob_dump)
+            found = [v.to_json() for v in rows if v is not None and v.name.upper() == name.upper()]
+            return {"count": len(found), "objects": found[:100]}
+
     def engine_waypoint(self, name):
         with self._lock:
             self._require_preview()

@@ -79,6 +79,6 @@ What separates this from 1.0 is mainly preserving unknown classes and fields (3,
 | G-03 class fields (oCItem) | `amount` and `flags` accept only 0, because ZEN does not store them; before, saving the world was refused [test] |
 | Queries after edits (no G number) | `raycast` and `evaluate_placement` after a mesh swap and after object edits [test] (N13, N16) |
 
-**G-11 NPC spawn — partial:** `engine_npc_spawn` adds the NPC to the world NPC list [game] (1 → 2) and refuses an unknown waypoint without creating an NPC [game]. The spawned NPC cannot be found by name in `engine_find`/`vob_dump` (N19b, open).
+**G-11 NPC spawn — closed in the game:** `engine_npc_spawn` adds the NPC to the world NPC list (1 → 2), an unknown waypoint creates no NPC, and `engine_live_find` finds the spawned NPC by name [game] (11/11 checks, `scripts/app/scenario_npc.py`). `engine_find` reads the snapshot from `refresh_preview` and does not see NPCs spawned after it.
 
-**Still open:** G-07 classes unknown to ZenKit, G-10 lighting of a region, G-11 NPC lookup by name (N19b), G-14 time, rain and render modes, G-15 material group, G-18 PFX preview, G-20 3DS import, and the rest of G-03 and G-17.
+**Still open:** G-07 classes unknown to ZenKit, G-10 lighting of a region, G-11 a full preview refresh does not keep NPCs spawned in the game, G-14 time, rain and render modes, G-15 material group, G-18 PFX preview, G-20 3DS import, and the rest of G-03 and G-17.

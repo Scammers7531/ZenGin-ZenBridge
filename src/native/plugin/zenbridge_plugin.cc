@@ -27,6 +27,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <algorithm>
 #include <vector>
 
 namespace {
@@ -2439,6 +2440,22 @@ void ProcessCommandOnEngineThread() {
         return s;
       };
       int total = 0;
+      // Jeden wiersz na VOb (wspolny dla drzewa VObow i listy NPC). NPC moga lezec w obu miejscach: pilnujemy duplikatow.
+      std::vector<zCVob*> emittedVobs;
+      auto emit = [&](zCVob* vob) {
+        emittedVobs.push_back(vob);
+        ++total;
+        float px = 0, py = 0, pz = 0;
+        vob->GetPositionWorld(px, py, pz);
+        zVEC3 r = vob->GetRightVectorWorld(), u = vob->GetUpVectorWorld();
+        zCClassDef* def = vob->_GetClassDef();
+        std::string cls = field(def ? def->className.ToChar() : "");
+        std::string name = field(vob->GetObjectName().ToChar());
+        std::string visual;
+        if (zCVisual* vis = vob->GetVisual()) visual = field(vis->GetVisualName().ToChar());
+        std::fprintf(out, "%s\t%s\t%s\t%.3f\t%.3f\t%.3f\t%.5f\t%.5f\t%.5f\t%.5f\t%.5f\t%.5f\n",
+                     cls.c_str(), name.c_str(), visual.c_str(), px, py, pz, r[0], r[1], r[2], u[0], u[1], u[2]);
+      };
       std::vector<zCTree<zCVob>*> stack;
       if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
       while (!stack.empty()) {
@@ -2448,18 +2465,12 @@ void ProcessCommandOnEngineThread() {
           if (n->firstChild) stack.push_back(n->firstChild);
           zCVob* vob = n->data;
           if (!vob) continue;
-          ++total;
-          float px = 0, py = 0, pz = 0;
-          vob->GetPositionWorld(px, py, pz);
-          zVEC3 r = vob->GetRightVectorWorld(), u = vob->GetUpVectorWorld();
-          zCClassDef* def = vob->_GetClassDef();
-          std::string cls = field(def ? def->className.ToChar() : "");
-          std::string name = field(vob->GetObjectName().ToChar());
-          std::string visual;
-          if (zCVisual* vis = vob->GetVisual()) visual = field(vis->GetVisualName().ToChar());
-          std::fprintf(out, "%s\t%s\t%s\t%.3f\t%.3f\t%.3f\t%.5f\t%.5f\t%.5f\t%.5f\t%.5f\t%.5f\n",
-                       cls.c_str(), name.c_str(), visual.c_str(), px, py, pz, r[0], r[1], r[2], u[0], u[1], u[2]);
+          emit(vob);
         }
+      }
+      // NPC leza poza drzewem VObow (globalVobTree), wiec dopisujemy je z listy NPC swiata: inaczej nie sa widoczne dla ID i engine_find.
+      for (auto* n = world->voblist_npcs; n; n = n->next) {
+        if (n->data && std::find(emittedVobs.begin(), emittedVobs.end(), n->data) == emittedVobs.end()) emit(n->data);
       }
       std::fclose(out);
       wsprintfA(resp, "{\"ok\":true,\"command\":\"vob_dump\",\"total\":%d,\"file\":\"System\\\\zenbridge-vobdump.tsv\"}", total);
@@ -2536,8 +2547,29 @@ void ProcessCommandOnEngineThread() {
     const int listed = shSm ? shSm->spawnList.GetNumInList() : -1;
     // Liczba NPC na liście NPC świata (voblist_npcs): odróżnia "NPC jest w świecie" od "NPC nie został wstawiony".
     const int worldNpcs = (shWorld && shWorld->voblist_npcs) ? shWorld->voblist_npcs->GetNumInList() : -1;
-    std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"spawn_hook\",\"check_insert_calls\":%d,\"spawn_list\":%d,\"world_npcs\":%d,\"world\":%s,\"spawning_enabled\":%d,\"insert_range\":%.1f,\"remove_range\":%.1f}",
-                  g_checkInsertNpcsCalls, listed, worldNpcs, shWorld ? "true" : "false", shSm ? shSm->spawningEnabled : -1,
+    // Diagnostyka N19b: nazwa i pozycja pierwszego NPC z listy swiata (czy pasuja do engine_find).
+    std::string npcList;
+    int npcListed = 0;
+    for (auto* nn = shWorld ? shWorld->voblist_npcs : nullptr; nn && npcListed < 8; nn = nn->next) {
+      if (!nn->data) continue;
+      const char* nname = nn->data->GetObjectName().ToChar();
+      float nx = 0, ny = 0, nz = 0;
+      nn->data->GetPositionWorld(nx, ny, nz);
+      char item[160];
+      std::snprintf(item, sizeof(item), "%s{\"name\":\"%s\",\"pos\":[%.1f,%.1f,%.1f]}", npcListed ? "," : "", nname ? nname : "", nx, ny, nz);
+      npcList += item;
+      ++npcListed;
+    }
+    std::string firstNpcName;
+    float firstNpcX = 0, firstNpcY = 0, firstNpcZ = 0;
+    if (shWorld && shWorld->voblist_npcs && shWorld->voblist_npcs->data) {
+      oCNpc* fn = shWorld->voblist_npcs->data;
+      const char* fname = fn->GetObjectName().ToChar();
+      firstNpcName = fname ? fname : "";
+      fn->GetPositionWorld(firstNpcX, firstNpcY, firstNpcZ);
+    }
+    std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"spawn_hook\",\"check_insert_calls\":%d,\"spawn_list\":%d,\"world_npcs\":%d,\"first_npc\":\"%s\",\"first_npc_pos\":[%.2f,%.2f,%.2f],\"npcs\":[%s],\"world\":%s,\"spawning_enabled\":%d,\"insert_range\":%.1f,\"remove_range\":%.1f}",
+                  g_checkInsertNpcsCalls, listed, worldNpcs, firstNpcName.c_str(), firstNpcX, firstNpcY, firstNpcZ, npcList.c_str(), shWorld ? "true" : "false", shSm ? shSm->spawningEnabled : -1,
                   oCSpawnManager::GetInsertRange(), oCSpawnManager::GetRemoveRange());
   } else if (cmd == "freeze_world on" || cmd == "freeze_world off") {
     g_freezeWorldTimer = (cmd == "freeze_world on");

@@ -214,6 +214,7 @@ ZENBRIDGE = {
         "engine_object": ("Jak silnik widzi obiekt o danym identyfikatorze (klasa, pozycja, orientacja).", {"id": ID}),
         "engine_find": ("Obiekty o podanej nazwie w świecie wczytanym w silniku.", {"name": _req("string", "nazwa obiektu")}),
         "engine_waypoint": ("Jak silnik widzi punkt WayNet (pozycja, sąsiedzi).", {"name": _req("string", "nazwa punktu")}),
+        "engine_live_find": ("Szuka obiektów po nazwie w żywym silniku, także NPC zespawnowanych w trakcie gry (tylko odczyt, bez odświeżania podglądu).", {"name": _req("string", "nazwa obiektu")}),
         "engine_spawn_state": ("Diagnostyka wstawiania NPC w silniku (tylko odczyt): wywołania CheckInsertNpcs, rozmiar listy spawnu, zasięgi.", {}),
     },
 }

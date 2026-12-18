@@ -79,6 +79,6 @@ Do wersji 1.0 brakuje przede wszystkim zachowania nieznanych klas i pól (3, 25)
 | G-03 pola klas (oCItem) | `amount` i `flags` przyjmują tylko 0, bo ZEN ich nie zapisuje; wcześniej zapis świata był odrzucany [test] |
 | Zapytania po edycji (bez numeru G) | `raycast` i `evaluate_placement` po podmianie siatki i po edycji obiektów [test] (N13, N16) |
 
-**G-11 spawn NPC — częściowo:** `engine_npc_spawn` dodaje NPC do listy NPC świata [gra] (1 → 2), odrzuca nieznany waypoint bez tworzenia NPC [gra]. Brak wyszukiwania zespawnowanego NPC po nazwie w `engine_find`/`vob_dump` (N19b, otwarte).
+**G-11 spawn NPC — zamknięte w grze:** `engine_npc_spawn` dodaje NPC na listę NPC świata (1 → 2), odrzucony waypoint nie tworzy NPC, a `engine_live_find` znajduje zespawnowanego NPC po nazwie [gra] (11/11 sprawdzeń, `scripts/app/scenario_npc.py`). `engine_find` czyta migawkę z `refresh_preview` i nie widzi NPC zespawnowanych po odświeżeniu.
 
-**Nadal otwarte:** G-07 klasy nieznane ZenKit, G-10 światło w regionie, G-11 wyszukiwanie NPC (N19b), G-14 czas, deszcz i tryby renderowania, G-15 grupa materiału, G-18 podgląd PFX, G-20 import 3DS oraz reszta G-03 i G-17.
+**Nadal otwarte:** G-07 klasy nieznane ZenKit, G-10 światło w regionie, G-11 pełne odświeżenie podglądu nie zachowuje NPC zespawnowanych w grze, G-14 czas, deszcz i tryby renderowania, G-15 grupa materiału, G-18 podgląd PFX, G-20 import 3DS oraz reszta G-03 i G-17.

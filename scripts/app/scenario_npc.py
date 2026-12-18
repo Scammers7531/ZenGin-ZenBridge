@@ -88,9 +88,11 @@ def main():
         state_end = zb.call("engine_spawn_state")["spawn"]
         run.measurements["spawn_state_end"] = state_end
         seen = [1] if state_end.get("world_npcs", 0) > state_before.get("world_npcs", 0) else []
-        run.measurements["engine_find_for_npc"] = zb.call("engine_find", name=name)
+        run.measurements["engine_find_for_npc"] = zb.call("engine_live_find", name=name)
         run.measurements["found"] = seen
         run.check("npc_appears_in_engine", bool(seen), f"world NPC list: {state_before.get("world_npcs")} -> {state_end.get("world_npcs")}")
+        found_count = run.measurements["engine_find_for_npc"].get("count", 0)
+        run.check("engine_find_sees_npc", found_count > 0, f"engine_live_find count={found_count}")
         zb.call("shutdown")
         program.wait(timeout=60)
     except Exception as e:  # zapis wyniku nawet przy błędzie
