@@ -6,6 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-18 (cz. 2) — paczka bez zasobów Gothica; convert_object w API; G-10 błąd wtyczki
+- **Paczka 1.0:** z `build/dist/zenbridge-rc1/game-copy` usunięto kopię gry (342 pliki, 1222 MB). 327 plików było identycznych z instalacją `game/` (SHA-256), reszta to pliki Union, konfiguracja testowa, wtyczka i światy robocze. Manifest: `build/cleanup/manifest-20261218-rc1-game-copy.json`. `scripts/package-portable-app.py` odmawia zbudowania pakietu z plikami gry (`check_no_game_data`); gra jest kopiowana z instalacji użytkownika przez `Install-ZenBridge.ps1`.
+- **G-17 w API programu:** `convert_object` (`api.py`, `core.py`, klasyfikacja w `catalog.py`); w silniku `scripts/app/scenario_convert_object.py` 15/15 (klasa zmieniona, pozycja i dziecko zachowane, cofnięcie przywraca klasę).
+- **G-07 regresja:** weryfikacja nazw liczników (`childs0..N-1`) zwraca `counters_checked`; testy `G-07: adding ...` i `G-07: removing ...` wymagają `counters_checked > 0`.
+- **G-10 błąd wtyczki (naprawiony):** polecenie `compile_light_region` było obsługiwane przez gałąź `compile_light` (prefiks), więc pudło było ignorowane i liczyło się cały świat. Wcześniejsze wnioski o „ograniczeniu API silnika" były błędne. Po naprawie kolory wierzchołków poza pudłem są przywracane (pokój poza pudłem zostaje bez zmian). Pozostaje: mapy świateł w pudle liczą się tylko dla świateł o zasięgu w pudle; pokój 1 jest słabiej oświetlony niż przy pełnym przeliczeniu (`house` 34/35). Próba przywracania wskaźników map poza pudłem psuje pokój poza pudłem, więc potrzebna jest kopia danych tekstur.
+
 ### 2026-12-18 — G-17 konwersja klasy w backendzie; G-10 przyczyna w API silnika
 - **G-17 `convert_object` (backend):** zmienia klasę VOba, zachowując identyfikator, pozycję i poddrzewo (dzieci są przenoszone do nowego obiektu). Pola wspólne kopiuje `copy_vob_base` (`src/offline/vob_types.cc`). Pola, których nowa klasa nie ma, wymagają `allow_loss` (błąd `conversion_would_lose_fields` z listą pól). Cofnięcie i ponowienie działają w sesji edycji (test `G-17: convert_object ...`). Program jeszcze nie wystawia tej operacji (`OFFLINE_EXCLUDED` z uzasadnieniem).
 - **Ograniczenie przy cofaniu:** `commit_edit` czyści stos cofania, więc konwersja jest cofalna tylko w tej samej sesji edycji. To zachowanie jest istniejącym modelem sesji, nie zmianą G-17.

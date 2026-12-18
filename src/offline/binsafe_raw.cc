@@ -1014,6 +1014,7 @@ json splice_units(const Doc& a, const Doc& b, const std::set<std::string>& unkno
 	put32_at(res, b.tok_start - 4, static_cast<std::uint32_t>(table_pos));
 
 	// Weryfikacja: struktura po złożeniu, jednostki i znane VOby muszą odpowiadać źródłu i zapisowi.
+	std::size_t counters_checked = 0;
 	try {
 		Doc r = parse_doc(res);
 		if (r.count != final_count) not_preserved("verification_failed", "liczba obiektów po złożeniu nie zgadza się", {{"expected", final_count}, {"actual", r.count}});
@@ -1026,6 +1027,7 @@ json splice_units(const Doc& a, const Doc& b, const std::set<std::string>& unkno
 				if (r.keys[it.key] != want) {
 					not_preserved("verification_failed", "nazwy liczników nie są kolejne", {{"expected", want}, {"actual", r.keys[it.key]}});
 				}
+				++counters_checked;
 			}
 		}
 		const VobForest fr = walk_forest(r, unknown);
@@ -1090,6 +1092,7 @@ json splice_units(const Doc& a, const Doc& b, const std::set<std::string>& unkno
 	        {"objects_in_units", objects_in_units},
 	        {"classes", classes},
 	        {"childs_patched", childs_patched},
+	        {"counters_checked", counters_checked},
 	        {"placed", plan.size()},
 	        {"structure", "spliced"},
 	        {"bytes_added", result_bytes.size() - b.bytes.size()}};

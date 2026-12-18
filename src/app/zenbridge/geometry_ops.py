@@ -362,7 +362,7 @@ class GeometryCommands:
             self._invalidate_preview()
             lit = self._geometry_file("lit")
             try:
-                self._compile_stage("lighting", lambda: self.engine.compile_lighting(host, quality, lit, timeout, box))
+                engine_report = self._compile_stage("lighting", lambda: self.engine.compile_lighting(host, quality, lit, timeout, box))
             finally:
                 _remove(host)
             geometry_id = self._geometry_id()
@@ -372,6 +372,10 @@ class GeometryCommands:
                       "seconds": round(time.perf_counter() - started, 1)}
             if box is not None:
                 result["region"] = {"min": [round(v, 3) for v in box[0]], "max": [round(v, 3) for v in box[1]]}
+                # Raport wtyczki: ile rogów poza pudłem zapamiętano i przywrócono (G-10).
+                src = engine_report or {}
+                src = src.get("result", src) if isinstance(src, dict) else {}
+                result["engine"] = {k: v for k, v in src.items() if k in ("compiled", "vertex_only", "kept_corners", "restored_corners", "kept_lightmaps", "lightmaps_restored", "lights_in_tree", "lights_touching", "outside_candidates")}
             return result
 
     # ------------------------------------------------------- pomocnicze

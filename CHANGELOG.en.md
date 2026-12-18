@@ -6,6 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-18 (part 2) — package without Gothic data; convert_object in the API; G-10 plugin bug
+- **1.0 package:** the game copy was removed from `build/dist/zenbridge-rc1/game-copy` (342 files, 1222 MB). 327 files were identical to the `game/` install (SHA-256); the rest are Union files, test configuration, the plugin and working worlds. Manifest: `build/cleanup/manifest-20261218-rc1-game-copy.json`. `scripts/package-portable-app.py` refuses to build a package with game files (`check_no_game_data`); the game is copied from the user's install by `Install-ZenBridge.ps1`.
+- **G-17 in the app API:** `convert_object` (`api.py`, `core.py`, classification in `catalog.py`); in the engine `scripts/app/scenario_convert_object.py` 15/15 (class changed, position and child kept, undo restores the class).
+- **G-07 regression:** the counter-name check (`childs0..N-1`) returns `counters_checked`; the tests `G-07: adding ...` and `G-07: removing ...` require `counters_checked > 0`.
+- **G-10 plugin bug (fixed):** the `compile_light_region` command was handled by the `compile_light` branch (prefix match), so the box was ignored and the whole world was compiled. The earlier claim about an engine API limit was wrong. After the fix, vertex colours outside the box are restored (the room outside the box stays unchanged). Remaining: lightmaps inside the box are computed only for lights whose range lies in the box, so the room inside is lit less than with a full compile (`house` 34/35). Restoring only the lightmap pointers outside the box breaks the room outside, so the texture data must be kept.
+
 ### 2026-12-18 — G-17 class conversion in the backend; G-10 cause in the engine API
 - **G-17 `convert_object` (backend):** changes a VOb's class, keeping its id, position and subtree (the children move to the new object). Common fields are copied by `copy_vob_base` (`src/offline/vob_types.cc`). Fields the new class lacks need `allow_loss` (error `conversion_would_lose_fields` with the field list). Undo and redo work inside the edit session (test `G-17: convert_object ...`). The program does not expose it yet (`OFFLINE_EXCLUDED` with the reason).
 - **Limit on undo:** `commit_edit` clears the undo stack, so a conversion can be undone only within the same edit session. This is the existing session model, not a change made by G-17.

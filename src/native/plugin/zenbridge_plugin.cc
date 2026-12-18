@@ -1249,7 +1249,9 @@ void ProcessCommandOnEngineThread() {
                     levelCompoCount, outdoor ? "outdoor" : "indoor", lightNone ? "none" : (lightVertex ? "vertex" : "lightmaps"), relink ? "true" : "false", removedHero ? "true" : "false", removedCamC ? "true" : "false", world->compiled,
                     bspHasMesh ? "true" : "false", world->bspTree.numNodes, world->bspTree.numLeafs, world->bspTree.sectorList.GetNumInList());
     }
-  } else if (cmd.rfind("compile_light", 0) == 0) {
+  } else if (cmd == "compile_light" || cmd.rfind("compile_light ", 0) == 0) {
+    // Tylko "compile_light" i "compile_light <tryb>"; "compile_light_region" ma własną gałąź niżej (G-10: wcześniej
+    // prefiks łapał też region i pudło było ignorowane).
     // compile_light : engine static lighting over the whole compiled world (lightmaps, low quality), as
     // SpacerNET_Union DoCompileLight with no light bbox. Needs a compiled world (compile_world first).
     // compile_light [vertex] : "vertex" builds vertex lighting only (no lightmap textures).
@@ -1295,9 +1297,52 @@ void ProcessCommandOnEngineThread() {
       zTBBox3D regionBox;
       regionBox.mins = zVEC3(b[0], b[1], b[2]);
       regionBox.maxs = zVEC3(b[3], b[4], b[5]);
+      // G-10: tryby VERTLIGHT przeliczają oświetlenie wierzchołków całego świata, a pudło nie ogranicza tej części.
+      // Dlatego zapamiętujemy kolor wierzchołków (lightStat) wielokątów poza WSKAZANYM pudłem i przywracamy go po
+      // przeliczeniu. Cecha wspólna z wielokątem w pudle zostaje przeliczona. Mapy świateł poza pudłem silnik
+      // przelicza sam (pudło ogranicza je tylko do świateł o zasięgu w pudle); ich przywracanie wymaga kopii danych tekstur.
+      struct KeptCorner { zCPolygon* poly; int corner; zCOLOR color; };
+      std::vector<KeptCorner> kept;
+      std::size_t candidate_count = 0;
+      {
+        zCBspTree& tree = regionWorld->bspTree;
+        std::set<zCVertFeature*> inside_feats;
+        std::vector<KeptCorner> outside;
+        for (int i = 0; tree.treePolyList && i < tree.numPolys; ++i) {
+          zCPolygon* poly = tree.treePolyList[i];
+          if (!poly || !poly->vertex || !poly->feature || poly->polyNumVert <= 0) continue;
+          zVEC3 lo, hi;
+          for (int a = 0; a < 3; ++a) { lo.n[a] = 1e30f; hi.n[a] = -1e30f; }
+          for (int c = 0; c < poly->polyNumVert; ++c) {
+            const zVEC3 v = poly->vertex[c]->position;
+            for (int a = 0; a < 3; ++a) {
+              if (v.n[a] < lo.n[a]) lo.n[a] = v.n[a];
+              if (v.n[a] > hi.n[a]) hi.n[a] = v.n[a];
+            }
+          }
+          const bool in_box = !(hi.n[0] < b[0] || lo.n[0] > b[3] || hi.n[1] < b[1] || lo.n[1] > b[4] || hi.n[2] < b[2] || lo.n[2] > b[5]);
+          for (int c = 0; c < poly->polyNumVert; ++c) {
+            zCVertFeature* feat = poly->feature[c];
+            if (!feat) continue;
+            if (in_box) inside_feats.insert(feat);
+            else outside.push_back({poly, c, feat->lightStat});
+          }
+        }
+        candidate_count = outside.size();
+        for (const auto& k : outside) {
+          if (!inside_feats.count(k.poly->feature[k.corner])) kept.push_back(k);
+        }
+      }
       regionWorld->GenerateStaticWorldLighting(regionMode, &regionBox);
-      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"compile_light_region\",\"compiled\":%d,\"vertex_only\":%s}",
-                    regionWorld->compiled, vertexOnly ? "true" : "false");
+      std::size_t restored = 0;
+      for (const auto& k : kept) {
+        if (k.poly->feature && k.poly->feature[k.corner]) {
+          k.poly->feature[k.corner]->lightStat = k.color;
+          ++restored;
+        }
+      }
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"compile_light_region\",\"compiled\":%d,\"vertex_only\":%s,\"kept_corners\":%zu,\"restored_corners\":%zu,\"outside_candidates\":%zu}",
+                    regionWorld->compiled, vertexOnly ? "true" : "false", kept.size(), restored, candidate_count);
     }
   } else if (cmd.rfind("export_bsp_3ds ", 0) == 0) {
     // export_bsp_3ds <name.3DS> : zCWorld::SaveBspTreeMesh3DS writes the static world mesh of the BSP tree as a 3DS file

@@ -2594,6 +2594,8 @@ TEST_CASE("G-07: adding a known object keeps unknown objects in the save (struct
 	CHECK(r["unknown_objects"]["preserved"] != false);
 	CHECK(r["unknown_objects"]["lost"].is_null());
 	CHECK(r["unknown_objects"]["structure"] == "spliced");
+	// Weryfikacja nazw liczników (childs0..N-1) musiała się wykonać; duplikat childs0 (błąd naprawiony w b83bd3e) przerwałby zapis.
+	CHECK(r["unknown_objects"]["counters_checked"] > 0);
 	CHECK(fs::exists(out));
 	auto back = WorldSession::open("g07a_back", out);
 	CHECK(back->summary()["unknown_classes"].size() == s->summary()["unknown_classes"].size());
@@ -2614,6 +2616,8 @@ TEST_CASE("G-07: removing a known object keeps unknown objects in the save") {
 	auto r = s->save_experimental(out);
 	CHECK(r["verification"]["differences"] == 0);
 	CHECK(r["unknown_objects"]["preserved"] != false);
+	CHECK(r["unknown_objects"]["lost"].is_null());
+	CHECK(r["unknown_objects"]["counters_checked"] > 0);
 	auto back = WorldSession::open("g07r_back", out);
 	CHECK(back->summary()["vob_count"] == s->summary()["vob_count"]);
 	CHECK(back->summary()["unknown_classes"].size() == s->summary()["unknown_classes"].size());
