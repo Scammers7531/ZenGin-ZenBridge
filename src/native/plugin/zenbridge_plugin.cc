@@ -2292,6 +2292,65 @@ void ProcessCommandOnEngineThread() {
       out += "}}";
       std::snprintf(resp, sizeof(resp), "%s", out.c_str());
     }
+  } else if (cmd.rfind("render_mode ", 0) == 0) {
+    // render_mode <material|material_wire|flat|wire>: tryb rysowania poligonow silnika (zRenderer::SetPolyDrawMode). Tylko kopia testowa.
+    const std::string want = cmd.substr(12);
+    int mode = -1;
+    if (want == "material") mode = zRND_DRAW_MATERIAL;
+    else if (want == "material_wire") mode = zRND_DRAW_MATERIAL_WIRE;
+    else if (want == "flat") mode = zRND_DRAW_FLAT;
+    else if (want == "wire") mode = zRND_DRAW_WIRE;
+    if (!zrenderer) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"render_mode\",\"error\":\"renderer_unavailable\"}");
+    } else if (mode < 0) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"render_mode\",\"error\":\"invalid_render_mode\"}");
+    } else {
+      zrenderer->SetPolyDrawMode(static_cast<zTRnd_PolyDrawMode>(mode));
+      const int now = static_cast<int>(zrenderer->GetPolyDrawMode());
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"render_mode\",\"mode\":\"%s\",\"engine_mode\":%d}",
+                    pfx_preview::jsonSafe(want).c_str(), now);
+    }
+  } else if (cmd.rfind("class_visibility ", 0) == 0) {
+    // class_visibility <Klasa,Klasa,...> <0|1>: showVisual wszystkich VObow o podanych klasach silnika (tylko podglad, kopia testowa).
+    char listBuf[512] = {};
+    int on = -1;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"class_visibility\",\"error\":\"no_world\"}");
+    } else if (std::sscanf(cmd.c_str() + 17, "%511s %d", listBuf, &on) != 2 || (on != 0 && on != 1)) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"class_visibility\",\"error\":\"bad_args\"}");
+    } else {
+      std::set<std::string> wanted;
+      std::string item;
+      for (const char* c = listBuf; ; ++c) {
+        if (*c == ',' || *c == '\0') {
+          if (!item.empty()) wanted.insert(item);
+          item.clear();
+          if (*c == '\0') break;
+        } else {
+          item += *c;
+        }
+      }
+      int matched = 0;
+      std::vector<zCTree<zCVob>*> stack;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      while (!stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n; n = n->next) {
+          if (n->data && n->data->_GetClassDef()) {
+            const char* cn = n->data->_GetClassDef()->className.ToChar();
+            if (cn && wanted.count(cn)) {
+              n->data->showVisual = (on != 0);
+              ++matched;
+            }
+          }
+          if (n->firstChild) stack.push_back(n->firstChild);
+        }
+      }
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"class_visibility\",\"classes\":\"%s\",\"matched\":%d,\"visible\":%s}",
+                    pfx_preview::jsonSafe(listBuf).c_str(), matched, on != 0 ? "true" : "false");
+    }
   } else if (cmd.rfind("mob_state_at ", 0) == 0 || cmd.rfind("mob_set_state_at ", 0) == 0) {
     // mob_state_at <x> <y> <z>: read-only. Nearest oCMobInter (within 150 units) and its runtime state fields.
     // mob_set_state_at <x> <y> <z> <n>: sets temp state to n and applies it (SetTempState/SetStateToTempState). Test copy only.

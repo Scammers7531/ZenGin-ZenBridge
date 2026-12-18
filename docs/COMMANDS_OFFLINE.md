@@ -880,6 +880,23 @@ Zmienia rodzica obiektu (bez zmiany pozycji w przestrzeni świata); bez new_pare
 - `id`* (string): Identyfikator obiektu
 - `new_parent_id` (string): Nowy rodzic
 
+## `bulk_reparent` [E]
+
+Zmienia rodzica wielu obiektów (atomowo: błąd cofa całość); bez new_parent_id = korzeń świata.
+
+- `session`* (string): Identyfikator sesji
+- `targets`* (object): Cele (ids | selection | query)
+- `new_parent_id` (string): Nowy rodzic
+
+## `bulk_rename` [E]
+
+Nadaje nazwy wielu obiektom według wzorca z {n} albo {n:0W}, numeracja od start, w kolejności celów (atomowo, bez zmiany odwołań).
+
+- `session`* (string): Identyfikator sesji
+- `targets`* (object): Cele (ids | selection | query)
+- `pattern`* (string): Wzorzec, np. ZB_{n:03}
+- `start` (integer): Pierwszy numer (domyślnie 1)
+
 ## `find_references`
 
 Obiekty odwołujące się do nazwy obiektu przez tekstowe właściwości klas (np. target).
@@ -1030,7 +1047,7 @@ EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osob
 - `enabled`* (boolean): Musi być true, aby zapis został wykonany
 - `backup_dir` (string): Katalog kopii zapasowej pliku źródłowego (kopia obowiązkowa; domyślnie zenbridge_backups obok pliku wynikowego)
 - `format` (string): binsafe (domyślnie; BIN_SAFE jak oryginalne światy; wartości zastane zachowane), binary (format BINARY ZenKit; bez nagłówka BIN_SAFE) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)
-- `allow_class_loss` (boolean): Zezwól na zapis mimo pominiętych nieznanych klas obiektów (utrata danych; domyślnie false)
+- `allow_class_loss` (boolean): Zezwól na zapis bez obiektów nieznanych klas, których nie da się zachować bajt w bajt (zmieniona struktura świata, format inny niż BIN_SAFE); obiekty nieznanych klas z pliku BIN_SAFE są zachowywane bez tej zgody. Domyślnie false
 - `keep_failed` (boolean): Przy niezgodnym odczycie zachowaj plik jako <output>.verification_failed do diagnozy (domyślnie false; błąd zawiera differences_by_field i listę różnic z typem/nazwą obiektu)
 - `allow_mesh_reserialization` (boolean): Zgoda na ponowną serializację zmienionej albo ponownie serializowanej siatki/BSP (niezgodne z silnikiem). Świat bez MeshAndBsp (np. zapis nieskompilowany przez silnik) i świat z niezmienioną siatką zapisują się bez zgody; domyślnie false
 

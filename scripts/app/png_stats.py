@@ -80,3 +80,17 @@ def count_red(path):
     """Piksele wyraźnie czerwone (czerwony kanał dominuje nad zielonym i niebieskim)."""
     return count_pixels(path, lambda r, g, b: r >= 160 and g <= 90 and b <= 90 and r - g >= 100)
 
+
+
+def count_different_pixels(path_a, path_b, threshold=24):
+    """Piksele, w których którykolwiek kanał różni się o więcej niż threshold (zrzuty tego samego rozmiaru)."""
+    wa, ha, ba, a = read_png(path_a)
+    wb, hb, bb, b = read_png(path_b)
+    if (wa, ha) != (wb, hb):
+        raise ValueError(f"różne rozmiary zrzutów: {wa}x{ha} i {wb}x{hb}")
+    total = 0
+    for i in range(0, len(a), ba):
+        j = i // ba * bb
+        if max(abs(a[i] - b[j]), abs(a[i + 1] - b[j + 1]), abs(a[i + 2] - b[j + 2])) > threshold:
+            total += 1
+    return total

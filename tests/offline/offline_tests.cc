@@ -1507,6 +1507,45 @@ TEST_CASE("G-03: base VOb properties are stored, validated and survive a verifie
 	CHECK(values["dynamic_shadows"] == 1);
 }
 
+TEST_CASE("G-17: bulk_rename numbers names by pattern, keeps targets order and refuses bad input atomically") {
+	auto s = WorldSession::open("g17n", make_fixture("g17_names.zen", true));
+	s->begin_edit();
+	auto a = s->add_object("zCVob", "ZZ_A", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt, json::object())["id"].get<std::string>();
+	auto b = s->add_object("zCVob", "ZZ_B", {1, 0, 0}, std::nullopt, std::nullopt, std::nullopt, json::object())["id"].get<std::string>();
+	s->add_object("zCVob", "ZB_009", {2, 0, 0}, std::nullopt, std::nullopt, std::nullopt, json::object());
+	// Kolejność nazw idzie za kolejnością celów: b dostaje pierwszy numer.
+	auto r = s->bulk_rename(json {{"ids", json::array({b, a})}}, "ZB_{n:03}", 7);
+	CHECK(r["count"] == 2);
+	CHECK(s->find_vobs(std::string("ZB_007"), std::nullopt, std::nullopt, 5)["objects"][0]["id"] == b);
+	CHECK(s->find_vobs(std::string("ZB_008"), std::nullopt, std::nullopt, 5)["objects"][0]["id"] == a);
+	// Złe wzorce są odrzucane.
+	CHECK_THROWS_AS(s->bulk_rename(json {{"ids", json::array({a})}}, "ZB_", 1), OfflineError);
+	CHECK_THROWS_AS(s->bulk_rename(json {{"ids", json::array({a})}}, "ZB_{n:3}", 1), OfflineError);
+	CHECK_THROWS_AS(s->bulk_rename(json {{"ids", json::array({a})}}, "{n}{n}", 1), OfflineError);
+	// Kolizja z obiektem spoza celów: nic nie zmienia się (atomowość).
+	CHECK_THROWS_AS(s->bulk_rename(json {{"ids", json::array({a})}}, "ZB_{n:03}", 9), OfflineError);
+	CHECK(s->find_vobs(std::string("ZB_008"), std::nullopt, std::nullopt, 5)["objects"][0]["id"] == a);
+	s->commit_edit();
+}
+
+TEST_CASE("G-17: bulk_reparent moves several objects and refuses cycles atomically") {
+	auto s = WorldSession::open("g17p", make_fixture("g17_parent.zen", true));
+	s->begin_edit();
+	auto parent = s->add_object("zCVob", "PARENT_X", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt, json::object())["id"].get<std::string>();
+	auto a = s->add_object("zCVob", "MOVE_A", {1, 0, 0}, std::nullopt, std::nullopt, std::nullopt, json::object())["id"].get<std::string>();
+	auto b = s->add_object("zCVob", "MOVE_B", {2, 0, 0}, std::nullopt, std::nullopt, std::nullopt, json::object())["id"].get<std::string>();
+	auto r = s->bulk_reparent(json {{"ids", json::array({a, b})}}, parent);
+	CHECK(r["count"] == 2);
+	CHECK(s->find_vobs(std::string("MOVE_A"), std::nullopt, std::nullopt, 5)["objects"][0]["parent_id"] == parent);
+	CHECK(s->find_vobs(std::string("MOVE_B"), std::nullopt, std::nullopt, 5)["objects"][0]["parent_id"] == parent);
+	// Przeniesienie rodzica pod jego własnego potomka jest błędem i cofa całość.
+	CHECK_THROWS_AS(s->bulk_reparent(json {{"ids", json::array({parent, a})}}, a), OfflineError);
+	CHECK(s->find_vobs(std::string("PARENT_X"), std::nullopt, std::nullopt, 5)["objects"][0]["parent_id"].is_null());
+	s->bulk_reparent(json {{"ids", json::array({a})}}, std::nullopt);
+	CHECK(s->find_vobs(std::string("MOVE_A"), std::nullopt, std::nullopt, 5)["objects"][0]["parent_id"].is_null());
+	s->commit_edit();
+}
+
 TEST_CASE("trigger flag properties are stored in the raw ZEN bytes and survive a verified save") {
 	// ZEN zapisuje flagi wyzwalacza jako bajty flags/filterFlags; samo pole logiczne znikałoby przy zapisie.
 	auto s = WorldSession::open("t", make_fixture("trigger_flags.zen"));

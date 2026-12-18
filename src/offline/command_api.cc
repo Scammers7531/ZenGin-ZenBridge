@@ -1217,6 +1217,20 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).reparent_object(p.str("id"), p.opt_str("new_parent_id"));
 	    });
 
+	add("bulk_reparent", "Zmienia rodzica wielu obiektów (atomowo: błąd cofa całość); bez new_parent_id = korzeń świata.",
+	    {req("session", S, "Identyfikator sesji"), req("targets", O, "Cele (ids | selection | query)"), opt("new_parent_id", S, "Nowy rodzic")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).bulk_reparent(p.raw("targets"), p.opt_str("new_parent_id"));
+	    });
+
+	add("bulk_rename", "Nadaje nazwy wielu obiektom według wzorca z {n} albo {n:0W}, numeracja od start, w kolejności celów (atomowo, bez zmiany odwołań).",
+	    {req("session", S, "Identyfikator sesji"), req("targets", O, "Cele (ids | selection | query)"), req("pattern", S, "Wzorzec, np. ZB_{n:03}"),
+	     opt("start", I, "Pierwszy numer (domyślnie 1)")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).bulk_rename(p.raw("targets"), p.str("pattern"),
+		                                      static_cast<int>(std::clamp<int64_t>(p.integer("start", 1), 0, 999999999)));
+	    });
+
 	add("find_references", "Obiekty odwołujące się do nazwy obiektu przez tekstowe właściwości klas (np. target).",
 	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).find_references(p.str("id")); });

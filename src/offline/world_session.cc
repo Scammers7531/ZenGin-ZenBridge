@@ -3103,6 +3103,60 @@ json WorldSession::bulk_move(const json& targets, const std::array<float, 3>& of
 	});
 }
 
+json WorldSession::bulk_reparent(const json& targets, const std::optional<std::string>& new_parent_id) {
+	require_edit("bulk_reparent");
+	auto ids = resolve_targets(targets);
+	if (ids.empty()) throw OfflineError("invalid_params", "brak obiektów do przeniesienia");
+	return atomically([&]() {
+		for (auto const& id : ids) reparent_object(id, new_parent_id);
+		return json {{"count", ids.size()}, {"new_parent_id", new_parent_id ? json(*new_parent_id) : json(nullptr)}};
+	});
+}
+
+json WorldSession::bulk_rename(const json& targets, const std::string& pattern, int start) {
+	require_edit("bulk_rename");
+	auto ids = resolve_targets(targets);
+	if (ids.empty()) throw OfflineError("invalid_params", "brak obiektów do przemianowania");
+	// Wzorzec ma dokładnie jedno {n} albo {n:0W} (W = szerokość z zerami wiodącymi); reszta to stały tekst.
+	const auto open = pattern.find("{n");
+	const auto close = open == std::string::npos ? std::string::npos : pattern.find('}', open);
+	if (open == std::string::npos || close == std::string::npos || pattern.find("{n", open + 1) != std::string::npos) {
+		throw OfflineError("invalid_params", "wzorzec musi zawierać dokładnie jedno {n} albo {n:0W}", {{"pattern", pattern}});
+	}
+	const std::string spec = pattern.substr(open + 2, close - open - 2);
+	int width = 0;
+	if (!spec.empty()) {
+		const bool digits = spec.size() >= 3 && spec[0] == ':' && spec[1] == '0' &&
+		                    std::all_of(spec.begin() + 2, spec.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+		if (!digits || spec.size() > 3 + 8) {
+			throw OfflineError("invalid_params", "w {n:...} dozwolone jest tylko {n:0W}, np. {n:03}", {{"pattern", pattern}});
+		}
+		width = std::stoi(spec.substr(2));
+		if (width < 1 || width > 9) throw OfflineError("invalid_params", "szerokość numeru: 1..9", {{"pattern", pattern}});
+	}
+	if (start < 0 || start > 999999999) throw OfflineError("invalid_params", "start: 0..999999999");
+	std::vector<std::string> names;
+	for (size_t i = 0; i < ids.size(); ++i) {
+		std::string number = std::to_string(static_cast<long long>(start) + static_cast<long long>(i));
+		if (static_cast<int>(number.size()) < width) number.insert(0, static_cast<size_t>(width) - number.size(), '0');
+		names.push_back(pattern.substr(0, open) + number + pattern.substr(close + 1));
+		checked_name(json(names.back()), "name");
+	}
+	// Nowe nazwy nie mogą być już zajęte przez obiekty spoza celów (odwołania w tej operacji nie są zmieniane).
+	std::set<std::string> chosen(ids.begin(), ids.end());
+	std::set<std::string> taken;
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		if (!chosen.count(id_of(&o))) taken.insert(o.vob_name);
+	});
+	for (auto const& name : names) {
+		if (taken.count(name)) throw OfflineError("name_taken", "nazwa jest już używana przez inny obiekt", {{"name", name}});
+	}
+	return atomically([&]() {
+		for (size_t i = 0; i < ids.size(); ++i) rename_object(ids[i], names[i], false);
+		return json {{"count", ids.size()}, {"first", names.front()}, {"last", names.back()}};
+	});
+}
+
 json WorldSession::bulk_remove(const json& targets, bool recursive) {
 	require_edit("bulk_remove");
 	auto ids = resolve_targets(targets);

@@ -37,7 +37,7 @@ MUTATE = {
     "rename_waypoints_prefix", "merge_waypoints", "light_preset_apply", "waynet_import", "place_on_ground", "import_prefab",
     "repair_world", "array_objects", "scatter_objects", "populate_region", "changeset_apply", "bulk_set_property",
     "bulk_move", "reparent_object", "rename_object", "group_objects", "rotate_group", "replace_in_property", "bulk_remove",
-    "bulk_duplicate", "duplicate_object", "suggest_waypoints",
+    "bulk_duplicate", "duplicate_object", "suggest_waypoints", "bulk_reparent", "bulk_rename",
 }
 
 # Zapisują pliki. Wartość: nazwy parametrów ze ścieżką wyjściową; program ogranicza je do katalogu exports/.
@@ -123,6 +123,11 @@ ENGINE = {
                             "overrides": {"type": "object", "required": False, "description": "pola emitera do nadpisania, np. {\"ppsValue\": 40, \"visSizeStart\": [2, 2]}; nazwy i zakresy: engine_pfx_emitter"}}, True),
     "engine_pfx_preview_stop": ("pfx_preview_stop", "Zatrzymuje podgląd PFX, usuwa jego obiekt i przywraca wartości presetu.", {}, True),
     "engine_pfx_preview_state": ("pfx_preview_state", "Stan podglądu PFX: czy aktywny, liczba żywych cząsteczek, liczba nadpisanych pól.", {}, False),
+    "engine_render_mode": ("render_mode", "Tryb rysowania poligonów w silniku: material, material_wire, flat albo wire. Dotyczy tylko podglądu, nie zmienia świata.",
+                           {"mode": {"type": "string", "required": True, "description": "material | material_wire | flat | wire"}}, False),
+    "engine_class_visibility": ("class_visibility", "Widoczność wizualizacji VObów wybranych klas silnika w podglądzie (np. zCVob). Nie zmienia danych świata.",
+                               {"classes": {"type": "string", "required": True, "description": "nazwy klas silnika po przecinku, np. zCVob,zCVobLight"},
+                                "visible": {"type": "boolean", "required": True, "description": "true = widoczne"}}, False),
     "engine_pfx_emitter": ("pfx_emitter", "Wartości pól presetu emitera PFX, których faktycznie używa silnik.",
                            {"name": {"type": "string", "required": True, "description": "nazwa instancji PFX z PARTICLEFX.DAT (bez spacji)"}}, False),
     "engine_cutscene_state": ("cscam_state", "Stan odtwarzania kamery fabularnej w silniku.", _name(), False),

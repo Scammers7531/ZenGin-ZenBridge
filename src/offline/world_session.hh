@@ -173,6 +173,8 @@ public:
 	[[nodiscard]] std::vector<std::string> resolve_targets(const nlohmann::json& targets) const;
 	nlohmann::json bulk_set_property(const nlohmann::json& targets, const std::string& field, const nlohmann::json& value);
 	nlohmann::json bulk_move(const nlohmann::json& targets, const std::array<float, 3>& offset);
+	nlohmann::json bulk_reparent(const nlohmann::json& targets, const std::optional<std::string>& new_parent_id);
+	nlohmann::json bulk_rename(const nlohmann::json& targets, const std::string& pattern, int start);
 	/// Zmienia rodzica (pozycje są w przestrzeni świata, więc nie ulegają zmianie); new_parent_id puste = korzeń świata.
 	nlohmann::json reparent_object(const std::string& id, const std::optional<std::string>& new_parent_id);
 	/// Obiekty odwołujące się do nazwy obiektu przez tekstowe właściwości klas.

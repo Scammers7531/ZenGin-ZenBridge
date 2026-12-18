@@ -1961,5 +1961,32 @@ class PfxPreview(CoreTestCase):
         self.assertEqual(catalog.pfx_override_text(None), "-")
 
 
+class RenderView(CoreTestCase):
+    """G-14: tryb rysowania i widoczność klas w podglądzie. Argumenty idą do wtyczki bez zmian świata."""
+
+    def test_render_mode_is_passed_to_the_plugin(self):
+        self.core.refresh_preview()
+        self.engine.synced.clear()
+        self.core.engine_command("engine_render_mode", {"mode": "wire"})
+        self.assertEqual(self.engine.synced, [("render_mode", ["wire"])])
+
+    def test_class_visibility_sends_names_and_a_flag(self):
+        self.core.refresh_preview()
+        self.engine.synced.clear()
+        self.core.engine_command("engine_class_visibility", {"classes": "zCVob,zCVobLight", "visible": False})
+        self.core.engine_command("engine_class_visibility", {"classes": "zCVob", "visible": True})
+        self.assertEqual(self.engine.synced, [("class_visibility", ["zCVob,zCVobLight", 0]), ("class_visibility", ["zCVob", 1])])
+
+    def test_bad_class_lists_are_refused_before_the_engine(self):
+        self.core.refresh_preview()
+        self.engine.synced.clear()
+        for bad in ["zCVob;DROP", "zCVob,,zCVobLight", "", "zCVob zCVobLight", "x" * 500]:
+            with self.subTest(classes=bad[:20]):
+                with self.assertRaises(ZbError) as caught:
+                    self.core.engine_command("engine_class_visibility", {"classes": bad, "visible": False})
+                self.assertEqual(caught.exception.code, "invalid_params")
+        self.assertEqual(self.engine.synced, [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

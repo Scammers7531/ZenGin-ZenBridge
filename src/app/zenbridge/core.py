@@ -1066,6 +1066,11 @@ class Core(GeometryCommands, Perception):
             plugin_command, _, spec, simulates = catalog.ENGINE[command]
             if command == "engine_world_time":
                 args = ["on" if params["frozen"] else "off"]
+            elif command == "engine_class_visibility":
+                classes = str(params["classes"])
+                if not re.fullmatch(r"[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*", classes) or len(classes) > 400:
+                    raise ZbError("invalid_params", "classes: nazwy klas silnika (litery, cyfry, _) po przecinku")
+                args = [classes, 1 if params["visible"] else 0]
             elif command == "engine_pfx_preview":
                 name = params["name"]
                 if not name or any(ch.isspace() for ch in name):
