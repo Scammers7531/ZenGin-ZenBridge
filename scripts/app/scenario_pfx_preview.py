@@ -22,12 +22,12 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import scenario_agent as sa  # noqa: E402  (Client, Run, sha256, WORLD, INI, ApiError)
+import scenario_agent as sa  # noqa: E402  (Client, Run, sha256, WORLD, INI, ApiError, Site)
+import png_stats  # noqa: E402  (liczenie pikseli w zrzutach)
 
 ROOT = sa.ROOT
 GAME_DLL = ROOT / "sandbox/native-regression/game/System/Autorun/ZenBridgeNative.dll"
 NEW_DLL = ROOT / "build/integration-native-x86/Release/ZenBridgeNative.dll"
-WAYPOINT = "NW_CITY_TO_FOREST_10"
 EFFECT = "SNOW"
 
 
@@ -69,11 +69,17 @@ def main():
         zb.call("open_world", path=str(sa.WORLD))
         zb.call("refresh_preview")
 
-        wp = zb.call("engine_waypoint", name=WAYPOINT)
-        pos = wp["position"]
-        effect_pos = [pos[0], pos[1] + 900.0, pos[2]]
-        zb.call("set_camera", position=[pos[0], pos[1] + 900.0, pos[2] - 700.0],
-                target=effect_pos)
+        # Płaski, otwarty teren wybrany przez raycast (ta sama procedura co scenariusz agenta), a nie las przy waypoincie.
+        site = sa.Site(zb)
+        run.measurements["site"] = {"x": site.x, "ground": site.ground, "z": site.z}
+        effect_pos = [site.x, site.ground + 250.0, site.z]
+        eye = [site.x - 110.0, site.ground + 250.0, site.z - 110.0]
+        zb.call("set_camera", position=eye, target=effect_pos)
+        time.sleep(2.0)
+        base_shot = zb.call("screenshot", name="pfx-baseline")  # kadr bez efektu: punkt odniesienia dla czerwieni
+        run.keep(base_shot["path"], "pfx_baseline")
+        red_baseline = png_stats.count_red(base_shot["path"])
+        run.measurements["red_pixels_baseline"] = red_baseline
 
         before = zb.call("engine_pfx_emitter", name=EFFECT)
         original = before["fields"]
@@ -93,12 +99,13 @@ def main():
         run.check("override_written_to_preset_ppsValue_0", close(readback0["ppsValue"], 0.0), str(readback0["ppsValue"]))
 
         # 2. Nadpisanie ppsValue=120 z dużymi, czerwonymi cząsteczkami: emisja i odczyt wartości.
-        over = {"ppsValue": 400, "ppsIsLooping": 1, "lspPartAvg": 15, "visSizeStart": [40, 40],
-                "visTexColorRGBAStart": [255, 0, 0], "shpLineBoxDim": [150, 20, 150]}
+        over = {"ppsValue": 400, "ppsIsLooping": 1, "lspPartAvg": 15, "visSizeStart": [150, 150],
+                "visTexColorRGBAStart": [255, 0, 0], "shpLineBoxDim": [60, 20, 60], "shpOffsetVec": [0, 0, 0], "flyGravity": [0, 0, 0], "velAvg": 0, "velVar": 0}
         p1 = zb.call("engine_pfx_preview", name=EFFECT, position=effect_pos, overrides=over)
         run.measurements["preview_rate"] = p1
         run.check("preview_rate_accepted", p1.get("visual_set") is True and p1.get("overrides") == len(over), json.dumps(p1)[:200])
-        zb.call("set_camera", position=[effect_pos[0], effect_pos[1], effect_pos[2] - 400.0], target=effect_pos)
+        zb.call("set_camera", position=eye, target=effect_pos)
+        time.sleep(2.0)
         time.sleep(3)
         s1a = zb.call("engine_pfx_preview_state")
         time.sleep(4)
@@ -109,11 +116,15 @@ def main():
                   f"{s1a.get('particles')} -> {s1.get('particles')}")
         readback1 = zb.call("engine_pfx_emitter", name=EFFECT)["fields"]
         run.check("override_written_to_preset_size_and_color",
-                  close(readback1["ppsValue"], 400.0) and close(readback1["visSizeStart"], [40.0, 40.0])
+                  close(readback1["ppsValue"], 400.0) and close(readback1["visSizeStart"], [float(v) for v in over["visSizeStart"]])
                   and close(readback1["visTexColorRGBAStart"], [255.0, 0.0, 0.0]), json.dumps(readback1)[:200])
         zb.call("screenshot", name="pfx-preview-warmup")  # rozgrzewka kadru przed właściwym zrzutem
         shot = zb.call("screenshot", name="pfx-preview-override")
         run.keep(shot["path"], "pfx_preview_override")
+        red_effect = png_stats.count_red(shot["path"])
+        run.measurements["red_pixels_with_effect"] = red_effect
+        run.check("effect_visible_in_screenshot", red_effect >= red_baseline + 200,
+                  f"czerwone piksele: bez efektu {red_baseline}, z efektem {red_effect}")
         run.measurements["screenshot"] = shot.get("path")
 
         # Przegląd ppsValue przy pozostałych nadpisaniach: czy liczba żywych cząsteczek rośnie z ppsValue.

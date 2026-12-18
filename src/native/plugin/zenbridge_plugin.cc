@@ -2256,12 +2256,24 @@ void ProcessCommandOnEngineThread() {
     const pfx_preview::Preview& p = pfx_preview::g_preview;
     const bool live = p.fx && world && p.world == world;
     int parts = 0;
+    zTParticle* first = nullptr;
     if (live) {
-      for (zTParticle* part = p.fx->firstPart; part && parts < 100000; part = part->next) ++parts;
+      for (zTParticle* part = p.fx->firstPart; part && parts < 100000; part = part->next) {
+        if (!first) first = part;
+        ++parts;
+      }
+    }
+    // Pierwsza żywa cząsteczka: pozycja w świecie, przezroczystość, czas życia, rozmiar i kolor (diagnostyka widoczności).
+    char sample[320] = "null";
+    if (first) {
+      std::snprintf(sample, sizeof(sample),
+                    "{\"position\":[%.2f,%.2f,%.2f],\"alpha\":%.3f,\"life\":%.3f,\"size\":[%.2f,%.2f],\"color\":[%.3f,%.3f,%.3f]}",
+                    first->positionWS.n[0], first->positionWS.n[1], first->positionWS.n[2], first->alpha, first->lifeSpan,
+                    first->size.n[0], first->size.n[1], first->color.n[0], first->color.n[1], first->color.n[2]);
     }
     std::snprintf(resp, sizeof(resp),
-                  "{\"ok\":true,\"command\":\"pfx_preview_state\",\"active\":%s,\"name\":\"%s\",\"particles\":%d,\"overrides\":%d}",
-                  live ? "true" : "false", live ? pfx_preview::jsonSafe(p.name).c_str() : "", parts, live ? static_cast<int>(p.saved.size()) : 0);
+                  "{\"ok\":true,\"command\":\"pfx_preview_state\",\"active\":%s,\"name\":\"%s\",\"particles\":%d,\"overrides\":%d,\"sample\":%s}",
+                  live ? "true" : "false", live ? pfx_preview::jsonSafe(p.name).c_str() : "", parts, live ? static_cast<int>(p.saved.size()) : 0, sample);
   } else if (cmd.rfind("pfx_emitter ", 0) == 0) {
     // pfx_emitter <emiter>: tylko odczyt pol presetu z listy pfx_preview::kFields (wartosci zapisane w silniku).
     const std::string want = cmd.substr(12);
