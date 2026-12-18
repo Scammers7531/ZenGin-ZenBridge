@@ -12,6 +12,7 @@ Dokument jest dziennikiem testu i jest tylko po polsku (tekst testera bez polski
 | N28 obrót movera obraca klatki kluczowe | ostrzeżenie w odpowiedzi `rotate_object` i w opisie polecenia | [gra] ostrzeżenie widoczne |
 | N25 awaria silnika w `compile_lighting` (niedeterministyczna) | jedno automatyczne ponowienie | nie powtórzono awarii |
 | N14, N15 pusta nazwa, bbox nowych obiektów | naprawione, bbox z modelu | [test] |
+| N15 bbox nowego obiektu z wizualizacją (późniejsze potwierdzenie) | naprawione w `add_object`: bbox z modelu, gdy nie podano `bbox` | [zasób gry] `OW_MISC_WALL_TORCH_01.3DS` ±8×±38×±22; bez wizualizacji zero |
 | N3, N4, N6, N7, N11, N12 | naprawione | [test] |
 | N26 stare obiekty w nowej geometrii | opisane w AGENT_GUIDE (`find_in_box`) | dokumentacja |
 | N27 `engine_hero_walk` to nie pathfinding; fałszywe alarmy `check_world_scripts` | fałszywe alarmy o funkcje stanu (`_S0`..`_S4`) naprawione; reszta opisana | [test] |
