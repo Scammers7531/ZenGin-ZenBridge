@@ -5440,6 +5440,59 @@ TEST_CASE("ZenKit patch 0016: a binary archive header does not swallow data that
 	}
 }
 
+TEST_CASE("raycast grid index follows a replaced mesh through undo and redo") {
+	// Indeks siatki powstaje leniwie na pierwszym raycast; podmiana geometrii (i undo/redo) musi go unieważnić (N16).
+	auto donor_world = make_large_world(0, 65, 0);
+	for (auto& v : donor_world->world_mesh.vertices) v.y += 50.0f;
+	auto& bsp = donor_world->world_bsp_tree;
+	bsp.nodes.emplace_back();
+	bsp.nodes[0].parent_index = -1;
+	bsp.nodes[0].polygon_index = 0;
+	bsp.nodes[0].polygon_count = 1;
+	bsp.polygon_indices = {0};
+	bsp.leaf_node_indices = {0};
+	bsp.leaf_polygons = {0};
+	bsp.light_points.emplace_back();
+	auto donor_path = temp_dir() / "replace_grid_donor.zen";
+	fs::remove(donor_path);
+	auto donor = WorldSession::from_world("replace_grid_donor", std::move(donor_world));
+	donor->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	REQUIRE(save_error_code(*donor, donor_path, true) == "");
+
+	auto s = WorldSession::from_world("replace_grid_target", make_large_world(0, 64, 0));
+	auto agrees = [&](const char* when) {
+		int hits = 0;
+		for (int ix = 0; ix < 12; ++ix) {
+			for (int iz = 0; iz < 12; ++iz) {
+				std::array<float, 3> o {float(ix * 550 + 37), 500.0f, float(iz * 550 + 41)};
+				std::array<float, 3> d {0.0f, -1.0f, 0.0f};
+				s->set_spatial_index(true);
+				auto a = s->raycast(o, d, 1000.0f);
+				s->set_spatial_index(false);
+				auto b = s->raycast(o, d, 1000.0f);
+				INFO(when << " ix=" << ix << " iz=" << iz);
+				REQUIRE(a["hit"] == b["hit"]);
+				if (a["hit"] == true) {
+					++hits;
+					CHECK(a["distance"].get<double>() == doctest::Approx(b["distance"].get<double>()));
+				}
+			}
+		}
+		s->set_spatial_index(true);
+		CHECK(hits > 100);
+	};
+
+	agrees("before replace");              // buduje indeks na starej siatce
+	s->begin_edit();
+	REQUIRE(s->replace_world_geometry(donor_path)["polygons_before"] == 4096);
+	agrees("after replace");
+	s->undo();
+	agrees("after undo");
+	s->redo();
+	agrees("after redo");
+	s->commit_edit();
+}
+
 TEST_CASE("replace_world_geometry: only MeshAndBsp changes, with undo, redo and a verified save") {
 	auto donor_world = make_floor_world();
 	auto& bsp = donor_world->world_bsp_tree;

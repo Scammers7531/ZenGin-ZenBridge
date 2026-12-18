@@ -415,7 +415,7 @@ private:
 	bool use_grid_ = true;
 	struct TriGrid;
 	[[nodiscard]] std::shared_ptr<TriGrid> build_grid() const;
-	/// Leniwy indeks siatki trójkątów (XZ) dla raycast; geometria nie jest edytowalna, więc nie wymaga unieważniania.
+	/// Leniwy indeks siatki trójkątów (XZ) dla raycast. Jest unieważniany przy każdej zmianie siatki (push_op, także undo/redo i podmiana geometrii).
 	mutable std::shared_ptr<TriGrid> grid_;
 	/// Klasy obiektów nieznane ZenKit przy odczycie: takie obiekty są pomijane i znikną przy zapisie.
 	std::vector<std::string> unknown_classes_;

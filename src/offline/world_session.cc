@@ -924,8 +924,17 @@ json WorldSession::replace_world_geometry(const std::filesystem::path& path) {
 
 void WorldSession::push_op(std::function<void()> undo, std::function<void()> redo) {
 	ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(cursor_), ops_.end()); // nowa operacja unieważnia redo
+	// Każda zmiana siatki, także cofnięcie i ponowienie, unieważnia indeks raycast. Zbudowany wcześniej indeks
+	// odnosi się do dawnych numerów trójkątów i wielokątów, więc po podmianie geometrii trafienia znikały (N16).
+	auto invalidating = [this](std::function<void()> f) {
+		return std::function<void()>([this, f = std::move(f)]() {
+			grid_.reset();
+			f();
+		});
+	};
 	unsigned group = active_group_ ? active_group_ : ++group_counter_;
-	ops_.push_back(Op {std::move(undo), std::move(redo), std::nullopt, group});
+	ops_.push_back(Op {invalidating(std::move(undo)), invalidating(std::move(redo)), std::nullopt, group});
+	grid_.reset();
 	cursor_ = ops_.size();
 }
 
