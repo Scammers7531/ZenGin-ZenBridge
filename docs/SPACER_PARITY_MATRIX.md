@@ -75,5 +75,10 @@ Do wersji 1.0 brakuje przede wszystkim zachowania nieznanych klas i pól (3, 25)
 | G-17 wygoda | `add_object(at)`, automatyczne nazwy waypointów i łączenie [test] |
 | G-19 zawartość skrzyni | `container_set_items` [test] |
 | G-03 pola klas (część) | `behavior`, `mode`, `volume_type`, `targets` [test] |
+| G-08 wyszukiwanie przestrzenne (rozszerzenie) | `find_in_box(intersect)` i `find_overlaps(area_min/area_max)` [test]: dopasowanie po bboxie i filtr obszaru |
+| G-03 pola klas (oCItem) | `amount` i `flags` przyjmują tylko 0, bo ZEN ich nie zapisuje; wcześniej zapis świata był odrzucany [test] |
+| Zapytania po edycji (bez numeru G) | `raycast` i `evaluate_placement` po podmianie siatki i po edycji obiektów [test] (N13, N16) |
 
-**Nadal otwarte:** G-07 klasy nieznane ZenKit, G-10 światło w regionie, G-11 spawn NPC, G-14 czas, deszcz i tryby renderowania, G-15 grupa materiału, G-18 podgląd PFX, G-20 import 3DS oraz reszta G-03 i G-17.
+**G-11 spawn NPC — częściowo:** `engine_npc_spawn` dodaje NPC do listy NPC świata [gra] (1 → 2), odrzuca nieznany waypoint bez tworzenia NPC [gra]. Brak wyszukiwania zespawnowanego NPC po nazwie w `engine_find`/`vob_dump` (N19b, otwarte).
+
+**Nadal otwarte:** G-07 klasy nieznane ZenKit, G-10 światło w regionie, G-11 wyszukiwanie NPC (N19b), G-14 czas, deszcz i tryby renderowania, G-15 grupa materiału, G-18 podgląd PFX, G-20 import 3DS oraz reszta G-03 i G-17.
