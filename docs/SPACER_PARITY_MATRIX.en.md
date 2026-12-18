@@ -76,6 +76,7 @@ What separates this from 1.0 is mainly preserving unknown classes and fields (3,
 | G-17 convenience | `add_object(at)`, automatic waypoint names and linking [test] |
 | G-19 container contents | `container_set_items` [test] |
 | G-03 class fields (part) | `behavior`, `mode`, `volume_type`, `targets` [test] |
+| G-03 base VOb properties | `far_clip_scale`, `bias`, `ambient`, `anim_strength`, `sprite_camera_facing_mode`, `anim_mode`, `dynamic_shadows`: stored, range-validated and saved with verification [test]; `sound_material` does not exist in ZenKit; decal fields (`visual_decal`) still open |
 | G-08 spatial search (extension) | `find_in_box(intersect)` and `find_overlaps(area_min/area_max)` [test]: match by bbox and area filter |
 | G-03 class fields (oCItem) | `amount` and `flags` accept only 0, because ZEN does not store them; before, saving the world was refused [test] |
 | Queries after edits (no G number) | `raycast` and `evaluate_placement` after a mesh swap and after object edits [test] (N13, N16) |

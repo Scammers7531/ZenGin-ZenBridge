@@ -6,6 +6,11 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-18 — G-03: pola podstawowe VOb
+- Dodane do rejestru właściwości (`src/offline/class_properties.cc`) pola wspólne dla każdego VOba: `far_clip_scale`, `bias`, `ambient`, `anim_strength`, `sprite_camera_facing_mode`, `anim_mode`, `dynamic_shadows`. Wartości spoza zakresu enumów są odrzucane (`invalid_params`).
+- Test `G-03: base VOb properties are stored, validated and survive a verified binsafe save`: wartości są zapisywane, ponownie odczytane z pliku i zapisane z weryfikacją bez różnic.
+- Otwarte: pola dekalu (`visual_decal` w ZenKit) oraz sprawdzenie w grze.
+
 ### 2026-12-18 — G-07: bezstratne zachowanie obiektów nieznanych klas
 - Zapis BIN_SAFE przenosi obiekty klas, których ZenKit nie zna, bajt w bajt z pliku źródłowego (`src/offline/binsafe_raw.cc`). Jednostką jest obiekt wraz z potomkami; w spłaszczonym `VobTree` także dzieci, które ZenKit pomija. Referencje (`§`) do przeniesionych obiektów są odtwarzane z oryginału, a liczniki `childsN` znanych rodziców wracają do wartości z oryginału.
 - Dla BIN_SAFE nie trzeba już `allow_class_loss`, o ile znane obiekty nie zmieniły struktury w sesji. Dodanie lub usunięcie obiektu blokuje zapis (`unknown_classes_would_be_lost`, powód `structure_changed`); dopiero `allow_class_loss` zapisuje bez tych obiektów, a wynik to oznacza (`unknown_objects.lost`). Formaty ASCII i BINARY oraz świat bez pliku źródłowego nadal wymagają zgody.

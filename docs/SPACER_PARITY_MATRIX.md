@@ -76,6 +76,7 @@ Do wersji 1.0 brakuje przede wszystkim zachowania nieznanych klas i pól (3, 25)
 | G-17 wygoda | `add_object(at)`, automatyczne nazwy waypointów i łączenie [test] |
 | G-19 zawartość skrzyni | `container_set_items` [test] |
 | G-03 pola klas (część) | `behavior`, `mode`, `volume_type`, `targets` [test] |
+| G-03 pola podstawowe VOb | `far_clip_scale`, `bias`, `ambient`, `anim_strength`, `sprite_camera_facing_mode`, `anim_mode`, `dynamic_shadows`: zapis, walidacja zakresów i zapis z weryfikacją [test]; `sound_material` nie występuje w ZenKit; pola dekalu (`visual_decal`) nadal otwarte |
 | G-08 wyszukiwanie przestrzenne (rozszerzenie) | `find_in_box(intersect)` i `find_overlaps(area_min/area_max)` [test]: dopasowanie po bboxie i filtr obszaru |
 | G-03 pola klas (oCItem) | `amount` i `flags` przyjmują tylko 0, bo ZEN ich nie zapisuje; wcześniej zapis świata był odrzucany [test] |
 | Zapytania po edycji (bez numeru G) | `raycast` i `evaluate_placement` po podmianie siatki i po edycji obiektów [test] (N13, N16) |

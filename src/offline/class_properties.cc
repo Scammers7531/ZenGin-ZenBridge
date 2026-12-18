@@ -456,6 +456,14 @@ ClassProperty camera_frames(const char* name, bool target) {
 
 const std::vector<ClassProperty>& registry() {
 	static const std::vector<ClassProperty> all = {
+	    // Pola wspólne dla każdego VOba (zCVob); ZenKit zapisuje je w każdym VObie (G-03).
+	    ZB_P(VirtualObject, far_clip_scale),
+	    ZB_P(VirtualObject, bias),
+	    ZB_P(VirtualObject, ambient),
+	    ZB_P(VirtualObject, anim_strength),
+	    make_enum<zenkit::VirtualObject, zenkit::SpriteAlignment>("VirtualObject", "sprite_camera_facing_mode", &zenkit::VirtualObject::sprite_camera_facing_mode, 2),
+	    make_enum<zenkit::VirtualObject, zenkit::AnimationType>("VirtualObject", "anim_mode", &zenkit::VirtualObject::anim_mode, 2),
+	    make_enum<zenkit::VirtualObject, zenkit::ShadowType>("VirtualObject", "dynamic_shadows", &zenkit::VirtualObject::dynamic_shadows, 1),
 	    ZB_P(VLight, range),
 	    ZB_P(VLight, is_static),
 	    ZB_P(VLight, cone_angle),

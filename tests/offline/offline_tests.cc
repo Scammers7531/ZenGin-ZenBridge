@@ -1471,6 +1471,42 @@ TEST_CASE("specialised VOb properties can be set and survive a verified save") {
 	CHECK(saved.contains("verification"));
 }
 
+TEST_CASE("G-03: base VOb properties are stored, validated and survive a verified binsafe save") {
+	auto s = WorldSession::open("g03", make_fixture("g03_src.zen", true, zenkit::ArchiveFormat::BINSAFE));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	s->begin_edit();
+	const auto id = s->find_vobs(std::string("CHEST"), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
+	s->set_property(id, "far_clip_scale", 1.5);
+	s->set_property(id, "bias", 7);
+	s->set_property(id, "ambient", true);
+	s->set_property(id, "anim_strength", 0.25);
+	s->set_property(id, "sprite_camera_facing_mode", 2);
+	s->set_property(id, "anim_mode", 1);
+	s->set_property(id, "dynamic_shadows", 1);
+	CHECK_THROWS_AS(s->set_property(id, "anim_mode", 9), OfflineError);
+	CHECK_THROWS_AS(s->set_property(id, "sprite_camera_facing_mode", 3), OfflineError);
+	s->commit_edit();
+
+	auto out = temp_dir() / "g03_out.zen";
+	fs::remove(out);
+	auto r = s->save_experimental(out);
+	CHECK(r["verification"]["differences"] == 0);
+
+	auto back = WorldSession::open("g03_back", out);
+	const auto bid = back->find_vobs(std::string("CHEST"), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
+	std::map<std::string, json> values;
+	// Obiekt JSON musi żyć, dopóki iterujemy po jego tablicy (tymczasowy obiekt niszczy referencje z pętli).
+	const auto listed = back->list_properties(bid);
+	for (auto const& p : listed["properties"]) values[p["name"].get<std::string>()] = p["value"];
+	CHECK(values["far_clip_scale"] == 1.5);
+	CHECK(values["bias"] == 7);
+	CHECK(values["ambient"] == true);
+	CHECK(values["anim_strength"] == 0.25);
+	CHECK(values["sprite_camera_facing_mode"] == 2);
+	CHECK(values["anim_mode"] == 1);
+	CHECK(values["dynamic_shadows"] == 1);
+}
+
 TEST_CASE("trigger flag properties are stored in the raw ZEN bytes and survive a verified save") {
 	// ZEN zapisuje flagi wyzwalacza jako bajty flags/filterFlags; samo pole logiczne znikałoby przy zapisie.
 	auto s = WorldSession::open("t", make_fixture("trigger_flags.zen"));

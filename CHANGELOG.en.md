@@ -6,6 +6,11 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-18 — G-03: base VOb properties
+- Added to the property registry (`src/offline/class_properties.cc`) the fields common to every VOb: `far_clip_scale`, `bias`, `ambient`, `anim_strength`, `sprite_camera_facing_mode`, `anim_mode`, `dynamic_shadows`. Values outside the enum range are rejected (`invalid_params`).
+- Test `G-03: base VOb properties are stored, validated and survive a verified binsafe save`: values are written, read back from the file and saved with verification without differences.
+- Open: decal fields (`visual_decal` in ZenKit) and a check in the game.
+
 ### 2026-12-18 — G-07: lossless keeping of objects of unknown classes
 - A BIN_SAFE save carries objects of classes ZenKit does not know byte for byte from the source file (`src/offline/binsafe_raw.cc`). The unit is an object with its descendants; in the flattened `VobTree` it also includes children that ZenKit skips. References (`§`) to carried objects are rebuilt from the original, and the `childsN` counters of known parents are restored to their original values.
 - For BIN_SAFE, `allow_class_loss` is no longer needed as long as the known objects keep their structure in the session. Adding or removing an object blocks the save (`unknown_classes_would_be_lost`, reason `structure_changed`); only `allow_class_loss` saves without those objects, and the result says so (`unknown_objects.lost`). ASCII and BINARY formats, and a world without a source file, still need the consent.
