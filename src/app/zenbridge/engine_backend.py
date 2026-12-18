@@ -331,7 +331,7 @@ class EngineBackend:
         self.stop()
         raise EngineLost(f"brak odpowiedzi wtyczki na polecenie {command}: {error}")
 
-    def open_world(self, zen_path):
+    def open_world(self, zen_path, _retry=True):
         """Wczytuje plik jako świat podglądu. Plik jest przenoszony do katalogu światów kopii testowej."""
         self.start()
         folder = self.game_dir / "_work" / "Data" / "Worlds"
@@ -358,6 +358,10 @@ class EngineBackend:
             # Zostały tylko sloty, o których nie wiadomo, czy silnik ich używa po nieudanych próbach: restart gry rozstrzyga to jednoznacznie.
             self.stop()
             return self.open_world(zen_path)
+        if target is None and _retry and self.running:
+            # Gra trzyma pliki podglądu (wczytane światy): zakończenie procesu je zwalnia. Ponawiamy raz z nowym procesem.
+            self.stop()
+            return self.open_world(zen_path, _retry=False)
         if target is None:
             raise ZbError("engine_file_busy", "wszystkie pliki podglądu są zajęte przez inny proces", {"folder": str(folder)})
         name = target.name

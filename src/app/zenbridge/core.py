@@ -39,6 +39,7 @@ class Core(GeometryCommands, Perception):
         self.recoveries = 0
 
     def _reset_world(self):
+        self._npc_spawns = []   # NPC należą do wczytanego świata gry
         self._session = None          # identyfikator sesji backendu offline
         self._source = None           # plik wskazany przez agenta
         self._base = None             # kopia, z której backend odtwarza sesję
@@ -50,6 +51,8 @@ class Core(GeometryCommands, Perception):
         self._preview_error = None
         self._binding = None
         self._camera = None
+        self._npc_spawns = []   # G-11: NPC wstawione w grze (odtwarzane po pełnym wczytaniu podglądu)
+        self._npc_last = None
         self._history_tree = livesync.History()
         self._engine_dirty = False    # symulacja w silniku odeszła od wczytanej rewizji
         self._reset_geometry()
@@ -759,7 +762,7 @@ class Core(GeometryCommands, Perception):
                     reason = str(e)
             if sync is None:
                 self._full_refresh()
-                sync = {"mode": "full", "reason": reason}
+                sync = {"mode": "full", "reason": reason, "npc": self._npc_last}
             sync["seconds"] = round(time.perf_counter() - started, 2)
             return {"revision": self.revision, "sync": sync, "preview": self._preview_state()}
 
@@ -826,6 +829,20 @@ class Core(GeometryCommands, Perception):
         self._binding = Binding(self._all_objects(), vobs)
         self._preview_revision = self.revision
         self._engine_dirty = False
+        self._npc_last = self._respawn_npcs()
+
+    def _respawn_npcs(self):
+        """G-11: NPC wstawione w grze znikają z nowo wczytanego świata; wstawiamy je ponownie w kolejności spawnu."""
+        if not self._npc_spawns:
+            return None
+        restored, failed = [], []
+        for spawn in self._npc_spawns:
+            try:
+                result = self._engine(self.engine.runtime, "npc_spawn", [spawn["instance"], spawn["waypoint"]])
+                restored.append({"instance": spawn["instance"], "waypoint": spawn["waypoint"], "inserted": result.get("inserted") if isinstance(result, dict) else None})
+            except ZbError as e:
+                failed.append({"instance": spawn["instance"], "waypoint": spawn["waypoint"], "code": e.code})
+        return {"expected": len(self._npc_spawns), "restored": len(restored), "failed": failed}
 
     def _default_camera(self):
         net = self._read("waynet_export")
@@ -1094,6 +1111,8 @@ class Core(GeometryCommands, Perception):
             result = self._engine(self.engine.runtime, plugin_command, args)
             if simulates:
                 self._engine_dirty = True
+            if command == "engine_npc_spawn" and isinstance(result, dict) and result.get("inserted") == 1:
+                self._npc_spawns.append({"instance": params["instance"], "waypoint": params["waypoint"], "name": result.get("name")})
             if command == "engine_world_time" and isinstance(result, dict):
                 result = {**result, "frozen": bool(params["frozen"])}  # pole "on" wtyczki znaczy "zegar zatrzymany"; to samo mówi frozen
             return result

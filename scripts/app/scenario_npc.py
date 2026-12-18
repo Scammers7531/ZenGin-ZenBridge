@@ -39,6 +39,7 @@ def main():
     run.check("dll_swapped_in_test_copy", sa.sha256(GAME_DLL) == sa.sha256(NEW_DLL))
     world_hash = sa.sha256(sa.WORLD)
     ini_hash = sa.sha256(sa.INI)
+    shutil.copy2(sa.INI, out_dir / "Gothic.ini.before")  # dowód: stan sprzed przebiegu
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
     program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=ROOT, env=env,
                                stdout=subprocess.PIPE, text=True, encoding="utf-8")
@@ -93,6 +94,17 @@ def main():
         run.check("npc_appears_in_engine", bool(seen), f"world NPC list: {state_before.get("world_npcs")} -> {state_end.get("world_npcs")}")
         found_count = run.measurements["engine_find_for_npc"].get("count", 0)
         run.check("engine_find_sees_npc", found_count > 0, f"engine_live_find count={found_count}")
+
+        # G-11: pełne wczytanie podglądu tworzy nowy proces gry; zespawnowany NPC ma wrócić (odtworzony spawn).
+        full = zb.call("refresh_preview", full=True)
+        run.measurements["full_refresh"] = full["sync"]
+        npc = full["sync"].get("npc") or {}
+        run.check("full_refresh_reinserts_spawned_npc", npc.get("expected") == 1 and npc.get("restored") == 1 and not npc.get("failed"),
+                  json.dumps(npc))
+        time.sleep(10)
+        after_full = zb.call("engine_live_find", name=name)
+        run.measurements["engine_find_after_full_refresh"] = after_full
+        run.check("npc_survives_full_refresh", after_full.get("count", 0) > 0, f"engine_live_find count={after_full.get('count', 0)}")
         zb.call("shutdown")
         program.wait(timeout=60)
     except Exception as e:  # zapis wyniku nawet przy błędzie
@@ -104,6 +116,7 @@ def main():
         shutil.copy2(backup, GAME_DLL)
         run.check("previous_dll_restored", sa.sha256(GAME_DLL) == old_hash)
     run.check("source_world_unchanged", sa.sha256(sa.WORLD) == world_hash)
+    shutil.copy2(sa.INI, out_dir / "Gothic.ini.after")
     run.check("gothic_ini_restored", sa.sha256(sa.INI) == ini_hash)
 
     failed = [c for c in run.checks if not c["passed"]]

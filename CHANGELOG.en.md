@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-18 (part 4) — G-11 in the game after a full refresh; worlds regenerated from the game
+- **G-11:** NPCs inserted by `engine_npc_spawn` are recorded in the session and, after a full preview load (`refresh_preview full=true`), inserted again into the new game process. Confirmed in the game: 1 of 1 inserted, and the NPC is found after the refresh (scenario 13/13, `scripts/app/scenario_npc.py`). The list is cleared when the world changes.
+- **Bug found in the game:** when all four preview files (`ZB_LIVE*.ZEN`) were held by a running game process, the refresh failed with `engine_file_busy`. The backend now stops the game and retries the load once. The exact cause of the lock is not fully established; the run that caused it did not recur after the fix.
+- **Gothic.ini:** the first NPC scenario run failed `gothic_ini_restored`. On a repeat run (13/13) the file came back identical to the copy from before the run (evidence: `Gothic.ini.before` and `.after` in the result folder). The first mismatch could not be reproduced or explained.
+- **Worlds from the game instead of copies:** `scripts/ensure_worlds.py` regenerates OLDWORLD, NEWWORLD and ADDONWORLD from `game/` (extraction via `scripts/portable/extract_worlds.py`, with the path to `zenbridge-offline.exe` passed explicitly). The regenerated files are identical (SHA-256) to the copies in `sandbox/worlds/extracted-gothicvdfs`. Redundant copies in `build/dist/zenbridge-modtest/worlds` (130 MB; manifest `build/cleanup/manifest-20261218-modtest-worlds.json`) and the game copy in `DO_USUNIECIA/zenbridge-duplicates-20261218` (1222 MB; manifest `build/cleanup/manifest-20261218-dup-gamecopy-permanent.json`) were deleted permanently after verification.
+- Application tests: 199/199.
+
 ### 2026-12-18 (part 3) — portable package and GUI
 - **Portable package** (`scripts/package-portable-app.py --zip`): 98 files, 25.3 MB, archive 12.1 MB, 201 API commands in the smoke test. The SHA-256 sums in `SHA256SUMS.txt` match the archive contents; the archive holds no game data.
 - **GUI:** the selected-object panel can change the object's class (`convert_object`). If the new class lacks fields, the GUI asks for consent with the field list; a refusal leaves the class unchanged. Checked in the built-in browser.

@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-18 (cz. 4) — G-11 w grze po pełnym odświeżeniu; światy odtwarzane z gry
+- **G-11:** NPC wstawione przez `engine_npc_spawn` są zapamiętywane w sesji i po pełnym wczytaniu podglądu (`refresh_preview full=true`) wstawiane ponownie w nowym procesie gry. Potwierdzone w grze: 1 z 1 wstawiony, NPC znajduje się po odświeżeniu (scenariusz 13/13, `scripts/app/scenario_npc.py`). Lista jest czyszczona przy zmianie świata.
+- **Błąd znaleziony w grze:** gdy wszystkie cztery pliki podglądu (`ZB_LIVE*.ZEN`) były zajęte przez działający proces gry, odświeżenie kończyło się `engine_file_busy`. Teraz backend zatrzymuje grę i ponawia wczytanie raz. Przyczyny blokady nie ustalono w 100%; przebieg wywołujący blokadę nie powtórzył się po poprawce.
+- **Gothic.ini:** pierwszy przebieg scenariusza NPC zakończył się niezgodnością `gothic_ini_restored`. Przy powtórzeniu (13/13) plik wrócił identyczny z kopią sprzed przebiegu (dowody: `Gothic.ini.before` i `.after` w katalogu wyniku). Pierwszej niezgodności nie udało się odtworzyć ani wyjaśnić.
+- **Światy z gry zamiast kopii:** `scripts/ensure_worlds.py` odtwarza OLDWORLD, NEWWORLD i ADDONWORLD z `game/` (wypakowanie przez `scripts/portable/extract_worlds.py`, z jawnie podaną ścieżką do `zenbridge-offline.exe`). Odtworzone pliki są identyczne (SHA-256) z kopiami w `sandbox/worlds/extracted-gothicvdfs`. Usunięto zbędne kopie w `build/dist/zenbridge-modtest/worlds` (130 MB; manifest `build/cleanup/manifest-20261218-modtest-worlds.json`) oraz kopię gry w `DO_USUNIECIA/zenbridge-duplicates-20261218` (1222 MB; manifest `build/cleanup/manifest-20261218-dup-gamecopy-permanent.json`).
+- Testy aplikacji: 199/199.
+
 ### 2026-12-18 (cz. 3) — pakiet przenośny i GUI
 - **Pakiet przenośny** (`scripts/package-portable-app.py --zip`): 98 plików, 25,3 MB, archiwum 12,1 MB, 201 poleceń API w teście dymnym. Sumy SHA-256 z `SHA256SUMS.txt` zgadzają się z zawartością archiwum; w archiwum nie ma zasobów gry.
 - **GUI:** w panelu zaznaczonego obiektu można zmienić klasę (`convert_object`). Gdy nowa klasa nie ma pól, GUI pyta o zgodę z listą pól; odmowa zostawia klasę bez zmian. Sprawdzone w przeglądarce wbudowanej.
