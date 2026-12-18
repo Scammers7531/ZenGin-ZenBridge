@@ -313,6 +313,25 @@ class CoreTestCase(unittest.TestCase):
         return caught.exception
 
 
+class PlacementAfterEdit(CoreTestCase):
+    def test_evaluate_placement_syncs_a_stale_preview_before_judging(self):
+        self.core.refresh_preview()
+        before = self.core.evaluate_placement("BOX.3DS", [10, 300, 10])
+        self.assertIn("object_overlap", [i["code"] for i in before["issues"]])
+        self.core.move_object("vob:1", [200, 0, 0], relative=True)
+        self.assertEqual(self.core.status()["preview"]["state"], "stale")
+        after = self.core.evaluate_placement("BOX.3DS", [10, 300, 10])
+        self.assertEqual(after["collisions"], [], "ocena po edycji nie może opierać się na starym podglądzie")
+        self.assertNotIn("object_overlap", [i["code"] for i in after["issues"]])
+        self.assertIsNotNone(after["preview_sync"])
+        self.assertTrue(after["current"])
+
+    def test_evaluate_placement_reports_no_sync_when_preview_is_current(self):
+        self.core.refresh_preview()
+        report = self.core.evaluate_placement("BOX.3DS", [10, 300, 10])
+        self.assertIsNone(report["preview_sync"])
+
+
 class Revisions(CoreTestCase):
     def test_preview_follows_revision_through_edit_undo_and_redo(self):
         self.assertEqual(self.core.status()["preview"]["state"], "none")

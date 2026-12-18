@@ -342,6 +342,10 @@ class Perception:
         """Ocena, czy model zmieści się w danym miejscu: podłoże, bryła, kolizje z obiektami, odstępy od geometrii."""
         with self._lock:
             self._require_preview()
+            synced = None
+            if self._preview_state()["state"] == "stale":
+                # Podgląd w silniku pokazuje starszą rewizję: bez synchronizacji ocena dotyczyłaby dawnych pozycji (N13).
+                synced = self.refresh_preview()["sync"]
             lo, hi = self._model_bounds(visual)
             x, y, z = (float(v) for v in position)
             matrix = spatial.yaw_matrix(yaw)
@@ -427,4 +431,4 @@ class Perception:
                     "world_bounds": {"min": [round(v, 2) for v in wlo], "max": [round(v, 2) for v in whi]},
                     "ground": ground, "support_heights": support, "clearance": clearance, "headroom": headroom,
                     "collisions": collisions[:30], "objects_not_checked": unchecked, "issues": issues,
-                    "current": self._preview_state()["current"]}
+                    "current": self._preview_state()["current"], "preview_sync": synced}
