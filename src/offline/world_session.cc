@@ -2579,6 +2579,58 @@ json WorldSession::add_object(const std::string& type,
 	return result;
 }
 
+json WorldSession::convert_object(const std::string& id, const std::string& new_type, bool allow_loss) {
+	require_edit("convert_object");
+	auto old_obj = shared_object(id);
+	const auto vtype = vob_type_from_name(new_type);
+	if (!vtype) throw OfflineError("invalid_params", "nieznany typ VOb", {{"type", new_type}});
+	if (!vob_type_is_creatable(*vtype)) {
+		throw OfflineError("unsupported_type", "tego typu nie można jeszcze utworzyć w interfejsie",
+		                   {{"type", new_type}, {"creatable", creatable_types()}});
+	}
+	const auto from_type = vob_type_of(*old_obj);
+	if (from_type == *vtype) throw OfflineError("invalid_params", "obiekt ma już ten typ", {{"type", new_type}});
+	if (from_type == zenkit::VirtualObjectType::oCNpc || *vtype == zenkit::VirtualObjectType::oCNpc) {
+		throw OfflineError("unsupported_type", "konwersja z NPC lub do NPC nie jest obsługiwana (pola NPC są osobne)", {{"type", new_type}});
+	}
+	auto fresh = create_vob(*vtype);
+	if (!fresh) throw OfflineError("unsupported_type", "nie udało się utworzyć obiektu nowej klasy", {{"type", new_type}});
+	const auto lost = lost_class_properties(*old_obj, *fresh);
+	if (!lost.empty() && !allow_loss) {
+		throw OfflineError("conversion_would_lose_fields",
+		                   "konwersja zgubiłaby pola, których nowa klasa nie ma (set allow_loss=true, aby je świadomie odrzucić)",
+		                   {{"fields", lost}, {"from", std::string(vob_type_name(from_type))}, {"to", new_type}});
+	}
+	json before = vob_json(*old_obj, true);
+	const std::string from_name(vob_type_name(from_type));
+
+	copy_vob_base(*old_obj, *fresh);
+	fresh->type = *vtype;
+	id_of_[fresh.get()] = id;  // identyfikator sesji przechodzi na nowy obiekt
+	retained_.push_back(fresh);
+	const auto slot = detach(old_obj);
+	fresh->children = std::move(old_obj->children);
+	old_obj->children.clear();
+	attach(fresh, slot);
+	// Cofnięcie oddaje dzieci staremu obiektowi, ponowienie przenosi je z powrotem; mapy rodziców przelicza attach/detach.
+	push_op(
+	    [this, old_obj, fresh, slot]() {
+		    detach(fresh);
+		    old_obj->children = std::move(fresh->children);
+		    fresh->children.clear();
+		    attach(old_obj, slot);
+	    },
+	    [this, old_obj, fresh, slot]() {
+		    detach(old_obj);
+		    fresh->children = std::move(old_obj->children);
+		    old_obj->children.clear();
+		    attach(fresh, slot);
+	    });
+	json after = vob_json(*fresh, true);
+	record({"convert_object", id, "", before, after});
+	return json {{"id", id}, {"from", from_name}, {"to", new_type}, {"lost_fields", lost}};
+}
+
 json WorldSession::remove_object(const std::string& id, bool recursive) {
 	require_edit("remove_object");
 	auto obj = shared_object(id);

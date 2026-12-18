@@ -6,6 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-18 — G-17 konwersja klasy w backendzie; G-10 przyczyna w API silnika
+- **G-17 `convert_object` (backend):** zmienia klasę VOba, zachowując identyfikator, pozycję i poddrzewo (dzieci są przenoszone do nowego obiektu). Pola wspólne kopiuje `copy_vob_base` (`src/offline/vob_types.cc`). Pola, których nowa klasa nie ma, wymagają `allow_loss` (błąd `conversion_would_lose_fields` z listą pól). Cofnięcie i ponowienie działają w sesji edycji (test `G-17: convert_object ...`). Program jeszcze nie wystawia tej operacji (`OFFLINE_EXCLUDED` z uzasadnieniem).
+- **Ograniczenie przy cofaniu:** `commit_edit` czyści stos cofania, więc konwersja jest cofalna tylko w tej samej sesji edycji. To zachowanie jest istniejącym modelem sesji, nie zmianą G-17.
+- **G-10 (przyczyna, bez zmiany wyniku):** `scripts/app/scenario_geometry.py --only house` nadal 33/35. Silnik ma w `zCWorld::GenerateStaticWorldLighting` tylko tryby VERTLIGHT (`reference/apis/.../zWorld.h`). Oświetlenie wierzchołków przelicza cały świat, a pudło ogranicza tylko mapy świateł. Dlatego pokój poza pudłem się zmienia. Nie obniżono kryterium; dalszy krok to ograniczenie wierzchołków poza pudłem albo przelicznik własny.
+- Testy offline: 158/158 (48 025 asercji). Testy aplikacji: 195 OK.
+
 ### 2026-12-18 — G-07 w grze: przyczyna znaleziona i naprawiona, Gothic.ini po zakończeniu gry
 - **Przyczyna (udowodniona w silniku):** zapis z jednostkami nieznanej klasy (`splice_units`) zapisywał nazwę licznika `childs0` dwa razy (korzeń VobTree i pierwszy węzeł), więc wszystkie kolejne nazwy liczników były przesunięte o jeden. Silnik wczytywał wtedy tylko część świata (15 892 z 22 237 obiektów). Ten sam świat bez jednostek wczytuje się w całości (22 238). Naprawiono w `src/offline/binsafe_raw.cc`; weryfikacja zapisu sprawdza teraz, że nazwy liczników są kolejne.
 - **Gothic.ini:** zatrzymanie gry zabijało tylko proces główny, a procesy potomne mogły przepisać plik po przywróceniu. `stop()` kończy teraz całe zadanie (`ActiveProcesses = 0`), dopiero potem przywraca `Gothic.ini` i sprawdza zgodność z kopią (`src/app/zenbridge/engine_backend.py`). Sprawdzone: `processes_left = 0`, plik wrócił co do bajtu, kopia zapasowa usunięta.

@@ -764,6 +764,14 @@ const std::vector<const ClassProperty*>& applicable_for(const VirtualObject& obj
 }
 } // namespace
 
+std::vector<std::string> lost_class_properties(const VirtualObject& from, const VirtualObject& to) {
+	std::vector<std::string> out;
+	for (auto const& p : registry()) {
+		if (p.applies(from) && !p.applies(to)) out.push_back(p.name);
+	}
+	return out;
+}
+
 std::vector<const ClassProperty*> class_properties_for(const VirtualObject& obj) {
 	return applicable_for(obj);
 }

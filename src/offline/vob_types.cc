@@ -130,6 +130,32 @@ std::shared_ptr<zenkit::VirtualObject> create_vob(VirtualObjectType type) {
 	return obj;
 }
 
+void copy_vob_base(const zenkit::VirtualObject& from, zenkit::VirtualObject& to) {
+	to.id = from.id;
+	to.bbox = from.bbox;
+	to.position = from.position;
+	to.rotation = from.rotation;
+	to.show_visual = from.show_visual;
+	to.sprite_camera_facing_mode = from.sprite_camera_facing_mode;
+	to.cd_static = from.cd_static;
+	to.cd_dynamic = from.cd_dynamic;
+	to.vob_static = from.vob_static;
+	to.dynamic_shadows = from.dynamic_shadows;
+	to.anim_mode = from.anim_mode;
+	to.bias = from.bias;
+	to.ambient = from.ambient;
+	to.anim_strength = from.anim_strength;
+	to.far_clip_scale = from.far_clip_scale;
+	to.preset_name = from.preset_name;
+	to.vob_name = from.vob_name;
+	to.visual = from.visual;
+	to.ai = from.ai;
+	to.event_manager = from.event_manager;
+	to.sleep_mode = from.sleep_mode;
+	to.next_on_timer = from.next_on_timer;
+	to.rigid_body = from.rigid_body;
+}
+
 std::shared_ptr<zenkit::VirtualObject> clone_vob_shallow(const zenkit::VirtualObject& src) {
 	switch (vob_type_of(src)) {
 #define ZB_CLONE(e, cls) \

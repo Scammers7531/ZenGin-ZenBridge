@@ -30,6 +30,9 @@ struct ClassProperty {
 /// Właściwości dostępne dla klasy dynamicznej obiektu (wraz z klasami bazowymi).
 [[nodiscard]] std::vector<const ClassProperty*> class_properties_for(const zenkit::VirtualObject& obj);
 
+/// Nazwy właściwości, które obiekt `from` ma, a obiekt `to` (inna klasa) nie ma (G-17: konwersja klasy).
+[[nodiscard]] std::vector<std::string> lost_class_properties(const zenkit::VirtualObject& from, const zenkit::VirtualObject& to);
+
 [[nodiscard]] const ClassProperty* find_class_property(const zenkit::VirtualObject& obj, std::string_view name);
 
 /// Niepusty opis, gdy wartość właściwości NIE zostanie zapisana do pliku ZEN w bieżącym stanie obiektu

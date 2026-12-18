@@ -1011,6 +1011,15 @@ Usuwa krawędź WayNet między dwoma waypointami.
 - `a`* (string): Nazwa pierwszego punktu
 - `b`* (string): Nazwa drugiego punktu
 
+## `convert_object` [E]
+
+Zmienia klasę VOba (identyfikator, pozycja i poddrzewo zostają). Pola, których nowa klasa nie ma, wymagają allow_loss=true.
+
+- `session`* (string): Identyfikator sesji
+- `id`* (string): Identyfikator obiektu
+- `type`* (string): Nowa nazwa typu VOb
+- `allow_loss` (boolean): Zgoda na odrzucenie pól, których nowa klasa nie ma (domyślnie false)
+
 ## `remove_object` [E]
 
 Usuwa obiekt (i jego poddrzewo, gdy recursive=true).

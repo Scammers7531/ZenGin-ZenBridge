@@ -73,7 +73,7 @@ What separates this from 1.0 is mainly preserving unknown classes and fields (3,
 | G-13 save formats | `save_world(format)`; no save without mesh |
 | G-09 asset checks (part) | `check_world_textures` (material textures) [test] and sounds/items in `check_spacer_rules` after `script_load_dir` [test]; no `world_asset_manifest` |
 | G-16 engine light presets | `light_presets_import_engine`/`light_presets_export_engine` [test]; the original file (11 presets) is read |
-| G-17 convenience | `add_object(at)`, automatic waypoint names and connecting [test]; `bulk_reparent`, `bulk_rename` (pattern `{n:0W}`, atomic) [test]; class conversion (`convert_object`) not done |
+| G-17 convenience | `add_object(at)`, automatic waypoint names and connecting [test]; `bulk_reparent`, `bulk_rename` (pattern `{n:0W}`, atomic) [test]; class conversion (`convert_object`) [test]: id, position and children stay, fields the new class lacks need consent (`conversion_would_lose_fields`), undo and redo within an edit session (`G-17 convert_object`); the app does not expose it yet |
 | G-19 container contents | `container_set_items` [test] |
 | G-03 class fields (part) | `behavior`, `mode`, `volume_type`, `targets` [test] |
 | G-03 base VOb properties | `far_clip_scale`, `bias`, `ambient`, `anim_strength`, `sprite_camera_facing_mode`, `anim_mode`, `dynamic_shadows`: stored, range-validated and saved with verification [test]; `sound_material` does not exist in ZenKit; decal fields (`visual_decal`) still open |
@@ -90,4 +90,4 @@ What separates this from 1.0 is mainly preserving unknown classes and fields (3,
 
 **G-11 NPC spawn — closed in the game:** `engine_npc_spawn` adds the NPC to the world NPC list (1 → 2), an unknown waypoint creates no NPC, and `engine_live_find` finds the spawned NPC by name [game] (11/11 checks, `scripts/app/scenario_npc.py`). `engine_find` reads the snapshot from `refresh_preview` and does not see NPCs spawned after it.
 
-**Still open:** G-10 lighting of a region (the box reaches the engine, but a room outside the box changed in the game: `scripts/app/scenario_geometry.py --only house`, 2 checks failing), G-11 a full preview refresh does not keep NPCs spawned in the game, G-14 view range and rain intensity, G-15 confirmation of the material group in the game, G-18 GUI of the PFX preview, and G-17 (class conversion).
+**Still open:** G-10 lighting of a region (the box reaches the engine, but a room outside the box changed in the game: `scripts/app/scenario_geometry.py --only house`, 2 checks failing; cause in the engine API: `zCWorld::GenerateStaticWorldLighting` has only the VERTLIGHT modes, vertex lighting recomputes the whole world and the box limits only the lightmaps), G-11 a full preview refresh does not keep NPCs spawned in the game, G-14 view range and rain intensity, G-15 confirmation of the material group in the game, G-18 GUI of the PFX preview, and G-17 exposing class conversion in the app (done in the backend).

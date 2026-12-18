@@ -286,6 +286,9 @@ public:
 	                          const std::optional<std::string>& visual,
 	                          const std::optional<std::string>& parent_id,
 	                          const nlohmann::json& properties = nlohmann::json::object());
+	/// Zmienia klasę VOba: identyfikator, pozycja, pola wspólne i poddrzewo zostają. Pola, których nowa klasa nie ma,
+	/// wymagają allow_loss (błąd conversion_would_lose_fields z listą pól). Cofnięcie i ponowienie działają.
+	nlohmann::json convert_object(const std::string& id, const std::string& new_type, bool allow_loss);
 
 	// --- WayNet (punkty identyfikowane unikalną nazwą) ---
 	nlohmann::json add_waypoint(const std::string& name, const std::array<float, 3>& position,

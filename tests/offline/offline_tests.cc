@@ -2647,6 +2647,54 @@ TEST_CASE("G-07: removing the parent of an unknown object is refused without cla
 	CHECK(fs::exists(out));
 }
 
+TEST_CASE("G-17: convert_object keeps id, position and children; undo and redo restore the class") {
+	auto src = make_fixture("g17c_src.zen");
+	auto s = WorldSession::open("g17c", src);
+	const std::string group = s->find_vobs(std::string("GROUP"), std::nullopt, std::nullopt, 5)["objects"][0]["id"].get<std::string>();
+	const std::string lamp = s->find_vobs(std::string("LAMP"), std::nullopt, std::nullopt, 5)["objects"][0]["id"].get<std::string>();
+	const auto before = s->get_object(group);
+	CHECK(before["type"] == "zCVob");
+
+	// Cofnięcie i ponowienie działają w sesji edycji; commit_edit czyści stos cofania (jak w pozostałych operacjach).
+	s->begin_edit();
+	auto r = s->convert_object(group, "zCVobLight", false);
+	CHECK(r["from"] == "zCVob");
+	CHECK(r["to"] == "zCVobLight");
+	const auto after = s->get_object(group);
+	CHECK(after["type"] == "zCVobLight");
+	CHECK(after["id"] == group);
+	CHECK(after["position"] == before["position"]);
+	CHECK(s->get_object(lamp)["parent_id"] == group);
+
+	s->undo(1);
+	CHECK(s->get_object(group)["type"] == "zCVob");
+	CHECK(s->get_object(group)["position"] == before["position"]);
+	CHECK(s->get_object(lamp)["parent_id"] == group);
+
+	s->redo(1);
+	CHECK(s->get_object(group)["type"] == "zCVobLight");
+	CHECK(s->get_object(lamp)["parent_id"] == group);
+	s->commit_edit();
+
+	// Pola światła nie istnieją w zwykłym VObie: konwersja bez zgody jest odrzucana, z zgodą przechodzi.
+	s->begin_edit();
+	const std::string light = s->add_object("zCVobLight", "CONV_LIGHT", {1.0f, 2.0f, 3.0f}, std::nullopt, std::nullopt, std::nullopt,
+	                                        json {{"range", 500}})["id"].get<std::string>();
+	s->commit_edit();
+	s->begin_edit();
+	try {
+		s->convert_object(light, "zCVob", false);
+		FAIL("losing light fields should have been refused");
+	} catch (OfflineError const& e) {
+		CHECK(e.code() == "conversion_would_lose_fields");
+		CHECK(e.details()["fields"].size() >= 1);
+	}
+	auto lossy = s->convert_object(light, "zCVob", true);
+	CHECK(lossy["lost_fields"].size() >= 1);
+	s->commit_edit();
+	CHECK(s->get_object(light)["type"] == "zCVob");
+}
+
 TEST_CASE("G-03: decal fields exist only for a decal visual, are validated and survive a verified save") {
 	zenkit::World world;
 	auto decal_vob = make_vob("DECAL_TEST", 1, 2, 3);

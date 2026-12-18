@@ -1348,6 +1348,13 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).disconnect_waypoints(p.str("a"), p.str("b"));
 	    });
 
+	add("convert_object", "Zmienia klasę VOba (identyfikator, pozycja i poddrzewo zostają). Pola, których nowa klasa nie ma, wymagają allow_loss=true.",
+	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"), req("type", S, "Nowa nazwa typu VOb"),
+	     opt("allow_loss", B, "Zgoda na odrzucenie pól, których nowa klasa nie ma (domyślnie false)")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).convert_object(p.str("id"), p.str("type"), p.boolean("allow_loss", false));
+	    });
+
 	add("remove_object", "Usuwa obiekt (i jego poddrzewo, gdy recursive=true).",
 	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"),
 	     opt("recursive", B, "Usuń także obiekty podrzędne")},

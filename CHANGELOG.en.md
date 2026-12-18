@@ -6,6 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-18 — G-17 class conversion in the backend; G-10 cause in the engine API
+- **G-17 `convert_object` (backend):** changes a VOb's class, keeping its id, position and subtree (the children move to the new object). Common fields are copied by `copy_vob_base` (`src/offline/vob_types.cc`). Fields the new class lacks need `allow_loss` (error `conversion_would_lose_fields` with the field list). Undo and redo work inside the edit session (test `G-17: convert_object ...`). The program does not expose it yet (`OFFLINE_EXCLUDED` with the reason).
+- **Limit on undo:** `commit_edit` clears the undo stack, so a conversion can be undone only within the same edit session. This is the existing session model, not a change made by G-17.
+- **G-10 (cause, result unchanged):** `scripts/app/scenario_geometry.py --only house` is still 33/35. The engine's `zCWorld::GenerateStaticWorldLighting` has only the VERTLIGHT modes (`reference/apis/.../zWorld.h`). Vertex lighting recomputes the whole world, and the box limits only the lightmaps, so the room outside the box changes. The criterion is not lowered; the next step is to limit the vertex lighting outside the box, or a custom pass.
+- Offline tests: 158/158 (48,025 assertions). App tests: 195 OK.
+
 ### 2026-12-18 — G-07 in the game: cause found and fixed, Gothic.ini after the game ends
 - **Cause (proven in the engine):** the save with units of an unknown class (`splice_units`) wrote the counter name `childs0` twice (the VobTree root and the first node), so every later counter name was shifted by one. The engine then loaded only part of the world (15,892 of 22,237 objects). The same world without the units loads completely (22,238). Fixed in `src/offline/binsafe_raw.cc`; the save verification now checks that counter names are sequential.
 - **Gothic.ini:** stopping the game killed only the main process, and child processes could rewrite the file after it was restored. `stop()` now ends the whole job (`ActiveProcesses = 0`), and only then restores `Gothic.ini` and checks it against the backup (`src/app/zenbridge/engine_backend.py`). Verified: `processes_left = 0`, the file came back byte for byte, the backup was removed.

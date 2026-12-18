@@ -30,4 +30,7 @@ namespace zenbridge::offline {
 /// Płytka kopia obiektu z zachowaniem klasy ZenKit (dzieci i wizualizacja nie są kopiowane głęboko).
 [[nodiscard]] std::shared_ptr<zenkit::VirtualObject> clone_vob_shallow(const zenkit::VirtualObject& src);
 
+/// Kopiuje wspólne pola VOba (bez typu i dzieci) z `from` do `to`; używane przy zmianie klasy (G-17).
+void copy_vob_base(const zenkit::VirtualObject& from, zenkit::VirtualObject& to);
+
 } // namespace zenbridge::offline

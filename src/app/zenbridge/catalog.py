@@ -83,6 +83,7 @@ OFFLINE_EXCLUDED = {
     "move_object": "polecenie ZenBridge move_object",
     "rotate_object": "polecenie ZenBridge rotate_object",
     "remove_object": "polecenie ZenBridge delete_object",
+    "convert_object": "zmiana klasy VOba jest w backendzie (G-17) i ma cofanie; program jeszcze jej nie wystawia",
     "set_property": "polecenie ZenBridge set_property",
     "list_waypoints": "polecenie ZenBridge list_waypoints",
     "add_waypoint": "polecenie ZenBridge add_waypoint",
