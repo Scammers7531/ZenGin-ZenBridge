@@ -6,6 +6,15 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-18 — G-07 in the game: cause found and fixed, Gothic.ini after the game ends
+- **Cause (proven in the engine):** the save with units of an unknown class (`splice_units`) wrote the counter name `childs0` twice (the VobTree root and the first node), so every later counter name was shifted by one. The engine then loaded only part of the world (15,892 of 22,237 objects). The same world without the units loads completely (22,238). Fixed in `src/offline/binsafe_raw.cc`; the save verification now checks that counter names are sequential.
+- **Gothic.ini:** stopping the game killed only the main process, and child processes could rewrite the file after it was restored. `stop()` now ends the whole job (`ActiveProcesses = 0`), and only then restores `Gothic.ini` and checks it against the backup (`src/app/zenbridge/engine_backend.py`). Verified: `processes_left = 0`, the file came back byte for byte, the backup was removed.
+- **G-07 in the game after a structural change:** `scripts/app/scenario_g07_engine.py --structure`: 17/17. The engine sees the added object (1), the removed leaf lowers the count by one (177 → 176), and the counts match the offline backend.
+- **Tools:** `scripts/offline/binsafe_tree_inspect.py` (BIN_SAFE tree and counter names), `scripts/app/engine_load_check.py` (engine load with SHA-256 checks and the `Gothic.ini` check).
+- **Cleanup (AGENTS.md items 14–15):** 13 reproducible diagnostic files and G-07 test saves (735 MB) were moved to `DO_USUNIECIA` with the manifest `build/cleanup/manifest-20261218-g07-diag.json` (local, outside git), then deleted after checking.
+- **Open:** the game copy in `build/dist/zenbridge-rc1/game-copy` (`Data/*.vdf` files) must not go into the 1.0 package (AGENTS.md item 3). Removing it needs the owner's decision, because it is an installation copy.
+- Offline tests: 157/157 (47,624 assertions).
+
 ### 2026-12-18 — G-07 in the game: id order fix, structure-change scenario (partial)
 - Session: ids of known VObs in file order are now computed after the `.zbids.json` table is applied, not before (`src/offline/world_session.cc`). Without this the app path (`refresh_preview`) refused a world with unknown classes as `unknown_classes_would_be_lost`. After the fix `scripts/app/scenario_g07_engine.py` passes loading the source and the saved copy.
 - Scenario: option `--structure` adds a known VOb and removes a named leaf before saving. The offline save passes (`structure: spliced`, 0 differences), but in the engine the added object is not visible (`engine_find` = 0) and `ITPL_BLUEPLANT` count in the copy is 176 instead of the expected 169. Cause unknown; G-07 in the game after a structure change is **still open**.

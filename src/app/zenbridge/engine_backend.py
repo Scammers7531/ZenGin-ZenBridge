@@ -62,6 +62,44 @@ def _kill_on_close_job(process):
     return job
 
 
+def _job_terminate_and_wait(job, timeout=30.0):
+    """Windows: kończy wszystkie procesy zadania gry (także potomne) i czeka, aż zadanie jest puste.
+
+    Zwraca liczbę procesów, które nadal działają po upływie czasu. Bez tego potomek gry mógł przepisać Gothic.ini
+    już po jego przywróceniu.
+    """
+    if os.name != "nt" or not job:
+        return 0
+    import ctypes.wintypes as wt
+
+    class Accounting(ctypes.Structure):
+        _fields_ = [("TotalUserTime", ctypes.c_int64), ("TotalKernelTime", ctypes.c_int64),
+                    ("ThisPeriodTotalUserTime", ctypes.c_int64), ("ThisPeriodTotalKernelTime", ctypes.c_int64),
+                    ("TotalPageFaultCount", wt.DWORD), ("TotalProcesses", wt.DWORD),
+                    ("ActiveProcesses", wt.DWORD), ("TotalTerminatedProcesses", wt.DWORD)]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.TerminateJobObject.argtypes = [wt.HANDLE, wt.UINT]
+    k32.QueryInformationJobObject.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD, ctypes.c_void_p]
+    k32.TerminateJobObject(job, 1)
+    deadline = time.time() + timeout
+    while True:
+        acc = Accounting()
+        ok = k32.QueryInformationJobObject(job, 1, ctypes.byref(acc), ctypes.sizeof(acc), None)  # JobObjectBasicAccountingInformation
+        active = acc.ActiveProcesses if ok else 0
+        if active == 0 or time.time() > deadline:
+            return active
+        time.sleep(0.2)
+
+
+def _close_job(job):
+    if os.name == "nt" and job:
+        import ctypes.wintypes as wt
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CloseHandle.argtypes = [wt.HANDLE]
+        k32.CloseHandle(job)
+
+
 def _close_modal_dialogs(pid):
     """Zamyka okna dialogowe (#32770) procesu gry; bez tego okno błędu silnika zatrzymuje automatyzację."""
     if os.name != "nt":
@@ -143,8 +181,21 @@ class EngineBackend:
 
     def _restore_ini(self):
         ini, backup = self._ini_paths()
-        if backup.is_file():
-            os.replace(backup, ini)
+        if not backup.is_file():
+            return
+        expected = backup.read_bytes()
+        deadline = time.time() + 15
+        while True:
+            try:
+                os.replace(backup, ini)
+                break
+            except PermissionError:
+                if time.time() > deadline:
+                    raise ZbError("engine_config", "nie udało się przywrócić Gothic.ini kopii testowej (plik zablokowany)",
+                                  {"path": str(ini)})
+                time.sleep(0.25)
+        if ini.read_bytes() != expected:
+            raise ZbError("engine_config", "Gothic.ini kopii testowej po przywróceniu nie zgadza się z kopią", {"path": str(ini)})
 
     def _apply_resolution(self):
         self._restore_ini()  # pozostałość po przerwanym przebiegu
@@ -221,6 +272,7 @@ class EngineBackend:
 
     def stop(self):
         process, self._process = self._process, None
+        job, self._job = self._job, None
         if self._stop_watcher is not None:
             self._stop_watcher.set()
             self._stop_watcher = None
@@ -228,6 +280,10 @@ class EngineBackend:
             if process.poll() is None:
                 process.kill()
             process.wait(timeout=15)
+        # Gothic.ini wraca dopiero po zakończeniu całego zadania gry (także procesów potomnych).
+        self.last_stop = {"processes_left": _job_terminate_and_wait(job)}
+        _close_job(job)
+        if process is not None:
             self._restore_ini()
             for name in ("zenbridge-command.txt", "zenbridge-response.json", "zenbridge-patch.tsv",
                          "zenbridge-patch-result.tsv", "zenbridge-scan.tsv"):

@@ -989,15 +989,9 @@ json splice_units(const Doc& a, const Doc& b, const std::set<std::string>& unkno
 				value += static_cast<std::uint32_t>(dopisane);
 				++childs_patched;
 			}
-			if (i == fb.root_counter) {
-				// Korzeń VobTree ma zawsze nazwę childs0 i nie zajmuje numeru w liczeniu obiektów.
-				res.push_back(static_cast<char>(kTypeHash));
-				put32(res, key_for(b.keys[it.key]));
-				res.push_back(static_cast<char>(kTypeInt));
-				put32(res, value);
-			} else {
-				put_counter(res, value);
-			}
+			// Każdy licznik, także korzenia VobTree (childs0), dostaje kolejny numer z `ord`. Bez tego korzeń i pierwszy
+			// węzeł dostawały tę samą nazwę childs0, a silnik gubił poddrzewa (nazwy liczników muszą być kolejne).
+			put_counter(res, value);
 		} else {
 			res.append(b.bytes, it.start, it.next - it.start);
 		}
@@ -1023,6 +1017,17 @@ json splice_units(const Doc& a, const Doc& b, const std::set<std::string>& unkno
 	try {
 		Doc r = parse_doc(res);
 		if (r.count != final_count) not_preserved("verification_failed", "liczba obiektów po złożeniu nie zgadza się", {{"expected", final_count}, {"actual", r.count}});
+		// Nazwy liczników childsN muszą być kolejne od childs0 (silnik szuka ich po numerze; duplikat gubi poddrzewa).
+		{
+			std::size_t next_counter = 0;
+			for (const auto& it : r.items) {
+				if (it.kind != Item::Kind::Entry || r.keys[it.key].compare(0, 6, "childs") != 0) continue;
+				const auto want = "childs" + std::to_string(next_counter++);
+				if (r.keys[it.key] != want) {
+					not_preserved("verification_failed", "nazwy liczników nie są kolejne", {{"expected", want}, {"actual", r.keys[it.key]}});
+				}
+			}
+		}
 		const VobForest fr = walk_forest(r, unknown);
 		std::vector<std::size_t> r_known, r_units;
 		for (std::size_t i = 0; i < fr.nodes.size(); ++i) {

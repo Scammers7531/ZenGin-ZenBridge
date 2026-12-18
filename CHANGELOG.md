@@ -6,6 +6,15 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-18 — G-07 w grze: przyczyna znaleziona i naprawiona, Gothic.ini po zakończeniu gry
+- **Przyczyna (udowodniona w silniku):** zapis z jednostkami nieznanej klasy (`splice_units`) zapisywał nazwę licznika `childs0` dwa razy (korzeń VobTree i pierwszy węzeł), więc wszystkie kolejne nazwy liczników były przesunięte o jeden. Silnik wczytywał wtedy tylko część świata (15 892 z 22 237 obiektów). Ten sam świat bez jednostek wczytuje się w całości (22 238). Naprawiono w `src/offline/binsafe_raw.cc`; weryfikacja zapisu sprawdza teraz, że nazwy liczników są kolejne.
+- **Gothic.ini:** zatrzymanie gry zabijało tylko proces główny, a procesy potomne mogły przepisać plik po przywróceniu. `stop()` kończy teraz całe zadanie (`ActiveProcesses = 0`), dopiero potem przywraca `Gothic.ini` i sprawdza zgodność z kopią (`src/app/zenbridge/engine_backend.py`). Sprawdzone: `processes_left = 0`, plik wrócił co do bajtu, kopia zapasowa usunięta.
+- **G-07 w grze po zmianie struktury:** `scripts/app/scenario_g07_engine.py --structure`: 17/17. Silnik widzi dodany obiekt (1), usunięty liść zmniejsza liczbę o jeden (177 → 176), liczby zgadzają się z backendem offline.
+- **Narzędzia:** `scripts/offline/binsafe_tree_inspect.py` (drzewo i nazwy liczników BIN_SAFE), `scripts/app/engine_load_check.py` (wczytanie w silniku z sumami SHA-256 i kontrolą `Gothic.ini`).
+- **Sprzątanie (AGENTS.md pkt 14–15):** usunięto 13 odtwarzalnych plików diagnostycznych i zapisów testowych G-07 (735 MB), przez `DO_USUNIECIA` z manifestem `build/cleanup/manifest-20261218-g07-diag.json` (lokalny, poza git).
+- **Otwarte:** kopia gry w `build/dist/zenbridge-rc1/game-copy` (pliki `Data/*.vdf`) nie może wejść do paczki 1.0 (AGENTS.md pkt 3). Usunięcie wymaga decyzji właściciela, bo to kopia instalacji.
+- Testy offline: 157/157 (47 624 asercji).
+
 ### 2026-12-18 — G-07 w grze: poprawka kolejności identyfikatorów, scenariusz ze zmianą struktury (częściowo)
 - Sesja: identyfikatory znanych VOb-ów w kolejności pliku liczone są po zastosowaniu tabeli `.zbids.json`, a nie przed nią (`src/offline/world_session.cc`). Bez tego ścieżka aplikacji (`refresh_preview`) odrzucała świat z nieznanymi klasami jako `unknown_classes_would_be_lost`. Po poprawce scenariusz `scripts/app/scenario_g07_engine.py` przechodzi wczytanie źródła i kopii zapisanej.
 - Scenariusz: opcja `--structure` dodaje znany VOb i usuwa nazwany liść przed zapisem. Zapis offline przechodzi (`structure: spliced`, różnice 0), ale w silniku dodany obiekt nie jest widoczny (`engine_find` = 0), a liczba `ITPL_BLUEPLANT` w kopii wynosi 176 zamiast oczekiwanych 169. Przyczyna nieznana; G-07 w grze po zmianie struktury jest **nadal otwarte**.
