@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-18 (cz. 5) — G-10 w grze: rozszerzone pudło świateł; mapy poza pudłem nadal niezachowane
+- **Naprawiono:** wnętrze pudła po regionie zgadza się z pełnym przeliczeniem (2,0 przy 18,1 przed regionem, próg 4,0). Przyczyną była lista świateł: silnik bierze tylko światła, których zasięg mieści się w pudle, więc pudło świateł jest teraz rozszerzone o zasięg każdego światła dotykającego regionu (`compile_light_region` przyjmuje 12 liczb, a nie 6).
+- **Wierzchołki poza pudłem:** po przywróceniu zmian jest 0 (wcześniej silnik zmieniał 62 wierzchołki poza pudłem).
+- **Nierozwiązane:** silnik podmienia mapy świateł wielokątów poza pudłem na nowe obiekty o innym rozmiarze bufora (64 zamiast 256 bajtów, także przy `mid`). Dane tych map nie dają się przywrócić bez oryginalnego obiektu, a trzymanie referencji do oryginału zmienia wynik we wnętrzu pudła (sprawdzone dwukrotnie). Pokój poza pudłem różni się po regionie o 2,07 (pełne przeliczenie 0,44). Scenariusz `scenario_region_light.py` zgłasza to jako niezaliczone sprawdzenia; kryteria nie zostały obniżone.
+- **Wtyczka:** naprawiono wcześniejsze błędy w tym przebiegu: zapis wskaźników map z referencją mógł zwalniać obiekty używane przez wnętrze. Obecna wersja nie zmienia liczników referencji map.
+- **Narzędzie:** `scripts/app/scenario_region_light.py` (buduje dom, porównuje stan wyjściowy, region i pełne przeliczenie; podmienia i przywraca wtyczkę w kopii testowej).
+
 ### 2026-12-18 (cz. 4) — G-11 w grze po pełnym odświeżeniu; światy odtwarzane z gry
 - **G-11:** NPC wstawione przez `engine_npc_spawn` są zapamiętywane w sesji i po pełnym wczytaniu podglądu (`refresh_preview full=true`) wstawiane ponownie w nowym procesie gry. Potwierdzone w grze: 1 z 1 wstawiony, NPC znajduje się po odświeżeniu (scenariusz 13/13, `scripts/app/scenario_npc.py`). Lista jest czyszczona przy zmianie świata.
 - **Błąd znaleziony w grze:** gdy wszystkie cztery pliki podglądu (`ZB_LIVE*.ZEN`) były zajęte przez działający proces gry, odświeżenie kończyło się `engine_file_busy`. Teraz backend zatrzymuje grę i ponawia wczytanie raz. Przyczyny blokady nie ustalono w 100%; przebieg wywołujący blokadę nie powtórzył się po poprawce.

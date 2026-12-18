@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-18 (part 5) — G-10 in the game: extended light box; outside maps still not preserved
+- **Fixed:** the room inside the box matches a full compile after a region compile (2.0 against 18.1 before the region, threshold 4.0). The cause was the light list: the engine uses only lights whose range fits the box, so the light box now covers the range of every light touching the region (`compile_light_region` takes 12 numbers instead of 6).
+- **Vertices outside the box:** 0 changes after the restore (the engine changed 62 outside vertices before).
+- **Still open:** the engine replaces the lightmaps of polygons outside the box with new objects of a different buffer size (64 instead of 256 bytes, also with `mid`). Their data cannot be restored without the original object, and keeping a reference to the original changes the result inside the box (checked twice). The room outside the box differs by 2.07 after the region compile (full compile: 0.44). `scenario_region_light.py` reports these as failing checks; the criteria were not lowered.
+- **Plugin:** earlier issues in this run were fixed: writing map pointers with references could release objects used by the inside. The current version does not change map reference counts.
+- **Tool:** `scripts/app/scenario_region_light.py` (builds the house, compares the initial state, the region and a full compile; swaps and restores the plugin in the test copy).
+
 ### 2026-12-18 (part 4) — G-11 in the game after a full refresh; worlds regenerated from the game
 - **G-11:** NPCs inserted by `engine_npc_spawn` are recorded in the session and, after a full preview load (`refresh_preview full=true`), inserted again into the new game process. Confirmed in the game: 1 of 1 inserted, and the NPC is found after the refresh (scenario 13/13, `scripts/app/scenario_npc.py`). The list is cleared when the world changes.
 - **Bug found in the game:** when all four preview files (`ZB_LIVE*.ZEN`) were held by a running game process, the refresh failed with `engine_file_busy`. The backend now stops the game and retries the load once. The exact cause of the lock is not fully established; the run that caused it did not recur after the fix.

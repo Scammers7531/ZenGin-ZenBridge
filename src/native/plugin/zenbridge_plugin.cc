@@ -16,6 +16,7 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <sstream>
 #include <Union/Hook.h>
 #include <ZenGin/zGothicAPI.h>
 
@@ -543,6 +544,46 @@ zMAT4 SyncMatrix(const std::vector<std::string>& f, size_t rot, size_t pos) {
   m.SetTranslation(zVEC3(SyncFloat(f[pos]), SyncFloat(f[pos + 1]), SyncFloat(f[pos + 2])));
   return m;
 }
+
+// G-10: odczyt i zapis danych tekstury (mapa świateł). Zwraca false, gdy bufora nie da się odczytać.
+static bool read_texels(zCTexture* tex, std::vector<unsigned char>& out) {
+  out.clear();
+  if (!tex) return false;
+  tex->Lock(zTEX_LOCK_READ);
+  void* buf = nullptr;
+  int size = 0;
+  const bool ok = tex->GetTextureBuffer(0, buf, size) && buf && size > 0;
+  if (ok) out.assign(static_cast<const unsigned char*>(buf), static_cast<const unsigned char*>(buf) + size);
+  tex->Unlock();
+  return ok;
+}
+
+static bool write_texels(zCTexture* tex, const std::vector<unsigned char>& in) {
+  if (!tex || in.empty()) return false;
+  tex->Lock(zTEX_LOCK_WRITE);
+  void* buf = nullptr;
+  int size = 0;
+  bool ok = tex->GetTextureBuffer(0, buf, size) && buf && size == static_cast<int>(in.size());
+  if (ok) std::memcpy(buf, in.data(), in.size());
+  tex->Unlock();
+  return ok;
+}
+
+static unsigned long long texels_hash(const std::vector<unsigned char>& bytes) {
+  unsigned long long h = 1469598103934665603ULL;
+  for (unsigned char byte : bytes) { h ^= byte; h *= 1099511628211ULL; }
+  return h;
+}
+
+// G-10: kopia mapy świateł poza pudłem (wskaźniki i dane pikseli) na czas przeliczenia.
+struct LightmapSnapshot {
+  zCPolygon* poly = nullptr;
+  zCLightMap* lightmap = nullptr;
+  zCTexture* tex = nullptr;
+  std::vector<unsigned char> texels;
+  unsigned long long hash = 0;
+  bool readable = false;
+};
 
 void SyncDescribe(std::FILE* out, char kind, zCVob* vob) {
   float px = 0, py = 0, pz = 0;
@@ -1278,14 +1319,35 @@ void ProcessCommandOnEngineThread() {
     // compile_light_region x0 y0 z0 x1 y1 z1 [hi|mid|low|vertex] : oswietlenie statyczne z pudlem (zTBBox3D).
     // UWAGA: w grze polygony poza pudlem tez sie zmienialy, wiec ograniczenie zakresu nie jest potwierdzone.
     // (zCWorld::GenerateStaticWorldLighting z zTBBox3D, jak DoCompileLight z pudlem swiatla w SpacerNET).
+    // Opcjonalnie: 12 liczb = pudło przeliczanych wielokątów (6) + pudło świateł (6); pudło świateł musi objąć region.
     float b[6] = {0, 0, 0, 0, 0, 0};
+    float lb[6] = {0, 0, 0, 0, 0, 0};
     zCWorld* regionWorld = ogame ? ogame->GetWorld() : nullptr;
-    if (std::sscanf(cmd.c_str() + 20, "%f %f %f %f %f %f", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) != 6 ||
-        !(b[0] <= b[3] && b[1] <= b[4] && b[2] <= b[5])) {
+    std::vector<float> numbers;
+    {
+      std::istringstream tokens(cmd.substr(20));
+      std::string tok;
+      while (tokens >> tok) {
+        char* end = nullptr;
+        const float value = std::strtof(tok.c_str(), &end);
+        if (end != tok.c_str() && *end == '\0') numbers.push_back(value);
+      }
+    }
+    const bool hasLightBox = numbers.size() == 12;
+    if ((numbers.size() != 6 && numbers.size() != 12) ||
+        !(numbers[0] <= numbers[3] && numbers[1] <= numbers[4] && numbers[2] <= numbers[5])) {
       std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"compile_light_region\",\"error\":\"invalid_region\"}");
     } else if (!regionWorld || !regionWorld->compiled) {
       std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"compile_light_region\",\"error\":\"world_not_compiled\"}");
     } else {
+      for (int i = 0; i < 6; ++i) b[i] = numbers[i];
+      if (hasLightBox) for (int i = 0; i < 6; ++i) lb[i] = numbers[6 + i];
+      // Pudło świateł musi objąć pudło regionu (bez podanego pudła jest równe regionowi).
+      for (int a = 0; a < 3; ++a) {
+        if (!hasLightBox) { lb[a] = b[a]; lb[a + 3] = b[a + 3]; continue; }
+        if (lb[a] > b[a]) lb[a] = b[a];
+        if (lb[a + 3] < b[a + 3]) lb[a + 3] = b[a + 3];
+      }
       const bool vertexOnly = cmd.find("vertex") != std::string::npos;
       if (!vertexOnly) regionWorld->worldRenderMode = zWLD_RENDER_MODE_LIGHTMAPS;
       const bool qualHi = cmd.find(" hi") != std::string::npos;
@@ -1297,20 +1359,43 @@ void ProcessCommandOnEngineThread() {
       zTBBox3D regionBox;
       regionBox.mins = zVEC3(b[0], b[1], b[2]);
       regionBox.maxs = zVEC3(b[3], b[4], b[5]);
+      zTBBox3D lightBox;  // G-10: silnik uwzględnia światło tylko, gdy jego zasięg mieści się w pudle przeliczenia
+      lightBox.mins = zVEC3(lb[0], lb[1], lb[2]);
+      lightBox.maxs = zVEC3(lb[3], lb[4], lb[5]);
       // G-10: tryby VERTLIGHT przeliczają oświetlenie wierzchołków całego świata, a pudło nie ogranicza tej części.
       // Dlatego zapamiętujemy kolor wierzchołków (lightStat) wielokątów poza WSKAZANYM pudłem i przywracamy go po
       // przeliczeniu. Cecha wspólna z wielokątem w pudle zostaje przeliczona. Mapy świateł poza pudłem silnik
       // przelicza sam (pudło ogranicza je tylko do świateł o zasięgu w pudle); ich przywracanie wymaga kopii danych tekstur.
       struct KeptCorner { zCPolygon* poly; int corner; zCOLOR color; };
+      // G-10 (2026-12-18): silnik przelicza światło przez całą geometrię i podmienia obiekty map wielokątów poza pudłem.
+      // Przed przeliczeniem zapisujemy piksele i wektory UV map poza pudłem (bez zmiany liczników referencji, bo
+      // referencja zmienia zachowanie silnika w pudle). Po przeliczeniu zapisujemy je z powrotem do obiektu, który wielokąt
+      // aktualnie wskazuje (zawsze żywy). Mapy i tekstury współdzielone z wnętrzem pudła są pomijane.
+      struct MapRef { zCPolygon* poly; zCLightMap* original; };
+      struct MapData {
+        zCLightMap* original = nullptr;
+        zCTexture* tex = nullptr;
+        bool readable = false;
+        std::vector<unsigned char> texels;
+        zVEC3 origin, up, right;
+      };
       std::vector<KeptCorner> kept;
+      std::vector<MapRef> refs;
+      std::vector<MapData> data;
+      std::map<zCLightMap*, std::size_t> data_index;
       std::size_t candidate_count = 0;
+      std::size_t shared_before = 0;
+      zCBspTree& tree = regionWorld->bspTree;
+      const int total_polys = tree.treePolyList ? tree.numPolys : 0;
+      std::vector<zCPolygon*> saved_order;
+      if (tree.treePolyList && total_polys > 0) saved_order.assign(tree.treePolyList, tree.treePolyList + total_polys);
+      std::vector<zCPolygon*> inside_list, outside_list;
       {
-        zCBspTree& tree = regionWorld->bspTree;
         std::set<zCVertFeature*> inside_feats;
+        std::set<zCLightMap*> inside_maps;
         std::vector<KeptCorner> outside;
-        for (int i = 0; tree.treePolyList && i < tree.numPolys; ++i) {
-          zCPolygon* poly = tree.treePolyList[i];
-          if (!poly || !poly->vertex || !poly->feature || poly->polyNumVert <= 0) continue;
+        for (zCPolygon* poly : saved_order) {
+          if (!poly || !poly->vertex || !poly->feature || poly->polyNumVert <= 0) { outside_list.push_back(poly); continue; }
           zVEC3 lo, hi;
           for (int a = 0; a < 3; ++a) { lo.n[a] = 1e30f; hi.n[a] = -1e30f; }
           for (int c = 0; c < poly->polyNumVert; ++c) {
@@ -1321,19 +1406,104 @@ void ProcessCommandOnEngineThread() {
             }
           }
           const bool in_box = !(hi.n[0] < b[0] || lo.n[0] > b[3] || hi.n[1] < b[1] || lo.n[1] > b[4] || hi.n[2] < b[2] || lo.n[2] > b[5]);
-          for (int c = 0; c < poly->polyNumVert; ++c) {
-            zCVertFeature* feat = poly->feature[c];
-            if (!feat) continue;
-            if (in_box) inside_feats.insert(feat);
-            else outside.push_back({poly, c, feat->lightStat});
+          if (in_box) {
+            inside_list.push_back(poly);
+            if (poly->lightmap) inside_maps.insert(poly->lightmap);
+            for (int c = 0; c < poly->polyNumVert; ++c) if (poly->feature[c]) inside_feats.insert(poly->feature[c]);
+          } else {
+            outside_list.push_back(poly);
+            for (int c = 0; c < poly->polyNumVert; ++c) {
+              zCVertFeature* feat = poly->feature[c];
+              if (feat) outside.push_back({poly, c, feat->lightStat});
+            }
+            if (poly->lightmap) refs.push_back({poly, poly->lightmap});
           }
         }
         candidate_count = outside.size();
+        for (const auto& r : refs) {
+          if (inside_maps.count(r.original)) { ++shared_before; continue; }
+          if (data_index.count(r.original)) continue;
+          MapData d;
+          d.original = r.original;
+          d.tex = r.original->tex;
+          d.readable = d.tex && read_texels(d.tex, d.texels);
+          d.origin = r.original->lightmapOrigin;
+          d.up = r.original->lightmapUVUp;
+          d.right = r.original->lightmapUVRight;
+          data_index[r.original] = data.size();
+          data.push_back(std::move(d));
+        }
         for (const auto& k : outside) {
           if (!inside_feats.count(k.poly->feature[k.corner])) kept.push_back(k);
         }
       }
-      regionWorld->GenerateStaticWorldLighting(regionMode, &regionBox);
+      if (!saved_order.empty()) {
+        std::size_t idx = 0;
+        for (zCPolygon* poly : inside_list) tree.treePolyList[idx++] = poly;
+        for (zCPolygon* poly : outside_list) tree.treePolyList[idx++] = poly;
+        tree.numPolys = static_cast<int>(inside_list.size());
+      }
+      regionWorld->GenerateStaticWorldLighting(regionMode, &lightBox);
+      if (!saved_order.empty()) {
+        tree.numPolys = total_polys;
+        std::memcpy(tree.treePolyList, saved_order.data(), sizeof(zCPolygon*) * saved_order.size());
+      }
+      // Obiekty map i tekstur używane przez wnętrze pudła po przeliczeniu (tych nie wolno nadpisać).
+      std::set<zCLightMap*> inside_maps_after;
+      std::set<zCTexture*> inside_tex;
+      for (zCPolygon* poly : inside_list) {
+        if (!poly->lightmap) continue;
+        inside_maps_after.insert(poly->lightmap);
+        if (poly->lightmap->tex) inside_tex.insert(poly->lightmap->tex);
+      }
+      // Pomiar i przywrócenie danych map poza pudłem.
+      std::size_t changed_corners = 0;
+      for (const auto& k : kept) {
+        if (k.poly->feature && k.poly->feature[k.corner] && k.poly->feature[k.corner]->lightStat.dword != k.color.dword) ++changed_corners;
+      }
+      auto same_vec = [](const zVEC3& a, const zVEC3& b2) { return a.n[0] == b2.n[0] && a.n[1] == b2.n[1] && a.n[2] == b2.n[2]; };
+      std::size_t pointer_changes = 0, changed_refs = 0, restored_refs = 0, skipped_shared = 0, unrestorable = 0;
+      std::size_t reason_unreadable = 0, reason_no_texture = 0, reason_target_unreadable = 0, reason_size_mismatch = 0;
+      std::size_t sample_sizes = 0;
+      for (const auto& r : refs) {
+        auto it = data_index.find(r.original);
+        if (it == data_index.end()) continue;
+        const MapData& d = data[it->second];
+        zCLightMap* target = r.poly->lightmap;
+        if (!d.readable) { ++reason_unreadable; ++unrestorable; continue; }
+        if (!target || !target->tex) { ++reason_no_texture; ++unrestorable; continue; }
+        if (target != r.original) ++pointer_changes;
+        if (inside_maps_after.count(target) || inside_tex.count(target->tex)) { ++skipped_shared; continue; }
+        std::vector<unsigned char> now;
+        const bool same = read_texels(target->tex, now) && now == d.texels && same_vec(target->lightmapOrigin, d.origin) &&
+                          same_vec(target->lightmapUVUp, d.up) && same_vec(target->lightmapUVRight, d.right);
+        if (same) continue;
+        ++changed_refs;
+        std::vector<unsigned char> probe;
+        const bool readable_target = read_texels(target->tex, probe);
+        if (!readable_target) ++reason_target_unreadable;
+        if (readable_target && probe.size() != d.texels.size()) { ++reason_size_mismatch; if (!sample_sizes) sample_sizes = (probe.size() << 20) | d.texels.size(); }
+        if (write_texels(target->tex, d.texels)) {
+          target->lightmapOrigin = d.origin;
+          target->lightmapUVUp = d.up;
+          target->lightmapUVRight = d.right;
+          ++restored_refs;
+        } else {
+          ++unrestorable;
+        }
+      }
+      std::size_t remaining_refs = 0;
+      for (const auto& r : refs) {
+        auto it = data_index.find(r.original);
+        if (it == data_index.end()) continue;
+        const MapData& d = data[it->second];
+        zCLightMap* target = r.poly->lightmap;
+        if (!d.readable || !target || !target->tex || inside_maps_after.count(target) || inside_tex.count(target->tex)) continue;
+        std::vector<unsigned char> now;
+        const bool same = read_texels(target->tex, now) && now == d.texels && same_vec(target->lightmapOrigin, d.origin) &&
+                          same_vec(target->lightmapUVUp, d.up) && same_vec(target->lightmapUVRight, d.right);
+        if (!same) ++remaining_refs;
+      }
       std::size_t restored = 0;
       for (const auto& k : kept) {
         if (k.poly->feature && k.poly->feature[k.corner]) {
@@ -1341,8 +1511,14 @@ void ProcessCommandOnEngineThread() {
           ++restored;
         }
       }
-      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"compile_light_region\",\"compiled\":%d,\"vertex_only\":%s,\"kept_corners\":%zu,\"restored_corners\":%zu,\"outside_candidates\":%zu}",
-                    regionWorld->compiled, vertexOnly ? "true" : "false", kept.size(), restored, candidate_count);
+      std::size_t remaining_corners = 0;
+      for (const auto& k : kept) {
+        if (k.poly->feature && k.poly->feature[k.corner] && k.poly->feature[k.corner]->lightStat.dword != k.color.dword) ++remaining_corners;
+      }
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"compile_light_region\",\"compiled\":%d,\"vertex_only\":%s,\"kept_corners\":%zu,\"restored_corners\":%zu,\"remaining_changed_corners\":%zu,\"outside_candidates\":%zu,\"changed_outside_corners\":%zu,\"outside_map_refs\":%zu,\"outside_lightmaps\":%zu,\"changed_outside_lightmaps\":%zu,\"restored_lightmaps\":%zu,\"remaining_changed_lightmaps\":%zu,\"lightmap_pointer_changes\":%zu,\"skipped_shared_refs\":%zu,\"unrestorable_refs\":%zu,\"shared_outside_inside_before\":%zu,\"inside_maps_after\":%zu,\"reason_unreadable\":%zu,\"reason_no_texture\":%zu,\"reason_target_unreadable\":%zu,\"reason_size_mismatch\":%zu,\"sample_target_bytes\":%zu,\"sample_original_bytes\":%zu}",
+                    regionWorld->compiled, vertexOnly ? "true" : "false", kept.size(), restored, remaining_corners, candidate_count, changed_corners,
+                    refs.size(), data.size(), changed_refs, restored_refs, remaining_refs, pointer_changes, skipped_shared, unrestorable, shared_before, inside_maps_after.size(),
+                    reason_unreadable, reason_no_texture, reason_target_unreadable, reason_size_mismatch, sample_sizes >> 20, sample_sizes & 0xFFFFF);
     }
   } else if (cmd.rfind("export_bsp_3ds ", 0) == 0) {
     // export_bsp_3ds <name.3DS> : zCWorld::SaveBspTreeMesh3DS writes the static world mesh of the BSP tree as a 3DS file

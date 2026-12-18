@@ -348,6 +348,34 @@ class GeometryCommands:
                                  "materials_kept": engine_report.get("materials_kept")},
                     "warnings": warnings, "seconds": seconds}
 
+    def _light_reach_box(self, box):
+        """G-10: silnik przelicza światło tylko, gdy zasięg światła mieści się w pudle przeliczenia. Pudło świateł
+        obejmuje region i zasięg każdego światła, które go dotyka (pozycja ± range). Światła spoza tego zakresu nie
+        mogą wpłynąć na wielokąty w regionie. Zwraca ((x0, y0, z0), (x1, y1, z1))."""
+        lo = [float(v) for v in box[0]]
+        hi = [float(v) for v in box[1]]
+        grown_lo, grown_hi = list(lo), list(hi)
+        offset = 0
+        while True:
+            page = self._read("find_vobs", type="zCVobLight", limit=1000, offset=offset)
+            for entry in page["objects"]:
+                obj = self._read("get_object", id=entry["id"])
+                rng = obj["properties"].get("range")
+                if rng is None:
+                    raise ZbError("light_range_unknown", "światło bez zasięgu nie może być uwzględnione w przeliczeniu regionu",
+                                  {"id": entry["id"], "name": entry.get("name")})
+                rng = float(rng)
+                pos = [float(v) for v in obj["position"]]
+                if any(pos[a] + rng < lo[a] or pos[a] - rng > hi[a] for a in range(3)):
+                    continue  # zasięg nie dotyka regionu
+                for a in range(3):
+                    grown_lo[a] = min(grown_lo[a], pos[a] - rng)
+                    grown_hi[a] = max(grown_hi[a], pos[a] + rng)
+            if not page.get("has_more") or not page["objects"]:
+                break
+            offset += len(page["objects"])
+        return (tuple(grown_lo), tuple(grown_hi))
+
     def compile_lighting(self, quality="low", timeout=900, region=None):
         with self._lock:
             self._require_world()
@@ -362,7 +390,8 @@ class GeometryCommands:
             self._invalidate_preview()
             lit = self._geometry_file("lit")
             try:
-                engine_report = self._compile_stage("lighting", lambda: self.engine.compile_lighting(host, quality, lit, timeout, box))
+                light_box = self._light_reach_box(box) if box is not None else None
+                engine_report = self._compile_stage("lighting", lambda: self.engine.compile_lighting(host, quality, lit, timeout, box, light_box))
             finally:
                 _remove(host)
             geometry_id = self._geometry_id()
@@ -375,7 +404,7 @@ class GeometryCommands:
                 # Raport wtyczki: ile rogów poza pudłem zapamiętano i przywrócono (G-10).
                 src = engine_report or {}
                 src = src.get("result", src) if isinstance(src, dict) else {}
-                result["engine"] = {k: v for k, v in src.items() if k in ("compiled", "vertex_only", "kept_corners", "restored_corners", "kept_lightmaps", "lightmaps_restored", "lights_in_tree", "lights_touching", "outside_candidates")}
+                result["engine"] = {k: v for k, v in src.items() if k not in ("ok", "command")}
             return result
 
     # ------------------------------------------------------- pomocnicze
