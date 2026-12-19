@@ -6,6 +6,15 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-19 — N24 zamknięte w grze; zakładka Polecenia w GUI
+- **N24 (postęp i anulowanie kompilacji):** w grze potwierdzone: `compile_progress` odpowiada w ok. 0,1 s w trakcie kompilacji, `compile_cancel` przerywa kompilację oświetlenia bez zmiany świata i geometrii, silnik się zamyka, `Gothic.ini` wraca do stanu sprzed startu, ponowna kompilacja (vertex) przechodzi.
+- **N24 duży świat:** pełny `compile_geometry` (lighting=low) NEWWORLD trwa ok. 61 min z etapami; zapis zweryfikowany (0 różnic), ponowne otwarcie zgodne (23288 obiektów, 2959 punktów WayNet). Wynik: 21/21.
+- **Naprawiono:** `compile_progress` i `compile_cancel` czekały na koniec kompilacji, bo przechodziły przez dziennik zmian (blokada rdzenia). Wyłączone z dziennika (commit 19d6e7f).
+- **Naprawiono:** przycisk „Stan" w warsztacie geometrii pokazywał liczności świata zamiast stanu warsztatu (commit 60fddef).
+- **GUI:** zakładka „Polecenia" tworzy formularz z opisu parametrów dla każdego polecenia API; polecenia niszczące wymagają potwierdzenia. Sprawdzone w przeglądarce: otwarcie, pusty warsztat, stan, dodanie obiektu, cofnij, ponów.
+- **Scenariusz:** długa kompilacja ma własnego klienta z limitem 6 h; pierwszy przebieg części 3 zakończył się na domyślnym limicie 600 s (commit 2c424db).
+- **Otwarte:** G-14, G-15, G-18, G-20, G-10 (mapy poza pudłem), stabilność Gothic.ini (20 cykli), E3 i pakiet 1.0 nie są jeszcze wykonane.
+
 ### 2026-12-18 (cz. 5) — G-10 w grze: rozszerzone pudło świateł; mapy poza pudłem nadal niezachowane
 - **Naprawiono:** wnętrze pudła po regionie zgadza się z pełnym przeliczeniem (2,0 przy 18,1 przed regionem, próg 4,0). Przyczyną była lista świateł: silnik bierze tylko światła, których zasięg mieści się w pudle, więc pudło świateł jest teraz rozszerzone o zasięg każdego światła dotykającego regionu (`compile_light_region` przyjmuje 12 liczb, a nie 6).
 - **Wierzchołki poza pudłem:** po przywróceniu zmian jest 0 (wcześniej silnik zmieniał 62 wierzchołki poza pudłem).

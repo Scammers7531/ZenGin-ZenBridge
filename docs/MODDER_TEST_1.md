@@ -16,7 +16,7 @@ Dokument jest dziennikiem testu i jest tylko po polsku (tekst testera bez polski
 | N3, N4, N6, N7, N11, N12 | naprawione | [test] |
 | N26 stare obiekty w nowej geometrii | opisane w AGENT_GUIDE (`find_in_box`) | dokumentacja |
 | N27 `engine_hero_walk` to nie pathfinding; fałszywe alarmy `check_world_scripts` | fałszywe alarmy o funkcje stanu (`_S0`..`_S4`) naprawione; reszta opisana | [test] |
-| N24 brak postępu i anulowania kompilacji (ok. 90 min na NEWWORLD) | **otwarte** | |
+| N24 brak postępu i anulowania kompilacji (ok. 90 min na NEWWORLD) | **zamknięte** 2026-12-19: `compile_progress` odpowiada w ok. 0,1 s w trakcie kompilacji; `compile_cancel` przerywa kompilację, świat i geometria bez zmian, silnik zamknięty, `Gothic.ini` przywrócony; pełny `compile_geometry` NEWWORLD (lighting=low) ok. 61 min z etapami, zapis zweryfikowany (0 różnic), ponowne otwarcie ok. Wynik: `scripts/app/scenario_compile_progress.py --complete`, 21/21 (`build/app-compile-progress-scenario/20261219-003814/result.json`). Blokada przez dziennik zmian naprawiona (commit 19d6e7f). |
 | N13, N21, N23 | opisane w dokumentacji | |
 | N29 brak usuwania zapisów | otwarte (drobne) | |
 

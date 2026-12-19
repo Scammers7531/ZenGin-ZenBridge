@@ -6,6 +6,15 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-19 — N24 closed in the game; commands tab in the GUI
+- **N24 (compile progress and cancel):** confirmed in the game: `compile_progress` answers in about 0.1 s during a compile, `compile_cancel` stops the lighting compile without changing the world or geometry, the engine shuts down, `Gothic.ini` returns to its state before the start, and the vertex recompile succeeds.
+- **N24 large world:** a full `compile_geometry` (lighting=low) on NEWWORLD takes about 61 min with stages; the save is verified (0 differences), reopening matches (23288 objects, 2959 WayNet points). Result: 21/21.
+- **Fixed:** `compile_progress` and `compile_cancel` waited for the end of a compile because they went through the change journal (core lock). They are excluded from the journal (commit 19d6e7f).
+- **Fixed:** the "Stan" button in the geometry workshop showed world counts instead of the workshop state (commit 60fddef).
+- **GUI:** the "Polecenia" (Commands) tab builds a form from the parameter description of every API command; destructive commands ask for confirmation. Checked in the browser: open, empty workshop, status, add object, undo, redo.
+- **Scenario:** the long compile uses its own client with a 6 h limit; the first run of part 3 stopped at the default 600 s limit (commit 2c424db).
+- **Still open:** G-14, G-15, G-18, G-20, G-10 (outside-box maps), Gothic.ini stability (20 cycles), E3 and the 1.0 package are not done yet.
+
 ### 2026-12-18 (part 5) — G-10 in the game: extended light box; outside maps still not preserved
 - **Fixed:** the room inside the box matches a full compile after a region compile (2.0 against 18.1 before the region, threshold 4.0). The cause was the light list: the engine uses only lights whose range fits the box, so the light box now covers the range of every light touching the region (`compile_light_region` takes 12 numbers instead of 6).
 - **Vertices outside the box:** 0 changes after the restore (the engine changed 62 outside vertices before).
