@@ -45,6 +45,20 @@ WOOD1, FLOOR1 = "OW_OLDCAMP_WOOD_04", "OW_FIREDRAGON_GROUND_01"
 WOOD2, FLOOR2 = "OCODWABIGWOODMI", "OCODWABRETTERWAND"
 
 
+def gothic_pids():
+    """PID-y Gothic2.exe uruchomionych z kopii testowej (native-regression). Status zenbridge nie nadaje się: blokuje się
+    w trakcie kompilacji i bywa nieaktualny. Gra uruchomiona przez użytkownika jest pomijana."""
+    out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                          "Get-Process -Name Gothic2 -ErrorAction SilentlyContinue | ForEach-Object { \"$($_.Id)|$($_.Path)\" }"],
+                         capture_output=True, text=True).stdout
+    pids = set()
+    for line in out.splitlines():
+        pid, _, path = line.strip().partition("|")
+        if pid.isdigit() and "native-regression" in path.lower():
+            pids.add(int(pid))
+    return pids
+
+
 def pid_alive(pid):
     """Czy proces o tym identyfikatorze działa (Windows: tasklist; os.kill nie służy do sprawdzania)."""
     out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
@@ -442,7 +456,6 @@ def part_oldworld(run, zb):
         except ApiError as e:
             failure["code"] = e.code
 
-    engine_pid = zb.call("status")["backends"]["engine_pid"]
     worker = threading.Thread(target=compile_in_background)
     worker.start()
     mesh_in_game = ROOT / "sandbox/native-regression/game/_work/Data/Meshes/ZB_COMPILE.3DS"
@@ -450,13 +463,15 @@ def part_oldworld(run, zb):
     while worker.is_alive() and not mesh_in_game.exists() and time.time() < deadline:
         time.sleep(0.5)
     time.sleep(6)
-    alive_before_kill = bool(engine_pid) and pid_alive(engine_pid)
+    # Gra uruchamiana jest przy kompilacji, więc właściwy proces to ten, który pojawił się po jej starcie.
+    engine_pids = sorted(gothic_pids())
+    alive_before_kill = bool(engine_pids) and all(pid_alive(pid) for pid in engine_pids)
     killed = False
     if worker.is_alive() and alive_before_kill:
-        os.kill(engine_pid, signal.SIGTERM)  # proces gry uruchomiony przez ten scenariusz
+        for pid in engine_pids:
+            os.kill(pid, signal.SIGTERM)  # proces gry uruchomiony przez ten scenariusz
         killed = True
-    # Gra mogła zakończyć się sama przed zabiciem (wtedy os.kill na Windows zgłasza WinError 87): stan zapisujemy, a nie przerywamy scenariusza.
-    run.measurements["oldworld_engine_before_kill"] = {"pid": engine_pid, "alive": alive_before_kill, "killed_by_test": killed,
+    run.measurements["oldworld_engine_before_kill"] = {"pids": engine_pids, "alive": alive_before_kill, "killed_by_test": killed,
                                                        "worker_alive": worker.is_alive()}
     worker.join(timeout=300)
     run.check("oldworld_engine_crash_is_reported", failure.get("code") == "compile_failed", json.dumps(failure))
