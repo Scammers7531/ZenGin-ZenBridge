@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-20 — G-10: pudło regionu obejmuje pokój 1; szum pomiaru
+
+- Scenariusz `scenario_region_light.py` ma teraz pudło obejmujące cały pokój 1 (`x 0..1014`, `y 0..430`, `z 1000..1800`). Poprzednie pudło zostawiało ściany pokoju 1 (x = 30, z = 1770) poza regionem, więc porównanie całego obrazu mierzyło ich przywrócone, stare oświetlenie. Różnica wnętrza spadła z 8,65 do 4,53 (próg 4,0, bez zmiany progu).
+- Pudło do x = 1030 (cała ściana działowa) dało 3,7, ale zmieniło pokój 2 (5,72 > 3,0), bo jego ściana trafia do pudła. Granica 1014 jest zgodna z pokojem 2.
+- Szum metryki (`scripts/app/scenario_noise_floor.py`): dwa identyczne pełne przeliczenia różnią się o 0,02. Różnica 4,53 jest więc realna, nie szum.
+- Otwarte: pozostała różnica wnętrza 4,53 (największa w górnym prawym rogu obrazu i przy drzwiach) oraz wyciek przywróconych map. Przebieg regionalny tworzy 25 map wewnątrz, pełne przeliczenie 17 map w całym świecie.
+
 ### 2026-12-20 — G-14: `smooth_seconds` w sekundach rzeczywistych
 
 - `engine_set_rain(weight, smooth_seconds)` przyjmuje teraz sekundy rzeczywiste. Silnik liczy czas w ułamku doby gry i obcinał wartości do 1, więc wcześniej zanik 5 s trwał praktycznie całą dobę. Wtyczka przelicza sekundy przez dobę gry ok. 6000 s (`kGameDaySeconds` w `src/native/plugin/zenbridge_plugin.cc`).

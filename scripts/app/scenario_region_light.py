@@ -28,8 +28,10 @@ import scenario_geometry as sg  # noqa: E402
 ROOT = sa.ROOT
 GAME_DLL = ROOT / "sandbox/native-regression/game/System/Autorun/ZenBridgeNative.dll"
 NEW_DLL = ROOT / "build/integration-native-x86/Release/ZenBridgeNative.dll"
-# Region obejmuje sufit pokoju 1 (y = 420); dach domu (y = 450) pozostaje poza regionem.
-REGION = {"min": [100, 0, 1100], "max": [980, 425, 1760]}
+# Region obejmuje cały pokój 1 (ściany x = 30 i z = 1770, sufit y = 420); pokój 2 i zewnętrzne ściany są poza regionem.
+# Poprzedni region (x 100..980, z 1100..1760) zostawiał ściany pokoju 1 poza pudłem, więc porównanie całego
+# obrazu mierzyło stare, przywrócone oświetlenie tych ścian, a nie błąd wnętrza (pomiar 2026-12-20).
+REGION = {"min": [0, 0, 1000], "max": [1014, 430, 1800]}  # 1014: ściana działowa po stronie pokoju 1; pokój 2 zaczyna się od x 1015
 QUALITY = "mid"  # ta sama rozdzielczość map co przy kompilacji domu (lighting="mid"); inaczej mapy poza regionem zmieniają rozmiar
 ROOM1_SHOT = ([900, 300, 1720], [200, 80, 1100])
 ROOM2_SHOT = ([1900, 300, 1720], [1150, 80, 1100])

@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-20 — G-10: region box covers room 1; measurement noise
+
+- The `scenario_region_light.py` region box now covers the whole of room 1 (`x 0..1014`, `y 0..430`, `z 1000..1800`). The previous box left room 1's walls (x = 30, z = 1770) outside the region, so the whole-image comparison measured their restored, old lighting. The interior difference fell from 8.65 to 4.53 (threshold 4.0, unchanged).
+- A box to x = 1030 (the whole partition wall) gave 3.7, but changed room 2 (5.72 > 3.0) because its wall falls inside the box. The 1014 boundary keeps room 2 outside.
+- Measurement noise (`scripts/app/scenario_noise_floor.py`): two identical full compiles differ by 0.02. The 4.53 difference is therefore real, not noise.
+- Open: the remaining interior difference 4.53 (largest in the top right of the image and near the door) and the leak of restored maps. The regional pass creates 25 maps inside, a full compile 17 maps in the whole world.
+
 ### 2026-12-20 — G-14: `smooth_seconds` in real seconds
 
 - `engine_set_rain(weight, smooth_seconds)` now takes real seconds. The engine works in a fraction of a game day and clamped values to 1, so a 5 s fade used to last almost a whole day. The plugin converts seconds through a game day of about 6000 s (`kGameDaySeconds` in `src/native/plugin/zenbridge_plugin.cc`).
