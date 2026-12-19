@@ -145,6 +145,16 @@ class EngineBackend:
         self.dialogs_closed = 0
         self.starts = 0
         self.resolution = None  # (szerokość, wysokość) albo None = ustawienie kopii testowej
+        self.leftover_ini_error = None
+        # Po zabiciu serwera w trakcie pracy Gothic.ini kopii testowej zostaje zmieniony; przywracamy go od razu,
+        # a nie dopiero przy następnym uruchomieniu gry.
+        self._restore_leftover_ini()
+
+    def _restore_leftover_ini(self):
+        try:
+            self._restore_ini()
+        except ZbError as e:
+            self.leftover_ini_error = str(e)
 
     @property
     def running(self):

@@ -2079,5 +2079,37 @@ class PackageGameData(unittest.TestCase):
             self.pk.check_no_game_data(root)
 
 
+class EngineLeftoverIni(unittest.TestCase):
+    """Gothic.ini kopii testowej zostawiony przez zabity serwer wraca już przy tworzeniu backendu (scenario_stability)."""
+
+    def test_leftover_gothic_ini_restored_on_backend_creation(self):
+        from zenbridge.engine_backend import EngineBackend
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / "game"
+            system = game / "System"
+            system.mkdir(parents=True)
+            original = b"zVidResFullscreenX=1024\r\nzVidResFullscreenY=768\r\n"
+            (system / "Gothic.ini.zenbridge-backup").write_bytes(original)
+            (system / "Gothic.ini").write_bytes(b"zVidResFullscreenX=640\r\nzVidResFullscreenY=480\r\n")
+            backend = EngineBackend(game, Path(tmp) / "plugin.dll", Path(tmp) / "orig")
+            self.assertIsNone(backend.leftover_ini_error)
+            self.assertEqual((system / "Gothic.ini").read_bytes(), original)
+            self.assertFalse((system / "Gothic.ini.zenbridge-backup").exists())
+
+    def test_backend_creation_survives_unrestorable_ini(self):
+        from zenbridge.engine_backend import EngineBackend
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / "game"
+            system = game / "System"
+            system.mkdir(parents=True)
+            (system / "Gothic.ini.zenbridge-backup").write_bytes(b"x=1\r\n")
+            (system / "Gothic.ini").mkdir()  # nie da się zamienić katalogu plikiem: błąd przywracania
+            with mock.patch("zenbridge.engine_backend.os.replace", side_effect=PermissionError), \
+                    mock.patch("zenbridge.engine_backend.time.sleep"), \
+                    mock.patch("zenbridge.engine_backend.time.time", side_effect=[0, 100]):
+                backend = EngineBackend(game, Path(tmp) / "plugin.dll", Path(tmp) / "orig")
+            self.assertIsNotNone(backend.leftover_ini_error)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
