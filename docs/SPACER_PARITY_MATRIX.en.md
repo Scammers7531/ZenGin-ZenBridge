@@ -84,7 +84,7 @@ What separates this from 1.0 is mainly preserving unknown classes and fields (3,
 | Queries after edits (no G number) | `raycast` and `evaluate_placement` after a mesh swap and after object edits [test] (N13, N16) |
 | G-15 material group (part) | `set_material field group` accepts a name or 0..6 [test]; compiler: `properties.group` reaches `zCMaterial::matGroup` in the plugin [build, not tested in the game] |
 | G-14 time of day | `engine_set_time(hour, minute)`: the hour is set and read back in the engine [game] (7:30 and 23:05; `scripts/app/scenario_time_rain.py`) |
-| G-14 rain (part) | `engine_set_rain(weight, smooth_seconds)`: switch on and smooth fade-out [game] (fade-out in 5 s confirmed). The engine does not honour intermediate intensity: a request of 0.7 gives weight 1.0 [game] |
+| G-14 rain (part) | `engine_set_rain(weight, smooth_seconds)`: switch on and smooth fade-out [game] (fade-out in 5 s confirmed). The engine does not honour intermediate intensity: a request of 0.7 gives weight 1.0 [game]. Writing the `outdoorRainFXWeight` field directly (`scripts/app/scenario_rain_direct.py`, 2026-12-19) does not hold: the sky update in the next frame returns it to 0; a hook on the sky update is required and not yet done [game] |
 | G-14 render mode and class visibility (part) | `engine_render_mode(mode)` (`SetPolyDrawMode`) and `engine_class_visibility(classes, visible)` (`showVisual` of VOBs of a class) [game: `scripts/app/scenario_render_view.py`, 13/13]; wire mode changes 1.44 M pixels, hiding zCVob 152 k; restoration within the scene's noise; view range not done |
 | G-20 read 3DS | `geometry_import_3ds`: write→read keeps positions, area and materials [test]; files from external 3D programs not yet checked |
 

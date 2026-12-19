@@ -3157,6 +3157,27 @@ void ProcessCommandOnEngineThread() {
                       sky->rainFX.timeStopRain, sky->rainFX.soundVolume, sky->rainFX.outdoorRainFX ? 1 : 0);
       }
     }
+  } else if (cmd.rfind("set_rain_direct ", 0) == 0 || cmd == "rain_state") {
+    // Eksperyment G-14 (2026-12-19): zapis pola outdoorRainFXWeight bez SetRainFXWeight. Wynik: silnik nadpisuje pole
+    // w kolejnych klatkach (po ok. 0,1 s wraca 0), więc sama zmiana pola nie daje pośredniej intensywności.
+    // Odczyt stanu: rain_state. Scenariusz: scripts/app/scenario_rain_direct.py.
+    oCWorld* rainWorld = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCSkyControler_Outdoor* sky = rainWorld ? dynamic_cast<zCSkyControler_Outdoor*>(rainWorld->skyControlerOutdoor) : nullptr;
+    float weight = -1.0f;
+    bool write = cmd.rfind("set_rain_direct ", 0) == 0;
+    if (write && (std::sscanf(cmd.c_str() + 16, "%f", &weight) != 1 || !(weight >= 0.0f && weight <= 1.0f))) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"set_rain_direct\",\"error\":\"invalid_rain\"}");
+    } else if (!sky) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"rain_state\",\"error\":\"no_outdoor_sky\"}");
+    } else {
+      if (write) {
+        sky->rainFX.outdoorRainFXWeight = weight;
+        sky->rainFX.m_bRaining = weight > 0.0f ? 1 : 0;
+      }
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"%s\",\"weight_now\":%.3f,\"raining\":%d,\"start\":%.3f,\"stop\":%.3f,\"sound\":%.3f}",
+                    write ? "set_rain_direct" : "rain_state", sky->rainFX.outdoorRainFXWeight, sky->rainFX.m_bRaining,
+                    sky->rainFX.timeStartRain, sky->rainFX.timeStopRain, sky->rainFX.soundVolume);
+    }
   } else if (cmd == "freeze_world on" || cmd == "freeze_world off") {
     g_freezeWorldTimer = (cmd == "freeze_world on");
     wsprintfA(resp, "{\"ok\":true,\"command\":\"freeze_world\",\"on\":%s}", g_freezeWorldTimer ? "true" : "false");

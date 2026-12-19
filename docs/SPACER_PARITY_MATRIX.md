@@ -84,7 +84,7 @@ Do wersji 1.0 brakuje przede wszystkim zachowania nieznanych klas i pól (3, 25)
 | Zapytania po edycji (bez numeru G) | `raycast` i `evaluate_placement` po podmianie siatki i po edycji obiektów [test] (N13, N16) |
 | G-15 grupa materiału (część) | `set_material field group` przyjmuje nazwę albo 0..6 [test]; kompilator: `properties.group` trafia do `zCMaterial::matGroup` w wtyczce [build, bez testu w grze] |
 | G-14 czas doby | `engine_set_time(hour, minute)`: godzina ustawiona i odczytana w silniku [gra] (7:30 i 23:05; `scripts/app/scenario_time_rain.py`) |
-| G-14 deszcz (część) | `engine_set_rain(weight, smooth_seconds)`: włączenie i płynne wygaszenie [gra] (wygaszenie w 5 s potwierdzone). Silnik nie respektuje pośredniej intensywności: przy żądaniu 0,7 waga wynosi 1,0 [gra] |
+| G-14 deszcz (część) | `engine_set_rain(weight, smooth_seconds)`: włączenie i płynne wygaszenie [gra] (wygaszenie w 5 s potwierdzone). Silnik nie respektuje pośredniej intensywności: przy żądaniu 0,7 waga wynosi 1,0 [gra]. Próba zapisu pola `outdoorRainFXWeight` bezpośrednio (`scripts/app/scenario_rain_direct.py`, 2026-12-19) nie działa: aktualizacja nieba w kolejnej klatce wraca do 0; wymagany hak na aktualizację nieba, nie zrobiony [gra] |
 | G-14 tryb rysowania i widoczność klas (część) | `engine_render_mode(mode)` (`SetPolyDrawMode`) i `engine_class_visibility(classes, visible)` (`showVisual` VObów klasy) [gra: `scripts/app/scenario_render_view.py`, 13/13]; tryb wire zmienia 1,44 mln pikseli, ukrycie zCVob 152 tys.; przywracanie w granicach szumu sceny; zasięg widoku nie zrobiony |
 | G-20 odczyt 3DS | `geometry_import_3ds`: zapis→odczyt zachowuje pozycje, pole powierzchni i materiały [test]; pliki z zewnętrznych programów 3D nie były jeszcze sprawdzone |
 
