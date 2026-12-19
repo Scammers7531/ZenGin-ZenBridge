@@ -28,7 +28,8 @@ import scenario_geometry as sg  # noqa: E402
 ROOT = sa.ROOT
 GAME_DLL = ROOT / "sandbox/native-regression/game/System/Autorun/ZenBridgeNative.dll"
 NEW_DLL = ROOT / "build/integration-native-x86/Release/ZenBridgeNative.dll"
-REGION = {"min": [100, 0, 1100], "max": [980, 400, 1760]}
+# Region obejmuje sufit pokoju 1 (y = 420); dach domu (y = 450) pozostaje poza regionem.
+REGION = {"min": [100, 0, 1100], "max": [980, 425, 1760]}
 QUALITY = "mid"  # ta sama rozdzielczość map co przy kompilacji domu (lighting="mid"); inaczej mapy poza regionem zmieniają rozmiar
 ROOM1_SHOT = ([900, 300, 1720], [200, 80, 1100])
 ROOM2_SHOT = ([1900, 300, 1720], [1150, 80, 1100])

@@ -2,7 +2,7 @@
 
 [Polish version (authoritative)](SPACER_PARITY_MATRIX.md)
 
-As of 2026-12-16, working branch after the geometry and compilation stage. Release criterion for 1.0: functional equivalence with Spacer II for Gothic II Night of the Raven, available programmatically to AI agents. The classic GUI is not being recreated.
+As of 2026-12-19, working branch after the geometry, compilation, rain and transactional save stages. Audit 2026-12-19: every path cited by the matrix exists in the repository; PL and EN statuses match row by row. Release criterion for 1.0: functional equivalence with Spacer II for Gothic II Night of the Raven, available programmatically to AI agents. The classic GUI is not being recreated.
 
 The list of areas is derived from the `Extern_*` exports of the SpacerNET_Union plugin (`5b83682d`). **Hypothesis:** Spacer.NET covers the functions of Spacer II; the list has not been compared with the original Spacer documentation yet.
 

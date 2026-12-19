@@ -2,7 +2,7 @@
 
 [English version](SPACER_PARITY_MATRIX.en.md)
 
-Stan: 2026-12-16, gałąź robocza po etapie geometrii i kompilacji. Kryterium wydania 1.0: równoważność funkcjonalna ze Spacerem II dla Gothic II Noc Kruka, z dostępem programowym dla agentów AI ([decyzja](DECISIONS.md)). Klasycznego GUI nie odtwarzamy.
+Stan: 2026-12-19, gałąź robocza po etapach geometrii, kompilacji, deszczu i zapisu transakcyjnego. Audyt 2026-12-19: wszystkie ścieżki z macierzy istnieją w repozytorium; statusy PL i EN zgodne wiersz po wierszu. Kryterium wydania 1.0: równoważność funkcjonalna ze Spacerem II dla Gothic II Noc Kruka, z dostępem programowym dla agentów AI ([decyzja](DECISIONS.md)). Klasycznego GUI nie odtwarzamy.
 
 Lista obszarów powstała z eksportów `Extern_*` pluginu SpacerNET_Union (`5b83682d`). **Hipoteza:** Spacer.NET pokrywa funkcje Spacera II; lista nie była jeszcze porównana z dokumentacją oryginalnego Spacera.
 
