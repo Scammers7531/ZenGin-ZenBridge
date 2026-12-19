@@ -13,7 +13,9 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - **Naprawiono:** przycisk „Stan" w warsztacie geometrii pokazywał liczności świata zamiast stanu warsztatu (commit 60fddef).
 - **GUI:** zakładka „Polecenia" tworzy formularz z opisu parametrów dla każdego polecenia API; polecenia niszczące wymagają potwierdzenia. Sprawdzone w przeglądarce: otwarcie, pusty warsztat, stan, dodanie obiektu, cofnij, ponów.
 - **Scenariusz:** długa kompilacja ma własnego klienta z limitem 6 h; pierwszy przebieg części 3 zakończył się na domyślnym limicie 600 s (commit 2c424db).
-- **Otwarte:** G-14, G-15, G-18, G-20, G-10 (mapy poza pudłem), stabilność Gothic.ini (20 cykli), E3 i pakiet 1.0 nie są jeszcze wykonane.
+- **Stabilność Gothic.ini:** 20 cykli (`scripts/app/scenario_stability.py`, wynik 98/98 w `build/app-stability-scenario/20261219-014938/result.json`): restart serwera, otwarcie OLDWORLD, odświeżenie zwykłe i pełne, zamknięcie oraz tryby awaryjne (zabicie serwera, zabicie gry, zamknięcie zaraz po odświeżeniu). Po każdym zatrzymaniu `Gothic.ini` ma skrót sprzed przebiegu (sprawdzane w 0–20 s), nie zostaje proces gry ani offline.
+- **Naprawiono:** po zabiciu serwera w trakcie pracy `Gothic.ini` kopii testowej zostawał zmieniony do następnego startu silnika. Backend przywraca go teraz przy tworzeniu (commit 7c71338). Błędy zgłoszone wcześniej (jeden przebieg NPC i jeden region) nie wystąpiły w 20 cyklach; ich przyczyna nie jest potwierdzona.
+- **Otwarte:** G-14, G-15, G-18, G-20, G-10 (mapy poza pudłem), E3 i pakiet 1.0 nie są jeszcze wykonane.
 
 ### 2026-12-18 (cz. 5) — G-10 w grze: rozszerzone pudło świateł; mapy poza pudłem nadal niezachowane
 - **Naprawiono:** wnętrze pudła po regionie zgadza się z pełnym przeliczeniem (2,0 przy 18,1 przed regionem, próg 4,0). Przyczyną była lista świateł: silnik bierze tylko światła, których zasięg mieści się w pudle, więc pudło świateł jest teraz rozszerzone o zasięg każdego światła dotykającego regionu (`compile_light_region` przyjmuje 12 liczb, a nie 6).
