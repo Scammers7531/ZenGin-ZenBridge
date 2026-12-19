@@ -1730,16 +1730,38 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 		auto tmp = std::filesystem::temp_directory_path(ec) / ("zenbridge_open_" + epoch_ + "_" + std::to_string(next_session_) + ".tmp");
 		// Sprawdzamy tylko, czy plik się wczytuje; pełny odcisk (--fingerprint) kosztował ok. 30 s na NEWWORLD i nie był czytany.
 		auto proc = run_process(verifier_, {"--check-load", path.string()}, tmp, open_timeout_ms_, std::uint64_t(child_memory_mb_) << 20);
+		// Komunikat procesu potomnego (przyczyna z ZenKit albo brak pliku) zamiast ogólnego zgadywania o uszkodzeniu.
+		std::string child_code;
+		std::string child_message;
+		{
+			std::ifstream in(tmp);
+			std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+			auto parsed = json::parse(text, nullptr, false);
+			if (!parsed.is_discarded() && parsed.is_object() && parsed.contains("error")) {
+				child_code = parsed["error"].value("code", std::string());
+				child_message = parsed["error"].value("message", std::string());
+			}
+		}
 		std::filesystem::remove(tmp, ec);
 		if (!proc.started) {
 			throw OfflineError("verifier_unavailable", "nie udało się uruchomić procesu weryfikującego; odczyt świata zablokowany",
 			                   {{"verifier", verifier_.string()}});
 		}
 		if (proc.timed_out || proc.crashed || proc.exit_code != 0) {
-			throw OfflineError("world_parse_failed",
-			                   proc.timed_out ? "odczyt świata przekroczył limit czasu (plik prawdopodobnie uszkodzony lub obcięty)"
-			                                  : "odczyt świata w procesie potomnym nie powiódł się lub zakończył się awarią (plik prawdopodobnie uszkodzony)",
-			                   {{"path", path.string()}, {"timed_out", proc.timed_out}, {"crashed", proc.crashed}, {"exit_code", proc.exit_code}});
+			if (!proc.timed_out && !proc.crashed && child_code == "file_not_found") {
+				throw OfflineError("file_not_found", "brak pliku świata", {{"path", path.string()}});
+			}
+			std::string message;
+			if (proc.timed_out) {
+				message = "odczyt świata przekroczył limit czasu (plik prawdopodobnie uszkodzony lub obcięty)";
+			} else if (proc.crashed) {
+				message = "odczyt świata zakończył się awarią procesu potomnego (plik prawdopodobnie uszkodzony)";
+			} else {
+				message = child_message.empty() ? "odczyt świata w procesie potomnym nie powiódł się (kod " + std::to_string(proc.exit_code) + ")"
+				                                 : child_message + " (plik prawdopodobnie uszkodzony lub obcięty)";
+			}
+			throw OfflineError("world_parse_failed", message,
+			                   {{"path", path.string()}, {"timed_out", proc.timed_out}, {"crashed", proc.crashed}, {"exit_code", proc.exit_code}, {"reason", child_message}});
 		}
 	}
 	std::string id = "ses_" + epoch_ + "_" + std::to_string(next_session_++);

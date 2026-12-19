@@ -53,8 +53,12 @@ int main(int argc, char** argv) {
 		try {
 			zenbridge::offline::WorldSession::check_file_loads(argv[2]);
 			return 0;
+		} catch (zenbridge::offline::OfflineError const& e) {
+			// Przyczyna trafia na stdout (plik wyjściowy procesu), żeby rodzic mógł ją podać zamiast zgadywania.
+			std::cout << dump_utf8(nlohmann::json {{"error", {{"code", e.code()}, {"message", e.what()}, {"details", e.details()}}}}) << '\n';
+			return 2;
 		} catch (std::exception const& e) {
-			std::cerr << e.what() << '\n';
+			std::cout << dump_utf8(nlohmann::json {{"error", {{"code", "world_parse_failed"}, {"message", e.what()}, {"details", nlohmann::json::object()}}}}) << '\n';
 			return 2;
 		}
 	}

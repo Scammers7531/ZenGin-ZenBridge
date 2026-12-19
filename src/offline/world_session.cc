@@ -434,6 +434,10 @@ std::unique_ptr<zenkit::World> WorldSession::load_world(const std::filesystem::p
 		}
 		~LogGuard() { zenkit::Logger::set_default(zenkit::LogLevel::ERROR); }
 	} guard(&unknown, &partial, reader_errors);
+	std::error_code ec_exists;
+	if (!std::filesystem::is_regular_file(path, ec_exists)) {
+		throw OfflineError("file_not_found", "brak pliku świata", {{"path", path.string()}});
+	}
 	try {
 		auto reader = zenkit::Read::from(path);
 		auto world = std::make_unique<zenkit::World>();
