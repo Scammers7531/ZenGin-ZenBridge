@@ -6,6 +6,15 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-20 — G-14: `smooth_seconds` in real seconds
+
+- `engine_set_rain(weight, smooth_seconds)` now takes real seconds. The engine works in a fraction of a game day and clamped values to 1, so a 5 s fade used to last almost a whole day. The plugin converts seconds through a game day of about 6000 s (`kGameDaySeconds` in `src/native/plugin/zenbridge_plugin.cc`).
+- In-game measurement (`scripts/app/scenario_rain_units.py`): the `masterTime` rate is 1/6000 per second; fades of 5 s and 20 s lasted 5.09 s and 20.08 s.
+- The fade shape is not linear (weight 1 up to about 70 % of the window, then a drop to 0). The documentation does not assume linearity.
+- `scripts/app/scenario_time_rain.py` 15/15: the clock runs during the fade (it was previously tested with the clock stopped); after 4 s rain still runs, after 9.5 s it is gone.
+- Finding during measurement: switching rain on with `smooth_seconds` 0 while the clock runs switches it off at once, because a zero-length window lies in the past. Scenarios switch rain on with the clock stopped.
+- Compatibility matrix (PL/EN): the `smooth_seconds` item is closed.
+
 ### 2026-12-19 (part 4) — P2: a failed save keeps Undo; G-10 restoring maps outside the box
 
 - **G-10 interior diagnosis (2026-12-19 evening):** the interior difference after a region compile fell from 12.07 to 8.65 after fixing the region definition in the scenario (the room ceiling is at y = 420 and the region ended at y = 400, so the ceiling counted as outside). Without restoring the pointers the difference is 0.02, so the restore changes the interior through shared maps: 7 maps were shared by polygons inside and outside. The engine does not regenerate maps for polygons inside whose maps were zeroed in the regional pass (11 of 15). Experiments without effect: reordering `treePolyList`, a wider light box, `nullptr`, the `mustRelight` flag. Open. The reference-counted restore does not release new maps (a leak, to be resolved).

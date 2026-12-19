@@ -3189,7 +3189,11 @@ void ProcessCommandOnEngineThread() {
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"set_time\",\"hour\":%d,\"minute\":%d,\"full_time\":%.4f}", h, m, full);
     }
   } else if (cmd.rfind("set_rain ", 0) == 0) {
-    // Deszcz na niebie zewnetrznym: zCSkyControler_Outdoor::SetRainFXWeight(waga, czas przejscia w s).
+    // Deszcz na niebie zewnetrznym: zCSkyControler_Outdoor::SetRainFXWeight(waga, czas przejscia w sekundach
+    // rzeczywistych). Silnik przyjmuje czas w ulamku doby gry (masterTime 0..1), wiec przeliczamy przez dobe gry.
+    // Pomiar 2026-12-20 (scenario_rain_units): masterTime rosnie o 1/6000 na sekunde rzeczywista; zaniki 0,002 i 0,01
+    // doby trwaly 12,0 s i 60,45 s (rozrzut ok. 1 %).
+    constexpr float kGameDaySeconds = 6000.0f;
     float weight = -1.0f, smooth = -1.0f;
     if (std::sscanf(cmd.c_str() + 9, "%f %f", &weight, &smooth) != 2 || !(weight >= 0.0f && weight <= 1.0f) ||
         !(smooth >= 0.0f && smooth <= 600.0f)) {
@@ -3212,7 +3216,7 @@ void ProcessCommandOnEngineThread() {
           sky->rainFX.m_bRaining = 0;
           if (sky->rainFX.outdoorRainFX) sky->rainFX.outdoorRainFX->SetEffectWeight(0.0f, 0.0f);
         } else {
-          sky->SetRainFXWeight(weight, smooth);
+          sky->SetRainFXWeight(weight, smooth / kGameDaySeconds);
         }
         std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"set_rain\",\"weight\":%.3f,\"smooth_seconds\":%.1f,\"weight_now\":%.3f,\"raining\":%d,\"start\":%.3f,\"stop\":%.3f,\"sound\":%.3f,\"fx\":%d}",
                       weight, smooth, sky->rainFX.outdoorRainFXWeight, sky->rainFX.m_bRaining, sky->rainFX.timeStartRain,
@@ -3257,9 +3261,9 @@ void ProcessCommandOnEngineThread() {
         sky->rainFX.outdoorRainFXWeight = weight;
         sky->rainFX.m_bRaining = weight > 0.0f ? 1 : 0;
       }
-      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"%s\",\"weight_now\":%.3f,\"raining\":%d,\"start\":%.3f,\"stop\":%.3f,\"sound\":%.3f}",
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"%s\",\"weight_now\":%.3f,\"raining\":%d,\"start\":%.3f,\"stop\":%.3f,\"sound\":%.3f,\"master_time\":%.6f}",
                     write ? "set_rain_direct" : "rain_state", sky->rainFX.outdoorRainFXWeight, sky->rainFX.m_bRaining,
-                    sky->rainFX.timeStartRain, sky->rainFX.timeStopRain, sky->rainFX.soundVolume);
+                    sky->rainFX.timeStartRain, sky->rainFX.timeStopRain, sky->rainFX.soundVolume, sky->masterTime);
     }
   } else if (cmd == "freeze_world on" || cmd == "freeze_world off") {
     g_freezeWorldTimer = (cmd == "freeze_world on");

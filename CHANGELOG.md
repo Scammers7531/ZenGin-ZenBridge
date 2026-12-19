@@ -6,6 +6,15 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-20 — G-14: `smooth_seconds` w sekundach rzeczywistych
+
+- `engine_set_rain(weight, smooth_seconds)` przyjmuje teraz sekundy rzeczywiste. Silnik liczy czas w ułamku doby gry i obcinał wartości do 1, więc wcześniej zanik 5 s trwał praktycznie całą dobę. Wtyczka przelicza sekundy przez dobę gry ok. 6000 s (`kGameDaySeconds` w `src/native/plugin/zenbridge_plugin.cc`).
+- Pomiar w grze (`scripts/app/scenario_rain_units.py`): tempo `masterTime` 1/6000 na sekundę; zaniki 5 s i 20 s trwały 5,09 s i 20,08 s.
+- Kształt zaniku nie jest liniowy (waga 1 do ok. 70 % okna, potem spadek do 0). Dokumentacja nie zakłada liniowości.
+- `scripts/app/scenario_time_rain.py` 15/15: zanik zegar rusza w trakcie (poprzednio zanik był testowany przy zatrzymanym zegarze), po 4 s deszcz trwa, po 9,5 s wygaszony.
+- Odkrycie przy pomiarze: włączenie deszczu z `smooth_seconds` 0 przy biegnącym zegarze gaśnie od razu, bo okno zerowej długości jest w przeszłości. Scenariusze włączają deszcz przy zatrzymanym zegarze.
+- Macierz zgodności (PL/EN): pozycja `smooth_seconds` zamknięta.
+
 ### 2026-12-19 (cz. 4) — P2: nieudany zapis zachowuje Undo; G-10 przywracanie map poza pudłem
 
 - **G-10 diagnoza wnętrza (2026-12-19 wieczór):** różnica wnętrza po przeliczeniu regionu spadła z 12,07 do 8,65 po poprawieniu definicji regionu w scenariuszu (sufit pokoju 1 leży na y = 420, a region kończył się na y = 400, więc sufit był traktowany jak poza regionem). Pomiar bez przywracania wskaźników daje różnicę 0,02, więc przywracanie wskaźników zmienia wnętrze przez współdzielone mapy: 7 map było wspólnych dla wielokątów wewnątrz i na zewnątrz. Silnik nie regeneruje map wielokątów wewnątrz, których mapy zostały zerowane w przebiegu regionalnym (11 z 15). Eksperymenty bez efektu: przestawienie `treePolyList`, szersze pudło świateł, `nullptr`, flaga `mustRelight`. Otwarte. Przywracanie oparte na licznikach referencji nie zwalnia nowych map (wyciek, do rozwiązania).

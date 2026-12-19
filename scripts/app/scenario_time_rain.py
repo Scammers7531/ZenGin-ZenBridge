@@ -107,11 +107,16 @@ def main():
         on = raw_rain_state()
         run.measurements["rain_on_before_fade"] = on
         run.check("fade_starts_from_full_rain", on.get("raining") == 1 and on.get("weight_now", 0.0) > 0.9, json.dumps(on)[:200])
+        zb.call("engine_world_time", frozen=False)  # zanik liczy się w czasie rzeczywistym: zegar musi chodzić
+        time.sleep(0.5)
         zb.call("engine_set_rain", weight=0.0, smooth_seconds=5)
-        time.sleep(2.5)
+        time.sleep(4.0)
         mid = raw_rain_state()
         run.measurements["rain_fade_out_mid"] = mid
-        # Informacja, nie kryterium: silnik przyjmuje smooth w zakresie 0..1 (ułamek doby, nie sekundy), więc czas zaniku nie jest sekundami.
+        # smooth_seconds to sekundy rzeczywiste (wtyczka przelicza je przez dobę gry, ok. 6000 s). Pomiar 2026-12-20:
+        # zanik 5 s kończy się po 5,09 s; po 4 s deszcz jeszcze trwa. Kształt krzywej nie jest liniowy (silnik
+        # trzyma wagę 1 do ok. 70 % okna), więc sprawdzamy tylko czas końca, nie wartość w połowie.
+        run.check("fade_still_running_at_4_real_seconds", mid.get("weight_now", -1.0) > 0.01, json.dumps(mid)[:200])
         time.sleep(7)
         end = raw_rain_state()
         run.measurements["rain_fade_out_end"] = end

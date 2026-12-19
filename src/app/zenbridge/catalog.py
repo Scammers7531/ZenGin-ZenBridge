@@ -146,7 +146,7 @@ ENGINE = {
                          "minute": {"type": "integer", "required": True, "description": "minuta 0..59"}}, True),
     "engine_set_rain": ("set_rain", "Włącza albo wyłącza deszcz na niebie zewnętrznym. Wygaszanie jest płynne, gdy smooth_seconds > 0. Silnik sam przełącza deszcz między 0 a 1; pośrednią intensywność ustawia engine_rain_hold. Świat wewnętrzny nie ma nieba: zwraca błąd.",
                         {"weight": {"type": "number", "required": True, "description": "0 = deszcz wyłączony, wartość > 0 = włączony (pośrednia intensywność: engine_rain_hold)"},
-                         "smooth_seconds": {"type": "number", "required": True, "description": "przejście 0..600 (silnik obcina do 0..1 i liczy w ułamku doby, nie w sekundach; 0 = natychmiast)"}}, True),
+                         "smooth_seconds": {"type": "number", "required": True, "description": "czas przejścia w sekundach rzeczywistych, 0..600 (doba gry trwa ok. 6000 s; 0 = natychmiast)"}}, True),
     "engine_rain_hold": ("rain_hold", "Utrzymuje pośrednią intensywność deszczu (waga 0..1) w każdej klatce, mimo że silnik sam przełącza deszcz między 0 a 1. Wymaga włączonego deszczu (engine_set_rain). Odczyt: weight_now i effect_weight. Trwa do engine_rain_hold_off.",
                          {"weight": {"type": "number", "required": True, "description": "intensywność 0..1 (0 = bez deszczu, 1 = pełny deszcz)"}}, True),
     "engine_rain_hold_off": ("rain_hold", "Wyłącza pośrednią intensywność deszczu; silnik wraca do własnego przełączania.", {}, True),
