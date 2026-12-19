@@ -902,6 +902,7 @@ class Gui(unittest.TestCase):
         self.assertGreater(len(used), 15)
         known = {name for entries in ZENBRIDGE.values() for name in entries}
         known |= set(catalog.READ) | set(catalog.MUTATE) | set(catalog.STATE) | set(catalog.EXPORT)  # polecenia backendu offline udostępnione pod własną nazwą
+        known |= set(catalog.ENGINE)  # polecenia silnika (catalog.ENGINE) są w describe, np. engine_pfx_preview
         self.assertEqual(used - known, set())
 
 

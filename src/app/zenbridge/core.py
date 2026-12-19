@@ -1098,6 +1098,13 @@ class Core(GeometryCommands, Perception):
                 if not re.fullmatch(r"[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*", classes) or len(classes) > 400:
                     raise ZbError("invalid_params", "classes: nazwy klas silnika (litery, cyfry, _) po przecinku")
                 args = [classes, 1 if params["visible"] else 0]
+            elif command == "engine_rain_hold":
+                weight = float(params["weight"])
+                if not 0.0 <= weight <= 1.0:
+                    raise ZbError("invalid_params", "weight: intensywność deszczu 0..1")
+                args = [round(weight, 3)]
+            elif command == "engine_rain_hold_off":
+                args = ["off"]
             elif command == "engine_pfx_preview":
                 name = params["name"]
                 if not name or any(ch.isspace() for ch in name):

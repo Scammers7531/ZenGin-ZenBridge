@@ -774,6 +774,19 @@ static bool NpcWaypointExists(oCGame* game, const char* name) {
   return wn && wn->GetWaypoint(zSTRING(name)) != nullptr;
 }
 
+// G-14: pośrednia intensywność deszczu (rain_hold). Silnik sam ustawia wagę deszczu na 0 albo 1 (włączenie
+// i wyłączenie z narastaniem), więc żądaną wagę trzymamy tutaj: przed i po własnym RenderBlit ustawiamy wagę
+// efektu cząsteczek (zCOutdoorRainFX::SetEffectWeight). Tylko kopia testowa; scenariusz: scripts/app/scenario_rain_hold.py.
+float g_rainHold = -1.0f;  // < 0: wyłączone, silnik działa sam
+void ApplyRainHold() {
+  if (g_rainHold < 0.0f || !ogame) return;
+  oCWorld* world = dynamic_cast<oCWorld*>(ogame->GetGameWorld());
+  zCSkyControler_Outdoor* sky = world ? dynamic_cast<zCSkyControler_Outdoor*>(world->skyControlerOutdoor) : nullptr;
+  if (!sky || !sky->rainFX.outdoorRainFX) return;
+  sky->rainFX.outdoorRainFX->SetEffectWeight(g_rainHold, 0.0f);
+  sky->rainFX.outdoorRainFXWeight = g_rainHold;
+}
+
 void ProcessCommandOnEngineThread() {
   if (!g_commandsEnabled || g_inCommand) return;
   const DWORD now = GetTickCount();
@@ -3157,6 +3170,27 @@ void ProcessCommandOnEngineThread() {
                       sky->rainFX.timeStopRain, sky->rainFX.soundVolume, sky->rainFX.outdoorRainFX ? 1 : 0);
       }
     }
+  } else if (cmd.rfind("rain_hold ", 0) == 0) {
+    // rain_hold <waga 0..1> | rain_hold off: pośrednia intensywność deszczu, stosowana w każdej klatce.
+    const std::string arg = cmd.substr(10);
+    float hold = -2.0f;
+    if (arg == "off") {
+      g_rainHold = -1.0f;
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"rain_hold\",\"hold\":\"off\"}");
+    } else if (std::sscanf(arg.c_str(), "%f", &hold) != 1 || !(hold >= 0.0f && hold <= 1.0f)) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"rain_hold\",\"error\":\"invalid_rain\"}");
+    } else {
+      g_rainHold = hold;
+      ApplyRainHold();
+      oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+      zCSkyControler_Outdoor* sky = world ? dynamic_cast<zCSkyControler_Outdoor*>(world->skyControlerOutdoor) : nullptr;
+      if (!sky || !sky->rainFX.outdoorRainFX) {
+        std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"rain_hold\",\"error\":\"no_outdoor_sky\"}");
+      } else {
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"rain_hold\",\"hold\":%.3f,\"weight_now\":%.3f,\"effect_weight\":%.3f,\"raining\":%d}",
+                      hold, sky->rainFX.outdoorRainFXWeight, sky->rainFX.outdoorRainFX->m_effectWeight, sky->rainFX.m_bRaining);
+      }
+    }
   } else if (cmd.rfind("set_rain_direct ", 0) == 0 || cmd == "rain_state") {
     // Eksperyment G-14 (2026-12-19): zapis pola outdoorRainFXWeight bez SetRainFXWeight. Wynik: silnik nadpisuje pole
     // w kolejnych klatkach (po ok. 0,1 s wraca 0), więc sama zmiana pola nie daje pośredniej intensywności.
@@ -3435,7 +3469,9 @@ void __fastcall ZenBridgeRenderBlit(oCGame* self, void* vtable) {
   ++g_frames;
   if (g_frames == 1) AppendLog("zenbridge-native: first engine-thread oCGame::RenderBlit");
   ProcessCommandOnEngineThread();
+  ApplyRainHold();
   RenderBlitHook(self, vtable);
+  ApplyRainHold();  // silnik mógł ustawić wagę w tej klatce
 }
 
 // Time freeze (freeze_world on|off): skips oCWorldTimer::Timer while enabled.

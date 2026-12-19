@@ -144,9 +144,12 @@ ENGINE = {
     "engine_set_time": ("set_time", "Ustawia godzinę doby w silniku (oCWorldTimer::SetTime). Działa przy zatrzymanym i chodzącym zegarze; wynik odczytywany z silnika.",
                         {"hour": {"type": "integer", "required": True, "description": "godzina 0..23"},
                          "minute": {"type": "integer", "required": True, "description": "minuta 0..59"}}, True),
-    "engine_set_rain": ("set_rain", "Włącza albo wyłącza deszcz na niebie zewnętrznym. Wygaszanie jest płynne, gdy smooth_seconds > 0. Silnik nie zachowuje pośredniej intensywności (przy włączonym deszczu waga wynosi 1). Świat wewnętrzny nie ma nieba: zwraca błąd.",
-                        {"weight": {"type": "number", "required": True, "description": "0 = deszcz wyłączony, wartość > 0 = włączony (intensywność nie jest respektowana)"},
+    "engine_set_rain": ("set_rain", "Włącza albo wyłącza deszcz na niebie zewnętrznym. Wygaszanie jest płynne, gdy smooth_seconds > 0. Silnik sam przełącza deszcz między 0 a 1; pośrednią intensywność ustawia engine_rain_hold. Świat wewnętrzny nie ma nieba: zwraca błąd.",
+                        {"weight": {"type": "number", "required": True, "description": "0 = deszcz wyłączony, wartość > 0 = włączony (pośrednia intensywność: engine_rain_hold)"},
                          "smooth_seconds": {"type": "number", "required": True, "description": "czas przejścia w sekundach 0..600"}}, True),
+    "engine_rain_hold": ("rain_hold", "Utrzymuje pośrednią intensywność deszczu (waga 0..1) w każdej klatce, mimo że silnik sam przełącza deszcz między 0 a 1. Wymaga włączonego deszczu (engine_set_rain). Odczyt: weight_now i effect_weight. Trwa do engine_rain_hold_off.",
+                         {"weight": {"type": "number", "required": True, "description": "intensywność 0..1 (0 = bez deszczu, 1 = pełny deszcz)"}}, True),
+    "engine_rain_hold_off": ("rain_hold", "Wyłącza pośrednią intensywność deszczu; silnik wraca do własnego przełączania.", {}, True),
     "engine_world_time": ("freeze_world", "Zatrzymuje albo wznawia zegar świata w silniku (podgląd startuje zatrzymany).",
                           {"frozen": {"type": "boolean", "required": True, "description": "true = zegar stoi"}}, True),
 }
@@ -197,6 +200,9 @@ def pfx_override_text(overrides):
 # Polecenia wtyczki używane przez ZenBridge pod inną nazwą albo celowo niedostępne.
 PLUGIN_INTERNAL = {
     "ping": "start i kontrola silnika", "state": "start i kontrola silnika", "open": "refresh_preview",
+    "rain_hold": "engine_rain_hold i engine_rain_hold_off (pośrednia intensywność deszczu, G-14)",
+    "rain_state": "diagnostyka G-14: odczyt pola deszczu (scripts/app/scenario_rain_direct.py)",
+    "set_rain_direct": "eksperyment G-14, nieudany: zapis pola bez funkcji silnika (scripts/app/scenario_rain_direct.py)",
     "suppress_menu": "refresh_preview", "screen_clear": "refresh_preview", "cam_own": "refresh_preview",
     "cam_look": "set_camera", "cam_info": "observe", "shot": "screenshot i observe", "pick": "pick", "scan": "observe",
     "vob_dump": "refresh_preview (powiązanie identyfikatorów)", "vob_sync": "refresh_preview, object_visibility, preview_model",
