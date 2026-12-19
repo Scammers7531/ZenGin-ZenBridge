@@ -74,7 +74,15 @@ def main():
         r2 = zb.call("engine_set_rain", weight=0.7, smooth_seconds=0)
         run.measurements["rain_0_7"] = {"first": r1, "second": r2}
         run.check("set_rain_accepted", abs(r1.get("weight", -1) - 0.7) < 0.001, json.dumps(r1))
-        run.check("rain_weight_reached_0_7", abs(r2.get("weight_now", -1) - 0.7) < 0.01, json.dumps(r2))
+        # Silnik natywny przełącza deszcz 0/1: żądanie 0,7 daje wagę 1,0 (udokumentowane, G-14).
+        run.check("native_rain_is_on_off", abs(r2.get("weight_now", -1) - 1.0) < 0.01, json.dumps(r2))
+        # Pośrednia intensywność: engine_rain_hold utrzymuje wagę 0,7 w każdej klatce (scenario_rain_hold.py szczegółowo).
+        hold = zb.call("engine_rain_hold", weight=0.7)
+        time.sleep(2)
+        hold_now = zb.call("engine_rain_hold", weight=0.7)
+        run.measurements["rain_hold_0_7"] = {"first": hold, "second": hold_now}
+        run.check("rain_hold_reaches_0_7", abs(hold_now.get("effect_weight", -1) - 0.7) < 0.01, json.dumps(hold_now))
+        zb.call("engine_rain_hold_off")
         err = refused(zb, "engine_set_rain", weight=1.5, smooth_seconds=0)
         run.measurements["rain_weight_1_5"] = err
         run.check("set_rain_refuses_weight_1_5", "invalid_rain" in err, err[:200])

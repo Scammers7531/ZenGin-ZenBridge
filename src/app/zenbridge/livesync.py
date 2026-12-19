@@ -20,7 +20,9 @@ class NeedsReload(Exception):
 def touched_by(command, params, result):
     """Identyfikatory obiektów zmienionych przez polecenie albo None, gdy polecenie wymaga przeładowania świata."""
     if command == "add_object":
-        if params.get("type") in ADDABLE and not params.get("parent_id") and not params.get("properties"):
+        # bbox wyliczany z modelu (defaults.with_defaults) silnik i tak wyznacza z wizualizacji, więc nie wymusza przeładowania.
+        extra = set(params.get("properties") or {}) - {"bbox"}
+        if params.get("type") in ADDABLE and not params.get("parent_id") and not extra:
             return {result["id"]}
         return None
     if command in ("move_object", "place_on_ground"):

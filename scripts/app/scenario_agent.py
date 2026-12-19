@@ -31,6 +31,7 @@ class ApiError(Exception):
     def __init__(self, command, error):
         super().__init__(f"{command}: {error.get('code')}: {error.get('message')}")
         self.code = error.get("code")
+        self.details = error.get("details") or {}
 
 
 class Client:

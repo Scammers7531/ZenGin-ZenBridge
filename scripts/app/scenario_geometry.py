@@ -45,6 +45,12 @@ WOOD1, FLOOR1 = "OW_OLDCAMP_WOOD_04", "OW_FIREDRAGON_GROUND_01"
 WOOD2, FLOOR2 = "OCODWABIGWOODMI", "OCODWABRETTERWAND"
 
 
+def pid_alive(pid):
+    """Czy proces o tym identyfikatorze działa (Windows: tasklist; os.kill nie służy do sprawdzania)."""
+    out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+    return f" {pid} " in out
+
+
 def read_png(path):
     """(szerokość, wysokość, bajty RGB). Obsługuje 8-bitowe PNG RGB i RGBA bez przeplotu."""
     data = Path(path).read_bytes()
@@ -444,8 +450,14 @@ def part_oldworld(run, zb):
     while worker.is_alive() and not mesh_in_game.exists() and time.time() < deadline:
         time.sleep(0.5)
     time.sleep(6)
-    if worker.is_alive() and engine_pid:
+    alive_before_kill = bool(engine_pid) and pid_alive(engine_pid)
+    killed = False
+    if worker.is_alive() and alive_before_kill:
         os.kill(engine_pid, signal.SIGTERM)  # proces gry uruchomiony przez ten scenariusz
+        killed = True
+    # Gra mogła zakończyć się sama przed zabiciem (wtedy os.kill na Windows zgłasza WinError 87): stan zapisujemy, a nie przerywamy scenariusza.
+    run.measurements["oldworld_engine_before_kill"] = {"pid": engine_pid, "alive": alive_before_kill, "killed_by_test": killed,
+                                                       "worker_alive": worker.is_alive()}
     worker.join(timeout=300)
     run.check("oldworld_engine_crash_is_reported", failure.get("code") == "compile_failed", json.dumps(failure))
     run.check("oldworld_engine_crash_keeps_revision", zb.call("status")["world"]["revision"] == revision)
@@ -830,7 +842,7 @@ def part_addonworld(run, zb):
 
 
 def big_world(run, zb, tag, world, waypoint_prefix):
-    compile_timeout = int(os.environ.get("ZB_NEWWORLD_TIMEOUT", "2400"))  # sekund na samą kompilację
+    compile_timeout = int(os.environ.get("ZB_NEWWORLD_TIMEOUT", "7200"))  # sekund na samą kompilację (2400 s przerywało etap BSP NEWWORLD, zob. wynik 2026-12-19)
     zb.timeout = compile_timeout + 3000
     source_hash = sha256(world)
 
@@ -957,7 +969,8 @@ def main():
             try:
                 part(run, zb)
             except Exception as e:  # jedna część nie zatrzymuje pozostałych
-                run.check(f"{name}_completed", False, f"{type(e).__name__}: {e}")
+                extra = json.dumps(getattr(e, "details", {}), ensure_ascii=False)[:3000]
+                run.check(f"{name}_completed", False, f"{type(e).__name__}: {e} | details: {extra}")
         zb.call("shutdown")
         program.wait(timeout=60)
         run.check("program_exited", program.returncode == 0, f"exit={program.returncode}")

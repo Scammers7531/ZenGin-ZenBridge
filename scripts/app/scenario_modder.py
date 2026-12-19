@@ -77,7 +77,7 @@ def part_mechanism(run, zb, site):
     trigger = zb.call("add_object", type="zCTrigger", name="ZB_TRIGGER", position=[base[0] + 200, base[1], base[2]], properties={"target": "ZB_MOVER"})
     props = {p["name"]: p["value"] for p in zb.call("list_properties", id=trigger["id"])["properties"]}
     run.check("trigger_flags_set_by_defaults", props["start_enabled"] and props["react_to_on_trigger"] and props["respond_to_pc"], str(props)[:200])
-    saved = zb.call("save_world", name="zb_modder_mechanism")
+    saved = zb.call("save_world", name=f"zb_modder_mechanism_{os.getpid()}")
     run.check("save_with_new_trigger_and_mover_verified", saved.get("verified") is True, json.dumps(saved, ensure_ascii=False)[:200])
     zb.call("refresh_preview", full=True)
     before = zb.call("engine_mover_state", name="ZB_MOVER")

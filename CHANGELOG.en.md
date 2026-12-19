@@ -6,6 +6,18 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-19 (part 3) — G-20 in the game, G-14 rain and view range, G-18 visually, open_world
+
+- **G-20 3DS file:** a file exported from Blender 2.79 (its built-in 3DS exporter, not from the repository) imported, scale, axes, UV, materials, compile, save and in-game test: 17/17 (`scripts/app/scenario_g20_external_3ds.py`). Limitation: Blender 2.79 writes vertices in world space plus the object matrix, so objects with a translation or rotation must have their transform applied before export.
+- **G-18 PFX visually:** the game screenshot shows the red particles of the effect (0 → 2583 pixels in `scripts/app/scenario_pfx_preview.py`, 22/22).
+- **G-14 intermediate rain intensity:** new commands `engine_rain_hold(weight)` and `engine_rain_hold_off`. The plugin holds the effect weight in every frame; the engine itself switches rain 0/1. In the game, weights 0, 0.3, 0.7 and 1 read back in every frame and the sky greys monotonically (`scripts/app/scenario_rain_hold.py`, 14/14). Droplet emission is non-linear: at 0.3 almost none are visible.
+- **G-14 view range:** the zone field `vob_far_plane_z` limits the visibility of VOBs; saving and reading back after reload agree (`scripts/app/scenario_view_range.py`, 8/8). The range does not change BSP geometry.
+- **open_world:** relative paths resolve against the project directory (not the process working directory); a missing file is reported as `file_not_found` with the path; a corrupt world reports the read error of the verifying process instead of the generic "file probably corrupt" message (commit 6a57ff2).
+- **GUI commands vs API:** the earlier figure "75 commands in the GUI" was wrong. The verified count is 201 API commands (`describe`, 14 groups); the GUI Commands tab shows all of them. Two rain commands were added: 203.
+- **Tests:** `ctest` 2/2 (offline 116 s, app 10 s); app tests 201/201. Fixed a GUI test that did not include the engine commands from `catalog.ENGINE`, and classified the rain diagnostic commands with a reason.
+- **Disk:** removed `build/install-test-candidate` (504 files, manifest `build/cleanup/20261219-install-test.json`). Free space on C: fell below the 5 GB threshold; the remaining candidate `build/dist/zenbridge-modtest/game-copy` (1.2 GB) needs the owner's consent.
+- **Open:** G-10 (restoring lightmaps outside the box does not pass its checks; needs restoring `zCLightMap` pointers with reference counting), full in-game regression after the plugin changes, GUI audit against the API and Spacer II, E3 matrix audit, candidate package after the fixes.
+
 ### 2026-12-19 (part 2) — G-15 in the game, Effects tab in the GUI, installer and the 1.0 candidate package
 - **G-15 material groups:** 6/6 in the game (`scripts/app/scenario_material_group.py`): a WOOD group set in the workshop reaches the engine at compile, survives save and reload (group 3); an unchanged material stays at 0.
 - **G-18 PFX in the GUI:** the “Efekty” (Effects) tab (preview, state, emitter fields with overrides, stop with preset restore) checked in the browser on OLDWORLD. Particle counts in the GUI were not confirmed visually.

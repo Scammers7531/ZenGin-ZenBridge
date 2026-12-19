@@ -68,6 +68,12 @@ def main():
         zb = sa.Client(hello["url"], hello["token"])
         zb.call("open_world", path=str(sa.WORLD))
         zb.call("refresh_preview")
+        # Stan nieba z poprzednich scenariuszy (noc, deszcz) zmienia kadr: pora dnia i brak deszczu ustawiane na starcie.
+        # Wyłączenie deszczu z wygaszaniem 5 s (natychmiastowe wyłączenie nie zeruje wagi, zob. docs/SPACER_PARITY_MATRIX.md).
+        day = zb.call("engine_set_time", hour=12, minute=0)
+        zb.call("engine_set_rain", weight=0.0, smooth_seconds=5)
+        time.sleep(7.0)
+        run.measurements["time_at_start"] = day
 
         # Płaski, otwarty teren wybrany przez raycast (ta sama procedura co scenariusz agenta), a nie las przy waypoincie.
         site = sa.Site(zb)

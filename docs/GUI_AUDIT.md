@@ -1,0 +1,70 @@
+# Audyt GUI względem API i Spacera II
+
+[English version](GUI_AUDIT.en.md)
+
+Stan: 2026-12-19. Część statyczna wykonana; praktyczne testy w przeglądarce są zapisane osobno w sekcji 4.
+
+## 1. Skąd biorą się liczby poleceń
+
+Liczby w tym dokumencie pochodzą z kodu, a nie z pamięci. Są różne, bo mierzą różne zbiory:
+
+| Zbiór | Liczba | Co zawiera |
+|---|---|---|
+| `api.ZENBRIDGE` (`src/app/zenbridge/api.py`) | 75 | publiczna specyfikacja API: polecenia z opisem i parametrami, w 7 grupach |
+| `catalog.ENGINE` (`src/app/zenbridge/catalog.py`) | 27 | polecenia symulacji w działającym silniku Gothic II (czas, deszcz, PFX, kamera gracza, NPC, waypointy) |
+| polecenia offline z `backends.offline_exposed()` | 101 | polecenia backendu offline (`zenbridge-offline.exe`) udostępnione przez API: odczyt, edycja, geometria, eksport |
+| **`describe` (razem)** | **203** | suma trzech powyższych; tyle widzi zakładka Polecenia w GUI |
+
+Poprzednio podawana liczba „201” była sumą sprzed dodania dwóch poleceń pośredniej intensywności deszczu (`engine_rain_hold`, `engine_rain_hold_off`). Liczba „75” nie jest błędna: to rozmiar publicznej specyfikacji, a nie liczba poleceń w GUI.
+
+Zakładka **Polecenia** w GUI (`src/app/zenbridge/web/index.html`, funkcja `ensureCommands`) pobiera przez `describe` wszystkie grupy i buduje formularz z opisu parametrów. Dzięki temu każde z 203 poleceń jest dostępne z GUI, nawet bez osobnego ekranu.
+
+## 2. Pokrycie: dedykowane ekrany a formularz ogólny
+
+GUI ma pięć zakładek i pasek kamery: **Zmiany** (dziennik zmian świata), **Zasoby** (drzewo zasobów, podgląd w silniku), **Geometria** (warsztat geometrii, kompilacja, stan), **Polecenia** (formularz dla każdego polecenia API), **Efekty** (podgląd PFX).
+
+Statyczne porównanie nazw wywoływanych w `index.html` (`call("…")`) z `api.ZENBRIDGE`:
+
+- nazw wywoływanych bezpośrednio przez dedykowane ekrany: 44;
+- polecenia z `api.ZENBRIDGE` bez dedykowanego wywołania: 39 z 75 (dostępne przez zakładkę Polecenia);
+- wywoływane przez GUI, a nieobecne w `ZENBRIDGE`: `asset_info`, `asset_list`, `asset_mount_game`, `asset_mounts` (obsługiwane przez zasoby z katalogu offline) oraz `engine_pfx_preview`, `engine_pfx_preview_stop`, `engine_pfx_preview_state`, `engine_pfx_emitter` (katalog silnika).
+
+Luki wg grup (polecenia bez dedykowanego ekranu, nadal dostępne w formularzu ogólnym):
+
+| Grupa | Liczba bez ekranu | Polecenia |
+|---|---|---|
+| geometria | 17 | `geometry_add_box`, `geometry_add_faces`, `geometry_add_portal`, `geometry_discard`, `geometry_export_obj`, `geometry_faces`, `geometry_import_3ds`, `geometry_import_obj`, `geometry_move_vertices`, `geometry_remove`, `geometry_set_material`, `geometry_set_uv`, `geometry_transform` i pozostałe z tej grupy; `compile_cancel`, `compile_progress` |
+| percepcja | 6 | `evaluate_placement`, `frame_view`, `measure_object`, `object_visibility`, `observe`, `project_points` |
+| obiekty | 6 | `check_world_textures`, `container_set_items`, `copy_from_world`, `light_presets_export_engine`, `light_presets_import_engine`, `mover_key` |
+| silnik (stan) | 4 | `engine_find`, `engine_live_find`, `engine_spawn_state`, `engine_waypoint` |
+| sesja | 3 | `close_world`, `compare_with`, `new_world` |
+| podgląd | 2 | `set_camera`, `set_resolution` |
+| WayNet | 1 | `set_waypoint` |
+
+Najważniejsza luka dla moddera to **geometria**: warsztat ma kompilację i stan, ale import i eksport 3DS/OBJ, dodawanie pudeł i portali oraz przekształcenia są dostępne tylko przez formularz ogólny. Dedykowany ekran importu 3DS jest do dodania (zob. sekcja 3).
+
+## 3. Porównanie z Spacerem II
+
+Pełna lista funkcji Spacera II i ich statusów jest w [SPACER_PARITY_AUDIT.md](SPACER_PARITY_AUDIT.md) (143 pozycje, sekcje A–K). Dla części dotyczącej GUI obowiązuje to samo kryterium: funkcja liczy się jako pokryta, gdy da się ją wykonać z GUI (dedykowany ekran albo formularz ogólny) i gdy wynik jest sprawdzony w grze lub w przeglądarce.
+
+Braki do uzupełnienia w GUI (do wykonania w tej części audytu):
+
+- import 3DS z pliku (G-20 jest sprawdzone w grze przez API; ekran importu nie istnieje),
+- przeglądanie i wybór polecenia przez grupę z opisem (istnieje; wymaga praktycznego sprawdzenia w przeglądarce, sekcja 4),
+- wizualne potwierdzenie cząsteczek PFX w zakładce Efekty (w GUI sprawdzono ustawienie pól, nie widok cząsteczek).
+
+Pozycje świadomie poza GUI (➖ w audycie Spacera II): ustawienia okien, dźwięk, filtry materiałów `.pml`, pliki pomocnicze `SpacerNet_Locations.txt`, `HideList.txt`, `WindObjects.txt`.
+
+## 4. Praktyczne testy w przeglądarce
+
+Status: **do wykonania po serii regresji w grze** (testy wymagają działającego silnika na kopii testowej, więc nie mogą biec równolegle z regresją).
+
+Zakres testów:
+
+1. Zakładka Polecenia: wybór każdej grupy, każde polecenie ma formularz z opisem parametrów; wykonanie 5 poleceń z różnych grup (odczyt, zapis, błąd parametru).
+2. Zakładka Efekty: podgląd PFX z nadpisaniem pola, zatrzymanie z przywróceniem presetu, zrzut ekranu z widocznymi cząsteczkami.
+3. Zakładka Zasoby: wyszukiwanie, podgląd modelu w silniku.
+4. Zakładka Geometria: warsztat z bieżącego świata, stan, kompilacja `vertex`.
+5. Zakładka Zmiany: dziennik po edycji i jego zawartość.
+
+Wyniki i zrzuty zostaną dopisane tutaj po wykonaniu.

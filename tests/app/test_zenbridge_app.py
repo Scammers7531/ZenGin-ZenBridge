@@ -1035,6 +1035,15 @@ class HistoryTree(unittest.TestCase):
         with self.assertRaises(livesync.NeedsReload):
             livesync.History().touched_between(1, 9)
 
+    def test_add_with_model_bbox_is_live(self):
+        # bbox wyliczony z modelu nie wymusza przeładowania (regresja z 2026-12-17: każde dodanie szło przez pełne odświeżenie)
+        params = {"type": "zCVob", "name": "X", "position": [0, 0, 0], "visual": "A.3DS", "properties": {"bbox": [[0, 0, 0], [1, 1, 1]]}}
+        self.assertEqual(livesync.touched_by("add_object", params, {"id": "vob:7"}), {"vob:7"})
+
+    def test_add_with_other_properties_still_reloads(self):
+        params = {"type": "zCVob", "name": "X", "position": [0, 0, 0], "visual": "A.3DS", "properties": {"bbox": [[0, 0, 0], [1, 1, 1]], "cd_static": True}}
+        self.assertIsNone(livesync.touched_by("add_object", params, {"id": "vob:7"}))
+
 
 class Spatial(unittest.TestCase):
     camera = spatial.Camera.from_view([0, 0, 0], [0, 0, 1], 90.0, 60.0, 800, 600)

@@ -6,6 +6,18 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-19 (cz. 3) — G-20 w grze, G-14 deszcz i zasięg, G-18 wizualnie, open_world
+
+- **G-20 plik 3DS:** plik z Blendera 2.79 (eksporter 3DS wbudowany w Blendera, nie z repozytorium) importowany, skala, osie, UV, materiały, kompilacja, zapis i test w grze: 17/17 (`scripts/app/scenario_g20_external_3ds.py`). Ograniczenie: Blender 2.79 zapisuje wierzchołki w układzie świata i macierz obiektu, więc obiekty z przesunięciem lub obrotem trzeba zastosować przed eksportem.
+- **G-18 PFX wizualnie:** w zrzucie z gry widać czerwone cząsteczki efektu (0 → 2583 pikseli w `scripts/app/scenario_pfx_preview.py`, 22/22).
+- **G-14 pośrednia intensywność deszczu:** nowe polecenia `engine_rain_hold(weight)` i `engine_rain_hold_off`. Wtyczka utrzymuje wagę efektu w każdej klatce; silnik sam przełącza deszcz 0/1. W grze wagi 0, 0,3, 0,7 i 1 odczytywane w każdej klatce, niebo szarzeje monotonicznie (`scripts/app/scenario_rain_hold.py`, 14/14). Emisja kropel jest nieliniowa: przy 0,3 prawie ich nie widać.
+- **G-14 zasięg widoku:** pole zony `vob_far_plane_z` ogranicza widoczność VObów; zapis i odczyt po przeładowaniu zgodne (`scripts/app/scenario_view_range.py`, 8/8). Zasięg nie zmienia geometrii BSP.
+- **open_world:** ścieżki względne rozwiązują się względem katalogu projektu (nie bieżącego katalogu procesu); brak pliku zgłaszany jako `file_not_found` z ścieżką; uszkodzony świat zgłasza błąd odczytu z komunikatem procesu weryfikującego, zamiast ogólnego „plik prawdopodobnie uszkodzony” (commit 6a57ff2).
+- **Polecenia GUI a API:** poprzednia liczba „75 poleceń w GUI” była błędna. Zweryfikowana liczba to 201 poleceń API (`describe`, 14 grup); zakładka Polecenia w GUI pokazuje je wszystkie. Dodane dwa polecenia deszczu: 203.
+- **Testy:** `ctest` 2/2 (offline 116 s, aplikacja 10 s); testy aplikacji 201/201. Poprawiono test GUI, który nie uwzględniał poleceń silnika z `catalog.ENGINE`, i sklasyfikowano polecenia diagnostyczne deszczu z powodem.
+- **Porządek na dysku:** usunięto `build/install-test-candidate` (504 pliki, manifest `build/cleanup/20261219-install-test.json`). Wolne miejsce na C: spadło poniżej progu 5 GB; pozostałe kandydaci (`build/dist/zenbridge-modtest/game-copy`, 1,2 GB) wymagają zgody właściciela.
+- **Otwarte:** G-10 (przywracanie map poza pudłem nie przechodzi sprawdzeń; wymaga przywrócenia wskaźników `zCLightMap` z liczeniem referencji), pełna regresja w grze po zmianach w wtyczce, audyt GUI względem API i Spacer II, audyt macierzy E3, pakiet kandydata po poprawkach.
+
 ### 2026-12-19 (cz. 2) — G-15 w grze, zakładka Efekty w GUI, instalator i pakiet kandydata 1.0
 - **G-15 grupy materiałów:** w grze 6/6 (`scripts/app/scenario_material_group.py`): grupa WOOD ustawiona w warsztacie trafia do silnika przy kompilacji, przechodzi przez zapis i ponowne wczytanie (grupa 3); materiał bez zmiany zostaje na 0.
 - **G-18 GUI PFX:** zakładka „Efekty" (podgląd, stan, pola emitera z nadpisaniami, zatrzymanie z przywróceniem presetu) sprawdzona w przeglądarce na OLDWORLD. Liczby cząsteczek w GUI nie potwierdzono wizualnie.
