@@ -3200,7 +3200,20 @@ void ProcessCommandOnEngineThread() {
       if (!sky) {
         std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"set_rain\",\"error\":\"no_outdoor_sky\"}");
       } else {
-        sky->SetRainFXWeight(weight, smooth);
+        if (weight <= 0.0f && smooth <= 0.0f) {
+          // Natychmiastowe wylaczenie (G-14, 2026-12-19). SetRainFXWeight(0, 0) daje zdegenerowane okno zaniku
+          // (timeStartRain == timeStopRain), w ktorym silnik ustawia wage 1 i deszcz nie gasnie. Okno przesuwamy
+          // w przeszlosc, a wage i flage opadow zerujemy; ProcessRainFX liczy wage z okna w kazdej klatce.
+          const float now = sky->masterTime;
+          const float start_past = now - 0.2f, stop_past = now - 0.1f;
+          sky->rainFX.timeStartRain = start_past > 0.0f ? start_past : 0.0f;
+          sky->rainFX.timeStopRain = stop_past > 0.002f ? stop_past : 0.002f;
+          sky->rainFX.outdoorRainFXWeight = 0.0f;
+          sky->rainFX.m_bRaining = 0;
+          if (sky->rainFX.outdoorRainFX) sky->rainFX.outdoorRainFX->SetEffectWeight(0.0f, 0.0f);
+        } else {
+          sky->SetRainFXWeight(weight, smooth);
+        }
         std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"set_rain\",\"weight\":%.3f,\"smooth_seconds\":%.1f,\"weight_now\":%.3f,\"raining\":%d,\"start\":%.3f,\"stop\":%.3f,\"sound\":%.3f,\"fx\":%d}",
                       weight, smooth, sky->rainFX.outdoorRainFXWeight, sky->rainFX.m_bRaining, sky->rainFX.timeStartRain,
                       sky->rainFX.timeStopRain, sky->rainFX.soundVolume, sky->rainFX.outdoorRainFX ? 1 : 0);

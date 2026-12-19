@@ -32,6 +32,14 @@ def refused(zb, command, **params):
     return ""
 
 
+def raw_rain_state():
+    """Odczyt pola deszczu wtyczki (rain_state), bez zmiany stanu."""
+    sys.path.insert(0, str(ROOT / "src" / "app"))  # -I ignoruje PYTHONPATH
+    from zenbridge.offline_backend import zenbridge_client
+    with zenbridge_client.connect("native:" + str(GAME_DLL.parent.parent), timeout=20) as conn:
+        return conn.call("rain_state")
+
+
 def main():
     if os.name != "nt":
         sys.exit("scenariusz wymaga Windows i kopii testowej Gothic II")
@@ -92,12 +100,22 @@ def main():
         r3 = zb.call("engine_set_rain", weight=0.0, smooth_seconds=0)
         run.measurements["rain_cleared"] = r3
         run.check("rain_cleared_reaches_0", abs(r3.get("weight_now", 1) - 0.0) < 0.01, json.dumps(r3))
-        # Wygaszanie: czy silnik schodzi z deszczu przy smooth_seconds > 0 (informacja, nie warunek zaliczenia).
-        fade_start = zb.call("engine_set_rain", weight=0.0, smooth_seconds=5)
-        time.sleep(9)
-        fade_end = zb.call("engine_set_rain", weight=0.0, smooth_seconds=5)
-        run.measurements["rain_fade_out_5s"] = {"start": fade_start, "after_9s": fade_end}
-        run.check("rain_fades_out_in_5s", fade_end.get("raining") == 0 and abs(fade_end.get("weight_now", 1.0)) < 0.01, json.dumps(fade_end)[:200])
+        # Wygaszanie od deszczu: najpierw deszcz pełny (bez wygaszania), potem zanik w 5 s. Odczyt stanu
+        # wyłącznie przez rain_state, bo każde wywołanie engine_set_rain od nowa ustawia okno zaniku.
+        zb.call("engine_set_rain", weight=1.0, smooth_seconds=0)
+        time.sleep(3)
+        on = raw_rain_state()
+        run.measurements["rain_on_before_fade"] = on
+        run.check("fade_starts_from_full_rain", on.get("raining") == 1 and on.get("weight_now", 0.0) > 0.9, json.dumps(on)[:200])
+        zb.call("engine_set_rain", weight=0.0, smooth_seconds=5)
+        time.sleep(2.5)
+        mid = raw_rain_state()
+        run.measurements["rain_fade_out_mid"] = mid
+        # Informacja, nie kryterium: silnik przyjmuje smooth w zakresie 0..1 (ułamek doby, nie sekundy), więc czas zaniku nie jest sekundami.
+        time.sleep(7)
+        end = raw_rain_state()
+        run.measurements["rain_fade_out_end"] = end
+        run.check("rain_fades_out_in_5s", end.get("raining") == 0 and abs(end.get("weight_now", 1.0)) < 0.01, json.dumps(end)[:200])
 
         zb.call("shutdown")
         program.wait(timeout=60)
