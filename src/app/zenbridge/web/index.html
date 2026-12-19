@@ -109,6 +109,7 @@
         <button data-tab="assets">Zasoby</button>
         <button data-tab="geometry">Geometria</button>
         <button data-tab="commands">Polecenia</button>
+        <button data-tab="effects">Efekty</button>
       </div>
       <div id="tab-changes" class="tabpane"><div id="journal"></div><div id="journalEmpty" class="muted">Jeszcze nic się nie zmieniło. Tu pojawi się każda zmiana świata, także wykonana przez agenta.</div></div>
       <div id="tab-assets" class="tabpane" hidden>
@@ -121,6 +122,13 @@
         <div class="row"><select id="geoLighting"><option>none</option><option>vertex</option><option selected>low</option><option>mid</option><option>hi</option></select><button id="geoCompile" class="primary">Kompiluj siatkę, BSP, portale i światło</button><button id="geoLight">Tylko światło</button></div>
         <div class="muted">Kompilacja używa oryginalnego silnika; mały świat to sekundy, Khorinis ok. godziny. Wynik jest jedną rewizją (można cofnąć).</div>
         <pre id="geoInfo"></pre>
+      </div>
+      <div id="tab-effects" class="tabpane" hidden>
+        <div class="muted">Efekty cząsteczkowe (PARTICLEFX.DAT). Podgląd dodaje efekt do świata w podglądzie; zatrzymanie przywraca preset.</div>
+        <div class="row"><input id="pfxName" placeholder="nazwa instancji, np. MAGICSUN (bez spacji)"><input id="pfxPos" placeholder="x, y, z"><button id="pfxFromSel">Z zaznaczonego obiektu</button></div>
+        <textarea id="pfxOverrides" rows="3" placeholder='nadpisania JSON, np. {"ppsValue": 40, "visSizeStart": [2, 2]}'></textarea>
+        <div class="row"><button id="pfxPreview" class="primary">Podgląd</button><button id="pfxStop">Zatrzymaj podgląd</button><button id="pfxState">Stan</button><button id="pfxEmitter">Pola emitera</button></div>
+        <pre id="pfxOut"></pre>
       </div>
       <div id="tab-commands" class="tabpane" hidden>
         <div class="row"><select id="cmdGroup" title="grupa poleceń"></select><select id="cmdName" title="polecenie"></select></div>
@@ -683,6 +691,45 @@ $("cmdRun").onclick = () => run("Wykonuję polecenie", async () => {
   return "Wykonano " + name + ".";
 });
 for (const b of document.querySelectorAll("#tabs [data-tab='commands']")) b.addEventListener("click", () => ensureCommands().catch(e => say(e.message, true)));
+
+// ---------------------------------------------------------------- efekty PFX
+// Podgląd PFX: pozycja z pola albo z zaznaczonego obiektu; nadpisania są opcjonalne (JSON). Zatrzymanie przywraca preset.
+function parsePfxPosition(text) {
+  const parts = text.split(/[\s,;]+/).filter(Boolean).map(Number);
+  if (parts.length !== 3 || parts.some(v => !Number.isFinite(v))) throw new Error("pozycja: podaj trzy liczby, np. 0, 120, 300");
+  return parts;
+}
+function parsePfxOverrides(text) {
+  const raw = text.trim();
+  if (raw === "") return null;
+  try { return JSON.parse(raw); } catch (e) { throw new Error("nadpisania: niepoprawny JSON"); }
+}
+const showPfx = value => { $("pfxOut").textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2).slice(0, 4000); };
+$("pfxFromSel").onclick = () => {
+  if (!selected) { say("Najpierw zaznacz obiekt w drzewie albo na klatce.", true); return; }
+  const x = $("selX").value, y = $("selY").value, z = $("selZ").value;
+  if (x === "" || y === "" || z === "") { say("Zaznaczony obiekt nie pokazuje pozycji; wpisz ją ręcznie.", true); return; }
+  $("pfxPos").value = [x, y, z].join(", ");
+};
+$("pfxPreview").onclick = () => run("Dodaję efekt do podglądu", async () => {
+  const name = $("pfxName").value.trim();
+  if (!name) throw new Error("podaj nazwę instancji PFX");
+  const position = parsePfxPosition($("pfxPos").value);
+  const overrides = parsePfxOverrides($("pfxOverrides").value);
+  const params = { name, position };
+  if (overrides) params.overrides = overrides;
+  const result = await call("engine_pfx_preview", params);
+  showPfx(result);
+  await grabFrameIfLive();
+  return "Efekt " + name + " w podglądzie.";
+});
+$("pfxStop").onclick = () => run("Zatrzymuję efekt", async () => { showPfx(await call("engine_pfx_preview_stop")); await grabFrameIfLive(); return "Podgląd PFX zatrzymany."; });
+$("pfxState").onclick = () => run("Czytam stan efektu", async () => { showPfx(await call("engine_pfx_preview_state")); });
+$("pfxEmitter").onclick = () => run("Czytam pola emitera", async () => {
+  const name = $("pfxName").value.trim();
+  if (!name) throw new Error("podaj nazwę instancji PFX");
+  showPfx(await call("engine_pfx_emitter", { name }));
+});
 
 async function grabFrameIfLive() { if (state && (state.preview.state === "current" || state.preview.state === "stale")) await grabFrame(); }
 
