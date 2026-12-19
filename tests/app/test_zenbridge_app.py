@@ -420,7 +420,9 @@ class OpenSaveClose(CoreTestCase):
                 self.assertCode("invalid_name", self.core.save_world, name)
 
     def test_failed_save_leaves_the_world_editable(self):
+        base = self.core.revision
         self.core.add_object("zCVob", "NEW", [1, 2, 3])
+        edited = self.core.revision
         real = self.offline.call
 
         def failing(command, **params):
@@ -430,8 +432,124 @@ class OpenSaveClose(CoreTestCase):
 
         with mock.patch.object(self.offline, "call", failing):
             self.assertCode("verification_failed", self.core.save_world, "result")
-        self.assertTrue(self.core.status()["world"]["unsaved_changes"])
+        state = self.core.status()["world"]
+        self.assertTrue(state["unsaved_changes"])
+        self.assertTrue(state["can_undo"])
+        self.assertEqual(self.core.revision, edited)
+        # Undo po nieudanym zapisie cofa wcześniejszą edycję, a nie czyści historii.
+        self.core.undo()
+        self.assertEqual(self.core.revision, base)
+        self.assertNotIn("NEW", {o["name"] for o in self.core.find_objects()["objects"]})
+        self.assertFalse(self.core.status()["world"]["unsaved_changes"])
+        self.core.redo()
+        self.assertEqual(self.core.revision, edited)
+        self.assertIn("NEW", {o["name"] for o in self.core.find_objects()["objects"]})
         self.core.add_object("zCVob", "AFTER", [0, 0, 0])
+
+
+class SaveHistory(CoreTestCase):
+    """Transakcyjność zapisu: nieudany zapis nie usuwa historii Undo/Redo, udany ją zaczyna od bieżącej rewizji."""
+
+    def names(self):
+        return {o["name"] for o in self.core.find_objects()["objects"]}
+
+    def state(self):
+        world = self.core.status()["world"]
+        return self.core.revision, world["unsaved_changes"], world["can_undo"], world["can_redo"]
+
+    def two_edits(self):
+        self.core.add_object("zCVob", "ONE", [1, 2, 3])
+        first = self.core.revision
+        self.core.add_object("zCVob", "TWO", [4, 5, 6])
+        return first, self.core.revision
+
+    def assert_history_intact(self, first, second):
+        self.assertEqual(self.core.revision, second)
+        self.core.undo()
+        self.assertEqual(self.core.revision, first)
+        self.assertEqual(self.names() & {"ONE", "TWO"}, {"ONE"})
+        self.core.undo()
+        self.assertNotIn("ONE", self.names())
+        self.core.redo()
+        self.core.redo()
+        self.assertEqual(self.core.revision, second)
+        self.assertEqual(self.names() & {"ONE", "TWO"}, {"ONE", "TWO"})
+
+    def inject(self, code, command="save_experimental"):
+        real = self.offline.call
+
+        def failing(name, /, **params):
+            if name == command:
+                raise ZbError(code, "injected")
+            return real(name, **params)
+        return mock.patch.object(self.offline, "call", failing)
+
+    def test_write_error_keeps_undo_chain(self):
+        first, second = self.two_edits()
+        with self.inject("write_failed"):
+            self.assertCode("write_failed", self.core.save_world, "w1")
+        self.assertEqual(self.state(), (second, True, True, False))
+        self.assert_history_intact(first, second)
+
+    def test_refused_overwrite_is_checked_before_commit(self):
+        first, second = self.two_edits()
+        self.core.save_world("taken")
+        self.core.add_object("zCVob", "THREE", [7, 8, 9])
+        before = len(self.offline.calls)
+        self.assertCode("output_exists", self.core.save_world, "taken")
+        self.assertNotIn("commit_edit", self.offline.calls[before:])
+        self.core.undo()
+        self.assertNotIn("THREE", self.names())
+
+    def test_backend_refusal_of_overwrite_keeps_undo_chain(self):
+        first, second = self.two_edits()
+        with self.inject("output_exists"):
+            self.assertCode("output_exists", self.core.save_world, "w2")
+        self.assertEqual(self.state(), (second, True, True, False))
+        self.assert_history_intact(first, second)
+
+    def test_backend_lost_during_commit_keeps_undo_chain(self):
+        first, second = self.two_edits()
+        self.offline.crash_on = "commit_edit"
+        self.assertCode("backend_recovered", self.core.save_world, "w3")
+        self.assertEqual(self.core.recoveries, 1)
+        self.assertEqual(self.state(), (second, True, True, False))
+        self.assert_history_intact(first, second)
+
+    def test_backend_lost_during_save_keeps_undo_chain(self):
+        first, second = self.two_edits()
+        self.offline.crash_on = "save_experimental"
+        self.assertCode("save_failed", self.core.save_world, "w4")
+        self.assertEqual(self.core.recoveries, 1)
+        self.assertEqual(self.state(), (second, True, True, False))
+        self.assert_history_intact(first, second)
+
+    def test_successful_save_starts_history_at_saved_revision(self):
+        first, second = self.two_edits()
+        result = self.core.save_world("w5")
+        self.assertTrue(result["verified"])
+        self.assertEqual(self.state(), (second, False, False, False))
+        self.assertCode("nothing_to_undo", self.core.undo)
+        self.core.add_object("zCVob", "THREE", [7, 8, 9])
+        self.assertEqual(self.state()[1:3], (True, True))
+        self.core.undo()
+        self.assertEqual(self.state(), (second, False, False, True))
+
+    def test_failed_save_after_successful_save_keeps_post_save_edits(self):
+        self.core.add_object("zCVob", "ONE", [1, 2, 3])
+        self.core.save_world("w6")
+        saved = self.core.revision
+        self.core.add_object("zCVob", "TWO", [4, 5, 6])
+        edited = self.core.revision
+        with self.inject("verification_failed"):
+            self.assertCode("verification_failed", self.core.save_world, "w7")
+        self.assertEqual(self.state(), (edited, True, True, False))
+        self.core.undo()
+        self.assertEqual(self.core.revision, saved)
+        self.assertFalse(self.core.status()["world"]["unsaved_changes"])
+        self.assertCode("nothing_to_undo", self.core.undo)
+        self.assertNotIn("TWO", self.names())
+        self.assertIn("ONE", self.names())
 
 
 class OfflineRecovery(CoreTestCase):

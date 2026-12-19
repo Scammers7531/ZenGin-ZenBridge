@@ -181,6 +181,11 @@ class Core(GeometryCommands, Perception):
         return value
 
     def _recover(self, reason):
+        self._rebuild_session(reason)
+        self.recoveries += 1
+
+    def _rebuild_session(self, reason):
+        """Odtwarza sesję backendu z _base i dziennika _log: stan świata, sesja edycji i stos Undo/Redo."""
         self.offline.kill()
         self.offline.start()
         try:
@@ -195,7 +200,14 @@ class Core(GeometryCommands, Perception):
             self._session = None
             raise ZbError("recovery_failed", "backend offline uległ awarii, a sesji nie udało się odtworzyć; otwórz świat ponownie",
                           {"reason": reason, "recovery_error": str(e)})
-        self.recoveries += 1
+
+    def _reopen_after_failed_save(self, error):
+        """Po nieudanym zapisie backend już zatwierdził sesję; odtwarzamy sesję edycji wraz z historią Undo."""
+        try:
+            self._rebuild_session(f"zapis nieudany: {error.code}")
+        except ZbError as rebuild_error:
+            raise ZbError(error.code, error.message,
+                          {**error.details, "reopen": rebuild_error.code, "reopen_details": rebuild_error.details}) from rebuild_error
 
     # ------------------------------------------------------- świat i historia
 
@@ -326,27 +338,31 @@ class Core(GeometryCommands, Perception):
             except BackendLost as e:
                 self._recover(str(e))
                 raise ZbError("backend_recovered", "backend offline uległ awarii przed zapisem i został odtworzony; powtórz zapis")
-            # Od tego miejsca historia undo backendu jest pusta, niezależnie od wyniku zapisu.
-            self._geometry_of[self.revision] = self._geometry_id()
-            self._revisions = [self.revision]
-            self._cursor = 0
+            # commit_edit zatwierdza sesję i czyści stos Undo backendu, a save_experimental odrzuca otwartą sesję edycji,
+            # więc zatwierdzenie musi poprzedzać zapis. Historii ZenBridge nie czyścimy przed zapisem: po nieudanym zapisie
+            # sesja edycji jest odtwarzana z dziennika razem ze stosem Undo, a bieżąca rewizja i _saved_revision zostają.
             self._log.append(("commit_edit", {}))
             try:
                 result = self.offline.call("save_experimental", session=self._session, output=str(output), enabled=True,
                                            format=format, allow_class_loss=bool(allow_class_loss),
                                            backup_dir=str(Path(self.config.work_dir) / "backups"))
             except BackendLost as e:
-                self.offline.kill()
-                self.offline.start()
                 self._log.pop()
                 self._recover(str(e))
-                raise ZbError("save_failed", "backend offline uległ awarii podczas zapisu; stan świata został odtworzony, plik nie jest zapisany")
-            except ZbError:
-                self.offline.call("begin_edit", session=self._session)
-                self._log.append(("begin_edit", {}))
+                raise ZbError("save_failed", "backend offline uległ awarii podczas zapisu; stan świata został odtworzony wraz z historią Undo, plik nie jest zapisany")
+            except ZbError as e:
+                self._log.pop()
+                self._reopen_after_failed_save(e)
                 raise
-            self.offline.call("begin_edit", session=self._session)
+            # Zapis udany: plik odpowiada bieżącej rewizji, więc historia Undo zaczyna się od niej.
+            self._geometry_of[self.revision] = self._geometry_id()
+            self._revisions = [self.revision]
+            self._cursor = 0
             self._log.append(("begin_edit", {}))
+            try:
+                self.offline.call("begin_edit", session=self._session)
+            except BackendLost as e:
+                self._recover(str(e))
             self._saved_revision = self.revision
             verification = result.get("verification", {})
             return {"path": str(output), "revision": self.revision, "verified": verification.get("differences") == 0,
