@@ -27,17 +27,17 @@ Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że s
 | 8 | Wyszukiwanie VObów i nazwy | 🟢 | Wyszukiwanie po nazwie, typie, modelu, w promieniu i w prostopadłościanie; referencje, zmiana nazw. Gra niepotrzebna |
 | 9 | BBox | 🟢 | Odczyt i edycja przez właściwości, `measure_object` |
 | 10 | WayNet i freepointy | ✅ | Punkty, połączenia, analiza, ścieżki; zapis i odczyt w grze. Silnik koryguje wysokość punktu do podłoża |
-| 11 | Materiały i wybór poligonów | 🟡 | Odczyt i edycja materiałów, wyszukiwanie poligonów, materiał pod pikselem z `pick`. Zmiana materiałów ścian poziomu przez `geometry_set_material` i kompilację; `P:`, `PN:`, `PI:`, `GHOSTOCCLUDER` zachowane. Brak edytora wszystkich właściwości materiału poziomu |
+| 11 | Materiały i wybór poligonów | 🟡 | Odczyt i edycja materiałów, wyszukiwanie poligonów, materiał pod pikselem z `pick`. Zmiana materiałów ścian poziomu przez `geometry_set_material` i kompilację; `P:`, `PN:`, `PI:`, `GHOSTOCCLUDER` zachowane. Brak edytora wszystkich właściwości materiału poziomu Grupy materiałów (G-15) potwierdzone w grze: zapis i ponowne wczytanie (2026-12-19). |
 | 12 | Kontrola wizualizacji, VDF | 🟢 | `check_world_assets`, `asset_mount_game`, `asset_list`, `asset_info` |
 | 13 | Światła i presety świateł | 🟡 | Właściwości świateł, własne presety ZenBridge. Pliki presetów Spacera nieobsługiwane; bez przeliczania oświetlenia statycznego |
-| 14 | Efekty cząsteczkowe | 🟡 | VOby z efektem, odczyt definicji z DAT, stan emisji w grze. Brak edytora definicji PFX |
+| 14 | Efekty cząsteczkowe | 🟡 | VOby z efektem, odczyt definicji z DAT, stan emisji w grze. Brak edytora definicji PFX GUI: zakładka „Efekty" (podgląd, stan, pola emitera, zatrzymanie) sprawdzona w przeglądarce (2026-12-19); liczby cząsteczek w GUI bez potwierdzenia wizualnego. |
 | 15 | Movery | 🟡 | Klatki kluczowe, podążanie klatek za transformacjami, stan i ruch w grze. Nie wszystkie operacje edytora kluczy |
 | 16 | Kamery i ścieżki kamer | 🟡 | Pełne sterowanie kamerą podglądu; dane `zCCSCamera` i uruchomienie przerywnika. Brak pełnego edytora splajnów |
 | 17 | Podgląd 3D, tryby renderowania, zrzuty | 🟡 | Podgląd w oryginalnym silniku, zrzuty, percepcja, podgląd modelu. Tryby renderowania Spacera (siatka itp.) nie są udostępnione |
 | 18 | Triggery | 🟡 | Referencje, wyzwalanie w grze (`engine_trigger_fire`). Brak pełnego zestawu narzędzi kolizji triggerów |
 | 19 | Spawn i NPC | 🟡 | Postawienie NPC w działającej grze (`engine_npc_spawn`), skrypty Daedalus do odczytu. List spawnu Spacera brak |
 | 20 | UV i poligony siatki | 🟡 | `geometry_set_uv`, `geometry_move_vertices` i kompilacja; analiza UV offline. Brak narzędzi dopasowywania UV na poziomie Spacera |
-| 21 | Dźwięk, muzyka, czas, deszcz, trawa | 🟡 | Strefy i źródła dźwięku w danych, stan dźwięku w grze. Sterowania deszczem i trawą brak |
+| 21 | Dźwięk, muzyka, czas, deszcz, trawa | 🟡 | Strefy i źródła dźwięku w danych, stan dźwięku w grze. Sterowania deszczem i trawą brak Deszcz pośredni nie działa: zapis wagi wraca do 0 w kolejnej klatce (2026-12-19); potrzebny hak na aktualizację nieba. |
 | 22 | Ustawienia i makra | 🟡 | Rolę makr pełni skrypt agenta oraz operacje złożone jako jedna rewizja. Brak odpowiednika wszystkich opcji Spacera |
 | 23 | Porównanie światów, raporty | 🟢 | `compare_with`, zestawy zmian, walidacja. Gra niepotrzebna |
 | 24 | Prefaby | ✅ | Eksport i import poddrzew; import prefabu światła potwierdzony w grze po zapisie i ponownym otwarciu |

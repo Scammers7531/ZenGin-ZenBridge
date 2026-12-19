@@ -27,17 +27,17 @@ A status describes the whole area compared with Spacer. ✅ does not mean that e
 | 8 | VOb search and names | 🟢 | Search by name, type, model, radius and box; references, renaming. No game needed |
 | 9 | Bounding box | 🟢 | Read and edit through properties, `measure_object` |
 | 10 | WayNet and freepoints | ✅ | Points, connections, analysis, paths; saved and read back in the game. The engine corrects a point's height to the ground |
-| 11 | Materials and polygon selection | 🟡 | Reading and editing materials, finding polygons, the material under a pixel via `pick`. Changing the materials of level faces through `geometry_set_material` and compilation; `P:`, `PN:`, `PI:`, `GHOSTOCCLUDER` are preserved. No editor for every level-material property |
+| 11 | Materials and polygon selection | 🟡 | Reading and editing materials, finding polygons, the material under a pixel via `pick`. Changing the materials of level faces through `geometry_set_material` and compilation; `P:`, `PN:`, `PI:`, `GHOSTOCCLUDER` are preserved. No editor for every level-material property Material groups (G-15) confirmed in the game: save and reload (2026-12-19). |
 | 12 | Visuals check, VDF | 🟢 | `check_world_assets`, `asset_mount_game`, `asset_list`, `asset_info` |
 | 13 | Lights and light presets | 🟡 | Light properties, ZenBridge's own presets. Spacer preset files are not supported; no static-light recomputation |
-| 14 | Particle effects | 🟡 | VObs with effects, reading definitions from DAT, emission state in the game. No PFX definition editor |
+| 14 | Particle effects | 🟡 | VObs with effects, reading definitions from DAT, emission state in the game. No PFX definition editor GUI: the “Efekty” tab (preview, state, emitter fields, stop) checked in the browser (2026-12-19); particle counts in the GUI not confirmed visually. |
 | 15 | Movers | 🟡 | Keyframes, keyframes following transformations, state and motion in the game. Not every key-editor operation |
 | 16 | Cameras and camera paths | 🟡 | Full control of the preview camera; `zCCSCamera` data and starting a cutscene. No full spline editor |
 | 17 | 3D view, render modes, screenshots | 🟡 | Preview in the original engine, screenshots, perception, model preview. Spacer's render modes (wireframe etc.) are not exposed |
 | 18 | Triggers | 🟡 | References, firing in the game (`engine_trigger_fire`). No full trigger-collision tooling |
 | 19 | Spawn and NPCs | 🟡 | Spawning an NPC in the running game (`engine_npc_spawn`), read access to Daedalus scripts. No Spacer spawn lists |
 | 20 | UV and mesh polygons | 🟡 | `geometry_set_uv`, `geometry_move_vertices` and compilation; offline UV analysis. No Spacer-level UV fitting tools |
-| 21 | Sound, music, time, rain, grass | 🟡 | Sound zones and sources in the data, sound state in the game. No rain or grass controls |
+| 21 | Sound, music, time, rain, grass | 🟡 | Sound zones and sources in the data, sound state in the game. No rain or grass controls Intermediate rain does not hold: a written weight returns to 0 in the next frame (2026-12-19); a hook on the sky update is needed. |
 | 22 | Settings and macros | 🟡 | An agent's own script and compound single-revision operations take the place of macros. No equivalent of every Spacer option |
 | 23 | World comparison, reports | 🟢 | `compare_with`, change sets, validation. No game needed |
 | 24 | Prefabs | ✅ | Subtree export and import; an imported light prefab is confirmed in the game after save and reopen |

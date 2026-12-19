@@ -137,6 +137,11 @@ def main():
             record["ini_probe"] = probe_ini(ini_before)
             run.check(f"cycle{cycle}_gothic_ini_restored", all(p["same"] for p in record["ini_probe"]),
                       json.dumps(record["ini_probe"]))
+        # Procesy po zabiciu znikają asynchronicznie (job object): czekamy do 20 s i zapisujemy czas zniknięcia.
+        started = time.time()
+        while time.time() - started < 20 and (count_processes("Gothic2.exe") or count_processes("zenbridge-offline.exe")):
+            time.sleep(0.5)
+        record["processes_gone_after_s"] = round(time.time() - started, 1)
         record["gothic2_left"] = count_processes("Gothic2.exe")
         record["offline_left"] = count_processes("zenbridge-offline.exe")
         run.check(f"cycle{cycle}_no_game_left", record["gothic2_left"] == 0, f"Gothic2.exe: {record['gothic2_left']}")
