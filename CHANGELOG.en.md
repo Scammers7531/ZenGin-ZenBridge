@@ -15,7 +15,9 @@ No release has been published yet.
 - **Scenario:** the long compile uses its own client with a 6 h limit; the first run of part 3 stopped at the default 600 s limit (commit 2c424db).
 - **Gothic.ini stability:** 20 cycles (`scripts/app/scenario_stability.py`, result 98/98 in `build/app-stability-scenario/20261219-014938/result.json`): server restart, OLDWORLD open, normal and full preview refresh, shutdown and fault modes (server killed, game killed, shutdown straight after a refresh). After each stop `Gothic.ini` has the checksum from before the run (checked at 0–20 s), and no game or offline process is left.
 - **Fixed:** after the server was killed during work, the test copy's `Gothic.ini` stayed modified until the next engine start. The backend now restores it when it is created (commit 7c71338). The earlier failures (one NPC run and one region run) did not recur in the 20 cycles; their cause is not confirmed.
-- **Still open:** G-14, G-15, G-18, G-20, G-10 (outside-box maps), E3 and the 1.0 package are not done yet.
+- **G-15 material groups:** 6/6 in the game (`scripts/app/scenario_material_group.py`): a WOOD group set in the workshop reaches the engine at compile, survives save and reload (group 3); an unchanged material stays at 0.
+- **Still open:** G-14 (intermediate rain intensity, needs a hook on the sky update), G-18, G-20 (blocked: no 3DS file), G-10 (outside-box maps), E3 and the 1.0 package are not done yet.
+- **Known, to fix:** `open_world` with a relative path reports `world_parse_failed` ("the file is probably corrupt") although the file is fine; an absolute path is needed.
 
 ### 2026-12-18 (part 5) — G-10 in the game: extended light box; outside maps still not preserved
 - **Fixed:** the room inside the box matches a full compile after a region compile (2.0 against 18.1 before the region, threshold 4.0). The cause was the light list: the engine uses only lights whose range fits the box, so the light box now covers the range of every light touching the region (`compile_light_region` takes 12 numbers instead of 6).
