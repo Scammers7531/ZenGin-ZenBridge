@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -45,7 +46,11 @@ def main():
         lines.append(f"{hashlib.sha256(target.read_bytes()).hexdigest()}  {target.name}")
         if args.copy_to:
             Path(args.copy_to).mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(target, Path(args.copy_to) / target.name)
+            destination = Path(args.copy_to) / target.name
+            if destination.exists():
+                # Kopia gry dostaje pliki światów tylko do odczytu (atrybut z oryginału); nadpisanie wymaga zdjęcia go w kopii.
+                os.chmod(destination, stat.S_IREAD | stat.S_IWRITE)
+            shutil.copyfile(target, destination)
         print(f"{target.name}: {target.stat().st_size} B")
     shutil.rmtree(extracted, ignore_errors=True)
     (out / "MANIFEST.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
