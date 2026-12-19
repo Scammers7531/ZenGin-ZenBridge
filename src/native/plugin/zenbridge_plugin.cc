@@ -1456,7 +1456,28 @@ void ProcessCommandOnEngineThread() {
         for (zCPolygon* poly : outside_list) tree.treePolyList[idx++] = poly;
         tree.numPolys = static_cast<int>(inside_list.size());
       }
+      // G-10 diagnostyka (2026-12-19): liczniki referencji map poza pudlem przed i po przeliczeniu. Kazda mapa dostaje
+      // dodatkowa referencje, zeby silnik jej nie zwolnil w trakcie; po odczycie jej NIE zwalniamy (pomiar; wyciek celowy do usuniecia).
+      std::set<zCLightMap*> diag_maps;
+      for (const auto& r : refs) if (r.original) diag_maps.insert(r.original);
+      std::vector<std::pair<zCLightMap*, int>> diag_before;
+      for (zCLightMap* m : diag_maps) { diag_before.push_back({m, m->refCtr}); m->AddRef(); }
       regionWorld->GenerateStaticWorldLighting(regionMode, &lightBox);
+      std::size_t diag_engine_released = 0, diag_kept = 0, diag_added = 0;
+      for (const auto& pr : diag_before) {
+        const int now = pr.first->refCtr;
+        if (now == pr.second + 1) ++diag_kept;
+        else if (now < pr.second + 1) ++diag_engine_released;
+        else ++diag_added;
+      }
+      std::size_t diag_pointers_changed = 0;
+      for (const auto& r : refs) if (r.poly->lightmap != r.original) ++diag_pointers_changed;
+      {
+        char diag[256];
+        std::snprintf(diag, sizeof(diag), "zenbridge-native: lightmap_refs maps=%zu kept=%zu engine_released=%zu added=%zu pointers_changed=%zu",
+                      diag_before.size(), diag_kept, diag_engine_released, diag_added, diag_pointers_changed);
+        AppendLog(diag);
+      }
       if (!saved_order.empty()) {
         tree.numPolys = total_polys;
         std::memcpy(tree.treePolyList, saved_order.data(), sizeof(zCPolygon*) * saved_order.size());
@@ -1475,36 +1496,51 @@ void ProcessCommandOnEngineThread() {
         if (k.poly->feature && k.poly->feature[k.corner] && k.poly->feature[k.corner]->lightStat.dword != k.color.dword) ++changed_corners;
       }
       auto same_vec = [](const zVEC3& a, const zVEC3& b2) { return a.n[0] == b2.n[0] && a.n[1] == b2.n[1] && a.n[2] == b2.n[2]; };
+      // G-10: przywrocenie oryginalnych map poza pudlem przez wskazniki i liczniki referencji.
+      // Pomiar 2026-12-19 (GenerateLightmaps zwalnia mape kazdego wielokata i podmienia ja): 17 z 17 oryginalnych map
+      // stracilo referencje, zadna nie zostala dodana. Dla kazdego wielokata, ktorego mapa zostala podmieniona, oddajemy
+      // nowa mape (Release) i wracamy do oryginalu z AddRef na ten wielokat. Na koncu zwalniamy wlasna referencje z
+      // poczatku przeliczenia. Oryginaly nie zostaja usuniete, bo cala operacja odbywa sie przy ich dodatkowej referencji.
       std::size_t pointer_changes = 0, changed_refs = 0, restored_refs = 0, skipped_shared = 0, unrestorable = 0;
       std::size_t reason_unreadable = 0, reason_no_texture = 0, reason_target_unreadable = 0, reason_size_mismatch = 0;
       std::size_t sample_sizes = 0;
-      for (const auto& r : refs) {
-        auto it = data_index.find(r.original);
-        if (it == data_index.end()) continue;
-        const MapData& d = data[it->second];
-        zCLightMap* target = r.poly->lightmap;
-        if (!d.readable) { ++reason_unreadable; ++unrestorable; continue; }
-        if (!target || !target->tex) { ++reason_no_texture; ++unrestorable; continue; }
-        if (target != r.original) ++pointer_changes;
-        if (inside_maps_after.count(target) || inside_tex.count(target->tex)) { ++skipped_shared; continue; }
-        std::vector<unsigned char> now;
-        const bool same = read_texels(target->tex, now) && now == d.texels && same_vec(target->lightmapOrigin, d.origin) &&
-                          same_vec(target->lightmapUVUp, d.up) && same_vec(target->lightmapUVRight, d.right);
-        if (same) continue;
-        ++changed_refs;
-        std::vector<unsigned char> probe;
-        const bool readable_target = read_texels(target->tex, probe);
-        if (!readable_target) ++reason_target_unreadable;
-        if (readable_target && probe.size() != d.texels.size()) { ++reason_size_mismatch; if (!sample_sizes) sample_sizes = (probe.size() << 20) | d.texels.size(); }
-        if (write_texels(target->tex, d.texels)) {
-          target->lightmapOrigin = d.origin;
-          target->lightmapUVUp = d.up;
-          target->lightmapUVRight = d.right;
-          ++restored_refs;
-        } else {
-          ++unrestorable;
-        }
+      // G-10 diagnostyka: zgodnosc licznika referencji nowych map z liczba wielokatow, ktore je wskazuja (przed przywroceniem).
+      std::map<zCLightMap*, int> diag_targets;
+      for (zCPolygon* poly : inside_list) if (poly && poly->lightmap) diag_targets[poly->lightmap]++;
+      for (zCPolygon* poly : outside_list) if (poly && poly->lightmap) diag_targets[poly->lightmap]++;
+      std::size_t diag_inside_on_original = 0, diag_inside_on_new = 0, diag_inside_null = 0;
+      for (zCPolygon* poly : inside_list) {
+        if (!poly->lightmap) ++diag_inside_null;
+        else if (diag_maps.count(poly->lightmap)) ++diag_inside_on_original;
+        else ++diag_inside_on_new;
       }
+      {
+        char inside_log[200];
+        std::snprintf(inside_log, sizeof(inside_log), "zenbridge-native: lightmap_inside on_original=%zu on_new=%zu null=%zu polys=%zu",
+                      diag_inside_on_original, diag_inside_on_new, diag_inside_null, inside_list.size());
+        AppendLog(inside_log);
+      }
+      std::size_t diag_match = 0, diag_low = 0, diag_high = 0;
+      for (const auto& t : diag_targets) {
+        if (t.first->refCtr == t.second) ++diag_match; else if (t.first->refCtr < t.second) ++diag_low; else ++diag_high;
+      }
+      {
+        char diag[256];
+        std::snprintf(diag, sizeof(diag), "zenbridge-native: lightmap_targets maps=%zu refs_match=%zu refs_low=%zu refs_high=%zu",
+                      diag_targets.size(), diag_match, diag_low, diag_high);
+        AppendLog(diag);
+      }
+      for (const auto& r : refs) {
+        zCLightMap* target = r.poly->lightmap;
+        if (target == r.original) continue;
+        if (target) ++pointer_changes;
+        r.poly->lightmap = r.original;
+        r.original->AddRef();
+        ++restored_refs;
+      }
+      for (const auto& pr : diag_before) pr.first->Release();
+      // Nowe mapy bez wielokata (po przywroceniu) nie sa zwalniane: liczniki referencji silnika bywaja zanizone
+      // (pomiar 2026-12-19), wiec zwolnienie moglo by usunac mape nadal uzywana. Pozostaje to znany wyciek do wyjasnienia.
       std::size_t remaining_refs = 0;
       for (const auto& r : refs) {
         auto it = data_index.find(r.original);

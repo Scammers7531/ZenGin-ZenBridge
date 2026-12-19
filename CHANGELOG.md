@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-19 (cz. 4) — P2: nieudany zapis zachowuje Undo; G-10 przywracanie map poza pudłem
+
+- **Zapis transakcyjny (P2):** `save_world` nie czyści już historii ZenBridge przed zapisem. Backend musi zatwierdzić sesję przed `save_experimental` (odrzuca otwartą sesję), więc po nieudanym zapisie (`verification_failed`, błąd zapisu, odmowa nadpisania po stronie backendu, utrata backendu w czasie zapisu) sesja edycji jest odtwarzana z dziennika poleceń razem ze stosem Undo/Redo. Bieżąca rewizja i `unsaved_changes` się nie zmieniają. Po udanym zapisie historia zaczyna się od zapisanej rewizji. Utrata backendu przy zatwierdzeniu odtwarza sesję do stanu sprzed zapisu. Odtworzenie po nieudanym zapisie nie zwiększa licznika `recoveries`.
+- **Testy P2:** testy aplikacji 210/210. `test_failed_save_leaves_the_world_editable` wykonuje Undo po `verification_failed`; klasa `SaveHistory` (7 przypadków) obejmuje błąd zapisu, odmowę nadpisania przed zatwierdzeniem i po stronie backendu, utratę backendu przy zatwierdzeniu i zapisie, udany zapis oraz nieudany zapis po udanym. Na prawdziwym backendzie `scripts/app/check_save_transaction.py`: 9/9 (zapis, czyszczenie po zapisie, edycja po zapisie, Undo, odmowa nadpisania bez utraty stanu, Undo po odmowie).
+- **G-10 (wtyczka, pomiar w grze):** mechanizm w `zCWorld::GenerateLightmaps` (Addon 0x0062F3A0): zwalnianie i zerowanie map wielokątów. Wtyczka przywraca oryginalne wskaźniki map poza pudłem z poprawną korektą liczników. Wynik 9/10 (`build/app-region-light-scenario/20261219-172251`): sprawdzenia poza pudłem 5/5. Niezaliczone wnętrze: 11 z 15 wielokątów w pudle nie ma mapy po przeliczeniu regionu (12,07 przy progu 4,0).
+- **Otwarte:** wnętrze pudła po regionie (silnik nie odtwarza map wszystkich wielokątów w przebiegu regionalnym); wyciek nowych map bez wielokąta (liczniki referencji silnika bywają zaniżone); pełna regresja po zamknięciu zmian; pakiet kandydata; audyt E3 i GUI w przeglądarce.
+
 ### 2026-12-19 (cz. 3) — G-20 w grze, G-14 deszcz i zasięg, G-18 wizualnie, open_world
 
 - **G-20 plik 3DS:** plik z Blendera 2.79 (eksporter 3DS wbudowany w Blendera, nie z repozytorium) importowany, skala, osie, UV, materiały, kompilacja, zapis i test w grze: 17/17 (`scripts/app/scenario_g20_external_3ds.py`). Ograniczenie: Blender 2.79 zapisuje wierzchołki w układzie świata i macierz obiektu, więc obiekty z przesunięciem lub obrotem trzeba zastosować przed eksportem.
@@ -15,7 +22,7 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - **open_world:** ścieżki względne rozwiązują się względem katalogu projektu (nie bieżącego katalogu procesu); brak pliku zgłaszany jako `file_not_found` z ścieżką; uszkodzony świat zgłasza błąd odczytu z komunikatem procesu weryfikującego, zamiast ogólnego „plik prawdopodobnie uszkodzony” (commit 6a57ff2).
 - **Polecenia GUI a API:** poprzednia liczba „75 poleceń w GUI” była błędna. Zweryfikowana liczba to 201 poleceń API (`describe`, 14 grup); zakładka Polecenia w GUI pokazuje je wszystkie. Dodane dwa polecenia deszczu: 203.
 - **Testy:** `ctest` 2/2 (offline 116 s, aplikacja 10 s); testy aplikacji 201/201. Poprawiono test GUI, który nie uwzględniał poleceń silnika z `catalog.ENGINE`, i sklasyfikowano polecenia diagnostyczne deszczu z powodem.
-- **Porządek na dysku:** usunięto `build/install-test-candidate` (504 pliki, manifest `build/cleanup/20261219-install-test.json`). Wolne miejsce na C: spadło poniżej progu 5 GB; pozostałe kandydaci (`build/dist/zenbridge-modtest/game-copy`, 1,2 GB) wymagają zgody właściciela.
+- **Porządek na dysku:** usunięto `build/install-test-candidate` (504 pliki, manifest `build/cleanup/20261219-install-test.json`). Wolne miejsce na C: spadło poniżej progu 5 GB. Kopia gry `zenbridge-modtest/game-copy` (1,2 GB) była już usunięta 18.12 po weryfikacji (`build/cleanup/manifest-20261218-dup-gamecopy-permanent.json`); wpis w poprzedniej wersji tej sekcji był nieaktualny.
 - **Otwarte:** G-10 (przywracanie map poza pudłem nie przechodzi sprawdzeń; wymaga przywrócenia wskaźników `zCLightMap` z liczeniem referencji), pełna regresja w grze po zmianach w wtyczce, audyt GUI względem API i Spacer II, audyt macierzy E3, pakiet kandydata po poprawkach.
 
 ### 2026-12-19 (cz. 2) — G-15 w grze, zakładka Efekty w GUI, instalator i pakiet kandydata 1.0

@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-19 (part 4) — P2: a failed save keeps Undo; G-10 restoring maps outside the box
+
+- **Transactional save (P2):** `save_world` no longer clears the ZenBridge history before saving. The backend must commit the session before `save_experimental` (it rejects an open session), so after a failed save (`verification_failed`, a write error, a backend refusal to overwrite, backend loss during the save) the edit session is rebuilt from the command log together with the Undo/Redo stack. The current revision and `unsaved_changes` stay unchanged. After a successful save the history starts at the saved revision. Backend loss during the commit rebuilds the session to its state before the save. A rebuild after a failed save does not increase the `recoveries` counter.
+- **P2 tests:** application tests 210/210. `test_failed_save_leaves_the_world_editable` performs Undo after `verification_failed`; the `SaveHistory` class (7 cases) covers a write error, a refused overwrite before and from the backend, backend loss during the commit and during the save, a successful save, and a failed save after a successful one. On the real backend `scripts/app/check_save_transaction.py`: 9/9 (save, history cleared after save, edit after save, Undo, refused overwrite without loss of state, Undo after the refusal).
+- **G-10 (plugin, measured in the game):** the mechanism is in `zCWorld::GenerateLightmaps` (Addon 0x0062F3A0): it releases and zeroes the polygon lightmaps. The plugin restores the original map pointers outside the box with correct reference counts. Result 9/10 (`build/app-region-light-scenario/20261219-172251`): checks outside the box 5/5. The failing check is the inside: 11 of 15 polygons in the box have no lightmap after the region compile (12.07 against a threshold of 4.0).
+- **Open:** the inside of the box after a region compile (the engine does not rebuild maps for all polygons in the regional pass); a leak of new maps with no polygon (the engine reference counts are sometimes too low); the full regression after the changes are closed; the candidate package; the E3 and GUI browser audits.
+
 ### 2026-12-19 (part 3) — G-20 in the game, G-14 rain and view range, G-18 visually, open_world
 
 - **G-20 3DS file:** a file exported from Blender 2.79 (its built-in 3DS exporter, not from the repository) imported, scale, axes, UV, materials, compile, save and in-game test: 17/17 (`scripts/app/scenario_g20_external_3ds.py`). Limitation: Blender 2.79 writes vertices in world space plus the object matrix, so objects with a translation or rotation must have their transform applied before export.
@@ -15,7 +22,7 @@ No release has been published yet.
 - **open_world:** relative paths resolve against the project directory (not the process working directory); a missing file is reported as `file_not_found` with the path; a corrupt world reports the read error of the verifying process instead of the generic "file probably corrupt" message (commit 6a57ff2).
 - **GUI commands vs API:** the earlier figure "75 commands in the GUI" was wrong. The verified count is 201 API commands (`describe`, 14 groups); the GUI Commands tab shows all of them. Two rain commands were added: 203.
 - **Tests:** `ctest` 2/2 (offline 116 s, app 10 s); app tests 201/201. Fixed a GUI test that did not include the engine commands from `catalog.ENGINE`, and classified the rain diagnostic commands with a reason.
-- **Disk:** removed `build/install-test-candidate` (504 files, manifest `build/cleanup/20261219-install-test.json`). Free space on C: fell below the 5 GB threshold; the remaining candidate `build/dist/zenbridge-modtest/game-copy` (1.2 GB) needs the owner's consent.
+- **Disk:** removed `build/install-test-candidate` (504 files, manifest `build/cleanup/20261219-install-test.json`). Free space on C: fell below the 5 GB threshold. The game copy `zenbridge-modtest/game-copy` (1.2 GB) had already been permanently removed on 18.12 after verification (`build/cleanup/manifest-20261218-dup-gamecopy-permanent.json`); the earlier wording of this section was out of date.
 - **Open:** G-10 (restoring lightmaps outside the box does not pass its checks; needs restoring `zCLightMap` pointers with reference counting), full in-game regression after the plugin changes, GUI audit against the API and Spacer II, E3 matrix audit, candidate package after the fixes.
 
 ### 2026-12-19 (part 2) — G-15 in the game, Effects tab in the GUI, installer and the 1.0 candidate package
