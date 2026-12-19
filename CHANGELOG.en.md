@@ -6,6 +6,14 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-19 (part 2) — G-15 in the game, Effects tab in the GUI, installer and the 1.0 candidate package
+- **G-15 material groups:** 6/6 in the game (`scripts/app/scenario_material_group.py`): a WOOD group set in the workshop reaches the engine at compile, survives save and reload (group 3); an unchanged material stays at 0.
+- **G-18 PFX in the GUI:** the “Efekty” (Effects) tab (preview, state, emitter fields with overrides, stop with preset restore) checked in the browser on OLDWORLD. Particle counts in the GUI were not confirmed visually.
+- **G-14 rain:** the experiment writing an intermediate weight (`scripts/app/scenario_rain_direct.py`) did not work: the engine returns to 0 in the next frame; a hook on the sky update is needed.
+- **Installer:** the full installer test of the candidate found a world extraction error (a read-only file in the game copy); fixed (commit b3ace05). After the fix the installation ends without warnings, all three worlds extracted.
+- **Candidate package:** 98 files, 25.3 MB, archive 12.1 MB, smoke test 201 API commands, no game resources. Checked: stdio (`describe`, `status`), HTTP (token, refusal with a bad token, clean shutdown), agent client tests 7/7, the `01_inspect.py` example on the installed OLDWORLD.
+- **Still open:** G-14 (sky-update hook), G-10 (outside-box maps), G-20 (blocked: no 3DS file), E3 (matrix update after the full audit), full game regression and the matrix audit.
+
 ### 2026-12-19 — N24 closed in the game; commands tab in the GUI
 - **N24 (compile progress and cancel):** confirmed in the game: `compile_progress` answers in about 0.1 s during a compile, `compile_cancel` stops the lighting compile without changing the world or geometry, the engine shuts down, `Gothic.ini` returns to its state before the start, and the vertex recompile succeeds.
 - **N24 large world:** a full `compile_geometry` (lighting=low) on NEWWORLD takes about 61 min with stages; the save is verified (0 differences), reopening matches (23288 objects, 2959 WayNet points). Result: 21/21.

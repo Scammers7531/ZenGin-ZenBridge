@@ -6,6 +6,14 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-19 (cz. 2) — G-15 w grze, zakładka Efekty w GUI, instalator i pakiet kandydata 1.0
+- **G-15 grupy materiałów:** w grze 6/6 (`scripts/app/scenario_material_group.py`): grupa WOOD ustawiona w warsztacie trafia do silnika przy kompilacji, przechodzi przez zapis i ponowne wczytanie (grupa 3); materiał bez zmiany zostaje na 0.
+- **G-18 GUI PFX:** zakładka „Efekty" (podgląd, stan, pola emitera z nadpisaniami, zatrzymanie z przywróceniem presetu) sprawdzona w przeglądarce na OLDWORLD. Liczby cząsteczek w GUI nie potwierdzono wizualnie.
+- **G-14 deszcz:** eksperyment zapisu pośredniej wagi (`scripts/app/scenario_rain_direct.py`) nieskuteczny: silnik wraca do 0 w kolejnej klatce; potrzebny hak na aktualizację nieba.
+- **Instalator:** test pełnej instalacji kandydata wykrył błąd wypakowania światów (plik tylko do odczytu w kopii gry); naprawiony (commit b3ace05). Po poprawce instalacja kończy się bez uwag, trzy światy wypakowane.
+- **Pakiet kandydata:** 98 plików, 25,3 MB, archiwum 12,1 MB, test dymny 201 poleceń API, brak zasobów gry. Sprawdzone: stdio (`describe`, `status`), HTTP (token, odmowa przy złym tokenie, zamknięcie), testy klienta agentów 7/7, przykład `01_inspect.py` na zainstalowanym OLDWORLD.
+- **Otwarte:** G-14 (hak na aktualizację nieba), G-10 (mapy poza pudłem), G-20 (zablokowane: brak pliku 3DS), E3 (aktualizacja macierzy po pełnym audycie), pełna regresja w grze i audyt macierzy.
+
 ### 2026-12-19 — N24 zamknięte w grze; zakładka Polecenia w GUI
 - **N24 (postęp i anulowanie kompilacji):** w grze potwierdzone: `compile_progress` odpowiada w ok. 0,1 s w trakcie kompilacji, `compile_cancel` przerywa kompilację oświetlenia bez zmiany świata i geometrii, silnik się zamyka, `Gothic.ini` wraca do stanu sprzed startu, ponowna kompilacja (vertex) przechodzi.
 - **N24 duży świat:** pełny `compile_geometry` (lighting=low) NEWWORLD trwa ok. 61 min z etapami; zapis zweryfikowany (0 różnic), ponowne otwarcie zgodne (23288 obiektów, 2959 punktów WayNet). Wynik: 21/21.
