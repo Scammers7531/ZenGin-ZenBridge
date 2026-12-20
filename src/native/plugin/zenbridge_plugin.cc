@@ -1712,6 +1712,21 @@ void ProcessCommandOnEngineThread() {
         if (refs == 0) { m->refCtr = 1; m->Release(); ++orphan_released; }
         else if (m->refCtr != refs) { m->refCtr = refs; ++census_fixed; }
       }
+      // G-10: mapy, ktore nie wchodza do engine_maps, a straciily wszystkie wskazania (np. oryginaly uzywane tylko przez
+      // wnetrze regionu, zastapione nowymi). Rejestr zywych map zna kazda; mapa bez wskazan w calym swiecie jest
+      // nieosiagalna, wiec zwolnienie jej nie moze zepsuc wielokata. Bez tego kolejne przeliczenia regionu w jednej
+      // sesji gubily po 3 mapy (diag_region_memory, 2026-12-20).
+      std::size_t stray_released = 0;
+      {
+        std::vector<zCLightMap*> stray;
+        for (zCLightMap* m : g_liveLightmaps) if (census.find(m) == census.end()) stray.push_back(m);
+        for (zCLightMap* m : stray) { m->refCtr = 1; m->Release(); ++stray_released; }
+      }
+      if (stray_released) {
+        char stray_log[120];
+        std::snprintf(stray_log, sizeof(stray_log), "zenbridge-native: lightmap_stray_released=%zu", stray_released);
+        AppendLog(stray_log);
+      }
       int lm_objects_after = 0, lm_bytes_after = 0;
       zCObject::GetMemStats(lm_objects_after, lm_bytes_after, zCLightMap::classDef);
       {

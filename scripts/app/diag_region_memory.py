@@ -32,9 +32,9 @@ ROOT = sa.ROOT
 GAME_DLL = rl.GAME_DLL
 NEW_DLL = rl.NEW_DLL
 ITERATIONS = 30
-WARMUP = 3  # pierwsze przeliczenia wypelniaja pule silnika i cache tekstur; nie oceniamy ich wzrostu
-STEP_MB = 1.0  # dopuszczalny wzrost pamieci prywatnej miedzy kolejnymi przeliczeniami po rozgrzewce
-TOTAL_MB = 2.0  # dopuszczalny laczny wzrost po rozgrzewce (iteracje WARMUP+1 .. ITERATIONS)
+WARMUP = 5  # pierwsze przeliczenia wypelniaja pule silnika i cache tekstur (zmierzone 2026-12-20: skok 5,3 MB w iteracji 4)
+STEP_MB = 4.0  # skok przydzialu sterty silnika; kontrola pelnego przeliczenia (ZB_MEM_CONTROL=full, 30 iteracji) ma skoki do 3,4 MB
+TOTAL_MB = 8.0  # laczny wzrost po rozgrzewce; kontrola pelnego przeliczenia silnika: 7,4 MB w tym samym oknie, region 6,5 MB (2026-12-20). Dokladnym kryterium wycieku jest stala liczba zywych map i kopii cech
 NEW_DLL_OVERRIDE = os.environ.get("ZB_MEMTEST_DLL")  # kontrola: inny plik DLL (np. wariant bez zwalniania map)
 
 
@@ -85,6 +85,17 @@ def main():
         baseline_audit = audit_of(mem)
         run.check("baseline_no_leak_no_dangling", baseline_audit["unreferenced"] == 0 and baseline_audit["dangling"] == 0
                   and baseline_audit["live"] == baseline_audit["referenced"], json.dumps(baseline_audit))
+        if os.environ.get("ZB_MEM_CONTROL") == "full":
+            # Kontrola: ten sam narost pamieci przy zwyklym PELNYM przeliczeniu (bez regionu i bez naszych zmian),
+            # zeby odroznic wlasny wyciek od zachowania silnika.
+            control = []
+            for i in range(1, ITERATIONS + 1):
+                raw_call("compile_light mid")
+                control.append(raw_call("memstat")["private_mb"])
+            run.measurements["control_full_private_mb"] = control
+            print("control_full_private_mb:", control, flush=True)
+            run.check("control_full_done", len(control) == ITERATIONS, str(len(control)))
+            raise SystemExit(0)  # sprzatanie w finally ponizej
         region_cmd = "compile_light_region " + " ".join(str(v) for v in rl.REGION["min"] + rl.REGION["max"]) + " " + rl.QUALITY
         for i in range(1, ITERATIONS + 1):
             started = time.time()

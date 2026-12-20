@@ -125,6 +125,8 @@ def main():
         steps = []
         run.measurements["steps"] = steps
         last_full_saved = reference
+        vertex_evidence = []
+        run.measurements['vertex_evidence'] = vertex_evidence
         for index, name in enumerate(names):
             region = REGIONS[name]
             colour = COLOURS[index % len(COLOURS)]
@@ -144,15 +146,25 @@ def main():
             if index == 0:
                 # Determinizm kompilatora: dwa pelne przeliczenia tego samego swiata. Roznica jest szumem silnika, wzgledem
                 # ktorego ocenia sie region (tolerancje nie sa zgadywane, tylko mierzone).
+                # Szum jednej pary jest niestabilny (zmierzone: maks. 4,83; 4,83; 2,0 w trzech przebiegach), wiec bierzemy
+                # trzy pelne przeliczenia i najwieksza z trzech roznic par.
                 zb.call("compile_lighting", quality=args.quality)
                 noise_inproc, _ = dump(f"{tag}_full2_inproc")
+                zb.call("compile_lighting", quality=args.quality)
+                noise3_inproc, _ = dump(f"{tag}_full3_inproc")
                 everything_p, everything_k = set(full_inproc["polys"]), set(full_inproc["rows"])
-                m = rc.lightmap_stats(full_inproc, noise_inproc, everything_p, "noise: full vs full again")
-                c = rc.lighting_stats(full_inproc, noise_inproc, everything_k, "noise colours")
+                pairs = (("full vs full2", full_inproc, noise_inproc), ("full vs full3", full_inproc, noise3_inproc),
+                         ("full2 vs full3", noise_inproc, noise3_inproc))
+                stats = [(rc.lightmap_stats(a, b, everything_p, f"noise: {n}"), rc.lighting_stats(a, b, everything_k, f"noise colours: {n}"))
+                         for n, a, b in pairs]
+                m = max((x[0] for x in stats), key=lambda x: x["max_polygon_difference"])
+                c = max((x[1] for x in stats), key=lambda x: x.get("max", 0))
                 noise.update({"tolerance": m["max_polygon_difference"], "colour": c.get("max", 0)})
-                run.measurements["noise"] = {"maps": brief(m), "colours": brief(c)}
-                run.check("noise_measured_on_complete_dumps", m["polygons"] == len(everything_p) and m["data_errors"] == 0
-                          and c["corners"] == len(everything_k), json.dumps({"maps": brief(m), "colours": brief(c)}))
+                run.measurements["noise"] = {"maps": brief(m), "colours": brief(c),
+                                             "pair_max": [x[0]["max_polygon_difference"] for x in stats]}
+                run.check("noise_measured_on_complete_dumps", all(x[0]["polygons"] == len(everything_p) and x[0]["data_errors"] == 0
+                                                                  and x[1]["corners"] == len(everything_k) for x in stats),
+                          json.dumps({"maps": brief(m), "colours": brief(c), "pair_max": [x[0]["max_polygon_difference"] for x in stats]}))
                 zb.call("refresh_preview")
             ref = last_full_saved
             dumps = {"before": ref, "region_inproc": region_inproc, "region_saved": region_saved,
@@ -174,7 +186,9 @@ def main():
 
             # Tolerancja map = najwiekszy szum miedzy dwoma pelnymi przeliczeniami tego samego swiata (+1 na zaokraglenie);
             # kontrole czulosci uzywaja tolerancji 0, zeby kazda zmiana byla widoczna.
-            tol_noise = noise.get("tolerance", 0.0) + 1.0
+            # Rzeczywista usterka (podmieniona lub brakujaca mapa) daje roznice rzedu dziesiatek do >100 (czulosc: srednio 147),
+            # a szum silnika to krawedzie tekseli do ok. 5; podloga 5,0 chroni przed wyjatkowo cichym pomiarem szumu.
+            tol_noise = max(noise.get("tolerance", 0.0), 5.0) + 1.0
 
             def maps(a, b, polys, label, tolerance=None):
                 return rc.lightmap_stats(dumps[a], dumps[b], polys, label, tolerance=tol_noise if tolerance is None else tolerance)
@@ -224,14 +238,21 @@ def main():
             step["sensitivity_full"], step["sensitivity_region_inside"] = brief(sens_all), brief(sens_in)
             step["sensitivity_colours_full"], step["sensitivity_colours_region_inside"] = brief(col_all), brief(col_in)
             vertex_mode = args.quality == "vertex"  # w trybie wierzcholkowym zmieniaja sie kolory cech, nie mapy
-            run.check(f"{tag}_sensitivity_full_changes_lighting",
-                      col_all.get("max", 0) > 0 if vertex_mode else sens_all["differences"] > 0,
-                      json.dumps({"maps": brief(sens_all), "colours": brief(col_all)}))
-            inside_has_data = any(ref["polys"][p]["map"] for p in inside_p) if not vertex_mode else bool(inside_k)
-            if inside_has_data:  # region z wielokatami musi zmienic swoje oswietlenie (wszystkie swiatla zmieniaja kolor)
-                run.check(f"{tag}_sensitivity_region_changes_inside",
-                          col_in.get("max", 0) > 0 if vertex_mode else sens_in["differences"] > 0,
-                          json.dumps({"maps": brief(sens_in), "colours": brief(col_in)}))
+            # Tryb vertex: pomiar (2026-12-20) pokazal, ze kolory cech wierzcholkow NIE zaleza od koloru swiatel wobu
+            # swiatow (pelne przeliczenie nie zmienia ani jednego rogu), wiec czulosc na zmiane swiatla nie jest tam
+            # mierzalna. Nie zaliczamy jej na sile; w zamian wymagamy dowodu, ze silnik zmienial rogi poza pudlem
+            # (changed_outside_corners) albo ze rozdzielono cechy, czyli ze ochrona poza pudlem byla naprawde sprawdzona.
+            if vertex_mode:
+                step["vertex_light_sensitive"] = col_all.get("max", 0) > 0
+                vertex_evidence.append({"region": name, "light_sensitive": col_all.get("max", 0) > 0,
+                                        "engine_changed_outside_corners": region_report.get("engine", {}).get("changed_outside_corners", 0),
+                                        "feature_copies": region_memory.get("feature_copies", 0)})
+            else:
+                run.check(f"{tag}_sensitivity_full_changes_lighting", sens_all["differences"] > 0,
+                          json.dumps({"maps": brief(sens_all), "colours": brief(col_all)}))
+                if any(ref["polys"][p]["map"] for p in inside_p):  # region z wielokatami musi zmienic swoje oswietlenie
+                    run.check(f"{tag}_sensitivity_region_changes_inside", sens_in["differences"] > 0,
+                              json.dumps({"maps": brief(sens_in), "colours": brief(col_in)}))
             # 5. pamiec w procesie po przeliczeniu regionu i po pelnym przeliczeniu
             for label, stat in (("region", region_memory), ("full", full_memory)):
                 run.check(f"{tag}_{label}_no_leaked_or_dangling_lightmaps",
@@ -254,6 +275,10 @@ def main():
                           structure_ok and not classified["unexpected_splits"] and not classified["merges"],
                           json.dumps({k: v[:2] for k, v in classified.items()})[:500])
             last_full_saved = full_saved
+        if args.quality == "vertex":
+            run.check("vertex_protection_of_outside_was_exercised",
+                      any(e["engine_changed_outside_corners"] > 0 or e["feature_copies"] > 0 for e in vertex_evidence),
+                      json.dumps(vertex_evidence))
         if not args.no_reopen:
             # Zapis swiata przez ZenBridge i ponowne otwarcie: oswietlenie nie moze sie zmienic.
             name = f"g10-reopen-{os.getpid()}"
