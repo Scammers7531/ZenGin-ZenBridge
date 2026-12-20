@@ -6,6 +6,20 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-20 — static tests 210/210; partial disk cleanup; 2 GB threshold still blocked
+
+- **Static test:** `tests/app` 210/210 after adding `light_dump` to the command catalogue (`src/app/zenbridge/catalog.py`, G-10 diagnostics, read-only). The test `test_every_plugin_command_is_classified` had been failing since commit c91db85. Audit of the matrix `scripts/check_spacer_matrix.py`: 25/25 PL/EN areas, 22/22 cited paths exist.
+- **Python:** tests run with the bundled `build/tools-python/python.exe` (3.12.7). No system Python is on PATH.
+- **Disk space (AGENTS.md, item 14):** at the start of this part C: had 242 MB free (below the 2 GB threshold, item 7). Removed after SHA-256 verification, with manifests in `build/cleanup/`:
+  - `DO_USUNIECIA\g07-engine-20261218` and `g07-scratch-20261218`: 870 MB of G-07 test saves (33 files, `20261220-trash-g07-tests.json`; the `manifest.tsv` from the first session copied alongside).
+  - `build/dist-candidate` (an old package duplicating the worlds of `dist-candidate-20261220b`, not cited in the docs), two older `app-g07-engine-scenario` runs (saves and `.bak` copies; `result.json` kept), and one `.bak` copy from `save-tx-work-20261220`: 111 files, 411 MB (`20261220-batch-A.json`).
+  - `sandbox/g07-structure`: 282 MB of test saves from the unknown-class experiment, reproducible with `scripts/offline/unknown_class_preservation_test.py` (`20261220-batch-B.json`).
+- **Not removed (safety guard, not bypassed):** `DO_USUNIECIA\install-test-game-copy-20261220`, 1.22 GB; manifest `build/cleanup/20261220-install-test.json`. It is the largest remaining item. The decision is recorded in `docs/ROADMAP.md`.
+- **Not removed:** `build/dist/zenbridge-rc1/work/backups/base.ZEN.e47da78a86624fe6.bak` (blocked since 2026-12-18; not retried).
+- **State after cleanup:** about 0.3 GB free on C: (measured before closing this part). Still below the 2 GB threshold: world saves, DLL compilation, full in-game runs and the candidate package stay on hold (AGENTS.md, item 7). Files in `build/cleanup/` are not in Git (`/build/` in `.gitignore`).
+- **Outside AGENTS.md scope:** Claude application data in the user profile (`.claude`, `AppData\Local\Claude-Data`, `AppData\Local\Temp\claude`) takes about 0.4–0.5 GB each. The agent does not clean them.
+- **Not completed in this part:** the G-10 fix (maps outside the box, leaks), repeatable G-18 tests, full G-14 verification, GUI audit in a browser, in-game regressions, regional compile and save/reopen tests, the 1.0 candidate. These need more than 2 GB of free space and in-game runs.
+
 ### 2026-12-20 — fresh candidate package; installer partly; disk space freed
 
 - Package `build/dist-candidate-20261220/zenbridge-portable` (98 files, 25.4 MB, ZIP 12.1 MB) built with `scripts/package-portable-app.py --zip`. Smoke test from the package: 203 API commands, the offline backend responds; game-resource check: no Gothic in the package.

@@ -60,6 +60,7 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 ### Consent and owner decisions (from 2026-12-14)
 - Consent: regular ordinary push to the branch `claude/project-thread-yuynq2` within GOAL.en.md. No push to `main`, no force push, no tags, releases or PRs without separate consent. Pushed the existing commits (`b86011e..14ea57d`).
 - A2 decision: a helper table beside the world (see the A2 item above).
+- **Disk blocker (2026-12-20), one question for the owner:** `DO_USUNIECIA\install-test-game-copy-20261220` (1.22 GB, the installer's test copy; manifest `build/cleanup/20261220-install-test.json`) cannot be permanently removed because the path-protection guard blocks the operation. The agent does not bypass it. Question: will the owner delete this folder by hand? Removing it would free about 1.2 GB on C:. Work that needs more than 2 GB (DLL compilation, world saves, in-game runs, the candidate package) stays on hold until then. Asked once; other work continues.
 
 ### Outside the queue (owner decision required)
 - Language, build system, licence and installer — see [DECISIONS.en.md](DECISIONS.en.md) (GOAL.en.md section 5).

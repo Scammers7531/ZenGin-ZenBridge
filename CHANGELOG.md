@@ -6,6 +6,20 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-20 — testy statyczne 210/210; zwolnienie miejsca na dysku (częściowe); blokada 2 GB
+
+- **Test statyczny:** `tests/app` 210/210 po dopisaniu `light_dump` do katalogu poleceń (`src/app/zenbridge/catalog.py`, diagnostyka G-10, tylko odczyt). Wcześniej test `test_every_plugin_command_is_classified` nie przechodził od commita c91db85. Audyt macierzy `scripts/check_spacer_matrix.py`: 25/25 obszarów PL/EN, 22/22 cytowanych ścieżek istnieje.
+- **Python:** testy uruchomiono przenośnym `build/tools-python/python.exe` (3.12.7). Systemowego Pythona brak w PATH.
+- **Miejsce na dysku (AGENTS.md, pkt 14):** na starcie tej części wolne było 242 MB na C: (poniżej progu 2 GB, pkt 7). Usunięto po weryfikacji SHA-256 i z manifestami w `build/cleanup/`:
+  - `DO_USUNIECIA\g07-engine-20261218` i `g07-scratch-20261218`: 870 MB zapisów testowych eksperymentów G-07 (33 pliki, `20261220-trash-g07-tests.json`; manifest `manifest.tsv` z pierwszej sesji skopiowany obok).
+  - `build/dist-candidate` (stary pakiet, dublujący światy z `dist-candidate-20261220b`, nie cytowany w dokumentacji) oraz dwa starsze przebiegi `app-g07-engine-scenario` (zapisy i kopie `.bak`; `result.json` zostawione) i jedna kopia `.bak` z `save-tx-work-20261220`: 111 plików, 411 MB (`20261220-batch-A.json`).
+  - `sandbox/g07-structure`: 282 MB zapisów testowych eksperymentu nieznanych klas, odtwarzalnych przez `scripts/offline/unknown_class_preservation_test.py` (`20261220-batch-B.json`).
+- **Nie usunięto (blokada zabezpieczenia, nie obchodzona):** `DO_USUNIECIA\install-test-game-copy-20261220`, 1,22 GB; manifest `build/cleanup/20261220-install-test.json`. To największa pozycja do zwolnienia. Decyzja zapisana w `docs/ROADMAP.md`.
+- **Nie usunięto:** `build/dist/zenbridge-rc1/work/backups/base.ZEN.e47da78a86624fe6.bak` (zablokowany już 2026-12-18; nie ponawiano).
+- **Stan po porządkach:** wolne ok. 0,3 GB na C: (pomiar przed zamknięciem tej części). Pozostaje poniżej progu 2 GB: wstrzymane są zapisy światów, kompilacja DLL, pełne przebiegi w grze i pakiet kandydata (AGENTS.md, pkt 7). Zapis w `build/cleanup/` nie trafia do Gita (`/build/` w `.gitignore`).
+- **Poza zakresem AGENTS.md:** dane aplikacji Claude w profilu użytkownika (`.claude`, `AppData\Local\Claude-Data`, `AppData\Local\Temp\claude`) zajmują po ok. 0,4–0,5 GB każdy. Agent ich nie czyści.
+- **Nieukończone w tej części:** naprawa G-10 (mapy poza pudłem, wycieki), powtarzalne testy G-18, pełna weryfikacja G-14, audyt GUI w przeglądarce, regresje w grze, testy kompilacji regionalnej i zapisu/ponownego otwarcia, kandydat 1.0 — wymagają miejsca ponad 2 GB i uruchomień gry.
+
 ### 2026-12-20 — świeży pakiet kandydata; instalator częściowo; zwolniono miejsce na dysku
 
 - Pakiet `build/dist-candidate-20261220/zenbridge-portable` (98 plików, 25,4 MB, ZIP 12,1 MB) zbudowany przez `scripts/package-portable-app.py --zip`. Test dymny z pakietu: 203 polecenia API, backend offline odpowiada; kontrola zasobów gry: brak Gothica w pakiecie.

@@ -6,6 +6,12 @@
 
 Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running engine or real data, with procedure), **static check** (code, build, validator), **hypothesis**.
 
+## State as of 2026-12-20 (1.0 session: tests, disk space)
+
+- **Static test:** `tests/app` 210/210 (portable Python `build/tools-python/python.exe`); matrix audit 25/25 (CHANGELOG 2026-12-20).
+- **Disk space:** about 0.3 GB free on C: after freeing 1.3 GB with manifests in `build/cleanup/`. Below the 2 GB threshold (AGENTS.md item 7): world saves, DLL compilation, in-game runs and the candidate package are on hold. The one large remaining item (1.22 GB, `DO_USUNIECIA\install-test-game-copy-20261220`) is blocked by the safety guard; the question is in [ROADMAP.en.md](ROADMAP.en.md), consents section.
+- **Not confirmed in this part:** G-10 (lighting inside the box and map leaks), G-18 (repeatable PFX test), G-14 (full rain verification), browser GUI audit, in-game regressions, candidate 1.0. State and evidence from the previous part: the section below and [HANDOVER_2026-12-18.en.md](HANDOVER_2026-12-18.en.md).
+
 ## State as of 2026-12-16 (geometry and compilation stage, working branch)
 
 - **Confirmed in the game** (`scripts/app/scenario_geometry.py`): through the API an agent modifies level geometry, compiles the mesh, BSP, portals and lighting, saves the result and reopens it in the original Gothic II — on a copy of OLDWORLD, on a house built from scratch and on an uncompiled world. Scope and limits: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) (Polish).

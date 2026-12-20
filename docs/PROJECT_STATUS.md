@@ -2,6 +2,12 @@
 
 **Cel nadrzędny: ukończenie ZenBridge 1.0 ([GOAL.md](../GOAL.md)). Wydanie 1.0 nie ogłoszone.** Etapy 1–5 wg GOAL.md; stan każdego poniżej. Znane błędy i plan: [HANDOVER_PL.md](HANDOVER_PL.md) oraz kolejka [ROADMAP.md](ROADMAP.md). Macierz zgodności: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
 
+## Stan na 2026-12-20 (sesja 1.0: testy, miejsce na dysku)
+
+- **Test statyczny:** `tests/app` 210/210 (przenośny Python `build/tools-python/python.exe`); audyt macierzy 25/25 (CHANGELOG 2026-12-20).
+- **Miejsce na dysku:** ok. 0,3 GB wolne na C: po zwolnieniu 1,3 GB z manifestami w `build/cleanup/`. Poniżej progu 2 GB (AGENTS.md pkt 7): wstrzymane zapisy światów, kompilacja DLL, przebiegi w grze i pakiet kandydata. Jedyna większa pozycja do zwolnienia (1,22 GB, `DO_USUNIECIA\install-test-game-copy-20261220`) jest zablokowana przez zabezpieczenie; pytanie w [ROADMAP.md](ROADMAP.md), sekcja zgód.
+- **Nie potwierdzone w tej części:** G-10 (oświetlenie w pudle i wycieki map), G-18 (powtarzalny test PFX), G-14 (pełna weryfikacja deszczu), audyt GUI w przeglądarce, regresje w grze, kandydat 1.0. Stan i dowody z poprzedniej części: sekcja niżej i [HANDOVER_2026-12-18.md](HANDOVER_2026-12-18.md).
+
 ## Stan na 2026-12-16 (etap geometrii i kompilacji, gałąź robocza)
 
 - **Potwierdzone w grze** (`scripts/app/scenario_geometry.py`): agent przez API modyfikuje geometrię poziomu, kompiluje siatkę, BSP, portale i oświetlenie, zapisuje wynik i otwiera go ponownie w oryginalnym Gothic II — na kopii OLDWORLD, na domu zbudowanym od zera i na świecie nieskompilowanym. Zakres i granice: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

@@ -59,6 +59,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 ### Zgody i decyzje właściciela (od 2026-12-14)
 - Zgoda: regularny push zwykłym sposobem na gałąź `claude/project-thread-yuynq2` w ramach GOAL.md. Bez push na `main`, bez force push, bez tagów, wydań i PR bez osobnej zgody. Wypchnięto dotychczasowe commity (`b86011e..14ea57d`).
 - Decyzja A2: tabela pomocnicza obok świata (patrz pozycja A2 powyżej).
+- **Blokada dysku (2026-12-20), jedno pytanie do właściciela:** `DO_USUNIECIA\install-test-game-copy-20261220` (1,22 GB, kopia testowa instalatora, manifest `build/cleanup/20261220-install-test.json`) nie może zostać trwale usunięta, bo zabezpieczenie ścieżek blokuje tę operację. Agent jej nie obchodzi. Pytanie: czy właściciel usunie ten katalog ręcznie? Po usunięciu wolne miejsce na C: wzrośnie o ok. 1,2 GB. Prace wymagające ponad 2 GB (kompilacja DLL, zapisy światów, przebiegi w grze, pakiet kandydata) pozostają wstrzymane do tego czasu. Pytanie zadane raz; inne prace trwają.
 
 ### Poza kolejką (wymaga decyzji właściciela)
 - Język, system budowania, licencja i instalator — patrz [DECISIONS.md](DECISIONS.md) (zgodnie z GOAL.md sekcja 5).
