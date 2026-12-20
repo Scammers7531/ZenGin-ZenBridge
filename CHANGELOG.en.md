@@ -6,6 +6,10 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-20 — geometry regression: 126/127
+
+- Full regression `scripts/app/scenario_geometry.py --only oldworld,house,uncompiled,edits,materials,occluder,newworld,addonworld` (`build/app-geometry-scenario/20261220-011910`, 10,769 s): 126/127 checks. The only failure is `house_room1_region_relit_white` (23.8/41.6/18.1), the G-10 interior check known since 2026-12-19. OLDWORLD, NEWWORLD and ADDONWORLD (save, geometry, BSP, portals, collisions, WayNet, lighting) passed.
+
 ### 2026-12-20 — G-18: effect visible; darkness does not depend on the clock
 
 - `scripts/app/scenario_pfx_preview.py` 22/22 (`20261220-010535`): visibility is measured as pixels changed against the baseline frame (6312), not red pixels. The screenshot was viewed: glowing particles in the test override colour.

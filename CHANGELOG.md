@@ -6,6 +6,10 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-20 — regresja geometrii: 126/127
+
+- Pełna regresja `scripts/app/scenario_geometry.py --only oldworld,house,uncompiled,edits,materials,occluder,newworld,addonworld` (`build/app-geometry-scenario/20261220-011910`, 10 769 s): 126/127 sprawdzeń. Jedyna porażka to `house_room1_region_relit_white` (23,8/41,6/18,1), czyli wymiar wnętrza G-10, znany od 2026-12-19. OLDWORLD, NEWWORLD i ADDONWORLD (zapis, geometria, BSP, portale, kolizje, WayNet, oświetlenie) przeszły.
+
 ### 2026-12-20 — G-18: efekt PFX widoczny; ciemność sceny nie zależy od zegara
 
 - `scripts/app/scenario_pfx_preview.py` 22/22 (`20261220-010535`): widoczność mierzona zmianą pikseli względem kadru bazowego (6312), nie czerwienią. Zrzut obejrzany: świecące cząsteczki w kolorze z nadpisania testowego.
