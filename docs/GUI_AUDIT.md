@@ -57,7 +57,7 @@ Pozycje świadomie poza GUI (➖ w audycie Spacera II): ustawienia okien, dźwi�
 
 ## 4. Praktyczne testy w przeglądarce
 
-Status: **do wykonania po serii regresji w grze** (testy wymagają działającego silnika na kopii testowej, więc nie mogą biec równolegle z regresją).
+Status: **częściowo wykonane 2026-12-20** (w przeglądarce wbudowanej, serwer lokalny na 127.0.0.1, świat NEWWORLD z kopii roboczej `sandbox/worlds`, bez zapisu na dysk). Silnik nie biegł równolegle z innym przebiegiem; wyniki poniżej.
 
 Zakres testów:
 
@@ -67,4 +67,10 @@ Zakres testów:
 4. Zakładka Geometria: warsztat z bieżącego świata, stan, kompilacja `vertex`.
 5. Zakładka Zmiany: dziennik po edycji i jego zawartość.
 
-Wyniki i zrzuty zostaną dopisane tutaj po wykonaniu.
+Wyniki (2026-12-20):
+
+- **1. Polecenia: zrealizowane.** `status` (grupa session) zwraca świat, 23288 obiektów i 2959 punktów WayNet. `open_world` bez `path` zwraca czytelny błąd „brak wymaganego parametru: path”. `add_object` (grupa objects) w kopii roboczej: `vob:23289`, rewizja 2, status „niezapisane zmiany”. Zakładka wyboru grup działa dla wszystkich 14 grup.
+- **5. Zmiany: zrealizowane.** Dziennik pokazuje oba polecenia z czasem, źródłem GUI, parametrami JSON i numerem rewizji (`open_world` rew. 1, `add_object` rew. 2).
+- **2. Efekty: częściowo.** Podgląd świata wczytał się w silniku („silnik: działa”, 23230 obiektów powiązanych). Efekt `SNOW` z nadpisaniem `{"ppsValue": 400, "ppsIsLooping": 1}` został zastosowany (`visual_set: true`, `overrides: 2`). **Wizualnie cząsteczek nie stwierdzono**: kadr jest ciemny (scena nocna), a po `engine_set_time` 12:00 podgląd nadal jest ciemny. To ten sam problem, który jest otwarty w G-18 (`docs/SPACER_PARITY_MATRIX.md`). Zatrzymanie z przywróceniem presetu nie zostało jeszcze sprawdzone w GUI.
+- **Uwaga o wejściu testowym:** wpisanie JSON w polu nadpisań przez narzędzie `form_input` dało tekst `[object Object]` (artefakt narzędzia testowego, nie aplikacji). Wpisanie tekstu klawiaturą do pola działa poprawnie.
+- **3. Zasoby i 4. Geometria: nie wykonane** w tej serii. Do uzupełnienia.

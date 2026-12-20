@@ -57,7 +57,7 @@ Items deliberately outside the GUI (➖ in the Spacer II audit): window settings
 
 ## 4. Practical browser tests
 
-Status: **to be run after the in-game regression series** (the tests need a running engine on the test copy, so they cannot run in parallel with the regression).
+Status: **partly run on 2026-12-20** (in the built-in browser, a local server on 127.0.0.1, the NEWWORLD working copy in `sandbox/worlds`, no save to disk). No other engine run was active; results below.
 
 Scope:
 
@@ -67,4 +67,10 @@ Scope:
 4. Geometry tab: workshop from the current world, summary, `vertex` compile.
 5. Changes tab: the journal after an edit and its contents.
 
-Results and screenshots will be added here once the tests are run.
+Results (2026-12-20):
+
+- **1. Commands: done.** `status` (group session) returns the world, 23288 objects and 2959 WayNet points. `open_world` without `path` returns a clear error, "brak wymaganego parametru: path" (missing required parameter: path). `add_object` (group objects) in the working copy: `vob:23289`, revision 2, status "unsaved changes". The group selector works for all 14 groups.
+- **5. Changes: done.** The journal shows both commands with time, source GUI, JSON parameters and revision number (`open_world` rev 1, `add_object` rev 2).
+- **2. Effects: partly.** The world preview loaded in the engine ("engine: running", 23230 objects bound). The `SNOW` effect with the override `{"ppsValue": 400, "ppsIsLooping": 1}` was applied (`visual_set: true`, `overrides: 2`). **No particles were seen visually**: the frame is dark (a night scene), and after `engine_set_time` to 12:00 the preview is still dark. This is the same problem that is open in G-18 (`docs/SPACER_PARITY_MATRIX.en.md`). Stopping with preset restore has not been checked in the GUI yet.
+- **Note on the test input:** typing JSON into the override field through the `form_input` tool gave the text `[object Object]` (an artefact of the test tool, not the application). Typing the text with the keyboard works correctly.
+- **3. Assets and 4. Geometry: not run** in this series. To be completed.
