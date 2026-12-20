@@ -3265,6 +3265,16 @@ void ProcessCommandOnEngineThread() {
                     write ? "set_rain_direct" : "rain_state", sky->rainFX.outdoorRainFXWeight, sky->rainFX.m_bRaining,
                     sky->rainFX.timeStartRain, sky->rainFX.timeStopRain, sky->rainFX.soundVolume, sky->masterTime);
     }
+  } else if (cmd == "sky_refresh") {
+    // Diagnostyka G-18 (2026-12-20): przelicza zależności nieba (UpdateWorldDependencies) po zmianie pory dnia.
+    oCWorld* skyWorld = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    zCSkyControler_Outdoor* sky = skyWorld ? dynamic_cast<zCSkyControler_Outdoor*>(skyWorld->skyControlerOutdoor) : nullptr;
+    if (!sky) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"sky_refresh\",\"error\":\"no_outdoor_sky\"}");
+    } else {
+      sky->UpdateWorldDependencies();
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"sky_refresh\",\"master_time\":%.6f}", sky->masterTime);
+    }
   } else if (cmd == "freeze_world on" || cmd == "freeze_world off") {
     g_freezeWorldTimer = (cmd == "freeze_world on");
     wsprintfA(resp, "{\"ok\":true,\"command\":\"freeze_world\",\"on\":%s}", g_freezeWorldTimer ? "true" : "false");

@@ -6,6 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-20 — G-18: effect visible; darkness does not depend on the clock
+
+- `scripts/app/scenario_pfx_preview.py` 22/22 (`20261220-010535`): visibility is measured as pixels changed against the baseline frame (6312), not red pixels. The screenshot was viewed: glowing particles in the test override colour.
+- Diagnostic `scripts/app/diag_sky_refresh.py`: outdoors, noon and midnight give the same brightness (3.73/5.12/9.84 and 3.76/5.15/9.91). The `sky_refresh` command (UpdateWorldDependencies on the sky) changes nothing. Interiors lit by torches do not depend on the clock either. Open: why the outdoor preview lighting does not react to the clock.
+- The earlier hypothesis "setting the clock does not work" is wrong for interiors (torch lighting) and unconfirmed for outdoors (result above).
+
 ### 2026-12-20 — G-10: region box covers room 1; measurement noise
 
 - The `scenario_region_light.py` region box now covers the whole of room 1 (`x 0..1014`, `y 0..430`, `z 1000..1800`). The previous box left room 1's walls (x = 30, z = 1770) outside the region, so the whole-image comparison measured their restored, old lighting. The interior difference fell from 8.65 to 4.53 (threshold 4.0, unchanged).

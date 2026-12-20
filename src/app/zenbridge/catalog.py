@@ -202,6 +202,7 @@ PLUGIN_INTERNAL = {
     "ping": "start i kontrola silnika", "state": "start i kontrola silnika", "open": "refresh_preview",
     "rain_hold": "engine_rain_hold i engine_rain_hold_off (pośrednia intensywność deszczu, G-14)",
     "rain_state": "diagnostyka G-14: odczyt pola deszczu (scripts/app/scenario_rain_direct.py)",
+    "sky_refresh": "diagnostyka G-18: UpdateWorldDependencies na niebie po zmianie pory dnia (scripts/app/diag_sky_refresh.py); bez wpływu na jasność (2026-12-20)",
     "set_rain_direct": "eksperyment G-14, nieudany: zapis pola bez funkcji silnika (scripts/app/scenario_rain_direct.py)",
     "suppress_menu": "refresh_preview", "screen_clear": "refresh_preview", "cam_own": "refresh_preview",
     "cam_look": "set_camera", "cam_info": "observe", "shot": "screenshot i observe", "pick": "pick", "scan": "observe",

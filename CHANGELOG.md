@@ -6,6 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-20 — G-18: efekt PFX widoczny; ciemność sceny nie zależy od zegara
+
+- `scripts/app/scenario_pfx_preview.py` 22/22 (`20261220-010535`): widoczność mierzona zmianą pikseli względem kadru bazowego (6312), nie czerwienią. Zrzut obejrzany: świecące cząsteczki w kolorze z nadpisania testowego.
+- Diagnostyka `scripts/app/diag_sky_refresh.py`: w plenerze 12:00 i północ dają tę samą jasność (3,73/5,12/9,84 i 3,76/5,15/9,91). Polecenie `sky_refresh` (UpdateWorldDependencies na niebie) nie zmienia wyniku. Wnętrza z pochodniami też nie zależą od zegara. Otwarte: dlaczego plenerowe oświetlenie podglądu nie reaguje na zegar.
+- Wcześniejsza hipoteza „ustawienie zegara nie działa” jest błędna co do kadrów wnętrz (oświetlenie pochodniami) i niepotwierdzona co do plenerów (wynik jak wyżej).
+
 ### 2026-12-20 — G-10: pudło regionu obejmuje pokój 1; szum pomiaru
 
 - Scenariusz `scenario_region_light.py` ma teraz pudło obejmujące cały pokój 1 (`x 0..1014`, `y 0..430`, `z 1000..1800`). Poprzednie pudło zostawiało ściany pokoju 1 (x = 30, z = 1770) poza regionem, więc porównanie całego obrazu mierzyło ich przywrócone, stare oświetlenie. Różnica wnętrza spadła z 8,65 do 4,53 (próg 4,0, bez zmiany progu).
