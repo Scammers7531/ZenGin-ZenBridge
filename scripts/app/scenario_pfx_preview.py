@@ -129,8 +129,12 @@ def main():
         run.keep(shot["path"], "pfx_preview_override")
         red_effect = png_stats.count_red(shot["path"])
         run.measurements["red_pixels_with_effect"] = red_effect
-        run.check("effect_visible_in_screenshot", red_effect >= red_baseline + 200,
-                  f"czerwone piksele: bez efektu {red_baseline}, z efektem {red_effect}")
+        # SNOW jest biały/szary, więc miarą widoczności jest liczba pikseli zmienionych względem kadru bazowego
+        # (ta sama kamera). Czerwień zostaje jako informacja: dla SNOW nie jest miarą.
+        changed = png_stats.count_different_pixels(base_shot["path"], shot["path"], threshold=24)
+        run.measurements["changed_pixels_vs_baseline"] = changed
+        run.check("effect_visible_in_screenshot", changed >= 200,
+                  f"zmienione piksele względem kadru bazowego: {changed} (czerwone: bez efektu {red_baseline}, z efektem {red_effect})")
         run.measurements["screenshot"] = shot.get("path")
 
         # Przegląd ppsValue przy pozostałych nadpisaniach: czy liczba żywych cząsteczek rośnie z ppsValue.
