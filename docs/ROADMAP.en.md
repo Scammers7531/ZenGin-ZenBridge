@@ -52,6 +52,8 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 - [~] D3. Compile world, BSP and lighting through the original ZenGin functions. Static lighting at `hi` quality: the save from `save_world_compiled` has a `MeshAndBsp` block of 12,830,376 B against 12,848,028 B in the original (0.14% difference), passes BIN_SAFE, opens in the original engine and renders correctly. Geometry to OBJ: `export_mesh_obj` works (48,332 vertices, 86,927 faces). Level-geometry round trip: the engine does not load `zCVobLevelCompo` VOBs from a compiled world. An uncompiled world saved by the engine (`save_world`) cannot be opened by the offline backend (`world_parse_failed`), so a level VOB cannot be added offline. Open: reading uncompiled worlds in ZenKit (no MeshAndBsp block), or adding the level VOB in the engine; lightmap values against the original.
 - [ ] D3. World, BSP and lighting compilation through the original ZenGin functions.
 
+- [x] D4. G-10 regional light compilation: confirmed in the game 2026-12-20 (0.0 outside the region; the inside matches the full compile within noise; no leak over 30 repetitions; save and reopen). Not faster than a full compile. See CHANGELOG 2026-12-20.
+
 ### E. Closing stage 1 and portability (stages 1, 5)
 - [x] E1. Full offline test run again after the default format change to BIN_SAFE — 99/99, 43,060/43,060 assertions (static check; CHANGELOG 2026-12-13).
 - [ ] E2. Portable package (`scripts/package-portable.py`) built and smoke-tested on a clean directory.

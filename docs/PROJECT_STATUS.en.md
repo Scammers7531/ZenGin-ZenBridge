@@ -6,6 +6,11 @@
 
 Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running engine or real data, with procedure), **static check** (code, build, validator), **hypothesis**.
 
+## State as of 2026-12-20 (G-10 closed)
+
+- **G-10 confirmed in the game:** regional light compilation: 0.0 outside the region, the inside matches the full compile within noise, no map leak over 30 repetitions, save and reopen unchanged (136/136 in `mid` mode, 123/123 in `vertex`, memory 72/72, scenario 10/10). Details and limits (the region is not faster than a full compile): [CHANGELOG.en.md](../CHANGELOG.en.md), [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md).
+- **Static check:** `tests/app` 277/277.
+
 ## State as of 2026-12-20 (1.0 session: tests, disk space)
 
 - **Static test:** `tests/app` 210/210 (portable Python `build/tools-python/python.exe`); matrix audit 25/25 (CHANGELOG 2026-12-20).

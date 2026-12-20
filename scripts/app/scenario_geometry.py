@@ -403,11 +403,19 @@ def part_house(run, zb):
     run.measurements["house_region_relight"] = region
     run.check("house_region_reports_box", region.get("region", {}).get("min") == [0.0, 0.0, 1000.0], json.dumps(region)[:200])
     zb.call("refresh_preview")
-    room1_region = mean_rgb(shot(run, zb, "house_room1_region", [900, 300, 1720], [200, 80, 1100]))
-    run.check("house_room1_region_relit_white", room1_region[1] < 1.2 * room1_region[0] and max(room1_region) < 1.3 * min(room1_region),
-              str(room1_region))
+    room1_region_png = shot(run, zb, "house_room1_region", [900, 300, 1720], [200, 80, 1100])
+    room1_region = mean_rgb(room1_region_png)
+    # Pokoj 1 dostaje tez zolte swiatlo pokoju 2 (zasieg 1100 siega za sciane), wiec "biale" nie oznacza tu rownowagi
+    # skladowych. Warunek: zielen znika, a obraz jest taki sam jak po PELNYM przeliczeniu (wzorzec z silnika).
     room2_region = mean_rgb(shot(run, zb, "house_room2_region", [1900, 300, 1720], [1150, 80, 1100]))
     run.check("house_room2_outside_region_unchanged_blue", room2_region[2] > 1.4 * room2_region[0], str(room2_region))
+    run.check("house_room1_region_not_green_any_more", room1_region[1] < 1.2 * room1_region[0], str(room1_region))
+    zb.call("compile_lighting", quality="low")
+    zb.call("refresh_preview")
+    room1_full_png = shot(run, zb, "house_room1_full", [900, 300, 1720], [200, 80, 1100])
+    room1_diff = difference(room1_region_png, room1_full_png)
+    run.measurements["house_room1_region_vs_full"] = {"difference": room1_diff, "region": room1_region, "full": mean_rgb(room1_full_png)}
+    run.check("house_room1_region_matches_full_compile", room1_diff <= 4.0, f"region vs pelne przeliczenie: {room1_diff} (prog 4.0); region {room1_region}")
     for path in SAVES.glob(f"{name}.ZEN*"):
         path.unlink()
 

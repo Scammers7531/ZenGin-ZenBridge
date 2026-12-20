@@ -2,6 +2,11 @@
 
 **Cel nadrzędny: ukończenie ZenBridge 1.0 ([GOAL.md](../GOAL.md)). Wydanie 1.0 nie ogłoszone.** Etapy 1–5 wg GOAL.md; stan każdego poniżej. Znane błędy i plan: [HANDOVER_PL.md](HANDOVER_PL.md) oraz kolejka [ROADMAP.md](ROADMAP.md). Macierz zgodności: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
 
+## Stan na 2026-12-20 (G-10 zamknięte)
+
+- **G-10 potwierdzone w grze:** kompilacja regionalna światła: poza regionem 0,0, wnętrze zgodne z pełną kompilacją w granicach szumu, brak wycieku map w 30 powtórzeniach, zapis i ponowne otwarcie bez zmian (136/136 w trybie `mid`, 123/123 w `vertex`, pamięć 72/72, scenariusz 10/10). Szczegóły i granice (region nie jest szybszy od pełnej kompilacji): [CHANGELOG.md](../CHANGELOG.md), [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
+- **Test statyczny:** `tests/app` 277/277.
+
 ## Stan na 2026-12-20 (sesja 1.0: testy, miejsce na dysku)
 
 - **Test statyczny:** `tests/app` 210/210 (przenośny Python `build/tools-python/python.exe`); audyt macierzy 25/25 (CHANGELOG 2026-12-20).

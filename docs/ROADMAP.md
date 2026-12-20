@@ -51,6 +51,8 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 - [~] D2. Wyjaśnienie ostrzeżenia ZenKit `Mesh … b020` (chunk MATERIAL). Przyczyna znaleziona i załatana (łatki 0008 i 0010). Otwarte: potwierdzenie, że ostrzeżenie znika w zkprobe z aktualnym zestawem łatek.
 - [~] D3. Kompilacja świata, BSP i oświetlenia przez oryginalne funkcje ZenGin. Oświetlenie statyczne w jakości `hi`: zapis z `save_world_compiled` ma blok `MeshAndBsp` 12 830 376 B wobec 12 848 028 B w oryginale (różnica 0,14%), przechodzi BIN_SAFE, otwiera się w oryginalnym silniku i renderuje się poprawnie. Geometria do OBJ: `export_mesh_obj` działa (48 332 wierzchołków, 86 927 ścian). Round trip geometrii poziomu: silnik nie wczytuje VObów `zCVobLevelCompo` ze świata skompilowanego. Świat nieskompilowany zapisany przez silnik (`save_world`) nie daje się otworzyć w backendzie offline (`world_parse_failed`), więc nie można na nim dodać VOba poziomu offline. Otwarte: czytanie nieskompilowanego świata w ZenKit (blok MeshAndBsp nieobecny) albo dodanie VOba poziomu w silniku; zgodność lightmap z oryginałem.
 
+- [x] D4. G-10 kompilacja regionalna światła: potwierdzona w grze 2026-12-20 (poza regionem 0,0; wnętrze zgodne z pełną w granicach szumu; brak wycieku w 30 powtórzeniach; zapis i ponowne otwarcie). Nie jest szybsza od pełnej. Zob. CHANGELOG 2026-12-20.
+
 ### E. Domknięcie etapu 1 i przenośność (etap 1, 5)
 - [x] E1. Ponowny pełny przebieg testów offline po zmianie domyślnego formatu na BIN_SAFE — 99/99, 43 060/43 060 asercji (test statyczny; CHANGELOG 2026-12-13).
 - [ ] E2. Pakiet przenośny (`scripts/package-portable.py`) zbudowany i sprawdzony testem dymnym na czystym katalogu.
