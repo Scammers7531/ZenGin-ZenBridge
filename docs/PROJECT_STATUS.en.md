@@ -9,7 +9,7 @@ Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running e
 ## State as of 2026-12-20 (1.0 session: tests, disk space)
 
 - **Static test:** `tests/app` 210/210 (portable Python `build/tools-python/python.exe`); matrix audit 25/25 (CHANGELOG 2026-12-20).
-- **Disk space:** about 0.3 GB free on C: after freeing 1.3 GB with manifests in `build/cleanup/`. Below the 2 GB threshold (AGENTS.md item 7): world saves, DLL compilation, in-game runs and the candidate package are on hold. The one large remaining item (1.22 GB, `DO_USUNIECIA\install-test-game-copy-20261220`) is blocked by the safety guard; the question is in [ROADMAP.en.md](ROADMAP.en.md), consents section.
+- **Disk space (after the 2026-12-20 audit):** 5,563 MB free on C: (the 5 GB minimum from the task is reached; the 2 GB threshold in AGENTS.md item 7 is exceeded). About 2.1 GB of reproducible artifacts were removed with manifests in `build/cleanup/` (`20261220-batch-C/D/E`, `20261220-trash-g07-tests`). Cause not established: free space rose by about 3.7 GB around 12:11 (see CHANGELOG). Reaching 8–10 GB needs owner decisions; one combined question is in [ROADMAP.en.md](ROADMAP.en.md), consents section.
 - **Not confirmed in this part:** G-10 (lighting inside the box and map leaks), G-18 (repeatable PFX test), G-14 (full rain verification), browser GUI audit, in-game regressions, candidate 1.0. State and evidence from the previous part: the section below and [HANDOVER_2026-12-18.en.md](HANDOVER_2026-12-18.en.md).
 
 ## State as of 2026-12-16 (geometry and compilation stage, working branch)
