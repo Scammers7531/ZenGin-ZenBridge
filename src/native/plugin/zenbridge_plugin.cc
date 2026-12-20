@@ -3265,6 +3265,39 @@ void ProcessCommandOnEngineThread() {
                     write ? "set_rain_direct" : "rain_state", sky->rainFX.outdoorRainFXWeight, sky->rainFX.m_bRaining,
                     sky->rainFX.timeStartRain, sky->rainFX.timeStopRain, sky->rainFX.soundVolume, sky->masterTime);
     }
+  } else if (cmd.rfind("light_dump ", 0) == 0) {
+    // Diagnostyka G-10 (2026-12-20): zapisuje do pliku (JSON lines) każdy róg każdego wielokąta drzewa BSP:
+    // indeks wielokąta i rogu, pozycję wierzchołka oraz kolor rogu (feature->lightStat). Plik, a nie odpowiedź,
+    // bo odpowiedź ma 4096 znaków.
+    zCWorld* dumpWorld = ogame ? ogame->GetWorld() : nullptr;
+    const std::string dumpPath = cmd.substr(11);
+    if (!dumpWorld || !dumpWorld->compiled || !dumpWorld->bspTree.treePolyList || dumpPath.empty()) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"light_dump\",\"error\":\"world_not_compiled_or_no_path\"}");
+    } else {
+      FILE* dumpFile = std::fopen(dumpPath.c_str(), "w");
+      if (!dumpFile) {
+        std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"light_dump\",\"error\":\"cannot_open_file\"}");
+      } else {
+        const int dumpPolys = dumpWorld->bspTree.numPolys;
+        std::size_t dumpCorners = 0;
+        for (int p = 0; p < dumpPolys; ++p) {
+          zCPolygon* poly = dumpWorld->bspTree.treePolyList[p];
+          if (!poly || !poly->vertex || !poly->feature) continue;
+          for (int c = 0; c < poly->polyNumVert; ++c) {
+            zCVertFeature* feat = poly->feature[c];
+            const zVEC3 v = poly->vertex[c]->position;
+            std::fprintf(dumpFile, "{\"poly\":%d,\"corner\":%d,\"x\":%.3f,\"y\":%.3f,\"z\":%.3f,\"r\":%d,\"g\":%d,\"b\":%d}\n",
+                         p, c, v.n[0], v.n[1], v.n[2],
+                         feat ? static_cast<int>(feat->lightStat.r) : -1,
+                         feat ? static_cast<int>(feat->lightStat.g) : -1,
+                         feat ? static_cast<int>(feat->lightStat.b) : -1);
+            ++dumpCorners;
+          }
+        }
+        std::fclose(dumpFile);
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"light_dump\",\"polys\":%d,\"corners\":%zu}", dumpPolys, dumpCorners);
+      }
+    }
   } else if (cmd == "sky_refresh") {
     // Diagnostyka G-18 (2026-12-20): przelicza zależności nieba (UpdateWorldDependencies) po zmianie pory dnia.
     oCWorld* skyWorld = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
