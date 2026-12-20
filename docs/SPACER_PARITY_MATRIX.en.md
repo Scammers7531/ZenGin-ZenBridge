@@ -2,7 +2,7 @@
 
 [Polish version (authoritative)](SPACER_PARITY_MATRIX.md)
 
-As of 2026-12-19, working branch after the geometry, compilation, rain and transactional save stages. Audit 2026-12-19: every path cited by the matrix exists in the repository; PL and EN statuses match row by row. Release criterion for 1.0: functional equivalence with Spacer II for Gothic II Night of the Raven, available programmatically to AI agents. The classic GUI is not being recreated.
+As of 2026-12-20, working branch after the geometry, compilation, rain and transactional save stages. Audit 2026-12-20 (E3): every path cited by the matrix exists in the repository; PL and EN statuses match row by row. Release criterion for 1.0: functional equivalence with Spacer II for Gothic II Night of the Raven, available programmatically to AI agents. The classic GUI is not being recreated.
 
 The list of areas is derived from the `Extern_*` exports of the SpacerNET_Union plugin (`5b83682d`). **Hypothesis:** Spacer.NET covers the functions of Spacer II; the list has not been compared with the original Spacer documentation yet.
 
@@ -18,7 +18,7 @@ A status describes the whole area compared with Spacer. ✅ does not mean that e
 | # | Area | Status | State |
 |---|---|---|---|
 | 1 | Open, save, merge worlds | 🟡 | `open_world`, verified `save_world`; edit–save–reopen in the game on three worlds. Copying objects from another world: `copy_from_world`. No level-mesh merging |
-| 2 | World (BSP, portals) and light compilation | ✅ | `compile_geometry` and `compile_lighting` on the original engine. In the game: modifying OLDWORLD (38/38 sectors), NEWWORLD (154/154) and ADDONWORLD (74/74), a house with portals from scratch, an uncompiled world (`scripts/app/scenario_geometry.py`) |
+| 2 | World (BSP, portals) and light compilation | ✅ | `compile_geometry` and `compile_lighting` on the original engine. In the game: modifying OLDWORLD (38/38 sectors), NEWWORLD (154/154) and ADDONWORLD (74/74), a house with portals from scratch, an uncompiled world (`scripts/app/scenario_geometry.py`). Regional compilation (G-10) **open**: 4.53 against a threshold of 4.0; vertices outside the box with shared features change by up to 113 units (2026-12-20). |
 | 3 | Create and remove VObs, classes | 🟡 | Adding and removing many classes offline. No mod classes unknown to ZenKit; `oCNpc` only in minimal form |
 | 4 | Property editing | 🟡 | `list_properties`, `set_property` for supported classes. Not every field of every class; not every one checked in the game |
 | 5 | Selection | 🟡 | Selection sets (`select`) and picking an object from the image (`pick`, `observe`). Fewer filters than in Spacer |
@@ -30,14 +30,14 @@ A status describes the whole area compared with Spacer. ✅ does not mean that e
 | 11 | Materials and polygon selection | 🟡 | Reading and editing materials, finding polygons, the material under a pixel via `pick`. Changing the materials of level faces through `geometry_set_material` and compilation; `P:`, `PN:`, `PI:`, `GHOSTOCCLUDER` are preserved. No editor for every level-material property Material groups (G-15) confirmed in the game: save and reload (2026-12-19). |
 | 12 | Visuals check, VDF | 🟢 | `check_world_assets`, `asset_mount_game`, `asset_list`, `asset_info` |
 | 13 | Lights and light presets | 🟡 | Light properties, ZenBridge's own presets. Spacer preset files are not supported; no static-light recomputation |
-| 14 | Particle effects | 🟡 | VObs with effects, reading definitions from DAT, emission state in the game. No PFX definition editor GUI: the “Efekty” tab (preview, state, emitter fields, stop) checked in the browser (2026-12-19); particle counts in the GUI not confirmed visually. |
+| 14 | Particle effects | 🟡 | VObs with effects, reading definitions from DAT, emission state in the game. No PFX definition editor GUI: the “Efekty” tab (preview, state, emitter fields, stop) checked in the browser (2026-12-19); particle visibility confirmed in the game (`scripts/app/scenario_pfx_preview.py`, 22/22, 2026-12-20: 6312 changed pixels against the baseline). |
 | 15 | Movers | 🟡 | Keyframes, keyframes following transformations, state and motion in the game. Not every key-editor operation |
 | 16 | Cameras and camera paths | 🟡 | Full control of the preview camera; `zCCSCamera` data and starting a cutscene. No full spline editor |
-| 17 | 3D view, render modes, screenshots | 🟡 | Preview in the original engine, screenshots, perception, model preview. Spacer's render modes (wireframe etc.) are not exposed |
+| 17 | 3D view, render modes, screenshots | 🟡 | Preview in the original engine, screenshots, perception, model preview. Spacer's render modes (wireframe etc.) are not exposed. The model preview frames the model on the surface in front of the camera (2026-12-20, `scripts/app/scenario_agent.py`, 68/68). |
 | 18 | Triggers | 🟡 | References, firing in the game (`engine_trigger_fire`). No full trigger-collision tooling |
 | 19 | Spawn and NPCs | 🟡 | Spawning an NPC in the running game (`engine_npc_spawn`), read access to Daedalus scripts. No Spacer spawn lists |
 | 20 | UV and mesh polygons | 🟡 | `geometry_set_uv`, `geometry_move_vertices` and compilation; offline UV analysis. No Spacer-level UV fitting tools |
-| 21 | Sound, music, time, rain, grass | 🟡 | Sound zones and sources in the data, sound state in the game. No rain or grass controls Intermediate rain does not hold: a written weight returns to 0 in the next frame (2026-12-19); a hook on the sky update is needed. |
+| 21 | Sound, music, time, rain, grass | 🟡 | Sound zones and sources in the data, sound state in the game. Intermediate rain (`engine_rain_hold`) and the fade in real seconds are confirmed in the game (G-14, 2026-12-19 and 2026-12-20). No grass controls. |
 | 22 | Settings and macros | 🟡 | An agent's own script and compound single-revision operations take the place of macros. No equivalent of every Spacer option |
 | 23 | World comparison, reports | 🟢 | `compare_with`, change sets, validation. No game needed |
 | 24 | Prefabs | ✅ | Subtree export and import; an imported light prefab is confirmed in the game after save and reopen |

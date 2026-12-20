@@ -55,7 +55,7 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 ### E. Closing stage 1 and portability (stages 1, 5)
 - [x] E1. Full offline test run again after the default format change to BIN_SAFE — 99/99, 43,060/43,060 assertions (static check; CHANGELOG 2026-12-13).
 - [ ] E2. Portable package (`scripts/package-portable.py`) built and smoke-tested on a clean directory.
-- [ ] E3. Spacer II matrix (PL and EN) updated with the results of stages 2–3.
+- [x] E3. Spacer II matrix (PL and EN) updated with the results of stages 2–3.
 
 ### Consent and owner decisions (from 2026-12-14)
 - Consent: regular ordinary push to the branch `claude/project-thread-yuynq2` within GOAL.en.md. No push to `main`, no force push, no tags, releases or PRs without separate consent. Pushed the existing commits (`b86011e..14ea57d`).

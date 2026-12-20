@@ -2,7 +2,7 @@
 
 [English version](SPACER_PARITY_MATRIX.en.md)
 
-Stan: 2026-12-19, gałąź robocza po etapach geometrii, kompilacji, deszczu i zapisu transakcyjnego. Audyt 2026-12-19: wszystkie ścieżki z macierzy istnieją w repozytorium; statusy PL i EN zgodne wiersz po wierszu. Kryterium wydania 1.0: równoważność funkcjonalna ze Spacerem II dla Gothic II Noc Kruka, z dostępem programowym dla agentów AI ([decyzja](DECISIONS.md)). Klasycznego GUI nie odtwarzamy.
+Stan: 2026-12-20, gałąź robocza po etapach geometrii, kompilacji, deszczu i zapisu transakcyjnego. Audyt 2026-12-20 (E3): wszystkie ścieżki z macierzy istnieją w repozytorium; statusy PL i EN zgodne wiersz po wierszu. Kryterium wydania 1.0: równoważność funkcjonalna ze Spacerem II dla Gothic II Noc Kruka, z dostępem programowym dla agentów AI ([decyzja](DECISIONS.md)). Klasycznego GUI nie odtwarzamy.
 
 Lista obszarów powstała z eksportów `Extern_*` pluginu SpacerNET_Union (`5b83682d`). **Hipoteza:** Spacer.NET pokrywa funkcje Spacera II; lista nie była jeszcze porównana z dokumentacją oryginalnego Spacera.
 
@@ -18,7 +18,7 @@ Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że s
 | # | Obszar | Status | Stan |
 |---|---|---|---|
 | 1 | Otwieranie, zapis, scalanie świata | 🟡 | `open_world`, `save_world` z weryfikacją; cykl edycja–zapis–ponowne otwarcie w grze na trzech światach. Kopiowanie obiektów z innego świata: `copy_from_world`. Brak scalania siatek poziomu |
-| 2 | Kompilacja świata (BSP, portale) i światła | ✅ | `compile_geometry` i `compile_lighting` na oryginalnym silniku. W grze: modyfikacja OLDWORLD (38/38 sektorów), NEWWORLD (154/154) i ADDONWORLD (74/74), dom z portalami od zera, świat nieskompilowany (`scripts/app/scenario_geometry.py`) |
+| 2 | Kompilacja świata (BSP, portale) i światła | ✅ | `compile_geometry` i `compile_lighting` na oryginalnym silniku. W grze: modyfikacja OLDWORLD (38/38 sektorów), NEWWORLD (154/154) i ADDONWORLD (74/74), dom z portalami od zera, świat nieskompilowany (`scripts/app/scenario_geometry.py`). Kompilacja regionalna (G-10) **otwarta**: 4,53 przy progu 4,0; wierzchołki poza pudłem przy współdzielonych cechach zmieniają się do 113 jednostek (2026-12-20). |
 | 3 | Tworzenie i usuwanie VObów, klasy | 🟡 | Dodawanie i usuwanie wielu klas offline. Brak klas z modów nieznanych ZenKit; `oCNpc` tylko w postaci minimalnej |
 | 4 | Edycja właściwości | 🟡 | `list_properties`, `set_property` dla obsługiwanych klas. Nie każde pole każdej klasy; nie każde sprawdzone w grze |
 | 5 | Zaznaczanie | 🟡 | Zbiory zaznaczeń (`select`) i wskazanie obiektu z obrazu (`pick`, `observe`). Filtry węższe niż w Spacerze |
@@ -30,14 +30,14 @@ Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że s
 | 11 | Materiały i wybór poligonów | 🟡 | Odczyt i edycja materiałów, wyszukiwanie poligonów, materiał pod pikselem z `pick`. Zmiana materiałów ścian poziomu przez `geometry_set_material` i kompilację; `P:`, `PN:`, `PI:`, `GHOSTOCCLUDER` zachowane. Brak edytora wszystkich właściwości materiału poziomu Grupy materiałów (G-15) potwierdzone w grze: zapis i ponowne wczytanie (2026-12-19). |
 | 12 | Kontrola wizualizacji, VDF | 🟢 | `check_world_assets`, `asset_mount_game`, `asset_list`, `asset_info` |
 | 13 | Światła i presety świateł | 🟡 | Właściwości świateł, własne presety ZenBridge. Pliki presetów Spacera nieobsługiwane; bez przeliczania oświetlenia statycznego |
-| 14 | Efekty cząsteczkowe | 🟡 | VOby z efektem, odczyt definicji z DAT, stan emisji w grze. Brak edytora definicji PFX GUI: zakładka „Efekty" (podgląd, stan, pola emitera, zatrzymanie) sprawdzona w przeglądarce (2026-12-19); liczby cząsteczek w GUI bez potwierdzenia wizualnego. |
+| 14 | Efekty cząsteczkowe | 🟡 | VOby z efektem, odczyt definicji z DAT, stan emisji w grze. Brak edytora definicji PFX GUI: zakładka „Efekty" (podgląd, stan, pola emitera, zatrzymanie) sprawdzona w przeglądarce (2026-12-19); widoczność cząsteczek potwierdzona w grze (`scripts/app/scenario_pfx_preview.py`, 22/22, 2026-12-20: 6312 zmienionych pikseli względem linii bazowej). |
 | 15 | Movery | 🟡 | Klatki kluczowe, podążanie klatek za transformacjami, stan i ruch w grze. Nie wszystkie operacje edytora kluczy |
 | 16 | Kamery i ścieżki kamer | 🟡 | Pełne sterowanie kamerą podglądu; dane `zCCSCamera` i uruchomienie przerywnika. Brak pełnego edytora splajnów |
-| 17 | Podgląd 3D, tryby renderowania, zrzuty | 🟡 | Podgląd w oryginalnym silniku, zrzuty, percepcja, podgląd modelu. Tryby renderowania Spacera (siatka itp.) nie są udostępnione |
+| 17 | Podgląd 3D, tryby renderowania, zrzuty | 🟡 | Podgląd w oryginalnym silniku, zrzuty, percepcja, podgląd modelu. Tryby renderowania Spacera (siatka itp.) nie są udostępnione. Podgląd modelu kadruje model na powierzchni przed kamerą (2026-12-20, `scripts/app/scenario_agent.py`, 68/68). |
 | 18 | Triggery | 🟡 | Referencje, wyzwalanie w grze (`engine_trigger_fire`). Brak pełnego zestawu narzędzi kolizji triggerów |
 | 19 | Spawn i NPC | 🟡 | Postawienie NPC w działającej grze (`engine_npc_spawn`), skrypty Daedalus do odczytu. List spawnu Spacera brak |
 | 20 | UV i poligony siatki | 🟡 | `geometry_set_uv`, `geometry_move_vertices` i kompilacja; analiza UV offline. Brak narzędzi dopasowywania UV na poziomie Spacera |
-| 21 | Dźwięk, muzyka, czas, deszcz, trawa | 🟡 | Strefy i źródła dźwięku w danych, stan dźwięku w grze. Sterowania deszczem i trawą brak Deszcz pośredni nie działa: zapis wagi wraca do 0 w kolejnej klatce (2026-12-19); potrzebny hak na aktualizację nieba. |
+| 21 | Dźwięk, muzyka, czas, deszcz, trawa | 🟡 | Strefy i źródła dźwięku w danych, stan dźwięku w grze. Deszcz pośredni (`engine_rain_hold`) i zanik w sekundach rzeczywistych potwierdzone w grze (G-14, 2026-12-19 i 2026-12-20). Sterowania trawą brak. |
 | 22 | Ustawienia i makra | 🟡 | Rolę makr pełni skrypt agenta oraz operacje złożone jako jedna rewizja. Brak odpowiednika wszystkich opcji Spacera |
 | 23 | Porównanie światów, raporty | 🟢 | `compare_with`, zestawy zmian, walidacja. Gra niepotrzebna |
 | 24 | Prefaby | ✅ | Eksport i import poddrzew; import prefabu światła potwierdzony w grze po zapisie i ponownym otwarciu |

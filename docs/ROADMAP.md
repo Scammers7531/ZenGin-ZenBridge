@@ -54,7 +54,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 ### E. Domknięcie etapu 1 i przenośność (etap 1, 5)
 - [x] E1. Ponowny pełny przebieg testów offline po zmianie domyślnego formatu na BIN_SAFE — 99/99, 43 060/43 060 asercji (test statyczny; CHANGELOG 2026-12-13).
 - [ ] E2. Pakiet przenośny (`scripts/package-portable.py`) zbudowany i sprawdzony testem dymnym na czystym katalogu.
-- [ ] E3. Aktualizacja macierzy Spacer II (PL i EN) o wyniki z etapów 2–3.
+- [x] E3. Aktualizacja macierzy Spacer II (PL i EN) o wyniki z etapów 2–3.
 
 ### Zgody i decyzje właściciela (od 2026-12-14)
 - Zgoda: regularny push zwykłym sposobem na gałąź `claude/project-thread-yuynq2` w ramach GOAL.md. Bez push na `main`, bez force push, bez tagów, wydań i PR bez osobnej zgody. Wypchnięto dotychczasowe commity (`b86011e..14ea57d`).
