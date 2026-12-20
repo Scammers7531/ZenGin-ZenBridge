@@ -247,6 +247,7 @@ async function refreshStatus() {
   for (const b of document.querySelectorAll("#camera [data-move], #camera [data-turn], #camera [data-tilt]")) b.disabled = !live || !camera;
   $("focus").disabled = !live;
   $("newHere").disabled = !camera;
+  refreshAssetButtons();
 }
 
 // Obserwacja pracy agenta: gdy ktoś inny zmieni rewizję podglądu albo kamerę, pobierz nową klatkę.
@@ -566,7 +567,14 @@ setInterval(() => { if (!document.hidden && !document.body.classList.contains("b
 // ----------------------------------------------------------------- zasoby
 // W archiwach modele mają nazwy skompilowane (.MRM); w światach odwołuje się do nich nazwa źródłowa (.3DS).
 const visualName = name => name.replace(/\.MRM$/i, ".3DS");
-let assetChosen = null, assetsMounted = false;
+var assetChosen = null, assetsMounted = false;
+// Przyciski zasobu zależą od wyboru i od stanu podglądu; liczone przy każdym odświeżeniu stanu, nie tylko przy kliknięciu.
+function refreshAssetButtons() {
+  const model = !!assetChosen && /\.(MRM|MDL|MDM)$/i.test(assetChosen);
+  const preview = state && state.preview;
+  $("assetPreviewBtn").disabled = !model || !preview || preview.state === "none" || preview.state === "engine_down";
+  $("assetUse").disabled = !model;
+}
 async function ensureAssets() {
   if (assetsMounted) return;
   const mounts = await call("asset_mounts");
@@ -586,9 +594,7 @@ $("assetFind").onclick = () => run("Szukam zasobów", async () => {
     label.onclick = () => run("Czytam zasób", async () => {
       assetChosen = entry.name;
       $("assetInfo").textContent = JSON.stringify(await call("asset_info", { name: entry.name }), null, 2).slice(0, 1800);
-      const model = /\.(MRM|MDL|MDM)$/i.test(entry.name);
-      $("assetPreviewBtn").disabled = !model || !state.preview || state.preview.state === "none" || state.preview.state === "engine_down";
-      $("assetUse").disabled = !model;
+      refreshAssetButtons();
     });
     row.append(label); li.append(row); list.append(li);
   }
