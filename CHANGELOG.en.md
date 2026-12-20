@@ -6,6 +6,12 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-20 — portability in an isolated environment; a bug with Polish characters in paths fixed
+
+- **New test:** `scripts/check-portable-isolated.py <package.zip>`: unpacks outside the repository into a directory with a space and “ąę” characters, runs `zenbridge.cmd stdio` with a scrubbed environment (no PYTHONPATH, PATH only System32, redirected profile), SHA-256 sums, no game files or private data, `describe` (203 commands), a new world, two objects, save with verification, close, no dependency on the repository. It replaces the requirement for a separate computer for the portability criterion in GOAL.md (own assessment: reliable for Python, the offline backend and paths; it does **not** check Gothic or Union).
+- **Bug found:** in a directory with “ąę”, `new_world` ended with `file_not_found`, because `zenbridge-offline.exe` read UTF-8 paths (JSON, arguments) through the ANSI code page. User profiles with Polish letters are common, so the package would not have worked for some users. Fix: the manifest `src/offline/zenbridge-utf8.manifest` (`activeCodePage` UTF-8, `longPathAware`) linked into `zenbridge-offline`. After the fix 13/13 also in “ąę”; the same attempt in an ASCII path with a space passed before the fix as well.
+- **Limits:** Gothic II and Union are ANSI programs; installing the game in a directory with Polish letters is not verified and may not work regardless of ZenBridge. Requires Windows 10 1903 or later (UTF-8 code page).
+
 ### 2026-12-20 — G-10 closed in the game: regional light compilation
 
 - **Result [game]:** `scripts/app/diag_region_polygons.py` (`mid` mode, five regions, with save and reopen) 136/136, `20261220-190637-polygons`; `vertex` mode 123/123, `20261220-182259-polygons`; `scripts/app/diag_region_memory.py` 72/72 (30 repetitions in one process), `20261220-190302-memory`; `scripts/app/scenario_region_light.py` 10/10, `20261220-185156` (inside 0.02 against the full compile, 18.13 before the region). Outside the region the difference is 0.0 (maps and colours; in memory and after save and reopen).

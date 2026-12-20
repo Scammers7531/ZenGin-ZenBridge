@@ -6,6 +6,12 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-20 — przenośność w izolowanym środowisku; błąd ścieżek z polskimi literami naprawiony
+
+- **Nowy test:** `scripts/check-portable-isolated.py <pakiet.zip>`: rozpakowanie poza repozytorium do katalogu ze spacją i znakami „ąę”, uruchomienie `zenbridge.cmd stdio` z oczyszczonym środowiskiem (bez PYTHONPATH, PATH tylko System32, przekierowany profil), sumy SHA-256, brak plików gry i danych prywatnych, `describe` (203 polecenia), nowy świat, dwa obiekty, zapis z weryfikacją, zamknięcie, brak zależności od repozytorium. Zastępuje wymóg osobnego komputera dla kryterium przenośności z GOAL.md (ocena własna: wiarygodna dla Pythona, backendu offline i ścieżek; **nie sprawdza** Gothica ani Union).
+- **Wykryty błąd:** w katalogu z „ąę” `new_world` kończył się `file_not_found`, bo `zenbridge-offline.exe` odczytywał ścieżki UTF-8 (JSON, argumenty) przez stronę kodową ANSI. Profile użytkowników z polskimi literami są częste, więc pakiet nie działałby u części użytkowników. Naprawa: manifest `src/offline/zenbridge-utf8.manifest` (`activeCodePage` UTF-8, `longPathAware`) dołączony do `zenbridge-offline`. Po poprawce 13/13 także w „ąę”; ta sama próba w ścieżce ASCII ze spacją przechodziła także przed poprawką.
+- **Granice:** Gothic II i Union są programami ANSI; instalacja gry w katalogu z polskimi literami nie jest sprawdzona i może nie działać niezależnie od ZenBridge. Wymaga Windows 10 1903 lub nowszego (strona kodowa UTF-8).
+
 ### 2026-12-20 — G-10 zamknięte w grze: kompilacja regionalna światła
 
 - **Wynik [gra]:** `scripts/app/diag_region_polygons.py` (tryb `mid`, pięć regionów, z zapisem i ponownym otwarciem) 136/136, `20261220-190637-polygons`; tryb `vertex` 123/123, `20261220-182259-polygons`; `scripts/app/diag_region_memory.py` 72/72 (30 powtórzeń w jednym procesie), `20261220-190302-memory`; `scripts/app/scenario_region_light.py` 10/10, `20261220-185156` (wnętrze 0,02 wobec pełnej kompilacji, przed regionem 18,13). Poza regionem różnica 0,0 (mapy i kolory; w pamięci i po zapisie i ponownym otwarciu).

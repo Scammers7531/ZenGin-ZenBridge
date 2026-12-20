@@ -38,4 +38,8 @@ else()
 endif()
 
 add_executable(zenbridge-offline cli_main.cc)
+if(MSVC)
+  # UTF-8 jako strona kodowa ANSI procesu: sciezki z polskimi literami (profil uzytkownika) dzialaja w pakiecie.
+  target_sources(zenbridge-offline PRIVATE zenbridge-utf8.manifest)
+endif()
 target_link_libraries(zenbridge-offline PRIVATE zenbridge_offline)

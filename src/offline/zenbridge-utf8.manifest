@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Proces używa UTF-8 jako strony kodowej ANSI (Windows 10 1903+). Bez tego ścieżki z polskimi literami (np. profil
+     użytkownika) przekazane jako UTF-8 w JSON i w argumentach są odczytywane jako bajty strony ANSI, a pliki nie są
+     znajdowane (zmierzone 2026-12-20: new_world w pakiecie rozpakowanym do katalogu z "ąę"). -->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    </windowsSettings>
+  </application>
+</assembly>
