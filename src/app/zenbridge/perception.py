@@ -307,10 +307,22 @@ class Perception:
             # Silnik rysuje tylko to, co leży w drzewie BSP świata, więc model staje nad bieżącą kamerą; jeśli tam
             # coś go zasłania (sufit, korona drzewa), próbujemy innych wysokości.
             best = None
+            # Najpierw model staje na powierzchni, w którą patrzy kamera (promień z kamery), cofnięty o promień modelu
+            # w stronę kamery, żeby stał przed ścianą, a nie w niej. Dopiero potem próby nad kamerą (rezerwa).
+            candidates = []
+            cx, cy, cz = saved["position"]
+            tx, ty, tz = saved["target"]
+            length = math.dist((cx, cy, cz), (tx, ty, tz)) or 1.0
+            view = [(tx - cx) / length, (ty - cy) / length, (tz - cz) / length]
+            hit = self._read("raycast", origin=[cx, cy, cz], direction=view, max_distance=5000.0)
+            if hit.get("hit") and hit.get("point"):
+                radius = max(b - a for a, b in zip(lo, hi)) / 2
+                px, py, pz = hit["point"]
+                candidates.append([round(px - view[0] * radius, 2), round(py - lo[1], 2), round(pz - view[2] * radius, 2)])
+            for lift in (700.0, 350.0, 1500.0, 120.0):
+                candidates.append([round(cx, 2), round(cy + lift, 2), round(cz, 2)])
             try:
-                for lift in (700.0, 350.0, 1500.0, 120.0):
-                    cx, cy, cz = saved["position"]
-                    p = [round(cx, 2), round(cy + lift, 2), round(cz, 2)]
+                for p in candidates:
                     wlo, whi = spatial.bounds(spatial.box_corners(p, right, up, at, lo, hi))
                     center = [(a + b) / 2 for a, b in zip(wlo, whi)]
                     distance = spatial.framing_distance(math.dist(wlo, whi) / 2, lens.fov_x, lens.fov_y, fill=0.75)
