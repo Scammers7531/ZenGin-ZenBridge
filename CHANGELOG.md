@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-20 — partia regresji: wszystkie skrypty silnikowe zielone
+
+- Partia `build/regression-batch-20261220/SUMMARY.txt` (sekwencyjnie, kopia testowa): modder 13/13, agent 68/68, g20 3DS 17/17, convert_object 15/15, NPC 13/13, material_group 6/6, render_view 13/13, compile_progress 18/18, g07_engine 14/14, view_range 9/9, rain_hold 14/14, stability 98/98.
+- `check_save_transaction` 9/9 (prawdziwy backend offline, zapis transakcyjny, Undo po zapisie, odmowa nadpisania, Undo po odmowie).
+- `ctest` w `build/integration-x64`: 2/2 (zenbridge_offline 117 s, zenbridge_app 11,6 s).
+- Nadal otwarte: G-10 wnętrze (regresja geometrii 126/127, wymiar `house_room1_region_relit_white`) i wyciek przywróconych map; `scenario_region_light` 9/10 (ten sam wymiar).
+
 ### 2026-12-20 — regresja geometrii: 126/127
 
 - Pełna regresja `scripts/app/scenario_geometry.py --only oldworld,house,uncompiled,edits,materials,occluder,newworld,addonworld` (`build/app-geometry-scenario/20261220-011910`, 10 769 s): 126/127 sprawdzeń. Jedyna porażka to `house_room1_region_relit_white` (23,8/41,6/18,1), czyli wymiar wnętrza G-10, znany od 2026-12-19. OLDWORLD, NEWWORLD i ADDONWORLD (zapis, geometria, BSP, portale, kolizje, WayNet, oświetlenie) przeszły.

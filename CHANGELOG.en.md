@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-20 — regression batch: all engine scenarios green
+
+- Batch `build/regression-batch-20261220/SUMMARY.txt` (sequential, test copy): modder 13/13, agent 68/68, g20 3DS 17/17, convert_object 15/15, NPC 13/13, material_group 6/6, render_view 13/13, compile_progress 18/18, g07_engine 14/14, view_range 9/9, rain_hold 14/14, stability 98/98.
+- `check_save_transaction` 9/9 (real offline backend, transactional save, Undo after save, refused overwrite, Undo after refusal).
+- `ctest` in `build/integration-x64`: 2/2 (zenbridge_offline 117 s, zenbridge_app 11.6 s).
+- Still open: the G-10 interior (geometry regression 126/127, check `house_room1_region_relit_white`) and the leak of restored maps; `scenario_region_light` 9/10 (the same check).
+
 ### 2026-12-20 — geometry regression: 126/127
 
 - Full regression `scripts/app/scenario_geometry.py --only oldworld,house,uncompiled,edits,materials,occluder,newworld,addonworld` (`build/app-geometry-scenario/20261220-011910`, 10,769 s): 126/127 checks. The only failure is `house_room1_region_relit_white` (23.8/41.6/18.1), the G-10 interior check known since 2026-12-19. OLDWORLD, NEWWORLD and ADDONWORLD (save, geometry, BSP, portals, collisions, WayNet, lighting) passed.
