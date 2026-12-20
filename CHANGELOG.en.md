@@ -6,7 +6,7 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
-### 2026-12-20 — disk audit of C: (read-only); about 5.3 GB recovered, 5,563 MB free
+### 2026-12-20 — disk audit of C: (read-only); 5,563 MB free (up 5.3 GB: 1.6 GB verified deletions, about 3.7 GB with no identified cause)
 
 - **Audit (read-only):** one NTFS volume (C:, 58.08 GB), no other volumes. Usage: `C:\Windows` 21.6 GB (incl. `SoftwareDistribution` 1.2 GB), `C:\Users` 16.4 GB (desktop 12.3 GB: ZenBridge 11.06 GB and `DO_USUNIECIA` 1.24 GB; `.cache\codex-runtimes` 1.2 GB; `.codex` 0.53 GB; `.claude` 0.47 GB; `AppData` 2.3 GB), `Program Files (x86)` 9.3 GB, `ProgramData` 2.15 GB, `Program Files` 1.4 GB. Pagefile `pagefile.sys`: 6,581 MB allocated, 1,916 MB in use. `hiberfil.sys`: 1,558 MB. Recycle bin 1 MB, `C:\Windows\Temp` 0 MB. VSS shadow copies: not accessible without administrator rights. The visible totals match the volume usage (~58 GiB), so there is no hidden allocation.
 - **Why deletions did not increase free space:** control test in `build/` (write and delete 60 MB of random data, `df` reading): free space drops by 60 MB and returns after deletion. Batches D (732 MB) and E (170 MB) raised free space by exactly the removed size. The earlier discrepancy (about 1.5 GB removed, about 60 MB gained) is **not fully explained**: free space stayed at about 234 MB during the removals, then rose to 3,906 MB around 12:11 with no recorded cause. Ruled out: hard links (0 files with link count > 1), shadow copies (no access), Storage Sense (last attempt 09:36 failed), growth of session folders (tens of MB). A PowerShell measurement (`Win32_LogicalDisk`) during a 60 MB write showed no drop while `df` in Bash did; the cause of that difference is not established.

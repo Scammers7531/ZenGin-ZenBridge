@@ -5,7 +5,7 @@
 ## Stan na 2026-12-20 (sesja 1.0: testy, miejsce na dysku)
 
 - **Test statyczny:** `tests/app` 210/210 (przenośny Python `build/tools-python/python.exe`); audyt macierzy 25/25 (CHANGELOG 2026-12-20).
-- **Miejsce na dysku (po audycie z 2026-12-20):** 5 563 MB wolne na C: (minimum 5 GB z zadania osiągnięte; próg 2 GB z AGENTS.md pkt 7 przekroczony). Usunięto ok. 2,1 GB odtwarzalnych artefaktów z manifestami w `build/cleanup/` (`20261220-batch-C/D/E`, `20261220-trash-g07-tests`). Nieustalona przyczyna: wzrost wolnego miejsca o ok. 3,7 GB około 12:11 (zob. CHANGELOG). Cel 8–10 GB wymaga decyzji właściciela, pytanie zbiorcze w [ROADMAP.md](ROADMAP.md), sekcja zgód.
+- **Miejsce na dysku (po audycie z 2026-12-20):** 5 563 MB wolne na C: (minimum 5 GB z zadania osiągnięte; próg 2 GB z AGENTS.md pkt 7 przekroczony). W tej części zweryfikowano i usunięto ok. 1,6 GB odtwarzalnych artefaktów (`20261220-batch-C/D/E`, manifesty w `build/cleanup/`). Nieustalona przyczyna: wzrost wolnego miejsca o ok. 3,7 GB około 12:11 (zob. CHANGELOG). Cel 8–10 GB wymaga decyzji właściciela, pytanie zbiorcze w [ROADMAP.md](ROADMAP.md), sekcja zgód.
 - **Nie potwierdzone w tej części:** G-10 (oświetlenie w pudle i wycieki map), G-18 (powtarzalny test PFX), G-14 (pełna weryfikacja deszczu), audyt GUI w przeglądarce, regresje w grze, kandydat 1.0. Stan i dowody z poprzedniej części: sekcja niżej i [HANDOVER_2026-12-18.md](HANDOVER_2026-12-18.md).
 
 ## Stan na 2026-12-16 (etap geometrii i kompilacji, gałąź robocza)
