@@ -396,9 +396,12 @@ def part_house(run, zb):
     zb.call("set_property", id=white, field="color", value=[255, 255, 255, 255])
     yellow = zb.call("find_objects", name_contains="ZB_LIGHT_ROOM2")["objects"][0]["id"]
     zb.call("set_property", id=yellow, field="color", value=[255, 255, 30, 255])
-    region = zb.call("compile_lighting", quality="low", region={"min": [100, 0, 1100], "max": [980, 400, 1760]})
+    # Region obejmuje CALY pokoj 1 razem ze scianami (x = 30, z = 1770) i sufitem (y = 420). Wielokaty poza regionem zostaja
+    # ze starym oswietleniem, wiec region zostawiajacy sciany na zewnatrz dawalby w kadrze pokoju mieszanke nowego i starego
+    # swiatla. To nie jest blad kompilacji; taki byl wymiar G-10 w tym tescie do 2026-12-20.
+    region = zb.call("compile_lighting", quality="low", region={"min": [0, 0, 1000], "max": [1014, 430, 1800]})
     run.measurements["house_region_relight"] = region
-    run.check("house_region_reports_box", region.get("region", {}).get("min") == [100.0, 0.0, 1100.0], json.dumps(region)[:200])
+    run.check("house_region_reports_box", region.get("region", {}).get("min") == [0.0, 0.0, 1000.0], json.dumps(region)[:200])
     zb.call("refresh_preview")
     room1_region = mean_rgb(shot(run, zb, "house_room1_region", [900, 300, 1720], [200, 80, 1100]))
     run.check("house_room1_region_relit_white", room1_region[1] < 1.2 * room1_region[0] and max(room1_region) < 1.3 * min(room1_region),

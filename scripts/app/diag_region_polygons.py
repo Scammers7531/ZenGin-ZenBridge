@@ -1,32 +1,52 @@
-"""Diagnostyka G-10 na poziomie wierzchołków: region kontra pełne przeliczenie, rogi wielokątów.
+"""Diagnostyka G-10 na poziomie wielokatow: region kontra pelne przeliczenie, mapy swiatla i cechy wierzcholkow.
 
-Ten sam dom testowy co scenario_region_light.py. Zrzuca kolory każdego rogu każdego wielokąta (plugin, polecenie
-light_dump) w trzech stanach: przed zmianą (kolorowe światło), po przeliczeniu regionu i po pełnym przeliczeniu.
-Rogi łączy po pozycji. Pokazuje, które rogi wewnątrz pudła różnią się od pełnego przeliczenia, a które rogi
-poza pudłem zmieniły się względem stanu wyjściowego (powinno być zero dla regionu).
+Dom testowy z scenario_region_light.py. Dla kazdego regionu z listy wykonuje lancuch: zmiana koloru swiatel, przeliczenie
+REGIONU, zrzut stanu w procesie gry (light_dump + memstat, przed zapisem), odswiezenie podgladu (swiat wczytany z zapisanego
+pliku) i zrzut, potem pelne przeliczenie z tymi samymi kolorami i takie same dwa zrzuty. Stan wyjsciowy kolejnego kroku to
+pelne przeliczenie poprzedniego.
 
-Uruchomienie: build\\tools\\python\\python.exe -I scripts\\app\\diag_region_polygons.py
+Kontrole (osobno strukturalne, kolorystyczne i dla map swiatla; tozsamosc to (wielokat, rog), nie pozycja):
+  - kompletnosc kazdego zrzutu i zgodnosc struktury z odniesieniem (region_compare.structure_issues);
+  - wielokaty poza regionem: kolory rogow i mapy swiatla bez zmian w stanie z procesu i po zapisie;
+  - wielokaty w regionie: mapy i kolory rowne pelnemu przeliczeniu;
+  - trwalosc: stan po zapisie i ponownym wczytaniu rowny stanowi z procesu;
+  - pamiec: kazda zywa mapa swiatla jest osiagalna z wielokata, liczniki referencji rowne liczbie wielokatow (jak w swiezo
+    wczytanym swiecie), brak kopii cech po wymianie swiata;
+  - wspoldzielone cechy: rozdzielenie dozwolone tylko na granicy regionu (grupa obejmuje wielokaty po obu stronach);
+  - czulosc: diagnostyka musi wykryc zmiane swiatla (pelne przeliczenie zmienia mapy), inaczej jest slepa.
+
+Uruchomienie: build\\tools-python\\python.exe -I scripts\\app\\diag_region_polygons.py [--regions room1,slab] [--no-reopen]
 Wynik: build/app-region-light-scenario/<znacznik>-polygons/result.json
 """
+import argparse
 import json
 import os
 import shutil
 import subprocess
 import sys
 import time
-from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scenario_agent as sa  # noqa: E402
 import scenario_geometry as sg  # noqa: E402
+import region_compare as rc  # noqa: E402
 import scenario_region_light as rl  # noqa: E402
 
 ROOT = sa.ROOT
 GAME_DLL = rl.GAME_DLL
 NEW_DLL = rl.NEW_DLL
-REGION_MIN = rl.REGION["min"]
-REGION_MAX = rl.REGION["max"]
+
+# Rozne granice regionu w tym samym domu (pokoj 1: x 0..1014, pokoj 2: x 1015..2000, z 1000..1800, y 0..430).
+REGIONS = {
+    "room1": {"min": [0, 0, 1000], "max": [1014, 430, 1800]},     # caly pokoj 1 razem ze scianami
+    "slab": {"min": [1000, 0, 1000], "max": [1030, 430, 1800]},   # waski pas na scianie dzialowej (rogi wspolne dla obu pokoi)
+    "half": {"min": [0, 0, 1000], "max": [500, 430, 1800]},       # granica przez srodek podlogi, sufitu i scian pokoju 1
+    "corner": {"min": [1900, 0, 1700], "max": [2100, 60, 1900]},  # maly narozny fragment pokoju 2
+    "empty": {"min": [5000, 5000, 5000], "max": [5100, 5100, 5100]},  # nie przecina zadnego wielokata
+}
+COLOURS = [[255, 255, 255, 255], [255, 200, 60, 255], [60, 255, 120, 255], [200, 60, 255, 255], [255, 60, 60, 255]]
+LIGHTS = ("ZB_LIGHT_ROOM1", "ZB_LIGHT_ROOM2", "ZB_LIGHT_OUT")
 
 
 def raw_call(command):
@@ -36,44 +56,25 @@ def raw_call(command):
         return conn.call(command)
 
 
-def load(path):
-    """Kolory rogów zgrupowane po pozycji: {(x, y, z): [(r, g, b), ...]}."""
-    corners = defaultdict(list)
+def parse_file(path):
+    """Zrzut light_dump po kontroli struktury (region_compare). Brak pliku to brak danych, nie wyjatek i nie zaliczenie."""
+    if not path.exists():
+        return rc.parse_dump([])
     with open(path, encoding="utf-8") as handle:
-        for line in handle:
-            row = json.loads(line)
-            key = (round(row["x"], 2), round(row["y"], 2), round(row["z"], 2))
-            corners[key].append((row["r"], row["g"], row["b"]))
-    return corners
+        return rc.parse_dump(handle)
 
 
-def inside(key):
-    return all(REGION_MIN[a] <= key[a] <= REGION_MAX[a] for a in range(3))
-
-
-def worst(a, b):
-    """Największa różnica kanału między dwoma listami kolorów (po sparowaniu w kolejności)."""
-    best = 0
-    for ca, cb in zip(sorted(a), sorted(b)):
-        best = max(best, max(abs(x - y) for x, y in zip(ca, cb)))
-    return best
-
-
-def compare(name, left, right, keys):
-    diffs = []
-    for key in keys:
-        if key in left and key in right:
-            diffs.append((worst(left[key], right[key]), key))
-    values = [d for d, _ in diffs]
-    summary = {"name": name, "corners": len(values)}
-    if values:
-        summary.update({"mean": round(sum(values) / len(values), 2), "max": max(values),
-                        "over_8": sum(1 for v in values if v > 8), "over_24": sum(1 for v in values if v > 24)})
-    summary["worst"] = [{"pos": list(k), "diff": d} for d, k in sorted(diffs, reverse=True)[:12]]
-    return summary
+def brief(stats):
+    return {k: v for k, v in stats.items() if k not in ("worst", "changed")}
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--regions", default="room1,slab,half,corner,empty")
+    parser.add_argument("--quality", default="mid")
+    parser.add_argument("--no-reopen", action="store_true")
+    args = parser.parse_args()
+    names = [n for n in args.regions.split(",") if n]
     if os.name != "nt":
         sys.exit("diagnostyka wymaga Windows i kopii testowej Gothic II")
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -94,35 +95,191 @@ def main():
         zb = sa.Client(hello["url"], hello["token"])
         rl.build_house(run, zb)
         zb.call("refresh_preview")
-        white_id = zb.call("find_objects", name_contains="ZB_LIGHT_ROOM1")["objects"][0]["id"]
-        before = out_dir / "dump_before.jsonl"
-        raw_call(f"light_dump {before}")
-        zb.call("set_property", id=white_id, field="color", value=[255, 255, 255, 255])
-        region = zb.call("compile_lighting", quality=rl.QUALITY, region=rl.REGION)
-        region_dump = out_dir / "dump_region.jsonl"
-        raw_call(f"light_dump {region_dump}")
-        full = zb.call("compile_lighting", quality=rl.QUALITY)
-        full_dump = out_dir / "dump_full.jsonl"
-        raw_call(f"light_dump {full_dump}")
-        run.measurements["region_engine"] = region.get("engine", {})
-        run.measurements["full_lightmaps"] = full.get("lightmaps")
-        b, r, f = load(before), load(region_dump), load(full_dump)
-        all_keys = set(b) | set(r) | set(f)
-        inside_keys = [k for k in all_keys if inside(k)]
-        outside_keys = [k for k in all_keys if not inside(k)]
-        boundary_keys = [k for k in all_keys if REGION_MIN[0] - 0.5 <= k[0] <= REGION_MAX[0] + 0.5 and not
-                         (REGION_MIN[0] + 0.5 < k[0] < REGION_MAX[0] - 0.5) and inside(k)]
-        run.measurements["inside_region_vs_full"] = compare("inside: region vs full", r, f, inside_keys)
-        run.measurements["inside_before_vs_full"] = compare("inside: before vs full", b, f, inside_keys)
-        run.measurements["outside_region_vs_before"] = compare("outside: region vs before", r, b, outside_keys)
-        run.measurements["outside_full_vs_before"] = compare("outside: full vs before", f, b, outside_keys)
-        run.measurements["boundary_region_vs_full"] = compare("on boundary x: region vs full", r, f, boundary_keys)
-        inside_ok = run.measurements["inside_region_vs_full"].get("mean", 99) <= rl.DIFF_INSIDE_TOLERANCE
-        run.check("diagnostic_inside_corners_counted", len(inside_keys) > 0, f"corners inside {len(inside_keys)}")
-        run.check("diagnostic_outside_unchanged_by_region", run.measurements["outside_region_vs_before"].get("max", 0) == 0,
-                  json.dumps({k: v for k, v in run.measurements["outside_region_vs_before"].items() if k != "worst"}))
-        run.check("diagnostic_inside_region_matches_full_corners", inside_ok,
-                  json.dumps({k: v for k, v in run.measurements["inside_region_vs_full"].items() if k != "worst"}))
+        light_ids = {n: zb.call("find_objects", name_contains=n)["objects"][0]["id"] for n in LIGHTS}
+
+        def dump(label):
+            path = out_dir / f"dump_{label}.jsonl"
+            response = raw_call(f"light_dump {path}")
+            run.check(f"light_dump_{label}_ok", response.get("corners", 0) > 0 and path.exists()
+                      and response.get("unreadable_lightmaps", 1) == 0 and response.get("lightmaps", 0) > 0, json.dumps(response)[:240])
+            return parse_file(path), response
+
+        def memory(label):
+            stat = raw_call("memstat")
+            run.measurements.setdefault("memstat", {})[label] = stat
+            return stat
+
+        reference, response = dump("before")
+        baseline_memory = memory("before_loaded")
+        run.measurements["baseline"] = {"dump": response, "refcount_issues": rc.refcount_issues(reference)[:10]}
+        run.check("baseline_dump_complete", not rc.completeness_issues(reference, "before"),
+                  json.dumps(rc.completeness_issues(reference, "before")[:5]))
+        run.check("baseline_has_lightmaps", sum(1 for r in reference["polys"].values() if r["map"]) > 0,
+                  str(sum(1 for r in reference["polys"].values() if r["map"])))
+        run.check("baseline_no_unreferenced_lightmaps", baseline_memory.get("lightmaps_unreferenced") == 0
+                  and baseline_memory.get("lightmaps_dangling") == 0, json.dumps(baseline_memory))
+        # Swiat wczytany z ZEN tez ma liczniki map nizsze niz liczba wielokatow wspoldzielacych mape: to jest punkt odniesienia.
+        baseline_low = baseline_memory.get("lightmaps_refcount_low", 0)
+        run.measurements["baseline"]["refcount_deficit"] = rc.refcount_deficit(reference)
+        noise = {}
+        steps = []
+        run.measurements["steps"] = steps
+        last_full_saved = reference
+        for index, name in enumerate(names):
+            region = REGIONS[name]
+            colour = COLOURS[index % len(COLOURS)]
+            tag = f"{index}_{name}"
+            for light_id in light_ids.values():
+                zb.call("set_property", id=light_id, field="color", value=colour)
+            region_report = zb.call("compile_lighting", quality=args.quality, region=region)
+            region_inproc, _ = dump(f"{tag}_region_inproc")
+            region_memory = memory(f"{tag}_after_region")
+            zb.call("refresh_preview")
+            region_saved, _ = dump(f"{tag}_region_saved")
+            full_report = zb.call("compile_lighting", quality=args.quality)
+            full_inproc, _ = dump(f"{tag}_full_inproc")
+            full_memory = memory(f"{tag}_after_full")
+            zb.call("refresh_preview")
+            full_saved, _ = dump(f"{tag}_full_saved")
+            if index == 0:
+                # Determinizm kompilatora: dwa pelne przeliczenia tego samego swiata. Roznica jest szumem silnika, wzgledem
+                # ktorego ocenia sie region (tolerancje nie sa zgadywane, tylko mierzone).
+                zb.call("compile_lighting", quality=args.quality)
+                noise_inproc, _ = dump(f"{tag}_full2_inproc")
+                everything_p, everything_k = set(full_inproc["polys"]), set(full_inproc["rows"])
+                m = rc.lightmap_stats(full_inproc, noise_inproc, everything_p, "noise: full vs full again")
+                c = rc.lighting_stats(full_inproc, noise_inproc, everything_k, "noise colours")
+                noise.update({"tolerance": m["max_polygon_difference"], "colour": c.get("max", 0)})
+                run.measurements["noise"] = {"maps": brief(m), "colours": brief(c)}
+                run.check("noise_measured_on_complete_dumps", m["polygons"] == len(everything_p) and m["data_errors"] == 0
+                          and c["corners"] == len(everything_k), json.dumps({"maps": brief(m), "colours": brief(c)}))
+                zb.call("refresh_preview")
+            ref = last_full_saved
+            dumps = {"before": ref, "region_inproc": region_inproc, "region_saved": region_saved,
+                     "full_inproc": full_inproc, "full_saved": full_saved}
+            report = rc.evaluate(dumps, "before")
+            run.check(f"{tag}_structure_ok", report["structure_ok"],
+                      json.dumps({k: v[:4] for k, v in report["structure"].items() if v})[:600])
+            structure_ok = report["structure_ok"]
+            inside_p, outside_p = rc.region_polygons(ref, region["min"], region["max"])
+            inside_k, outside_k = rc.region_keys(ref, region["min"], region["max"])
+            step = {"region": name, "colour": colour, "inside_polygons": len(inside_p), "outside_polygons": len(outside_p),
+                    "region_seconds": region_report.get("seconds"), "full_seconds": full_report.get("seconds"),
+                    "engine": region_report.get("engine", {})}
+            steps.append(step)
+
+            def lighting(a, b, keys, label):
+                s = rc.lighting_stats(dumps[a], dumps[b], keys, label)
+                return s
+
+            # Tolerancja map = najwiekszy szum miedzy dwoma pelnymi przeliczeniami tego samego swiata (+1 na zaokraglenie);
+            # kontrole czulosci uzywaja tolerancji 0, zeby kazda zmiana byla widoczna.
+            tol_noise = noise.get("tolerance", 0.0) + 1.0
+
+            def maps(a, b, polys, label, tolerance=None):
+                return rc.lightmap_stats(dumps[a], dumps[b], polys, label, tolerance=tol_noise if tolerance is None else tolerance)
+
+            def attrs(a, b, keys, label):
+                return rc.attribute_stats(dumps[a], dumps[b], keys, label)
+
+            # 1. poza regionem nic sie nie zmienia (w procesie i po zapisie)
+            for state in ("region_inproc", "region_saved"):
+                col = lighting("before", state, outside_k, f"outside {state} vs before")
+                mp = maps("before", state, outside_p, f"outside {state} vs before")
+                at = attrs("before", state, outside_k, f"outside {state} vs before (attributes)")
+                step[f"outside_{state}_colours"], step[f"outside_{state}_maps"], step[f"outside_{state}_attributes"] = brief(col), brief(mp), brief(at)
+                run.check(f"{tag}_outside_unchanged_{state}",
+                          structure_ok and col["corners"] == len(outside_k) and col.get("max", 0) == 0
+                          and mp["polygons"] == len(outside_p) and mp["differences"] == 0,
+                          json.dumps({"colours": brief(col), "maps": brief(mp), "worst": col["worst"][:2], "changed": mp["changed"][:3]}))
+                run.check(f"{tag}_outside_attributes_unchanged_{state}", at["corners"] == len(outside_k) and at["changed"] == 0,
+                          json.dumps({"attributes": brief(at), "worst": at["worst"][:3]}))
+            # 2. w regionie wynik rowny pelnemu przeliczeniu
+            for state in ("region_inproc", "region_saved"):
+                reference_state = "full_inproc" if state == "region_inproc" else "full_saved"
+                col = lighting(reference_state, state, inside_k, f"inside {state} vs full")
+                mp = maps(reference_state, state, inside_p, f"inside {state} vs full")
+                at = attrs(reference_state, state, inside_k, f"inside {state} vs full (attributes)")
+                step[f"inside_{state}_colours"], step[f"inside_{state}_maps"], step[f"inside_{state}_attributes"] = brief(col), brief(mp), brief(at)
+                run.check(f"{tag}_inside_matches_full_{state}",
+                          structure_ok and col["corners"] == len(inside_k) and col.get("max", 0) <= noise.get("colour", 0)
+                          and mp["polygons"] == len(inside_p) and mp["differences"] == 0,
+                          json.dumps({"colours": brief(col), "maps": brief(mp), "worst": col["worst"][:2], "changed": mp["changed"][:3]}))
+                run.check(f"{tag}_inside_attributes_match_full_{state}", at["corners"] == len(inside_k) and at["changed"] == 0,
+                          json.dumps({"attributes": brief(at), "worst": at["worst"][:3]}))
+            # 3. trwalosc: stan po zapisie i wczytaniu rowny stanowi z procesu (calosc swiata)
+            all_keys, all_polys = set(ref["rows"]), set(ref["polys"])
+            for a, b in (("region_inproc", "region_saved"), ("full_inproc", "full_saved")):
+                col = lighting(a, b, all_keys, f"{a} vs {b}")
+                mp = maps(a, b, all_polys, f"{a} vs {b}")
+                step[f"persist_{b}_colours"], step[f"persist_{b}_maps"] = brief(col), brief(mp)
+                run.check(f"{tag}_persisted_{b}", structure_ok and col["corners"] == len(all_keys) and col.get("max", 0) == 0
+                          and mp["polygons"] == len(all_polys) and mp["differences"] == 0,
+                          json.dumps({"colours": brief(col), "maps": brief(mp), "worst": col["worst"][:2], "changed": mp["changed"][:3]}))
+            # 4. czulosc: pelne przeliczenie zmienia mapy (inaczej diagnostyka jest slepa); dla regionu z wielokatami tez
+            sens_all = maps("before", "full_inproc", all_polys, "sensitivity: before vs full", tolerance=tol_noise)
+            sens_in = maps("before", "region_inproc", inside_p, "sensitivity: before vs region (inside)", tolerance=tol_noise)
+            col_all = lighting("before", "full_inproc", all_keys, "sensitivity colours: before vs full")
+            col_in = lighting("before", "region_inproc", inside_k, "sensitivity colours: before vs region (inside)")
+            step["sensitivity_full"], step["sensitivity_region_inside"] = brief(sens_all), brief(sens_in)
+            step["sensitivity_colours_full"], step["sensitivity_colours_region_inside"] = brief(col_all), brief(col_in)
+            vertex_mode = args.quality == "vertex"  # w trybie wierzcholkowym zmieniaja sie kolory cech, nie mapy
+            run.check(f"{tag}_sensitivity_full_changes_lighting",
+                      col_all.get("max", 0) > 0 if vertex_mode else sens_all["differences"] > 0,
+                      json.dumps({"maps": brief(sens_all), "colours": brief(col_all)}))
+            inside_has_data = any(ref["polys"][p]["map"] for p in inside_p) if not vertex_mode else bool(inside_k)
+            if inside_has_data:  # region z wielokatami musi zmienic swoje oswietlenie (wszystkie swiatla zmieniaja kolor)
+                run.check(f"{tag}_sensitivity_region_changes_inside",
+                          col_in.get("max", 0) > 0 if vertex_mode else sens_in["differences"] > 0,
+                          json.dumps({"maps": brief(sens_in), "colours": brief(col_in)}))
+            # 5. pamiec w procesie po przeliczeniu regionu i po pelnym przeliczeniu
+            for label, stat in (("region", region_memory), ("full", full_memory)):
+                run.check(f"{tag}_{label}_no_leaked_or_dangling_lightmaps",
+                          stat.get("lightmaps_unreferenced") == 0 and stat.get("lightmaps_dangling") == 0,
+                          json.dumps({k: v for k, v in stat.items() if k.startswith("lightmap")}))
+                run.check(f"{tag}_{label}_refcounts_not_worse_than_loaded_world",
+                          stat.get("lightmaps_refcount_low", 99) <= baseline_low,
+                          json.dumps({"low": stat.get("lightmaps_refcount_low"), "baseline_low": baseline_low}))
+            run.check(f"{tag}_feature_copies_released_by_next_open", full_memory.get("feature_copies") == 0,
+                      json.dumps({"after_region": region_memory.get("feature_copies"), "after_full": full_memory.get("feature_copies")}))
+            step["feature_copies_after_region"] = region_memory.get("feature_copies")
+            # 6. wspoldzielone cechy: uklad wspoldzielenia regionu wzgledem pelnego przeliczenia tego samego stanu; rozdzielenie
+            # dozwolone tylko na granicy regionu (grupa obejmuje wielokaty po obu stronach), scalen nie ma.
+            # (Silnik po przeliczeniu ma wiecej cech niz swiat wczytany z ZEN, wiec porownanie z "before" byloby nieuczciwe.)
+            for state, full_state in (("region_inproc", "full_inproc"), ("region_saved", "full_saved")):
+                changes = rc.sharing_changes(dumps[full_state], dumps[state])
+                classified = rc.classify_sharing(changes, inside_p)
+                step[f"sharing_{state}"] = {k: len(v) for k, v in classified.items()}
+                run.check(f"{tag}_sharing_only_split_on_boundary_{state}",
+                          structure_ok and not classified["unexpected_splits"] and not classified["merges"],
+                          json.dumps({k: v[:2] for k, v in classified.items()})[:500])
+            last_full_saved = full_saved
+        if not args.no_reopen:
+            # Zapis swiata przez ZenBridge i ponowne otwarcie: oswietlenie nie moze sie zmienic.
+            name = f"g10-reopen-{os.getpid()}"
+            saved = zb.call("save_world", name=name)
+            run.check("save_verified", saved["verified"], json.dumps(saved.get("verification", {}))[:300])
+            zb.call("open_world", path=saved["path"], discard=True)
+            preview = zb.call("refresh_preview")
+            run.check("reopened_preview_current", preview["preview"]["current"], json.dumps(preview, ensure_ascii=False)[:300])
+            reopened, _ = dump("reopened")
+            ref = last_full_saved
+            issues = rc.structure_issues(ref, reopened)
+            run.check("reopened_structure_ok", not issues, json.dumps(issues[:5]))
+            col = rc.lighting_stats(ref, reopened, set(ref["rows"]), "reopened vs last full")
+            mp = rc.lightmap_stats(ref, reopened, set(ref["polys"]), "reopened vs last full")
+            run.measurements["reopened"] = {"colours": brief(col), "maps": brief(mp)}
+            run.check("reopened_lighting_unchanged", not issues and col["corners"] == len(ref["rows"]) and col.get("max", 0) == 0
+                      and mp["polygons"] == len(ref["polys"]) and mp["differences"] == 0,
+                      json.dumps({"colours": brief(col), "maps": brief(mp), "changed": mp["changed"][:3]}))
+            memory("after_reopen")
+            for path in sg.SAVES.glob(f"{name}.ZEN*"):
+                path.unlink()
+        final = memory("final")
+        run.measurements["pids"] = sorted({st.get("pid") for st in run.measurements["memstat"].values()})
+        run.check("final_no_unreferenced_lightmaps", final.get("lightmaps_unreferenced") == 0, json.dumps(final))
+    except Exception as e:  # zapis wyniku nawet przy bledzie
+        run.check("scenario_completed", False, f"{type(e).__name__}: {e}")
     finally:
         if zb is not None:
             try:
@@ -141,8 +298,8 @@ def main():
     result = {"passed": not failed, "seconds": round(time.time() - run.started, 1),
               "measurements": run.measurements, "checks": run.checks}
     (out_dir / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps({k: {x: y for x, y in v.items() if x != "worst"} if isinstance(v, dict) and "corners" in v else v
-                      for k, v in run.measurements.items()}, ensure_ascii=False, indent=1), flush=True)
+    for c in failed:
+        print("FAIL", c["name"], str(c.get("detail", ""))[:300], flush=True)
     print(f"{'PASSED' if not failed else 'FAILED'}: {len(run.checks) - len(failed)}/{len(run.checks)} -> {out_dir}", flush=True)
     return 1 if failed else 0
 

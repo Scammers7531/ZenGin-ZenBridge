@@ -203,6 +203,7 @@ PLUGIN_INTERNAL = {
     "rain_hold": "engine_rain_hold i engine_rain_hold_off (pośrednia intensywność deszczu, G-14)",
     "rain_state": "diagnostyka G-14: odczyt pola deszczu (scripts/app/scenario_rain_direct.py)",
     "light_dump": "diagnostyka G-10: tylko odczyt wierzchołków i map świateł do pliku (scripts/app/diag_region_polygons.py, 2026-12-20)",
+    "memstat": "diagnostyka G-10: tylko odczyt pamięci prywatnej procesu obsługującego polecenia (scripts/app/diag_region_memory.py, 2026-12-20)",
     "sky_refresh": "diagnostyka G-18: UpdateWorldDependencies na niebie po zmianie pory dnia (scripts/app/diag_sky_refresh.py); bez wpływu na jasność (2026-12-20)",
     "set_rain_direct": "eksperyment G-14, nieudany: zapis pola bez funkcji silnika (scripts/app/scenario_rain_direct.py)",
     "suppress_menu": "refresh_preview", "screen_clear": "refresh_preview", "cam_own": "refresh_preview",

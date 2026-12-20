@@ -21,6 +21,8 @@
 #include <ZenGin/zGothicAPI.h>
 
 #include <windows.h>
+#include <psapi.h>
+#pragma comment(lib, "psapi.lib")
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -99,6 +101,93 @@ HOOKSPACE(Gothic_II_Addon, GetGameVersion() == Engine_G2A);
 #include "ZenGin/Gothic_II_Addon/API/zArchiverGeneric.h"
 
 namespace GOTHIC_NAMESPACE {
+
+// G-10 (2026-12-20): rozdzielanie wspolnych cech wierzcholkow na granicy regionu. Cecha (zCVertFeature) wspolna dla
+// wielokata w regionie i wielokata poza regionem nie moze miec dwoch kolorow, wiec rogi wielokatow POZA regionem dostaja
+// prywatna kopie cechy (z kolorem sprzed przeliczenia), a wnetrze zachowuje oryginal przeliczony przez silnik.
+// Kopie nie naleza do silnika (nie sa w tablicy cech siatki), wiec wlasnosc ma wtyczka. Destruktor wielokata silnika
+// zwalnia blok cech przez feature[0] (zCPolygon::~zCPolygon, 0x005B6FE0), dlatego przed KAZDA operacja niszczaca siatke
+// statyczna (open/LoadGame, DisposeWorld, DisposeStaticWorld) przywracamy oryginalne wskazniki i dopiero wtedy zwalniamy
+// kopie: silnik widzi dokladnie ten uklad, ktory sam stworzyl.
+struct RegionFeatureSwap {
+  zCPolygon* poly;
+  int corner;
+  zCVertFeature* original;
+  zCVertFeature* copy;
+};
+static std::map<std::pair<zCPolygon*, int>, RegionFeatureSwap> g_regionSwaps;
+static std::set<zCVertFeature*> g_regionCopies;
+static zCWorld* g_regionSwapWorld = nullptr;
+static std::size_t g_regionSwapsRestored = 0, g_regionCopiesFreed = 0, g_regionSwapsDropped = 0;
+
+// Zwalnia kopie, do ktorych nie prowadzi juz zaden zapis zamiany (po ponownym przeliczeniu inna granica).
+static void ReleaseUnreferencedRegionCopies() {
+  std::set<zCVertFeature*> used;
+  for (const auto& kv : g_regionSwaps) used.insert(kv.second.copy);
+  for (auto it = g_regionCopies.begin(); it != g_regionCopies.end();) {
+    if (!used.count(*it)) { delete *it; ++g_regionCopiesFreed; it = g_regionCopies.erase(it); }
+    else ++it;
+  }
+}
+
+// Przywraca oryginalne cechy i zwalnia kopie. world: biezacy swiat gry; zamiany zapisane dla innego swiata sa porzucane
+// (wielokaty nie istnieja), a ich kopie nie sa zwalniane, bo nie wiadomo, czy silnik ich nie zwolnil (raportowane).
+static void RestoreRegionFeatures(zCWorld* world) {
+  if (g_regionSwaps.empty() && g_regionCopies.empty()) return;
+  std::set<zCPolygon*> live;
+  if (world && world == g_regionSwapWorld && world->bspTree.treePolyList) {
+    for (int i = 0; i < world->bspTree.numPolys; ++i) if (world->bspTree.treePolyList[i]) live.insert(world->bspTree.treePolyList[i]);
+  }
+  const bool sameWorld = !live.empty();
+  for (auto& kv : g_regionSwaps) {
+    RegionFeatureSwap& swap = kv.second;
+    if (sameWorld && live.count(swap.poly) && swap.poly->feature && swap.poly->feature[swap.corner] == swap.copy) {
+      swap.poly->feature[swap.corner] = swap.original;
+      ++g_regionSwapsRestored;
+    } else {
+      ++g_regionSwapsDropped;
+    }
+  }
+  if (sameWorld) {
+    for (zCVertFeature* f : g_regionCopies) { delete f; ++g_regionCopiesFreed; }
+  }
+  g_regionSwaps.clear();
+  g_regionCopies.clear();
+  g_regionSwapWorld = nullptr;
+}
+
+// G-10 (2026-12-20): dokladny rejestr zywych obiektow zCLightMap (haki na konstruktor i destruktor, ustawiane nizej).
+// Pomiar pamieci procesu nie wykrywa wycieku kilku map na przeliczenie, a zCObject::GetMemStats zwraca 0 dla map.
+static std::set<zCLightMap*> g_liveLightmaps;
+static std::size_t g_lightmapCtors = 0, g_lightmapDtors = 0;
+
+struct LightmapAudit {
+  std::size_t live = 0, referenced = 0, unreferenced = 0, refcount_wrong = 0, refcount_low = 0, polys_with_map = 0;
+  std::size_t shared_maps = 0, dangling = 0;
+};
+// Mapy zywe (z rejestru) kontra mapy osiagalne z wielokatow drzewa BSP. Mapa zywa, ale nieosiagalna, to wyciek;
+// wielokat wskazujacy na mape spoza rejestru to uzycie po zwolnieniu. Licznik referencji liczymy wzgledem liczby
+// wielokatow (swiat wczytany z ZEN tez ma liczniki nizsze niz liczba wielokatow wspoldzielacych mape, wiec to jest
+// miara do porownania z punktem wyjscia, a nie niezmiennik silnika).
+static LightmapAudit AuditLightmaps(zCWorld* world) {
+  LightmapAudit a;
+  a.live = g_liveLightmaps.size();
+  std::map<zCLightMap*, int> users;
+  if (world && world->bspTree.treePolyList) {
+    for (int i = 0; i < world->bspTree.numPolys; ++i) {
+      zCPolygon* poly = world->bspTree.treePolyList[i];
+      if (poly && poly->lightmap) { users[poly->lightmap]++; ++a.polys_with_map; }
+    }
+  }
+  a.referenced = users.size();
+  for (const auto& u : users) {
+    if (!g_liveLightmaps.count(u.first)) { ++a.dangling; continue; }
+    if (u.first->refCtr != u.second) { ++a.refcount_wrong; if (u.first->refCtr < u.second) ++a.refcount_low; }
+    if (u.second > 1) ++a.shared_maps;
+  }
+  for (zCLightMap* m : g_liveLightmaps) if (!users.count(m)) ++a.unreferenced;
+  return a;
+}
 
 // Diagnostic: is the Union hook space active when hooks are created?
 static const bool g_hookSpaceDiag = [] {
@@ -546,16 +635,30 @@ zMAT4 SyncMatrix(const std::vector<std::string>& f, size_t rot, size_t pos) {
 }
 
 // G-10: odczyt i zapis danych tekstury (mapa świateł). Zwraca false, gdy bufora nie da się odczytać.
-static bool read_texels(zCTexture* tex, std::vector<unsigned char>& out) {
+// G-10 (2026-12-20): trzeci argument GetTextureBuffer to PITCH (bajty jednego wiersza), nie rozmiar bufora. Wczesniej
+// czytano tylko pierwszy wiersz tekstury (256 B dla 128 px po 2 B), wiec kazde porownanie "zawartosci mapy" bylo slepe.
+// Mapy swiatla jednego przeliczenia dziela jedna teksture-atlas, a kazda mapa to jej podprostokat (origin/up/right).
+// Czytamy cala powierzchnie poziomu 0: pitch * wysokosc.
+static bool read_texture_surface(zCTexture* tex, std::vector<unsigned char>& out, int& width, int& height, int& pitch) {
   out.clear();
+  width = height = pitch = 0;
   if (!tex) return false;
+  tex->GetPixelSize(width, height);
   tex->Lock(zTEX_LOCK_READ);
   void* buf = nullptr;
-  int size = 0;
-  const bool ok = tex->GetTextureBuffer(0, buf, size) && buf && size > 0;
-  if (ok) out.assign(static_cast<const unsigned char*>(buf), static_cast<const unsigned char*>(buf) + size);
+  int rowBytes = 0;
+  const bool ok = tex->GetTextureBuffer(0, buf, rowBytes) && buf && rowBytes > 0 && height > 0;
+  if (ok) {
+    pitch = rowBytes;
+    out.assign(static_cast<const unsigned char*>(buf), static_cast<const unsigned char*>(buf) + static_cast<std::size_t>(rowBytes) * height);
+  }
   tex->Unlock();
   return ok;
+}
+
+static bool read_texels(zCTexture* tex, std::vector<unsigned char>& out) {
+  int w = 0, h = 0, pitch = 0;
+  return read_texture_surface(tex, out, w, h, pitch);
 }
 
 static bool write_texels(zCTexture* tex, const std::vector<unsigned char>& in) {
@@ -845,6 +948,7 @@ void ProcessCommandOnEngineThread() {
       AppendLog("zenbridge-native: open ChangeDir(DIR_WORLD) returned");
       zSTRING worldFile(name.c_str());
       AppendLog("zenbridge-native: open LoadGame enter");
+      RestoreRegionFeatures(ogame->GetWorld());  // G-10: przed zniszczeniem starego swiata
       ogame->LoadGame(-2, worldFile);
       AppendLog("zenbridge-native: open LoadGame exit");
       g_inCommand = false;
@@ -1080,6 +1184,7 @@ void ProcessCommandOnEngineThread() {
       }
       int materialsKept = 0;
       AppendLog("zenbridge-native: mesh_compile dispose world");
+      RestoreRegionFeatures(world);  // G-10
       world->DisposeWorld();
       AppendLog("zenbridge-native: mesh_compile load mesh enter");
       zoptions->ChangeDir(DIR_MESHES);
@@ -1157,6 +1262,7 @@ void ProcessCommandOnEngineThread() {
       } else {
         const DWORD t1 = GetTickCount();
         AppendLog("zenbridge-native: mesh_compile bsp enter");
+        RestoreRegionFeatures(world);  // G-10
         world->DisposeStaticWorld();
         world->CompileWorld(mode == "outdoor" ? zBSP_MODE_OUTDOOR : zBSP_MODE_INDOOR, 1.0f, FALSE, 0, nullptr);
         AppendLog("zenbridge-native: mesh_compile bsp exit");
@@ -1263,6 +1369,7 @@ void ProcessCommandOnEngineThread() {
         AppendLog(row.c_str());
       }
       AppendLog("zenbridge-native: compile_world dispose");
+      RestoreRegionFeatures(world);  // G-10
       world->DisposeStaticWorld();
       AppendLog("zenbridge-native: compile_world compile enter");
       world->CompileWorld(outdoor ? zBSP_MODE_OUTDOOR : zBSP_MODE_INDOOR, 1.0f, FALSE, 0, nullptr);
@@ -1379,7 +1486,7 @@ void ProcessCommandOnEngineThread() {
       // Dlatego zapamiętujemy kolor wierzchołków (lightStat) wielokątów poza WSKAZANYM pudłem i przywracamy go po
       // przeliczeniu. Cecha wspólna z wielokątem w pudle zostaje przeliczona. Mapy świateł poza pudłem silnik
       // przelicza sam (pudło ogranicza je tylko do świateł o zasięgu w pudle); ich przywracanie wymaga kopii danych tekstur.
-      struct KeptCorner { zCPolygon* poly; int corner; zCOLOR color; };
+      struct KeptCorner { zCPolygon* poly; int corner; zCOLOR color; bool shared_with_inside; };
       // G-10 (2026-12-18): silnik przelicza światło przez całą geometrię i podmienia obiekty map wielokątów poza pudłem.
       // Przed przeliczeniem zapisujemy piksele i wektory UV map poza pudłem (bez zmiany liczników referencji, bo
       // referencja zmienia zachowanie silnika w pudle). Po przeliczeniu zapisujemy je z powrotem do obiektu, który wielokąt
@@ -1389,14 +1496,27 @@ void ProcessCommandOnEngineThread() {
         zCLightMap* original = nullptr;
         zCTexture* tex = nullptr;
         bool readable = false;
-        std::vector<unsigned char> texels;
+        const std::vector<unsigned char>* texels = nullptr;  // powierzchnia atlasu z pamieci podrecznej (wspolna dla map)
         zVEC3 origin, up, right;
+      };
+      // Mapy jednego przeliczenia dziela teksture-atlas (zob. read_texture_surface): kazdy atlas czytamy raz.
+      std::map<zCTexture*, std::vector<unsigned char>> atlas_before, atlas_after;
+      std::map<zCTexture*, bool> atlas_before_ok, atlas_after_ok;
+      auto snapshot = [](std::map<zCTexture*, std::vector<unsigned char>>& cache, std::map<zCTexture*, bool>& ok, zCTexture* tex)
+          -> const std::vector<unsigned char>* {
+        auto it = cache.find(tex);
+        if (it == cache.end()) {
+          it = cache.emplace(tex, std::vector<unsigned char>()).first;
+          ok[tex] = read_texels(tex, it->second);
+        }
+        return ok[tex] ? &it->second : nullptr;
       };
       std::vector<KeptCorner> kept;
       std::vector<MapRef> refs;
       std::vector<MapData> data;
       std::map<zCLightMap*, std::size_t> data_index;
       std::size_t candidate_count = 0;
+      std::size_t private_split_features = 0, private_split_corners = 0;
       std::size_t shared_before = 0;
       zCBspTree& tree = regionWorld->bspTree;
       const int total_polys = tree.treePolyList ? tree.numPolys : 0;
@@ -1427,7 +1547,7 @@ void ProcessCommandOnEngineThread() {
             outside_list.push_back(poly);
             for (int c = 0; c < poly->polyNumVert; ++c) {
               zCVertFeature* feat = poly->feature[c];
-              if (feat) outside.push_back({poly, c, feat->lightStat});
+              if (feat) outside.push_back({poly, c, feat->lightStat, false});
             }
             if (poly->lightmap) refs.push_back({poly, poly->lightmap});
           }
@@ -1439,30 +1559,70 @@ void ProcessCommandOnEngineThread() {
           MapData d;
           d.original = r.original;
           d.tex = r.original->tex;
-          d.readable = d.tex && read_texels(d.tex, d.texels);
+          d.texels = d.tex ? snapshot(atlas_before, atlas_before_ok, d.tex) : nullptr;
+          d.readable = d.texels != nullptr;
           d.origin = r.original->lightmapOrigin;
           d.up = r.original->lightmapUVUp;
           d.right = r.original->lightmapUVRight;
           data_index[r.original] = data.size();
           data.push_back(std::move(d));
         }
-        for (const auto& k : outside) {
-          if (!inside_feats.count(k.poly->feature[k.corner])) kept.push_back(k);
+        // G-10: cecha wspolna z wielokatem w regionie jest oznaczona; kopie powstaja DOPIERO po przeliczeniu (silnik liczy
+        // wtedy cechy wspolne dokladnie jak przy pelnym przeliczeniu, wiec wnetrze regionu jest identyczne z pelnym).
+        for (auto& k : outside) {
+          zCVertFeature* shared = k.poly->feature[k.corner];
+          k.shared_with_inside = shared && inside_feats.count(shared) != 0;
+          kept.push_back(k);
         }
       }
-      if (!saved_order.empty()) {
-        std::size_t idx = 0;
-        for (zCPolygon* poly : inside_list) tree.treePolyList[idx++] = poly;
-        for (zCPolygon* poly : outside_list) tree.treePolyList[idx++] = poly;
-        tree.numPolys = static_cast<int>(inside_list.size());
-      }
+      // G-10 eksperyment (2026-12-20): silnik przelicza caly swiat jak przy pelnym przeliczeniu (bez przestawiania listy
+      // wielokatow); poza pudlem stan przywracany po przeliczeniu (kolory i mapy), wiec wynik poza pudlem nie zmienia sie.
+      (void)inside_list; (void)outside_list;
       // G-10 diagnostyka (2026-12-19): liczniki referencji map poza pudlem przed i po przeliczeniu. Kazda mapa dostaje
       // dodatkowa referencje, zeby silnik jej nie zwolnil w trakcie; po odczycie jej NIE zwalniamy (pomiar; wyciek celowy do usuniecia).
       std::set<zCLightMap*> diag_maps;
       for (const auto& r : refs) if (r.original) diag_maps.insert(r.original);
       std::vector<std::pair<zCLightMap*, int>> diag_before;
       for (zCLightMap* m : diag_maps) { diag_before.push_back({m, m->refCtr}); m->AddRef(); }
+      int lm_objects_before = 0, lm_bytes_before = 0;
+      zCObject::GetMemStats(lm_objects_before, lm_bytes_before, zCLightMap::classDef);
       regionWorld->GenerateStaticWorldLighting(regionMode, &lightBox);
+      // G-10: rogi poza regionem ze wspolna cecha dostaja prywatna kopie z kolorem sprzed przeliczenia; cecha oryginalna
+      // zostaje przy wnetrzu z wartoscia silnika. Rogi bez wspolnej cechy odzyskuja kolor w petli "restored" nizej.
+      {
+        std::map<zCVertFeature*, zCVertFeature*> private_feats;
+        g_regionSwapWorld = regionWorld;
+        for (auto& k : kept) {
+          if (!k.shared_with_inside || !k.poly->feature) continue;
+          zCVertFeature* shared = k.poly->feature[k.corner];
+          if (!shared) continue;
+          auto it = private_feats.find(shared);
+          if (it == private_feats.end()) {
+            zCVertFeature* copy = new zCVertFeature();
+            *copy = *shared;
+            copy->lightStat = k.color;
+            g_regionCopies.insert(copy);
+            it = private_feats.emplace(shared, copy).first;
+          }
+          const auto key = std::make_pair(k.poly, k.corner);
+          auto sw = g_regionSwaps.find(key);
+          if (sw == g_regionSwaps.end()) g_regionSwaps[key] = RegionFeatureSwap{k.poly, k.corner, shared, it->second};
+          else sw->second.copy = it->second;
+          k.poly->feature[k.corner] = it->second;
+          ++private_split_corners;
+        }
+        private_split_features = private_feats.size();
+        ReleaseUnreferencedRegionCopies();
+        char split[200];
+        std::snprintf(split, sizeof(split), "zenbridge-native: vertex_split features=%zu corners=%zu swaps_total=%zu copies_total=%zu",
+                      private_split_features, private_split_corners, g_regionSwaps.size(), g_regionCopies.size());
+        AppendLog(split);
+      }
+      // G-10 (2026-12-20): mapy utworzone przez silnik w tej operacji (bez oryginalnych map z diag_maps).
+      std::set<zCLightMap*> engine_maps;
+      for (zCPolygon* poly : saved_order) if (poly && poly->lightmap && !diag_maps.count(poly->lightmap)) engine_maps.insert(poly->lightmap);
+      int lm_objects_engine = 0, lm_bytes_engine = 0;
+      zCObject::GetMemStats(lm_objects_engine, lm_bytes_engine, zCLightMap::classDef);
       std::size_t diag_engine_released = 0, diag_kept = 0, diag_added = 0;
       for (const auto& pr : diag_before) {
         const int now = pr.first->refCtr;
@@ -1539,6 +1699,27 @@ void ProcessCommandOnEngineThread() {
         ++restored_refs;
       }
       for (const auto& pr : diag_before) pr.first->Release();
+      // G-10 (2026-12-20): zwalnianie map osieroconych. Liczniki referencji silnika bywaja bledne (pomiar: czesc map ma
+      // licznik mniejszy lub wiekszy niz liczba wielokatow), wiec liczymy prawdziwe wskazania: ile wielokatow calego
+      // swiata wskazuje na mape po przywroceniu. Mapa bez wskazan jest osierocona i zwalniana (licznik 1 -> Release).
+      // Pozostale nowe mapy dostaja licznik rowny liczbie wskazan. Oryginalne mapy (diag_maps) nie sa ruszane.
+      std::map<zCLightMap*, int> census;
+      for (zCPolygon* poly : saved_order) if (poly && poly->lightmap) census[poly->lightmap]++;
+      std::size_t orphan_released = 0, census_fixed = 0;
+      for (zCLightMap* m : engine_maps) {
+        auto it = census.find(m);
+        const int refs = it == census.end() ? 0 : it->second;
+        if (refs == 0) { m->refCtr = 1; m->Release(); ++orphan_released; }
+        else if (m->refCtr != refs) { m->refCtr = refs; ++census_fixed; }
+      }
+      int lm_objects_after = 0, lm_bytes_after = 0;
+      zCObject::GetMemStats(lm_objects_after, lm_bytes_after, zCLightMap::classDef);
+      {
+        char lmlog[240];
+        std::snprintf(lmlog, sizeof(lmlog), "zenbridge-native: lightmap_objects before=%d after_engine=%d after_cleanup=%d engine_maps=%zu orphan_released=%zu census_fixed=%zu",
+                      lm_objects_before, lm_objects_engine, lm_objects_after, engine_maps.size(), orphan_released, census_fixed);
+        AppendLog(lmlog);
+      }
       // Nowe mapy bez wielokata (po przywroceniu) nie sa zwalniane: liczniki referencji silnika bywaja zanizone
       // (pomiar 2026-12-19), wiec zwolnienie moglo by usunac mape nadal uzywana. Pozostaje to znany wyciek do wyjasnienia.
       std::size_t remaining_refs = 0;
@@ -1548,8 +1729,8 @@ void ProcessCommandOnEngineThread() {
         const MapData& d = data[it->second];
         zCLightMap* target = r.poly->lightmap;
         if (!d.readable || !target || !target->tex || inside_maps_after.count(target) || inside_tex.count(target->tex)) continue;
-        std::vector<unsigned char> now;
-        const bool same = read_texels(target->tex, now) && now == d.texels && same_vec(target->lightmapOrigin, d.origin) &&
+        const std::vector<unsigned char>* now = snapshot(atlas_after, atlas_after_ok, target->tex);
+        const bool same = now && *now == *d.texels && same_vec(target->lightmapOrigin, d.origin) &&
                           same_vec(target->lightmapUVUp, d.up) && same_vec(target->lightmapUVRight, d.right);
         if (!same) ++remaining_refs;
       }
@@ -3279,25 +3460,99 @@ void ProcessCommandOnEngineThread() {
         std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"light_dump\",\"error\":\"cannot_open_file\"}");
       } else {
         const int dumpPolys = dumpWorld->bspTree.numPolys;
-        std::size_t dumpCorners = 0;
+        std::size_t dumpCorners = 0, dumpLightmaps = 0, dumpUnreadable = 0;
+        // Tozsamosc cechy (zCVertFeature) i mapy w obrebie zrzutu: numer pierwszego wystapienia wskaznika. Wskazniki nie sa
+        // porownywalne miedzy zrzutami, ale uklad wspoldzielenia (ktore rogi/wielokaty maja ten sam numer) jest.
+        std::map<const zCVertFeature*, int> featureIds;
+        std::map<const zCLightMap*, int> mapIds;
+        std::map<const zCTexture*, int> texIds;
+        static const char kB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         for (int p = 0; p < dumpPolys; ++p) {
           zCPolygon* poly = dumpWorld->bspTree.treePolyList[p];
           if (!poly || !poly->vertex || !poly->feature) continue;
+          zCLightMap* lm = poly->lightmap;
+          int lmId = -1;
+          if (lm) {
+            auto mit = mapIds.find(lm);
+            if (mit == mapIds.end()) {
+              mit = mapIds.emplace(lm, static_cast<int>(mapIds.size())).first;
+              ++dumpLightmaps;
+              // Tekstura (atlas) jest wspolna dla wielu map: rekord "tex" raz na obiekt, z cala powierzchnia poziomu 0.
+              int texId = -1;
+              if (lm->tex) {
+                auto tit = texIds.find(lm->tex);
+                if (tit == texIds.end()) {
+                  tit = texIds.emplace(lm->tex, static_cast<int>(texIds.size())).first;
+                  std::vector<unsigned char> texels;
+                  int tw = 0, th = 0, pitch = 0;
+                  const bool readable = read_texture_surface(lm->tex, texels, tw, th, pitch);
+                  if (!readable) ++dumpUnreadable;
+                  std::string b64;
+                  b64.reserve(texels.size() * 4 / 3 + 4);
+                  for (std::size_t i = 0; i < texels.size(); i += 3) {
+                    const unsigned v = (texels[i] << 16) | (i + 1 < texels.size() ? texels[i + 1] << 8 : 0) | (i + 2 < texels.size() ? texels[i + 2] : 0);
+                    b64.push_back(kB64[(v >> 18) & 63]); b64.push_back(kB64[(v >> 12) & 63]);
+                    b64.push_back(i + 1 < texels.size() ? kB64[(v >> 6) & 63] : '=');
+                    b64.push_back(i + 2 < texels.size() ? kB64[v & 63] : '=');
+                  }
+                  std::fprintf(dumpFile, "{\"kind\":\"tex\",\"tex_id\":%d,\"readable\":%d,\"w\":%d,\"h\":%d,\"pitch\":%d,\"bytes\":%d,\"ref\":%d,\"px\":\"%s\"}\n",
+                               tit->second, readable ? 1 : 0, tw, th, pitch, static_cast<int>(texels.size()), lm->tex->refCtr, b64.c_str());
+                }
+                texId = tit->second;
+              } else {
+                ++dumpUnreadable;
+              }
+              std::fprintf(dumpFile, "{\"kind\":\"map\",\"map_id\":%d,\"tex_id\":%d,\"ref\":%d,\"origin\":[%.4f,%.4f,%.4f],\"up\":[%.6f,%.6f,%.6f],\"right\":[%.6f,%.6f,%.6f]}\n",
+                           mit->second, texId, lm->refCtr,
+                           lm->lightmapOrigin.n[0], lm->lightmapOrigin.n[1], lm->lightmapOrigin.n[2],
+                           lm->lightmapUVUp.n[0], lm->lightmapUVUp.n[1], lm->lightmapUVUp.n[2],
+                           lm->lightmapUVRight.n[0], lm->lightmapUVRight.n[1], lm->lightmapUVRight.n[2]);
+            }
+            lmId = mit->second;
+          }
+          std::fprintf(dumpFile, "{\"kind\":\"poly\",\"poly\":%d,\"nv\":%d,\"map\":%d,\"map_id\":%d}\n",
+                       p, static_cast<int>(poly->polyNumVert), lm ? 1 : 0, lmId);
           for (int c = 0; c < poly->polyNumVert; ++c) {
             zCVertFeature* feat = poly->feature[c];
             const zVEC3 v = poly->vertex[c]->position;
-            std::fprintf(dumpFile, "{\"poly\":%d,\"corner\":%d,\"x\":%.3f,\"y\":%.3f,\"z\":%.3f,\"r\":%d,\"g\":%d,\"b\":%d}\n",
+            int fid = -1;
+            if (feat) {
+              auto it = featureIds.find(feat);
+              if (it == featureIds.end()) it = featureIds.emplace(feat, static_cast<int>(featureIds.size())).first;
+              fid = it->second;
+            }
+            std::fprintf(dumpFile, "{\"poly\":%d,\"corner\":%d,\"x\":%.3f,\"y\":%.3f,\"z\":%.3f,\"r\":%d,\"g\":%d,\"b\":%d,\"nv\":%d,\"fid\":%d,\"nx\":%.4f,\"ny\":%.4f,\"nz\":%.4f,\"u\":%.4f,\"v\":%.4f,\"dyn\":%u}\n",
                          p, c, v.n[0], v.n[1], v.n[2],
                          feat ? static_cast<int>(feat->lightStat.r) : -1,
                          feat ? static_cast<int>(feat->lightStat.g) : -1,
-                         feat ? static_cast<int>(feat->lightStat.b) : -1);
+                         feat ? static_cast<int>(feat->lightStat.b) : -1,
+                         static_cast<int>(poly->polyNumVert), fid,
+                         feat ? feat->vertNormal.n[0] : 0.0f, feat ? feat->vertNormal.n[1] : 0.0f, feat ? feat->vertNormal.n[2] : 0.0f,
+                         feat ? feat->texu : 0.0f, feat ? feat->texv : 0.0f, feat ? static_cast<unsigned>(feat->lightDyn.dword) : 0u);
             ++dumpCorners;
           }
         }
         std::fclose(dumpFile);
-        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"light_dump\",\"polys\":%d,\"corners\":%zu}", dumpPolys, dumpCorners);
+        std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"light_dump\",\"polys\":%d,\"corners\":%zu,\"lightmaps\":%zu,\"unreadable_lightmaps\":%zu,\"features\":%zu}", dumpPolys, dumpCorners, dumpLightmaps, dumpUnreadable, featureIds.size());
       }
     }
+  } else if (cmd == "memstat") {
+    // Diagnostyka G-10 (2026-12-20, tylko odczyt): pamiec prywatna (commit) i working set PROCESU OBSLUGUJACEGO polecenia.
+    // Pomiar z zewnatrz wybieral proces po sciezce i trafial na inna instancje gry; tu liczy sie proces, w ktorym
+    // przeliczenie faktycznie sie odbylo (pid zwracany razem z wynikiem, do sprawdzenia stalosci pid miedzy iteracjami).
+    PROCESS_MEMORY_COUNTERS_EX pmc;
+    std::memset(&pmc, 0, sizeof(pmc));
+    pmc.cb = sizeof(pmc);
+    const BOOL memOk = GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc), sizeof(pmc));
+    const std::string memWorld = CurrentWorldName();
+    zCWorld* memWorldPtr = ogame ? ogame->GetWorld() : nullptr;
+    const LightmapAudit audit = AuditLightmaps(memWorldPtr);
+    std::snprintf(resp, sizeof(resp),
+                  "{\"ok\":%s,\"command\":\"memstat\",\"pid\":%lu,\"private_mb\":%.1f,\"working_set_mb\":%.1f,\"world\":\"%s\",\"lightmaps_live\":%zu,\"lightmaps_referenced\":%zu,\"lightmaps_unreferenced\":%zu,\"lightmaps_refcount_wrong\":%zu,\"lightmaps_refcount_low\":%zu,\"lightmap_polys\":%zu,\"lightmaps_shared\":%zu,\"lightmaps_dangling\":%zu,\"lightmap_ctors\":%zu,\"lightmap_dtors\":%zu,\"feature_copies\":%zu}",
+                  memOk ? "true" : "false", static_cast<unsigned long>(GetCurrentProcessId()),
+                  memOk ? pmc.PrivateUsage / 1048576.0 : -1.0, memOk ? pmc.WorkingSetSize / 1048576.0 : -1.0, memWorld.c_str(),
+                  audit.live, audit.referenced, audit.unreferenced, audit.refcount_wrong, audit.refcount_low, audit.polys_with_map,
+                  audit.shared_maps, audit.dangling, g_lightmapCtors, g_lightmapDtors, g_regionCopies.size());
   } else if (cmd == "sky_refresh") {
     // Diagnostyka G-18 (2026-12-20): przelicza zależności nieba (UpdateWorldDependencies) po zmianie pory dnia.
     oCWorld* skyWorld = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
@@ -3512,6 +3767,24 @@ void ProcessCommandOnEngineThread() {
   }
   WriteResponse(resp);
   AppendLog(resp);
+}
+
+// G-10: rejestr zywych map swiatla (zCLightMap_OnInit 0x005F8EA0, destruktor 0x005F8F60; G2 Addon).
+// Konstruktor (0x005F8EA0) zwraca this w eax, wiec hak musi zwracac wartosc oryginalu (void zostawialby w eax smieci).
+zCLightMap* __fastcall ZenBridgeLightMapInit(zCLightMap* self, void* edx);
+auto LightMapInitHook = Union::CreateHook(reinterpret_cast<void*>(0x005F8EA0), &ZenBridgeLightMapInit, Union::HookType::Hook_Detours);
+zCLightMap* __fastcall ZenBridgeLightMapInit(zCLightMap* self, void* edx) {
+  zCLightMap* result = LightMapInitHook(self, edx);
+  g_liveLightmaps.insert(self);
+  ++g_lightmapCtors;
+  return result;
+}
+void __fastcall ZenBridgeLightMapDtor(zCLightMap* self, void* edx);
+auto LightMapDtorHook = Union::CreateHook(reinterpret_cast<void*>(0x005F8F60), &ZenBridgeLightMapDtor, Union::HookType::Hook_Detours);
+void __fastcall ZenBridgeLightMapDtor(zCLightMap* self, void* edx) {
+  g_liveLightmaps.erase(self);
+  ++g_lightmapDtors;
+  LightMapDtorHook(self, edx);
 }
 
 // Pre-gameplay hook: CGameManager::InitScreen_Menu (gothic-api signature).
