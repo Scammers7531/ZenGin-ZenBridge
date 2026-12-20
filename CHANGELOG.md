@@ -6,6 +6,13 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-20 — świeży pakiet kandydata; instalator częściowo; zwolniono miejsce na dysku
+
+- Pakiet `build/dist-candidate-20261220/zenbridge-portable` (98 plików, 25,4 MB, ZIP 12,1 MB) zbudowany przez `scripts/package-portable-app.py --zip`. Test dymny z pakietu: 203 polecenia API, backend offline odpowiada; kontrola zasobów gry: brak Gothica w pakiecie.
+- Instalator `Install-ZenBridge.ps1` w trybie `-Check` na katalogu gry tylko do odczytu rozpoznaje grę. Pełna instalacja **zablokowana**: w pakiecie brakuje plików Union (`Data\Union.vdf`, `System\Union.patch` i pozostałych), a Union nie jest częścią repozytorium ani katalogu gry. Instalator odmówił przed kopiowaniem (nic nie skopiowano). Do odblokowania potrzebny jest Union 1.0m dostarczony przez właściciela.
+- Miejsce na dysku (AGENTS.md, pkt 1–9, 14–15): przed pakowaniem C: miał 3,16 GB. Przeniesiono `build/dist/zenbridge-modtest/work` (134 pliki, 563 MB: zapisy testowe, kopie zapasowe, zrzuty i sesja modera/agenta, odtwarzalne skryptami; dowody w `result.json` zostają) do `DO_USUNIECIA`, sprawdzono zawartość (134/134, rozmiary zgodne), potem trwale usunięto. Manifest z SHA-256 każdego pliku: `build/cleanup/20261220-disk.json`. Po operacji C: ma 4,00 GB wolnego miejsca (poniżej progu 5 GB, nad progiem wstrzymania 2 GB).
+- Nie usunięto `build/dist/zenbridge-rc1/work` (0,49 GB): nie da się zweryfikować odtwarzalności z obecnego repozytorium (to stara paczka RC1).
+
 ### 2026-12-20 — partia regresji: wszystkie skrypty silnikowe zielone
 
 - Partia `build/regression-batch-20261220/SUMMARY.txt` (sekwencyjnie, kopia testowa): modder 13/13, agent 68/68, g20 3DS 17/17, convert_object 15/15, NPC 13/13, material_group 6/6, render_view 13/13, compile_progress 18/18, g07_engine 14/14, view_range 9/9, rain_hold 14/14, stability 98/98.

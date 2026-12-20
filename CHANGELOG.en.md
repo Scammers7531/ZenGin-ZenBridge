@@ -6,6 +6,13 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-20 — fresh candidate package; installer partly; disk space freed
+
+- Package `build/dist-candidate-20261220/zenbridge-portable` (98 files, 25.4 MB, ZIP 12.1 MB) built with `scripts/package-portable-app.py --zip`. Smoke test from the package: 203 API commands, the offline backend responds; game-resource check: no Gothic in the package.
+- The installer `Install-ZenBridge.ps1` in `-Check` mode against the read-only game directory recognises the game. A full install is **blocked**: the package has no Union files (`Data\Union.vdf`, `System\Union.patch` and the others), and Union is neither in the repository nor in the game directory. The installer refused before copying (nothing was copied). Unblocking needs Union 1.0m supplied by the owner.
+- Disk space (AGENTS.md, items 1–9, 14–15): before packaging C: had 3.16 GB. `build/dist/zenbridge-modtest/work` (134 files, 563 MB: test saves, backups, screenshots and the session of the modder/agent, reproducible by the scripts; the evidence in the `result.json` files is kept) was moved to `DO_USUNIECIA`, its contents checked (134/134, sizes match), then permanently deleted. The manifest with the SHA-256 of every file: `build/cleanup/20261220-disk.json`. Afterwards C: has 4.00 GB free (below the 5 GB warning, above the 2 GB pause threshold).
+- `build/dist/zenbridge-rc1/work` (0.49 GB) was not deleted: its reproducibility from the current repository cannot be verified (it is an old RC1 package).
+
 ### 2026-12-20 — regression batch: all engine scenarios green
 
 - Batch `build/regression-batch-20261220/SUMMARY.txt` (sequential, test copy): modder 13/13, agent 68/68, g20 3DS 17/17, convert_object 15/15, NPC 13/13, material_group 6/6, render_view 13/13, compile_progress 18/18, g07_engine 14/14, view_range 9/9, rain_hold 14/14, stability 98/98.
