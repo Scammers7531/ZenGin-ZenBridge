@@ -105,7 +105,7 @@ def part_edit(run, zb, site, ctx):
     zb.call("undo")
     refresh()
     run.check("duplicate_object_undo_engine_has_one", probe.count("ZB_E_RENAMED") == 1)
-    zb.call("undo")  # rename
+    # zmiana nazwy zostaje do części „zapis”
 
     # operacje masowe
     ids = [made(f"ZB_E_B{k}", dx=40.0 * k, dz=-120.0) for k in range(3)]
@@ -146,8 +146,10 @@ def part_edit(run, zb, site, ctx):
         expect.append([base[0] + dz, p[1], base[2] - dx])  # obrót o +90° wokół Y: (x,z) -> (z,-x) (znak sprawdza test przez drugi wariant)
     flipped = [[base[0] - (p[2] - base[2]), p[1], base[2] + (p[0] - base[0])] for p in before]
     run.check("rotate_group_engine_positions", all(near(r, e, 1.0) for r, e in zip(rotated, expect)) or all(near(r, f, 1.0) for r, f in zip(rotated, flipped)), str(rotated))
-    while len(zb.call("changes")["changes"]) > 0 and zb.call("status")["world"]["can_undo"]:
-        zb.call("undo")
+    # grupę zostawiamy do części „zapis” (grupa i jej dzieci muszą przeżyć zapis); cofamy tylko obrót, żeby pozycje były jak przed nim
+    zb.call("undo")
+    refresh()
+    run.check("rotate_group_undo_engine_positions", all(near(probe.position(i), b, 0.6) for i, b in zip(ids, before)), str([probe.position(i) for i in ids]))
     refresh()
 
     # replace_in_property, convert_object, container_set_items
@@ -158,7 +160,7 @@ def part_edit(run, zb, site, ctx):
     run.check("replace_in_property_engine_name", probe.count("ZB_E_DONE") == 1 and probe.count("ZB_E_CONV") == 0)
     zb.call("convert_object", id=c, type="oCMobContainer", allow_loss=True)
     refresh()
-    cls = probe.obj(c).get("class") or probe.obj(c).get("engine_class")
+    cls = (probe.obj(c).get("engine") or {}).get("class")
     run.check("convert_object_engine_class", cls == "oCMobContainer", json.dumps(probe.obj(c))[:240])
     zb.call("container_set_items", id=c, items=[{"instance": "ITFO_APPLE", "count": 3}])
     refresh()
@@ -230,7 +232,20 @@ def part_simulation(run, zb, site, ctx):
     triggers = named("zCTrigger")
     run.check("simulation_has_named_trigger", bool(triggers))
     if triggers:
-        t = triggers[0]["name"]
+        # Wyzwalacz musi mieć stan, który wyzwolenie zmienia (skończona liczba aktywacji albo czas ponownego wyzwolenia); wyzwalacz
+        # nieskończony (num_can_be_activated -1, bez czasu) nie zmienia żadnego pola, więc nie dowodzi niczego.
+        t = None
+        scanned = 0
+        for candidate in triggers[:80]:
+            state = zb.call("engine_trigger_state", name=candidate["name"])
+            scanned += 1
+            if state.get("found") and (state.get("num_can_be_activated", -1) > 0 or state.get("retrigger_wait_sec", 0) > 0):
+                t = candidate["name"]
+                break
+        run.measurements["trigger_scan"] = {"scanned": scanned, "chosen": t}
+        run.check("simulation_has_trigger_with_observable_state", t is not None, f"przejrzano {scanned}")
+        if t is None:
+            t = triggers[0]["name"]
         before = zb.call("engine_trigger_state", name=t)
         zb.call("engine_trigger_fire", name=t)
         time.sleep(1.5)
