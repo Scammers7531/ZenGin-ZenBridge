@@ -1,52 +1,41 @@
 # Obsługa ZenBridge przez agentów AI
 
-Dokument opisuje **docelowy** sposób użycia. ZenBridge nie jest jeszcze wykonywalny przez agenta AI. Kierunek: [PROJECT_VISION.md](PROJECT_VISION.md).
+[English version](AI_USAGE.en.md)
 
-## Zasady
+Public Beta udostępnia jeden działający interfejs JSON (157 poleceń według katalogu tej bety). Nie wymaga określonego modelu, MCP ani klikania GUI. Najpierw wykonaj [instalację](INSTALLATION.md) i zapoznaj się z [bezpieczeństwem](SAFETY.md) oraz [ograniczeniami](KNOWN_LIMITATIONS.md).
 
-- Każda istotna funkcjonalność edytora jest dostępna **programowo**. Agent nie musi klikać elementów interfejsu — dotyczy to także kamery, podglądu świata, zaznaczania obiektów i zrzutów ekranu.
-- Agent korzysta z **jednego interfejsu ZenBridge** i nie wybiera samodzielnie backendów (offline/natywny).
-- Interfejs jest lokalny, stabilny, udokumentowany, deterministyczny i opisany schematem; dostępny dla dowolnego agenta zdolnego do uruchamiania poleceń.
-- Brak zależności od Codex, Claude Code, Gemini CLI, konkretnego modelu, usługi chmurowej czy API dostawcy.
-- Decyzje projektowe i fabularne należą do agenta i użytkownika; mechanika edycji, poprawność techniczna i bezpieczeństwo — do ZenBridge.
-- Granice odczytu i zapisu są jawne. Zapis wskazuje świat docelowy, proponowane zmiany, kopię zapasową i wynik walidacji.
-- Błędy są konkretne; rozróżniamy operacje nieobsługiwane, niepoprawne, nieudane i udane.
+## Pierwsze polecenia (tylko odczyt)
 
-## Informacje zwracane agentowi
+Uruchom w katalogu repozytorium i pozostaw proces otwarty. Wyślij poniższe wiersze JSON na stdin, podstawiając ścieżkę do kopii świata. Każdy wiersz ma jedną odpowiedź JSON. Nie uruchamiaj osobnego procesu dla każdej komendy.
 
-**Wizualne** (dla agentów analizujących obraz): zrzuty ekranu na żądanie z ustawionej kamery, z opcjonalnym podświetleniem obiektów, granicami, WayNetem i freepointami.
+```powershell
+.\zenbridge.cmd stdio
+```
 
-**Ustrukturyzowane** (dostępne dla każdego agenta):
+```json
+{"command":"describe"}
+{"command":"open_world","params":{"path":"C:/copies/NEWWORLD.ZEN"}}
+{"command":"find_objects","params":{"name_contains":"BARREL","limit":5}}
+```
 
-- współrzędne i właściwości obiektów, hierarchia świata;
-- informacje o geometrii, odległości, kolizje, powierzchnia pod obiektem;
-- wyniki walidacji, raporty wykonanych zmian, historia operacji, stan edytora i błędy.
+Sprawdzaj `ok` i `result` lub `error.code`. Użyj identyfikatora rzeczywiście zwróconego przez wyszukiwanie, nie zgaduj go. `describe` zwraca grupy; `{"command":"describe","params":{"group":"objects"}}` opisuje polecenia grupy. Szczegóły protokołu: [APP.md](APP.md).
 
-Podstawowe operacje muszą być wykonalne **bez analizy obrazu** — wyłącznie na danych ustrukturyzowanych.
+## Edycja i kontrola
 
-## Przykładowy scenariusz
+1. Otwórz kopię, sprawdź stan i wyszukaj obiekty/WayNet. Odczyty nie wymagają gry.
+2. Przed edycją uzgodnij zakres z użytkownikiem. Odkryj parametry w `describe`; użyj np. `move_object`, po czym sprawdź efekt. Użyj `undo` w razie potrzeby.
+3. Opcjonalnie na osobnej kopii Gothic II z Union: `refresh_preview`, `observe`, `frame_view`, `evaluate_placement` i ponowna kontrola rewizji podglądu. Percepcja i podgląd wymagają natywnej wtyczki. Nie minimalizuj okna gry.
+4. Zapis jest eksperymentalny. Zapisuj tylko do nowego pliku przez `save_world` (parametr `name`); zachowaj kopię, sprawdź wynik ponownego odczytu i test w grze przed użyciem w modzie. Zapis zeruje historię undo. Na koniec `shutdown`.
 
-Użytkownik prosi agenta o umieszczenie trzech skrzyń obok magazynu w porcie Khorinis. Agent:
+HTTP: `.\\zenbridge.cmd serve` zwraca URL i token. Wysyłaj `POST <url>api` z nagłówkiem `X-ZenBridge-Token`; nie publikuj portu/tokena. Po awarii sprawdź stan; nie powtarzaj automatycznie operacji zmieniających świat.
 
-1. Otwiera odpowiedni świat ZEN (na kopii roboczej).
-2. Identyfikuje lokację.
-3. Wyszukuje istniejące obiekty w pobliżu.
-4. Ustawia kamerę.
-5. Pobiera zrzut ekranu.
-6. Analizuje geometrię i dostępną przestrzeń.
-7. Dodaje obiekty.
-8. Dopasowuje ich położenie do powierzchni.
-9. Sprawdza kolizje.
-10. Ogląda rezultat (zrzut ekranu lub dane).
-11. Wprowadza ewentualne poprawki.
-12. Weryfikuje zmiany (walidacja, raport, diff).
-13. Bezpiecznie zapisuje świat (kopia zapasowa, zapis do osobnego pliku, kontrola wyniku).
+## Backend offline — zaawansowane użycie
 
-Cały proces ma być możliwy **bez ręcznej obsługi interfejsu przez człowieka**. Kroki 4, 5 i 10 mają odpowiedniki danych ustrukturyzowanych dla agentów bez analizy obrazu.
+Preferuj jednolite API programu; bezpośredni backend jest niższą warstwą i ma odrębny katalog oraz reguły sesji. Zobacz [QUICKSTART.md](QUICKSTART.md), [COMMANDS_OFFLINE.md](COMMANDS_OFFLINE.md) i [przykłady](../examples/agent/README.md).
 
-## Docelowy przebieg pracy agenta
+## Historia techniczna backendu
 
-Agent czyta dokumentację użytkownika i zasady bezpieczeństwa, konfiguruje własną instalację Gothica użytkownika, otwiera świat, analizuje go (dane i podgląd), proponuje zmiany, waliduje je, stosuje zatwierdzone operacje na kopii i raportuje dokładny wynik. Ten przebieg jest docelowy i nie został zaimplementowany.
+Poniższe notatki zachowano z etapów 9–11. Dotyczą bezpośredniego backendu offline, nie stanowią instrukcji jednolitego API; aktualność poleceń sprawdzaj w jego katalogu.
 
 ## Zachowanie CLI i reguły wsadów (etap 9)
 

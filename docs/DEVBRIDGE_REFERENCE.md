@@ -1,4 +1,12 @@
-# DevBridge reference
+# DevBridge — projekt powiązany
+
+[English version](DEVBRIDGE_REFERENCE.en.md)
+
+[ZenGin DevBridge](https://github.com/Scammers7531/ZenGin-DevBridge) to odrębna natywna wtyczka Union sterująca rozgrywką i automatyzująca testy modów Gothic II. ZenBridge edytuje ZEN; DevBridge może testować wynik w osobnej instalacji gry. Żaden nie wymaga drugiego. Aktualne możliwości i wydania: [README DevBridge](https://github.com/Scammers7531/ZenGin-DevBridge) oraz [Releases](https://github.com/Scammers7531/ZenGin-DevBridge/releases).
+
+## Historyczna notatka badawcza (v0.4.0, grudzień 2026)
+
+Poniższy zapis zachowano dla historii. Liczba 79 poleceń i wzmianki o kopii lokalnej nie opisują aktualnego wydania.
 
 This is a high-level description only; no full DevBridge code audit was performed and DevBridge was not modified.
 

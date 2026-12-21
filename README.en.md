@@ -1,8 +1,8 @@
-# ZenGin ZenBridge — Public Beta
+# ZenGin ZenBridge — Gothic II ZEN world editor for AI agents (Public Beta)
 
 [Polski](README.md) · **English** (translation; the Polish version is authoritative)
 
-[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![CI](https://github.com/Scammers7531/ZenGin-ZenBridge/actions/workflows/offline-ci.yml/badge.svg?branch=main)](https://github.com/Scammers7531/ZenGin-ZenBridge/actions/workflows/offline-ci.yml)
 
 **A world editor for Gothic II: Night of the Raven, designed first and foremost for AI agents.**
 
@@ -11,6 +11,8 @@ An agent opens a world, looks around it, rearranges objects, checks the result i
 > **This is a public beta: a working development version you can try.** 1.0 has not been released, world saving is experimental and the interface may still change. Work on copies only. See [beta limitations](#beta-limitations).
 
 ![ZenBridge GUI: the Khorinis object tree, a 3D preview from the original Gothic II engine and three barrels added through the API](docs/images/zenbridge-gui.jpg)
+
+ZenBridge aims to be a programmatic alternative to Spacer II for Gothic modding, not yet a full replacement. [Getting started](#getting-started) · [AI usage](docs/AI_USAGE.en.md) · [API](docs/APP.en.md) · [Compatibility](docs/COMPATIBILITY.en.md)
 
 ## What it does
 
@@ -206,8 +208,21 @@ The goal is a 1.0 with the capabilities of Spacer II, driven programmatically ([
 
 An agent only talks to the program; it does not need to know the other two components.
 
+## Related project
+
+[ZenGin DevBridge](https://github.com/Scammers7531/ZenGin-DevBridge) controls gameplay and automates mod testing inside Gothic II. ZenBridge edits ZEN worlds; DevBridge tests gameplay in a separately prepared game. They are independent: neither requires the other. Together they can support an agent-driven edit → test → review workflow; integration is not a turnkey end-to-end modding system.
+
+## FAQ
+
+**Can AI edit Gothic II worlds?** Yes: use the unified JSON API (`stdio` or local HTTP), start with `describe` and open a copy of a ZEN file.
+
+**Does ZenBridge replace Spacer II?** Not yet: level geometry compilation and other areas remain incomplete. See the [parity matrix](docs/SPACER_PARITY_MATRIX.en.md).
+
+**Do I need Gothic II or Union?** Not for offline editing; both are needed for native preview (see compatibility). No installer or first release yet.
+
 ## Documentation
 
+- [AI usage](docs/AI_USAGE.en.md) · [compatibility](docs/COMPATIBILITY.en.md) · [contributing](CONTRIBUTING.en.md) · [security](SECURITY.en.md)
 - [The ZenBridge program and its API](docs/APP.en.md)
 - [Project status](docs/PROJECT_STATUS.en.md) · [known limitations](docs/KNOWN_LIMITATIONS.md) · [changelog](CHANGELOG.en.md)
 - [Spacer II parity matrix](docs/SPACER_PARITY_MATRIX.en.md)

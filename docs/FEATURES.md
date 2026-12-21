@@ -1,4 +1,8 @@
-# Planowane funkcjonalności
+# Funkcjonalności i zakres docelowy
+
+[English version](FEATURES.en.md)
+
+Aktualnie dostępne funkcje Public Beta: [README.md](../README.md), [APP.md](APP.md), [macierz zgodności](SPACER_PARITY_MATRIX.md). Poniższy katalog to historyczny zakres docelowy, a nie aktualny spis działających komend.
 
 > To jest katalog zakresu docelowego; co działa w Public Beta, podaje [macierz zgodności](SPACER_PARITY_MATRIX.md). Uwaga z 2026-12-12: część pozycji jest zrealizowana w backendzie offline (testy syntetyczne) — lista i statusy: [HANDOVER_PL.md](HANDOVER_PL.md) §3 oraz [macierz zgodności](SPACER_PARITY_MATRIX.md). Poniższa lista pozostaje listą celów, nie deklaracją zgodności.
 

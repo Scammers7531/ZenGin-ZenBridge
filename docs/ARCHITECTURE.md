@@ -1,4 +1,12 @@
-# Architektura — kierunek, rekomendacja i kryteria
+# Architektura
+
+[English version](ARCHITECTURE.en.md)
+
+**Aktualny stan Public Beta:** program Python `src/app/` udostępnia jednolite API JSON, zarządza sesją i przekazuje operacje do backendu offline C++20/ZenKit (`src/offline/`) lub wtyczki Union x86 (`src/native/`) w kopii Gothic II. Własny kod MIT; aktualne szczegóły i ograniczenia: [APP.md](APP.md), [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md). Kompilacja geometrii pozostaje celem.
+
+## Historyczna architektura i decyzje (2026-12-11)
+
+Poniższe założenia i pytania zachowano dla historii; nie opisują bieżącego stanu implementacji.
 
 **Status: kierunek hybrydowy wskazany przez właściciela 2026-12-11** ([DECISIONS.md](DECISIONS.md)). Dokładny podział odpowiedzialności i sposób uruchamiania natywnego środowiska edytora **nie są przesądzone** — zostaną ustalone na podstawie badań. Dowody: [ZenKit i światy](research/2026-12-11-zenkit-worlds.md), [przyczyny różnic zapisu, natywny zapis i Spacer.NET](research/2026-12-11-native-save-spacernet.md), [poprawki ZenKit i macierz funkcji](research/2026-12-11-zenkit-fixes-and-matrix.md).
 

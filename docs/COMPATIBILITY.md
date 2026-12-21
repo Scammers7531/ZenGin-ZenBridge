@@ -1,13 +1,16 @@
 # Zgodność
 
-## Założenia i stan
+[English version](COMPATIBILITY.en.md)
 
-| Gra lub komponent | Stan |
+Public Beta — zakres opisany w [README.md](../README.md), [APP.md](APP.md) i [ograniczeniach](KNOWN_LIMITATIONS.md).
+
+| Komponent | Stan |
 |---|---|
-| Gothic II: Noc Kruka 2.6 | Pierwszy cel; zgodność ZenBridge nie została przetestowana. |
-| Pełny G2MDK 2.6 i aktualizacja 2.6a | Planowane wymaganie środowiska modderskiego użytkownika; lokalna instalacja nie jest ukończona. |
-| Union | Wymaganie nierozstrzygnięte; brak obecnie prototypu natywnego wymagającego Union. |
-| SystemPack | Obecny w kopii testowej; zgodność z ZenBridge nie została zbadana. |
-| Gothic II klasyczny, Gothic I i inne warianty | Zakres wsparcia nieustalony. |
+| Gothic II: Noc Kruka 2.6 | Cel; edycję, zapis, ponowne otwarcie i natywny podgląd testowano na kopiach oryginalnych światów na komputerze deweloperskim. Nie sprawdzono wszystkich światów i klas. |
+| Union 1.0m | Wymagany do natywnego podglądu; niepotrzebny do backendu offline. |
+| Windows 10/11 | Udokumentowana instalacja programu, backend offline x64 i wtyczka x86. Niezależny test instalacji natywnej na czystym komputerze niepotwierdzony. |
+| Linux | CI backendu offline (GCC, sanitizery); nie natywny podgląd. |
+| G2MDK / SystemPack | Brak odrębnej gwarancji zgodności. |
+| Gothic I / Gothic II klasyczny / inne wersje | Brak deklarowanego wsparcia. |
 
-Dokumentuj osobno wsparcie planowane, zbudowane i sprawdzone na rzeczywistych plikach. Udana kompilacja sama nie potwierdza zgodności z grą.
+Udana kompilacja nie dowodzi zgodności z silnikiem. Zapis pozostaje eksperymentalny; beta nie obsługuje kompilacji geometrii.
