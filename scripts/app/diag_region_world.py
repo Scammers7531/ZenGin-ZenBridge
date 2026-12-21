@@ -170,6 +170,7 @@ def main():
     shutil.copy2(dp.GAME_DLL, backup)
     shutil.copy2(dp.NEW_DLL, dp.GAME_DLL)
     world_hash, ini_hash = sa.sha256(sg.WORLD), sa.sha256(sa.INI)
+    ini_text = sa.INI.read_text(encoding="latin-1").splitlines()
     env = dict(os.environ, PYTHONPATH=str(dp.ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
     program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=dp.ROOT, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8")
     zb = None
@@ -313,6 +314,12 @@ def main():
                     as_base += sum(1 for i in group if region_dump.colour(i) == base_dump.colour(i))
                 step[f"mixed_{state}"] = {"classes": len(mixed_groups), "corners": len(mixed_i), "uniform_classes": uniform,
                                           "corners_equal_full": as_full, "corners_equal_baseline": as_base, "outside_range_of_members": strange}
+                # Dowod, ze jednolitosc klasy to niezmiennik silnika, a nie wynik regionu: ten sam swiat zapisany przez silnik BEZ zadnej zmiany
+                # swiatla (baza) ma te same klasy jednolite. Wartosc klasy po regionie jest mieszanka wyliczana przez silnik (ShareFeatures).
+                base_uniform = sum(1 for group in mixed_groups if len({base_dump.colour(i) for i in group}) == 1)
+                step[f"mixed_{state}"]["baseline_uniform_classes"] = base_uniform
+                step[f"mixed_{state}"]["share_of_all_corners"] = round(len(mixed_i) / ref.n, 6)
+                run.check(f"{name}_baseline_engine_save_makes_mixed_classes_uniform_{state}", base_uniform == len(mixed_groups), json.dumps(step[f"mixed_{state}"]))
                 run.check(f"{name}_mixed_boundary_classes_are_uniform_{state}", uniform == len(mixed_groups), json.dumps(step[f"mixed_{state}"]))
                 run.check(f"{name}_outside_unchanged_{state}", outside["differing"] == 0, json.dumps(outside)[:900])
                 run.check(f"{name}_outside_attributes_unchanged_{state}", attrs["differing"] == 0, json.dumps(attrs)[:900])
@@ -341,7 +348,9 @@ def main():
         rl.restore_dll(backup, old_hash)
         run.check("previous_dll_restored", sa.sha256(dp.GAME_DLL) == old_hash)
         run.check("source_world_unchanged", sa.sha256(sg.WORLD) == world_hash)
-        run.check("gothic_ini_restored", sa.sha256(sa.INI) == ini_hash)
+        ini_now = sa.INI.read_text(encoding="latin-1").splitlines()
+        ini_diff = [f"{a!r} -> {b!r}" for a, b in zip(ini_text, ini_now) if a != b] + ([f"liczba linii {len(ini_text)} -> {len(ini_now)}"] if len(ini_text) != len(ini_now) else [])
+        run.check("gothic_ini_restored", sa.sha256(sa.INI) == ini_hash, "; ".join(ini_diff[:6]))
     failed = [c for c in run.checks if not c["passed"]]
     (out_dir / "result.json").write_text(json.dumps({"passed": not failed, "measurements": run.measurements, "checks": run.checks}, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     print(f"{'PASSED' if not failed else 'FAILED'}: {len(run.checks) - len(failed)}/{len(run.checks)} -> {out_dir}", flush=True)

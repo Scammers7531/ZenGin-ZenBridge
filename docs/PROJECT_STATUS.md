@@ -4,7 +4,7 @@
 
 ## Stan na 2026-12-20 (G-10 zamknięte)
 
-- **G-10 potwierdzone w grze:** kompilacja regionalna światła: poza regionem 0,0, wnętrze zgodne z pełną kompilacją w granicach szumu, brak wycieku map w 30 powtórzeniach, zapis i ponowne otwarcie bez zmian (po poprawce 2026-12-21 uszkodzenia pamięci cech po zapisie: dom `mid` 131/131, `vertex` 118/118, siatka płytek 180/180, pamięć z przeplatanymi regionami i zapisem 163/163, scenariusz 10/10, prawdziwy świat OLDWORLD w trybie `vertex` 58/59 z jedyną porażką w sumie kontrolnej `Gothic.ini`). Szczegóły i granice (region nie jest szybszy od pełnej kompilacji): [CHANGELOG.md](../CHANGELOG.md), [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
+- **G-10 potwierdzone w grze:** kompilacja regionalna światła: poza regionem 0,0, wnętrze zgodne z pełną kompilacją w granicach szumu, brak wycieku map w 30 powtórzeniach, zapis i ponowne otwarcie bez zmian (po poprawce 2026-12-21 uszkodzenia pamięci cech po zapisie: dom `mid` 131/131, `vertex` 118/118, siatka płytek 180/180, pamięć z przeplatanymi regionami i zapisem 163/163, scenariusz 10/10, prawdziwy świat OLDWORLD w trybie `vertex` 65/65). Szczegóły i granice (region nie jest szybszy od pełnej kompilacji): [CHANGELOG.md](../CHANGELOG.md), [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
 - **Test statyczny:** `tests/app` 283/283.
 
 ## Stan na 2026-12-20 (sesja 1.0: testy, miejsce na dysku)
