@@ -1340,6 +1340,70 @@ json material_json(size_t index, const zenkit::Material& m) {
 }
 } // namespace
 
+json WorldSession::bsp_locate(nlohmann::json const& positions) const {
+	// Liść BSP i sektory dla punktów. node_indices sektora to numery liści (indeksy w leaf_node_indices): potwierdzone w silniku
+	// (zCVob::GetSectorNameVobIsIn zgodne dla wszystkich 2750 świateł statycznych NEWWORLD, F05, 2026-12-21).
+	const auto& b = world_->world_bsp_tree;
+	json out = json::array();
+	std::vector<std::vector<size_t>> by_leaf(b.leaf_node_indices.size());
+	std::map<std::uint64_t, size_t> leaf_ordinal;
+	for (size_t k = 0; k < b.leaf_node_indices.size(); ++k) leaf_ordinal[b.leaf_node_indices[k]] = k;
+	for (size_t i = 0; i < b.sectors.size(); ++i) {
+		for (auto idx : b.sectors[i].node_indices) if (idx < by_leaf.size()) by_leaf[idx].push_back(i);
+	}
+	for (auto const& pos : positions) {
+		if (!pos.is_array() || (pos.size() != 3 && pos.size() != 4)) throw OfflineError("invalid_params", "locate: każdy punkt to [x, y, z] albo [x, y, z, zasięg]");
+		const float x = pos[0].get<float>(), y = pos[1].get<float>(), z = pos[2].get<float>();
+		json item = {{"position", pos}};
+		std::int32_t node = 0;
+		for (size_t guard = 0; !b.nodes.empty() && node >= 0 && static_cast<size_t>(node) < b.nodes.size() && guard <= b.nodes.size(); ++guard) {
+			auto const& n = b.nodes[static_cast<size_t>(node)];
+			if (n.is_leaf()) break;
+			const float side = n.plane.x * x + n.plane.y * y + n.plane.z * z - n.plane.w;
+			node = side >= 0.0f ? n.front_index : n.back_index;
+		}
+		auto lo = (!b.nodes.empty() && node >= 0) ? leaf_ordinal.find(static_cast<std::uint64_t>(node)) : leaf_ordinal.end();
+		item["leaf_node"] = lo == leaf_ordinal.end() ? json(nullptr) : json(node);
+		item["leaf_ordinal"] = lo == leaf_ordinal.end() ? json(nullptr) : json(lo->second);
+		json sectors = json::array();
+		if (lo != leaf_ordinal.end() && lo->second < by_leaf.size()) for (auto s : by_leaf[lo->second]) sectors.push_back(b.sectors[s].name);
+		item["sectors"] = sectors;
+		item["sector"] = sectors.empty() ? json(nullptr) : sectors[0];
+		if (pos.size() == 4 && !b.nodes.empty()) {
+			// Jak AddVob w silniku: obiekt z bryłą brzegową (pozycja ± zasięg) trafia do wszystkich liści, które bryła dotyka; zwracamy PIERWSZY liść
+			// przy przejściu w głąb z przodem przed tyłem oraz liczbę liści. zCVob::GetSectorNameVobIsIn patrzy na pierwszy liść obiektu.
+			const float r = pos[3].get<float>();
+			std::vector<std::int32_t> stack {0};
+			std::vector<size_t> touched;
+			while (!stack.empty()) {
+				const std::int32_t at = stack.back();
+				stack.pop_back();
+				if (at < 0 || static_cast<size_t>(at) >= b.nodes.size()) continue;
+				auto const& n = b.nodes[static_cast<size_t>(at)];
+				if (n.is_leaf()) {
+					auto it = leaf_ordinal.find(static_cast<std::uint64_t>(at));
+					if (it != leaf_ordinal.end()) touched.push_back(it->second);
+					continue;
+				}
+				const float d = n.plane.x * x + n.plane.y * y + n.plane.z * z - n.plane.w;
+				const float reach = r * (std::fabs(n.plane.x) + std::fabs(n.plane.y) + std::fabs(n.plane.z));
+				const bool front = d + reach >= 0.0f, back = d - reach < 0.0f;
+				if (back) stack.push_back(n.back_index);
+				if (front) stack.push_back(n.front_index);
+			}
+			item["bbox_leaf_count"] = touched.size();
+			if (!touched.empty()) {
+				item["bbox_first_leaf_ordinal"] = touched.front();
+				json first = json::array();
+				if (touched.front() < by_leaf.size()) for (auto s : by_leaf[touched.front()]) first.push_back(b.sectors[s].name);
+				item["bbox_first_leaf_sectors"] = first;
+			}
+		}
+		out.push_back(std::move(item));
+	}
+	return out;
+}
+
 json WorldSession::bsp_summary() const {
 	const auto& b = world_->world_bsp_tree;
 	json sectors = json::array();

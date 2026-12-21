@@ -132,9 +132,10 @@ Właściwości klasy obiektu (nazwa, typ, wartość) edytowalne przez set_proper
 
 ## `bsp_summary`
 
-Drzewo BSP swiata: wezly, liscie i sektory (nazwa, wezly, portale).
+Drzewo BSP swiata: wezly, liscie i sektory (nazwa, wezly, portale). Z locate: dla podanych punktow liść BSP i sektory (diagnostyka reguły STATIC_LIGHT_NO_PORTAL).
 
 - `session`* (string): Identyfikator sesji
+- `locate` (any): Lista punktów [[x, y, z], ...]: w odpowiedzi pole locate z liściem i sektorami każdego punktu
 
 ## `list_materials`
 

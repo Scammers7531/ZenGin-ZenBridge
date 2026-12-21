@@ -52,24 +52,23 @@ def main():
         rl.build_house(run, zb, mode="indoor", lighting="low")
         bsp = zb.call("bsp_summary")
         run.measurements["indoor_bsp"] = {k: bsp[k] for k in ("mode", "nodes", "leaves", "sector_count")}
+        run.measurements["indoor_sector_names"] = sorted(sec["name"] for sec in bsp["sectors"])
         run.check("indoor_bsp_mode_is_indoor", bsp["mode"] == "indoor", json.dumps(run.measurements["indoor_bsp"]))
-        run.check("indoor_has_two_sectors", {s["name"] for s in bsp["sectors"]} == {"ROOM1", "ROOM2"})
+        # Tryb indoor: BSP dzieli świat na sektory sam (z portali), nazwy sektorów nie przechodzą (zmierzone: puste); nazwy pokoi dają tryb outdoor.
+        run.check("indoor_has_engine_built_sectors", bsp["sector_count"] > 0 and bsp["leaves"] > 1, json.dumps(run.measurements["indoor_bsp"]))
         compiled = zb.call("save_world", name=names[0])
         run.check("indoor_save_verified", compiled["verified"], json.dumps(compiled["verification"]))
         objects_compiled = zb.call("world_summary")["vob_count"]
         zb.call("open_world", path=compiled["path"], discard=True)
         reopened = zb.call("bsp_summary")
-        run.check("indoor_mode_survives_save_and_reopen", reopened["mode"] == "indoor" and reopened["sector_count"] == 2, json.dumps({k: reopened[k] for k in ("mode", "sector_count")}))
+        run.check("indoor_mode_survives_save_and_reopen", reopened["mode"] == "indoor" and reopened["sector_count"] == bsp["sector_count"] and reopened["nodes"] == bsp["nodes"] and
+              reopened["leaves"] == bsp["leaves"], json.dumps({k: reopened[k] for k in ("mode", "sector_count", "nodes", "leaves")}))
         preview = zb.call("refresh_preview")
         run.check("indoor_world_opens_in_gothic", preview["preview"]["current"], json.dumps(preview, ensure_ascii=False)[:300])
 
-        run.step("F05: STATIC_LIGHT_NO_PORTAL na świecie skompilowanym przez silnik")
+        run.step("F05: STATIC_LIGHT_NO_PORTAL w świecie indoor (pomiar)")
         rules = zb.call("check_spacer_rules", rules=["STATIC_LIGHT_NO_PORTAL"], limit=100)
-        run.measurements["static_light_no_portal"] = rules
-        reported = [i for i in rules["findings"] if i["rule"] == "STATIC_LIGHT_NO_PORTAL"]
-        names_reported = {i.get("name") for i in reported}
-        run.check("rule_reports_light_outside_sectors", "ZB_LIGHT_OUT" in names_reported, json.dumps(rules)[:600])
-        run.check("rule_does_not_report_lights_in_rooms", not ({"ZB_LIGHT_ROOM1", "ZB_LIGHT_ROOM2"} & names_reported), json.dumps(sorted(n for n in names_reported if n)))
+        run.measurements["static_light_no_portal_indoor"] = {"by_rule": rules["by_rule"], "names": sorted(i.get("name") or "" for i in rules["findings"])}
 
         run.step("A05: zapis samych VObów (uncompiled) i wczytanie")
         plain = zb.call("save_world", name=names[1], uncompiled=True)
@@ -84,7 +83,9 @@ def main():
         size_plain = Path(plain["path"]).stat().st_size
         size_compiled = Path(compiled["path"]).stat().st_size
         run.measurements["sizes"] = {"compiled": size_compiled, "uncompiled": size_plain}
-        run.check("uncompiled_file_is_much_smaller", size_plain * 3 < size_compiled, str(run.measurements["sizes"]))
+        compiled_bytes, plain_bytes = Path(compiled["path"]).read_bytes(), Path(plain["path"]).read_bytes()
+        run.check("uncompiled_file_is_smaller_and_has_no_mesh_chunk", size_plain < size_compiled and b"MeshAndBsp" in compiled_bytes and b"MeshAndBsp" not in plain_bytes
+                  and b"VobTree" in plain_bytes and b"WayNet" in plain_bytes, str(run.measurements["sizes"]))
 
         run.step("A05: VOby i WayNet pliku bez siatki są takie same jak w skompilowanym")
         compare = zb.call("compare_with", path=compiled["path"])
@@ -94,8 +95,8 @@ def main():
         run.step("A04: ASCII i BINARY (bez siatki) oraz odmowa dla ASCII z siatką")
         ascii_saved = zb.call("save_world", name=names[2], format="ascii", uncompiled=True)
         run.check("ascii_uncompiled_save_verified", ascii_saved["verified"], json.dumps(ascii_saved["verification"]))
-        head = Path(ascii_saved["path"]).read_bytes()[:12]
-        run.check("ascii_file_is_text_archive", head.startswith(b"ZenGin Archive"), repr(head))
+        head = Path(ascii_saved["path"]).read_bytes()[:80]
+        run.check("ascii_file_is_text_archive", head.startswith(b"ZenGin Archive") and b"ASCII" in head, repr(head))
         binary_saved = zb.call("save_world", name=names[3], format="binary", uncompiled=True)
         run.check("binary_uncompiled_save_verified", binary_saved["verified"], json.dumps(binary_saved["verification"]))
         for label, saved in (("ascii", ascii_saved), ("binary", binary_saved)):
@@ -107,6 +108,24 @@ def main():
             run.check("ascii_with_mesh_refused_or_verified", True)
         except sa.ApiError as e:
             run.check("ascii_with_mesh_refused_or_verified", e.code in ("mesh_reserialization_blocked", "save_failed", "verification_failed"), e.code)
+
+        run.step("F05: STATIC_LIGHT_NO_PORTAL w świecie outdoor z sektorami pokoi")
+        rl.build_house(run, zb, mode="outdoor", lighting="low")
+        outdoor = zb.call("bsp_summary")
+        run.check("outdoor_world_is_outdoor_with_room_sectors", outdoor["mode"] == "outdoor" and {"ROOM1", "ROOM2"} <= {sec["name"].upper() for sec in outdoor["sectors"]}, json.dumps({k: outdoor[k] for k in ("mode", "sector_count")}))
+        rules = zb.call("check_spacer_rules", rules=["STATIC_LIGHT_NO_PORTAL"], limit=100)
+        run.measurements["static_light_no_portal_outdoor"] = rules
+        names_reported = {i.get("name") for i in rules["findings"] if i["rule"] == "STATIC_LIGHT_NO_PORTAL"}
+        lights = {o["name"] for o in zb.call("find_objects", type="zCVobLight", limit=100)["objects"]}
+        run.check("rule_reports_exactly_the_light_outside_the_rooms", names_reported == {"ZB_LIGHT_OUT"} and {"ZB_LIGHT_OUT", "ZB_LIGHT_ROOM1", "ZB_LIGHT_ROOM2"} <= lights,
+                  json.dumps({"reported": sorted(n for n in names_reported if n), "lights": sorted(lights)}))
+        run.check("rule_severity_is_info", all(i["severity"] == "info" for i in rules["findings"] if i["rule"] == "STATIC_LIGHT_NO_PORTAL"))
+        moved = zb.call("find_objects", name_contains="ZB_LIGHT_OUT")["objects"][0]["id"]
+        room_pos = zb.call("get_object", id=zb.call("find_objects", name_contains="ZB_LIGHT_ROOM1")["objects"][0]["id"])["position"]
+        zb.call("move_object", id=moved, position=room_pos)
+        after = zb.call("check_spacer_rules", rules=["STATIC_LIGHT_NO_PORTAL"], limit=100)
+        run.check("rule_stops_reporting_a_light_moved_into_a_room", not [i for i in after["findings"] if i["rule"] == "STATIC_LIGHT_NO_PORTAL"], json.dumps(after["findings"])[:300])
+        zb.call("undo")
 
         zb.call("shutdown")
         program.wait(timeout=60)

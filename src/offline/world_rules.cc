@@ -233,21 +233,31 @@ json WorldSession::check_rules(const ScriptLookup& lookup, size_t limit) const {
 	}
 
 	{ // STATIC_LIGHT_NO_PORTAL (F05): światło statyczne poza każdym sektorem portalowym (Spacer: GetSectorNameVobIsIn == null, poziom INFO).
-		// Liść BSP z pozycji światła; sektor to zbiór węzłów (node_indices), więc światło jest w sektorze, gdy liść lub jego przodek należy do sektora.
+		// Liść BSP z pozycji światła. node_indices sektora to NUMERY LIŚCI (indeksy w leaf_node_indices), nie indeksy węzłów:
+		// potwierdzone w silniku na NEWWORLD (zCVob::GetSectorNameVobIsIn dla wszystkich 2750 świateł statycznych; wcześniejsza
+		// interpretacja „indeks węzła z przodkami” dawała 2161 fałszywych zgłoszeń, scripts/app/diag_light_sectors.py).
 		auto const& bsp = world_->world_bsp_tree;
 		if (!bsp.nodes.empty() && !bsp.sectors.empty()) {
-			std::vector<char> in_sector(bsp.nodes.size(), 0);
+			std::map<std::uint64_t, size_t> leaf_ordinal;
+			for (size_t k = 0; k < bsp.leaf_node_indices.size(); ++k) leaf_ordinal[bsp.leaf_node_indices[k]] = k;
+			std::vector<char> in_sector(bsp.leaf_node_indices.size(), 0);
 			for (auto const& sector : bsp.sectors) {
+				// Sektor bez nazwy (tryb indoor: BSP dzieli świat sam, w tym sektor „reszta świata”) silnik nie raportuje jako sektora:
+				// GetSectorNameVobIsIn zwraca null dla wszystkich świateł domu indoor (zmierzone w grze).
+				if (sector.name.empty()) continue;
 				for (auto idx : sector.node_indices) if (idx < in_sector.size()) in_sector[idx] = 1;
 			}
 			for (auto const* light : lights) {
 				if (!light->is_static) continue;
 				bool inside = false;
 				std::int32_t node = 0;
-				for (size_t guard = 0; node >= 0 && static_cast<size_t>(node) < bsp.nodes.size() && guard < bsp.nodes.size(); ++guard) {
+				for (size_t guard = 0; node >= 0 && static_cast<size_t>(node) < bsp.nodes.size() && guard <= bsp.nodes.size(); ++guard) {
 					auto const& n = bsp.nodes[static_cast<size_t>(node)];
-					if (in_sector[static_cast<size_t>(node)]) { inside = true; break; }
-					if (n.is_leaf()) break;
+					if (n.is_leaf()) {
+						auto it = leaf_ordinal.find(static_cast<std::uint64_t>(node));
+						inside = it != leaf_ordinal.end() && in_sector[it->second];
+						break;
+					}
 					const float side = n.plane.x * light->position.x + n.plane.y * light->position.y + n.plane.z * light->position.z - n.plane.w;
 					node = side >= 0.0f ? n.front_index : n.back_index;
 				}

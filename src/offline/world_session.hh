@@ -204,6 +204,7 @@ public:
 	[[nodiscard]] nlohmann::json geometry_summary() const;
 	/// Drzewo BSP: liczba wezlow, lisci i sektorow (nazwa, liczba wezlow, liczba portali) - tylko odczyt.
 	[[nodiscard]] nlohmann::json bsp_summary() const;
+	[[nodiscard]] nlohmann::json bsp_locate(nlohmann::json const& positions) const;
 	/// Graf zależności wyzwalaczy/moverów/masterów kodu po nazwach (pola target*, slaves) + odwołania do skryptów.
 	[[nodiscard]] nlohmann::json dependency_graph(const std::optional<std::string>& root, const std::string& direction, size_t max_depth, size_t limit) const;
 	/// Eksport siatki świata do nowego pliku Wavefront OBJ (tylko odczyt świata; bez nadpisywania).

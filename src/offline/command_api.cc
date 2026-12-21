@@ -323,9 +323,16 @@ std::vector<CommandSpec> build_commands() {
 	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).list_properties(p.str("id")); });
 
-	add("bsp_summary", "Drzewo BSP swiata: wezly, liscie i sektory (nazwa, wezly, portale).",
-	    {req("session", S, "Identyfikator sesji")}, false, false,
-	    [](CommandApi& api, const Params& p) { return api.session(p).bsp_summary(); });
+	add("bsp_summary", "Drzewo BSP swiata: wezly, liscie i sektory (nazwa, wezly, portale). Z locate: dla podanych punktow liść BSP i sektory (diagnostyka reguły STATIC_LIGHT_NO_PORTAL).",
+	    {req("session", S, "Identyfikator sesji"), opt("locate", A, "Lista punktów [[x, y, z], ...]: w odpowiedzi pole locate z liściem i sektorami każdego punktu")}, false, false,
+	    [](CommandApi& api, const Params& p) {
+		    json out = api.session(p).bsp_summary();
+		    if (p.has("locate")) {
+			    if (!p.raw("locate").is_array()) throw OfflineError("invalid_params", "locate musi być tablicą punktów");
+			    out["locate"] = api.session(p).bsp_locate(p.raw("locate"));
+		    }
+		    return out;
+	    });
 
 	add("list_materials", "Materiały świata (z siatki geometrii).", {req("session", S, "Identyfikator sesji")}, false,
 	    false, [](CommandApi& api, const Params& p) { return api.session(p).materials(); });

@@ -3222,6 +3222,95 @@ void ProcessCommandOnEngineThread() {
       std::fclose(out);
       wsprintfA(resp, "{\"ok\":true,\"command\":\"vob_dump\",\"total\":%d,\"file\":\"System\\\\zenbridge-vobdump.tsv\"}", total);
     }
+  } else if (cmd.rfind("vob_sectors ", 0) == 0) {
+    // vob_sectors <plik>: tylko odczyt. Dla kazdego VOba drzewa swiata (klasa, nazwa, pozycja, czy statyczny, nazwa sektora wg
+    // silnika: zCVob::GetSectorNameVobIsIn, 0x00600AE0; pusta kolumna przy nullptr). Wyrocznia dla reguly STATIC_LIGHT_NO_PORTAL
+    // (F05): to samo pytanie, ktore zadaje Spacer, zadane silnikowi. Plik, bo odpowiedz ma 4096 znakow.
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    const std::string path = cmd.substr(12);
+    std::FILE* out = (world && !path.empty()) ? std::fopen(path.c_str(), "wb") : nullptr;
+    if (!world) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"vob_sectors\",\"error\":\"no_world\"}");
+    } else if (!out) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"vob_sectors\",\"error\":\"file_open_failed\"}");
+    } else {
+      int total = 0, inSector = 0;
+      std::vector<zCTree<zCVob>*> stack;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      while (!stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n; n = n->next) {
+          if (n->firstChild) stack.push_back(n->firstChild);
+          zCVob* vob = n->data;
+          if (!vob) continue;
+          float px = 0, py = 0, pz = 0;
+          vob->GetPositionWorld(px, py, pz);
+          zCClassDef* def = vob->_GetClassDef();
+          const zSTRING* sector = vob->GetSectorNameVobIsIn();
+          zCVobLight* lightVob = dynamic_cast<zCVobLight*>(vob);
+          const bool isLight = lightVob != nullptr;
+          const bool lightStatic = lightVob && lightVob->lightData.isStatic;
+          std::string sectorName = sector ? sector->ToChar() : "";
+          for (char& c : sectorName) if (static_cast<unsigned char>(c) < 0x20) c = ' ';
+          std::string nameText = vob->GetObjectName().ToChar();
+          for (char& c : nameText) if (static_cast<unsigned char>(c) < 0x20) c = ' ';
+          // Diagnostyka F05: sektor liścia z FindLeaf(pozycja) kontra liczba liści, do których silnik podpiął VOba.
+          int probeSector = -2, probeLeaf = -1, firstLeaf = -1;
+          if (world->bspTree.bspRoot) {
+            zVEC3 probe(px, py, pz);
+            if (zCBspLeaf* leaf = world->bspTree.bspRoot->FindLeaf(probe)) {
+              probeSector = leaf->sectorIndex;
+              probeLeaf = static_cast<int>(leaf - world->bspTree.leafList);
+            }
+          }
+          if (vob->vobLeafList.GetNum() > 0 && vob->vobLeafList[0]) firstLeaf = static_cast<int>(vob->vobLeafList[0] - world->bspTree.leafList);
+          std::fprintf(out, "%s\t%s\t%.3f\t%.3f\t%.3f\t%d\t%d\t%s\t%d\t%d\t%d\t%d\t%d\n", def ? def->className.ToChar() : "", nameText.c_str(), px, py, pz,
+                       isLight ? 1 : 0, lightStatic ? 1 : 0, sectorName.c_str(), probeSector, vob->vobLeafList.GetNum(), probeLeaf, firstLeaf, sector ? 1 : 0);
+          ++total;
+          if (sector) ++inSector;
+        }
+      }
+      std::fclose(out);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"vob_sectors\",\"total\":%d,\"in_sector\":%d,\"engine_sectors\":%d,\"engine_leafs\":%d,\"engine_nodes\":%d,\"compiled\":%d}",
+                    total, inSector, world->bspTree.sectorList.GetNumInList(), world->bspTree.numLeafs, world->bspTree.numNodes, world->compiled ? 1 : 0);
+    }
+  } else if (cmd.rfind("sector_dump ", 0) == 0) {
+    // sector_dump <plik>: tylko odczyt. Sektory drzewa BSP w silniku: nazwa, liczba wezlow sektora, a dla kazdego wezla: czy lezy w
+    // tablicy wezlow (nodeList) czy lisci (leafList) i jego indeks, oraz rozklad leaf->sectorIndex po wszystkich lisciach.
+    // Diagnostyka F05 (2026-12-21): jak silnik rozumie node_indices sektorow swiata skompilowanego i wczytanego z pliku.
+    zCWorld* sdWorld = ogame ? ogame->GetWorld() : nullptr;
+    const std::string sdPath = cmd.substr(12);
+    std::FILE* sdOut = (sdWorld && !sdPath.empty()) ? std::fopen(sdPath.c_str(), "wb") : nullptr;
+    if (!sdWorld || !sdOut) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"sector_dump\",\"error\":\"no_world_or_file\"}");
+    } else {
+      zCBspTree& tree = sdWorld->bspTree;
+      std::map<int, int> histogram;
+      for (int i = 0; i < tree.numLeafs; ++i) ++histogram[tree.leafList[i].sectorIndex];
+      std::fprintf(sdOut, "{\"kind\":\"tree\",\"nodes\":%d,\"leafs\":%d,\"sectors\":%d,\"sector_index_histogram\":{", tree.numNodes, tree.numLeafs, tree.sectorList.GetNumInList());
+      bool first = true;
+      for (auto const& kv : histogram) { std::fprintf(sdOut, "%s\"%d\":%d", first ? "" : ",", kv.first, kv.second); first = false; }
+      std::fprintf(sdOut, "}}\n");
+      const char* nodeBase = reinterpret_cast<const char*>(tree.nodeList);
+      const char* leafBase = reinterpret_cast<const char*>(tree.leafList);
+      for (int i = 0; i < tree.sectorList.GetNumInList(); ++i) {
+        zCBspSector* sec = tree.sectorList[i];
+        if (!sec) continue;
+        std::fprintf(sdOut, "{\"kind\":\"sector\",\"index\":%d,\"name\":\"%s\",\"sector_index_field\":%lu,\"nodes\":[", i, sec->sectorName.ToChar(), sec->sectorIndex);
+        for (int k = 0; k < sec->sectorNodes.GetNumInList(); ++k) {
+          const char* ptr = reinterpret_cast<const char*>(sec->sectorNodes[k]);
+          const bool isLeaf = sec->sectorNodes[k]->nodeType == zBSP_LEAF;
+          long idx = -1;
+          if (isLeaf && ptr >= leafBase) idx = static_cast<long>((ptr - leafBase) / static_cast<long>(sizeof(zCBspLeaf)));
+          else if (!isLeaf && ptr >= nodeBase) idx = static_cast<long>((ptr - nodeBase) / static_cast<long>(sizeof(zCBspNode)));
+          std::fprintf(sdOut, "%s[%d,%ld]", k ? "," : "", isLeaf ? 1 : 0, idx);
+        }
+        std::fprintf(sdOut, "]}\n");
+      }
+      std::fclose(sdOut);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"sector_dump\",\"sectors\":%d}", tree.sectorList.GetNumInList());
+    }
   } else if (cmd == "screen_views" || cmd == "screen_clear") {
     // screen_views: list the children of the screen view (zCView::childs, intrusive list via next)
     // into System\zenbridge-screen.txt. screen_clear: remove all of them with screen->RemoveItem.
