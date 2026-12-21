@@ -200,6 +200,8 @@ def persistence_phase(zb, run, args, names, light_ids, noise, out_dir):
             inside_p, _ = rc.region_polygons(before, region["min"], region["max"])
             if args.quality != "vertex" and any(before["polys"][p]["map"] for p in inside_p):
                 run.check(f"{tag}_region_compile_changed_inside_and_it_persisted", result.get("inside_changed") is True, json.dumps(result.get("inside_vs_before")))
+            if not inside_p:
+                run.check(f"{tag}_empty_region_changes_nothing", result.get("inside_changed") is False and not failures, json.dumps(result.get("outside")))
             records.append({"region": name, "colour": colour, "region_report": {k: report.get(k) for k in ("seconds", "engine")},
                             "window_violations": violations, "result": result, "failures": failures,
                             "native_log": [l.strip() for l in lines if "compile" in l]})
@@ -209,21 +211,28 @@ def persistence_phase(zb, run, args, names, light_ids, noise, out_dir):
             run.check(f"{tag}_no_leaked_or_dangling_lightmaps", memory_state.get("lightmaps_unreferenced") == 0 and memory_state.get("lightmaps_dangling") == 0,
                       json.dumps({k: v for k, v in memory_state.items() if k.startswith("lightmap")}))
 
-        # zgodnosc z pelnym przeliczeniem (poza oknem dowodu): wnetrze ostatniego regionu po otwarciu z dysku == pelne przeliczenie
-        last = names[-1]
-        region = REGIONS[last]
-        zb.call("compile_lighting", quality=args.quality)
-        full = dump("persist_full_after")
-        inside_p, _ = rc.region_polygons(before, region["min"], region["max"])
-        inside_k, _ = rc.region_keys(before, region["min"], region["max"])
-        mp = rc.lightmap_stats(full, before, inside_p, "persisted region vs full (inside)", tolerance=tol_noise, radius=1)
-        col = rc.lighting_stats(full, before, inside_k, "persisted region vs full colours (inside)")
-        run.measurements["persist_inside_vs_full"] = {"region": last, "maps": brief(mp), "colours": brief(col)}
-        run.check("persist_inside_of_reopened_region_matches_full_compile",
-                  col["corners"] == len(inside_k) and col.get("max", 0) <= max(noise.get("colour", 0), 0) and mp["polygons"] == len(inside_p) and mp["differences"] == 0,
-                  json.dumps({"maps": brief(mp), "colours": brief(col)}))
-        saved_files.append(save_and_reopen("after_full"))
-        light_ids = resolve_lights()
+        # zgodnosc z pelnym przeliczeniem (osobna sekwencja, poza oknami dowodu): wnetrze regionu otwartego z dysku == pelne
+        # przeliczenie tego samego stanu. Region musi miec wielokaty z mapami, inaczej porownanie byloby puste (falszywe zaliczenie).
+        cross = next((n for n in names if any(before["polys"][p]["map"] for p in rc.region_polygons(before, REGIONS[n]["min"], REGIONS[n]["max"])[0])), None)
+        run.check("persist_cross_check_region_has_lightmap_polygons", cross is not None, str(names))
+        if cross is not None:
+            region = REGIONS[cross]
+            _, _, cross_reopened, violations, path, _ = sequence("persist_cross", region, COLOURS[(len(names) + 2) % len(COLOURS)], False)
+            saved_files.append(path)
+            run.check("persist_cross_no_full_compile_between_region_and_reopen", not violations, json.dumps(violations[:5]))
+            zb.call("compile_lighting", quality=args.quality)
+            full = dump("persist_full_after")
+            inside_p, _ = rc.region_polygons(cross_reopened, region["min"], region["max"])
+            inside_k, _ = rc.region_keys(cross_reopened, region["min"], region["max"])
+            mp = rc.lightmap_stats(full, cross_reopened, inside_p, "persisted region vs full (inside)", tolerance=tol_noise, radius=1)
+            col = rc.lighting_stats(full, cross_reopened, inside_k, "persisted region vs full colours (inside)")
+            run.measurements["persist_inside_vs_full"] = {"region": cross, "maps": brief(mp), "colours": brief(col)}
+            run.check("persist_inside_of_reopened_region_matches_full_compile",
+                      len(inside_p) > 0 and mp["samples"] > 0 and col["corners"] == len(inside_k) > 0 and col.get("max", 0) <= noise.get("colour", 0)
+                      and mp["polygons"] == len(inside_p) and mp["differences"] == 0,
+                      json.dumps({"maps": brief(mp), "colours": brief(col), "noise_colour": noise.get("colour", 0)}))
+            saved_files.append(save_and_reopen("after_full"))
+            light_ids = resolve_lights()
 
         # kontrola negatywna dowodu kolejnosci: ta sama sekwencja z wstawiona pelna kompilacja MUSI byc wykryta
         control_region = REGIONS[names[0]]

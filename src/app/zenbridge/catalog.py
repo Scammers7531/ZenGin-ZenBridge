@@ -211,7 +211,7 @@ PLUGIN_INTERNAL = {
     "vob_dump": "refresh_preview (powiązanie identyfikatorów)", "vob_sync": "refresh_preview, object_visibility, preview_model",
     "waypoint_info": "engine_waypoint",
     "mesh_compile": "compile_geometry", "compile_light": "compile_geometry i compile_lighting",
-    "compile_light_region": "compile_lighting z region (pudło przekazane silnikowi, zakres niepotwierdzony)",
+    "compile_light_region": "compile_lighting z region (pudło przekazane silnikowi; zakres potwierdzony w grze, G-10)",
     "save_world_compiled": "compile_geometry i compile_lighting (zapis pliku pośredniego; do sesji trafia tylko MeshAndBsp)",
 }
 PLUGIN_EXCLUDED = {

@@ -95,6 +95,9 @@ class Suite:
 
     def guard(self, title, function):
         """Błąd w jednej części nie przerywa pozostałych; jest zapisywany jako porażka."""
+        only = os.environ.get("ZB_SUITE_ONLY")  # tylko do iteracji nad jedną częścią; wynik takiego przebiegu nie jest zaliczeniem pakietu
+        if only and only.lower() not in title.lower():
+            return
         self.step(title)
         try:
             function()

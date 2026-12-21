@@ -6,6 +6,15 @@
 
 Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running engine or real data, with procedure), **static check** (code, build, validator), **hypothesis**.
 
+## State as of 2026-12-21 (1.0 candidate in preparation; release not declared)
+
+- **P2 from the audit of commit `230afe7` closed [game]:** persistence of the regional compile result alone (save without a full compile and reopen from disk) confirmed on the house (216/216) and on a tile grid with feature boundaries (291/291), with proof of order in the calls and in the plugin log and a negative control of the proof. Details: [CHANGELOG.en.md](../CHANGELOG.en.md) 2026-12-21.
+- **API test suites [suite]:** six offline suites (queries 113, editing 243, assets 84, world 94, scripts 76, geometry 100 checks) with independent oracles; description and limits: [API_TESTS.en.md](API_TESTS.en.md). Command coverage: `scripts/app/command_coverage.py`. Engine simulation commands (`engine_*`) without coverage in the game: see the list in [ROADMAP.en.md](ROADMAP.en.md) (open).
+- **New 1.0 features:** A05 (`save_world uncompiled`), I04 (Spawn tab, `spawnlist_spacernet.txt`), F05 (`STATIC_LIGHT_NO_PORTAL`), A13 (`bsp_summary.mode`), `script_patch_dat` (PFX/instances without a compiler; in-game compatibility unconfirmed), operation progress in the GUI, 3DS/OBJ import in the GUI. A05, A13 and F05 still need a game scenario (`scenario_uncompiled_indoor.py` written, not run).
+- **NEWWORLD and ADDONWORLD regression on the new plugin [game]:** 34/34.
+- **Static check:** `tests/app` (including `test_datpatch` 19, `test_region_persistence` 28, `test_region_compare` 67), `ctest` 2/2.
+- **Still open:** oCNpc and PFX save in the game (probe `diag_npc_template.py` written, not run), G-14 and G-18 as repeatable scenarios, an in-game API scenario for the `engine_*` commands, finishing the GUI tab audit, measuring geometry workshop opening on NEWWORLD, the RC package and installer.
+
 ## State as of 2026-12-20 (G-10 closed)
 
 - **G-10 confirmed in the game:** regional light compilation: 0.0 outside the region, the inside matches the full compile within noise, no map leak over 30 repetitions, save and reopen unchanged (after the 2026-12-21 fix of feature memory corruption on save: house `mid` 131/131, `vertex` 118/118, tile grid 180/180, memory with interleaved regions and saves 163/163, scenario 10/10, real world OLDWORLD in `vertex` mode 65/65). Details and limits (the region is not faster than a full compile): [CHANGELOG.en.md](../CHANGELOG.en.md), [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md).

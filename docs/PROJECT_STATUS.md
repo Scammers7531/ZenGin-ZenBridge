@@ -2,6 +2,15 @@
 
 **Cel nadrzędny: ukończenie ZenBridge 1.0 ([GOAL.md](../GOAL.md)). Wydanie 1.0 nie ogłoszone.** Etapy 1–5 wg GOAL.md; stan każdego poniżej. Znane błędy i plan: [HANDOVER_PL.md](HANDOVER_PL.md) oraz kolejka [ROADMAP.md](ROADMAP.md). Macierz zgodności: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
 
+## Stan na 2026-12-21 (kandydat 1.0 w przygotowaniu; wydanie nie ogłoszone)
+
+- **P2 z audytu commita `230afe7` zamknięte [gra]:** trwałość wyniku samej kompilacji regionalnej (zapis bez pełnej kompilacji i otwarcie z dysku) potwierdzona na domu (216/216) i na siatce płytek z granicami cech (291/291), z dowodem kolejności w wywołaniach i w logu wtyczki i kontrolą negatywną dowodu. Szczegóły: [CHANGELOG.md](../CHANGELOG.md) 2026-12-21.
+- **Pakiet testów API [pakiet]:** sześć zestawów offline (queries 113, editing 243, assets 84, world 94, scripts 76, geometry 100 sprawdzeń) z niezależnymi wyrocznią; opis i granice: [API_TESTS.md](API_TESTS.md). Pokrycie poleceń: `scripts/app/command_coverage.py`. Polecenia symulacji silnika (`engine_*`) bez pokrycia w grze: patrz lista w [ROADMAP.md](ROADMAP.md) (otwarte).
+- **Nowe funkcje 1.0:** A05 (`save_world uncompiled`), I04 (zakładka Spawn, `spawnlist_spacernet.txt`), F05 (`STATIC_LIGHT_NO_PORTAL`), A13 (`bsp_summary.mode`), `script_patch_dat` (PFX/instancje bez kompilatora; zgodność w grze niepotwierdzona), postęp operacji w GUI, import 3DS/OBJ w GUI. A05, A13 i F05 wymagają jeszcze scenariusza w grze (`scenario_uncompiled_indoor.py` napisany, nieuruchomiony).
+- **Regresja NEWWORLD i ADDONWORLD na nowej wtyczce [gra]:** 34/34.
+- **Test statyczny:** `tests/app` (z `test_datpatch` 19, `test_region_persistence` 28, `test_region_compare` 67), `ctest` 2/2.
+- **Nadal otwarte:** oCNpc i zapis PFX w grze (sonda `diag_npc_template.py` napisana, nieuruchomiona), G-14 i G-18 jako powtarzalne scenariusze, scenariusz API w grze dla poleceń `engine_*`, audyt zakładek GUI do końca, pomiar otwarcia warsztatu geometrii na NEWWORLD, pakiet RC i instalator.
+
 ## Stan na 2026-12-20 (G-10 zamknięte)
 
 - **G-10 potwierdzone w grze:** kompilacja regionalna światła: poza regionem 0,0, wnętrze zgodne z pełną kompilacją w granicach szumu, brak wycieku map w 30 powtórzeniach, zapis i ponowne otwarcie bez zmian (po poprawce 2026-12-21 uszkodzenia pamięci cech po zapisie: dom `mid` 131/131, `vertex` 118/118, siatka płytek 180/180, pamięć z przeplatanymi regionami i zapisem 163/163, scenariusz 10/10, prawdziwy świat OLDWORLD w trybie `vertex` 65/65). Szczegóły i granice (region nie jest szybszy od pełnej kompilacji): [CHANGELOG.md](../CHANGELOG.md), [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).

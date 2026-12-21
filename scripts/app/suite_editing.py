@@ -343,6 +343,65 @@ def run():
             s.call("undo")
 
     s.guard("zaznaczenia: select, list_selections, delete_selection", selections)
+
+    def changesets():
+        """changeset_apply: zestaw z compare_with zastosowany do świata bazowego odtwarza zmieniony świat; atomowo, jedno cofnięcie."""
+        # tożsamość w zestawie zmian to typ+nazwa: do testu bierzemy obiekty o nazwie unikalnej w całym świecie
+        counts = {}
+        for o in s.all_objects():
+            counts[(o["type"], o["name"])] = counts.get((o["type"], o["name"]), 0) + 1
+        named = [o for o in s.all_objects() if o["name"] and o["name"].isascii() and "@" not in o["name"] and " " not in o["name"] and o["type"] in ("zCVob", "zCVobSpot", "zCVobStartpoint") and counts[(o["type"], o["name"])] == 1][:2]
+        s.check("changeset_fixture_has_two_uniquely_named_objects", len(named) == 2, str(len(named)))
+        moved_id, removed_id = named[0]["id"], named[1]["id"]
+        base_file = s.call("save_world", name="suite-changeset-base", format="binsafe")["path"]
+        def content_print():
+            """Odcisk bez identyfikatorów (zestaw zmian dodaje obiekty z nowymi id): typ, nazwa, pozycja, wizualizacja, WayNet."""
+            rows = sorted((o["type"], o["name"], tuple(round(c, 3) for c in o["position"]), o["visual"] or "") for o in s.all_objects())
+            wn = s.call("waynet_export")
+            return hashlib.sha256(json.dumps([rows, sorted((n["name"], tuple(round(c, 3) for c in n["position"])) for n in wn["nodes"]),
+                                              sorted(tuple(sorted((e["a"], e["b"]))) for e in wn["edges"])]).encode()).hexdigest()
+
+        base_print = content_print()
+        moved_name, removed_name = named[0]["name"], named[1]["name"]
+        new_id = s.call("add_object", type="zCVob", name="ZB_CS_NEW", position=[11.0, 22.0, 33.0])["id"]
+        before_pos = s.call("get_object", id=moved_id)["position"]
+        s.call("move_object", id=moved_id, position=[before_pos[0] + 5.0, before_pos[1], before_pos[2]])
+        s.call("delete_object", id=removed_id)
+        changed_print = content_print()
+        cs = s.call("compare_with", path=base_file)
+        s.check("changeset_compare_with_counts_the_three_edits", cs["op_count"] >= 3 and cs["format"] == "zenbridge-changeset-1", jshort(cs["counts"]))
+        while s.call("changes")["changes"]:
+            s.call("undo")
+        s.check("changeset_world_back_at_base", content_print() == base_print)
+        dry = s.call("changeset_apply", changeset=cs, dry_run=True)
+        s.check("changeset_dry_run_changes_nothing", content_print() == base_print and not s.call("changes")["changes"], jshort(dry)[:200])
+        applied = s.call("changeset_apply", changeset=cs)
+        s.check("changeset_apply_reproduces_the_edited_world", content_print() == changed_print, jshort(applied)[:300])
+        s.check("changeset_apply_leaves_a_changed_world", s.call("changes")["changes"] != [])
+        names = {o["name"] for o in s.call("find_objects", name_contains="ZB_CS_NEW")["objects"]}
+        s.check("changeset_added_object_present", names == {"ZB_CS_NEW"})
+        s.call("undo")
+        s.check("changeset_one_undo_restores_base", content_print() == base_print and s.call("changes")["changes"] == [])
+        only = s.call("changeset_apply", changeset=cs, only={"kinds": ["add"]})
+        subset_new = {o["name"] for o in s.call("find_objects", name_contains="ZB_CS_NEW")["objects"]}
+        s.check("changeset_only_applies_a_subset", content_print() not in (base_print, changed_print) and subset_new == {"ZB_CS_NEW"} and
+                s.call("get_object", id=removed_id)["id"] == removed_id, jshort(only)[:200])
+        s.call("undo")
+        # konflikt: obiekt do usuniecia zostal juz zmieniony w swiecie docelowym
+        s.call("delete_object", id=removed_id)
+        before = content_print()
+        conflict = s.call("changeset_apply", changeset=cs, on_conflict="skip")
+        s.check("changeset_conflict_skip_reports_and_does_not_fail", content_print() != before and "conflict" in json.dumps(conflict).lower(), jshort(conflict)[:300])
+        s.call("undo")
+        code = s.fails("changeset_apply", changeset=cs, on_conflict="abort")
+        s.check("changeset_conflict_abort_refused_and_changes_nothing", code is not None and content_print() == before, str(code))
+        s.check("changeset_unknown_policy_refused", s.fails("changeset_apply", changeset=cs, on_conflict="nie_ma") is not None)
+        s.check("changeset_wrong_format_refused", s.fails("changeset_apply", changeset={"format": "x", "ops": []}) is not None)
+        while s.call("changes")["changes"]:
+            s.call("undo")
+        s.check("changeset_suite_leaves_base", content_print() == base_print and moved_name and removed_name)
+
+    s.guard("zestawy zmian: compare_with, changeset_apply", changesets)
     return s, fingerprint, roundtrip, rejected, base
 
 

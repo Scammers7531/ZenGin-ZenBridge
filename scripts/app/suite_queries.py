@@ -367,6 +367,68 @@ def run():
                     pass
 
     s.guard("walidacja, diagnoza, reguły Spacera, zmiany, porównanie światów", validation)
+
+    def overlaps():
+        """find_overlaps: pary z pliku (bboxy z pliku); wyrocznia to ręczne przecięcie bboxów i sprawdzenie pokrewieństwa."""
+        res = s.call("find_overlaps", limit=40)
+        s.check("find_overlaps_total_not_less_than_returned", res["total_pairs"] >= res["returned"] == len(res["pairs"]) > 0, f"{res['returned']}/{res['total_pairs']}")
+        by_id = {}
+
+        def info(i):
+            if i not in by_id:
+                by_id[i] = s.call("get_object", id=i)
+            return by_id[i]
+
+        def ancestors(i):
+            seen = []
+            while info(i)["parent_id"]:
+                i = info(i)["parent_id"]
+                seen.append(i)
+            return seen
+        ok_boxes = ok_family = True
+        for pair in res["pairs"]:
+            a, b = info(pair["a"])["bbox"], info(pair["b"])["bbox"]
+            if not all(a["min"][k] <= b["max"][k] and b["min"][k] <= a["max"][k] for k in range(3)):
+                ok_boxes = False
+            if pair["a"] in ancestors(pair["b"]) or pair["b"] in ancestors(pair["a"]):
+                ok_family = False
+        s.check("find_overlaps_pairs_really_intersect", ok_boxes)
+        s.check("find_overlaps_excludes_parent_child_pairs", ok_family)
+        wider = s.call("find_overlaps", limit=1, margin=500)
+        s.check("find_overlaps_margin_only_adds_pairs", wider["total_pairs"] >= res["total_pairs"], f"{wider['total_pairs']} >= {res['total_pairs']}")
+        typed = s.call("find_overlaps", type="zCVobLight", limit=20)
+        s.check("find_overlaps_type_filter_limits_pairs", typed["total_pairs"] < res["total_pairs"] and all(info(p["a"])["type"] == "zCVobLight" or info(p["b"])["type"] == "zCVobLight" for p in typed["pairs"]), str(typed["total_pairs"]))
+        s.check("find_overlaps_limit_is_respected", len(s.call("find_overlaps", limit=3)["pairs"]) == 3)
+        added = s.call("add_object", type="zCVob", name="ZB_NO_BBOX", position=[1.0, 2.0, 3.0])["id"]
+        again = s.call("find_overlaps", limit=1)
+        s.check("find_overlaps_reports_objects_without_bbox", again["objects_without_bbox"] == res["objects_without_bbox"] + 1 and again["total_pairs"] == res["total_pairs"])
+        s.call("undo")
+
+    s.guard("nakładanie się bboxów: find_overlaps", overlaps)
+
+    def journal():
+        """history_log: dziennik poleceń zmieniających świat (kto, co, kiedy, rewizja), także nieudanych."""
+        last = s.call("history_log", limit=1)["last_seq"]
+        s.call("add_object", type="zCVob", name="ZB_JOURNAL", position=[1.0, 1.0, 1.0])
+        s.fails("add_object", type="NieMaTakiejKlasy", name="X", position=[0, 0, 0])
+        s.call("undo")
+        log = s.call("history_log", since=last)
+        entries = log["entries"]
+        s.check("history_log_since_returns_only_new_entries", entries and all(e["seq"] > last for e in entries) and log["last_seq"] == entries[-1]["seq"], str([e["command"] for e in entries]))
+        commands = [e["command"] for e in entries]
+        s.check("history_log_records_add_failed_add_and_undo_in_order", commands[:3] == ["add_object", "add_object", "undo"], str(commands))
+        s.check("history_log_marks_failure_with_error_code", entries[1]["ok"] is False and entries[1]["error"] and entries[0]["ok"] is True and entries[0]["changed"] is True, jshort_(entries[:2]))
+        s.check("history_log_seq_strictly_increasing", [e["seq"] for e in entries] == sorted({e["seq"] for e in entries}))
+        s.check("history_log_limit_keeps_the_newest", [e["seq"] for e in s.call("history_log", limit=1)["entries"]] == [log["last_seq"]])
+        s.check("history_log_entry_has_client_time_revision", all(e["client"] == "suite" and e["time"] and isinstance(e["revision"], int) for e in entries))
+        s.check("history_log_does_not_log_itself", "history_log" not in commands)
+
+    s.guard("dziennik: history_log", journal)
+
+    def focus():
+        s.check("focus_object_without_preview_is_refused_with_code", s.fails("focus_object", id=state["objects"][0]["id"]) == "no_preview")
+
+    s.guard("kamera: focus_object bez podglądu", focus)
     return s.finish()
 
 
@@ -389,6 +451,10 @@ def moller(o, d, a, b, c):
     t = sum(e2[i] * q[i] for i in range(3)) / det
     length = math.sqrt(sum(x * x for x in d))
     return t * length if t > 1e-9 else None
+
+
+def jshort_(x):
+    return json_short(x)
 
 
 def json_short(x):

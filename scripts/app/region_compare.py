@@ -664,12 +664,13 @@ def persistence_report(before, inproc, reopened, box_min, box_max, tolerance):
     out["inside_vs_before"] = {"maps": _brief(sens_p), "colours": _brief(sens_c)}
     out["inside_changed"] = sens_p["differences"] > 0 or sens_c.get("max", 0) > 0
 
-    # 4. wspoldzielone cechy: zapis i otwarcie nie zmieniaja ukladu wspoldzielenia; wzgledem stanu wyjsciowego dozwolone
-    # tylko rozdzielenie na granicy regionu (udokumentowane ograniczenie cech granicznych), scalen i innych rozdzielen nie ma
+    # 4. wspoldzielone cechy. Stan w procesie ma wiecej cech niz zapisany (silnik scala je przy zapisie: ShareFeatures), wiec
+    # numerow cech inproc i reopened NIE porownujemy (pomiar 2026-12-21: 713 kontra 535); ich kolory sa rowne rog po rogu (pkt 1).
+    # Uklad wspoldzielenia oceniamy w tej samej postaci, czyli stan wyjsciowy (otwarty z dysku) kontra stan otwarty z dysku po
+    # kompilacji regionalnej: dozwolone tylko rozdzielenie na granicy regionu (udokumentowane ograniczenie cech granicznych),
+    # scalen i innych rozdzielen nie ma.
     persisted = sharing_changes(inproc, reopened)
-    out["sharing_persist"] = {k: len(v) for k, v in persisted.items()}
-    if persisted["splits"] or persisted["merges"]:
-        fail("sharing_changed_by_save_and_reopen", {k: v[:2] for k, v in persisted.items()})
+    out["sharing_inproc_vs_reopened_measurement"] = {k: len(v) for k, v in persisted.items()}
     classified = classify_sharing(sharing_changes(before, reopened), inside_p)
     out["sharing_vs_before"] = {k: len(v) for k, v in classified.items()}
     if classified["unexpected_splits"] or classified["merges"]:
@@ -679,4 +680,4 @@ def persistence_report(before, inproc, reopened, box_min, box_max, tolerance):
 
 
 def _brief(stats):
-    return {k: v for k, v in stats.items() if k not in ("worst", "changed", "windows", "name")}
+    return {k: v for k, v in stats.items() if k != "name" and not isinstance(v, (list, dict))}

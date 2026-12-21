@@ -52,7 +52,6 @@ class PersistedResult(unittest.TestCase):
         state = region_state(fid=7)
         result = report(state, region_state(fid=7))
         self.assertEqual(result["sharing_vs_before"]["boundary_splits"], 1)
-        self.assertEqual(result["sharing_persist"], {"splits": 0, "merges": 0})
         self.assertEqual(result["failures"], [], result["failures"])
 
     def test_colour_changed_by_the_save_is_detected(self):
@@ -108,10 +107,19 @@ class PersistedResult(unittest.TestCase):
         changed_outside = region_state(texel_row={1: bytes([200] * t.ROW), 3: bytes([1] * t.ROW)})
         self.assertIn("outside_lightmaps_changed", failure_kinds(report(changed_outside, changed_outside)))
 
-    def test_save_that_merges_or_splits_features_is_detected(self):
-        reopened = region_state(fid=9)
-        # w inproc rog (1,0) dzielił ceche z (0,1); po otwarciu juz nie
-        self.assertIn("sharing_changed_by_save_and_reopen", failure_kinds(report(region_state(), reopened)))
+    def test_save_that_merges_features_of_unshared_corners_is_detected(self):
+        merged = t.modified(t.base(), {(0, 0): {"col": (200, 20, 20)}, (0, 1): {"col": (200, 20, 20)}, (0, 2): {"col": (200, 20, 20)}, (1, 0): {"col": (200, 20, 20)},
+                                       (1, 1): {"fid": 0}})
+        state = t.parsed(merged, texs=[t.tex_spec(px=t.with_row({1: bytes([200] * t.ROW)}))])
+        self.assertIn("sharing_changed_outside_boundary", failure_kinds(report(state, state)))
+
+    def test_inprocess_state_with_more_features_than_the_saved_one_is_not_a_failure(self):
+        # silnik w procesie ma wiecej cech niz zapisany swiat (ShareFeatures przy zapisie): numery cech inproc nie sa porownywane
+        reopened = region_state()
+        inproc = region_state(fid=50)
+        result = report(inproc, reopened)
+        self.assertNotIn("sharing_changed_by_save_and_reopen", failure_kinds(result))
+        self.assertEqual(result["sharing_inproc_vs_reopened_measurement"]["merges"], 1)
 
     def test_split_of_shared_feature_far_from_the_boundary_is_not_accepted(self):
         far = t.modified(t.base(), {(0, 0): {"col": (200, 20, 20)}, (0, 1): {"col": (200, 20, 20)}, (0, 2): {"col": (200, 20, 20)}, (1, 0): {"col": (200, 20, 20)}, (1, 1): {"fid": 1}})

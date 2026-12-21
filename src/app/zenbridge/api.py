@@ -239,7 +239,7 @@ ZENBRIDGE = {
                               "timeout": _opt("integer", "limit czasu jednego etapu w silniku, sekundy; domyślnie 900")}),
         "compile_lighting": ("Przelicza oświetlenie statyczne skompilowanego świata oryginalnym silnikiem, ze świateł w bieżącej rewizji. Jedna rewizja.",
                              {"quality": _opt("string", "vertex, low (domyślnie), mid, hi"), "timeout": _opt("integer", "limit czasu, sekundy; domyślnie 900"),
-                              "region": _opt("object", "pudło przeliczenia {center: [x, y, z], radius: r} albo {min: [x, y, z], max: [x, y, z]} przekazane silnikowi; ograniczenie zakresu w grze NIE jest jeszcze potwierdzone (pokój poza pudłem też się zmienił)")}),
+                              "region": _opt("object", "pudło przeliczenia {center: [x, y, z], radius: r} albo {min: [x, y, z], max: [x, y, z]} przekazane silnikowi; oświetlenie poza pudłem zostaje bez zmian (potwierdzone w grze, G-10; wyjątek: rogi związane z wnętrzem wspólną cechą, zob. KNOWN_LIMITATIONS), a wnętrze równa się pełnej kompilacji w granicach szumu silnika. Czasu nie skraca: silnik przelicza cały świat")}),
     },
     "engine_state": {
         "engine_object": ("Jak silnik widzi obiekt o danym identyfikatorze (klasa, pozycja, orientacja).", {"id": ID}),
