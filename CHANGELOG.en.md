@@ -6,6 +6,9 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-21 — MIT license
+- Maintainer decision: ZenBridge's own code is available under MIT, including modifications, forks, repurposing and commercial use. Third-party dependencies and assets retain their own licenses. Updated the PL/EN README and licensing information.
+
 ### 2026-12-16 — Public Beta
 - Revision `1f65fc1` published on `main` as a development version to try out. No tag and no release.
 - New README (PL and EN) with instructions for running ZenBridge and connecting an agent, screenshots, test results and limitations; the Spacer II parity matrix and the limitations list rewritten for the current state; older handover documents marked as historical.
