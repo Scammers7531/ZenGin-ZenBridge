@@ -44,6 +44,31 @@ Testy nie służą do ozdoby; w tym etapie znalazły i doprowadziły do poprawy:
 
 Scenariusze w `scripts/app/scenario_*.py` i `diag_*.py` uruchamiają prawdziwy Gothic II na **kopii testowej** (`sandbox/native-regression/game`); nigdy na oryginalnej instalacji. Każdy przywraca wtyczkę i `Gothic.ini` (kopia bazowa przez `sa.ini_baseline()`) i kończy się sprawdzeniem sum kontrolnych.
 
+| Scenariusz | Co potwierdza w silniku | Wynik (2026-12-21) |
+|---|---|---|
+| `scenario_api_engine.py` (części `edit`, `persist`, `simulation`) | każde polecenie edycji (add/rename/duplicate/bulk_*/group/rotate/convert/container/waypoint/place_on_ground) odczytane z silnika (`engine_object`, `engine_find`, `measure_object`, `engine_waypoint`), `undo` przywraca stan silnika; zapis i ponowne otwarcie z dysku; symulacja: trigger, mover, dźwięk, cząsteczki, kamera fabularna, mob | części `edit` i `persist` razem 40/40, `simulation` 15/15 (z kontrolami końcowymi: `Gothic.ini`, świat źródłowy), po poprawkach testu (zob. niżej) **[gra]** |
+| `scenario_pfx_dat.py` | `script_patch_dat`: silnik czyta nowe pola efektu FIRE z podmienionego `PARTICLEFX.DAT`, a pozostałe pola FIRE i SNOW są równe oryginałowi | 12/12 **[gra]** |
+| `scenario_uncompiled_indoor.py` | A05 (`save_world uncompiled`), A13 (`mode=indoor`: otwarcie w grze, zapis, ponowne otwarcie, równość VObów i WayNetu ze światem skompilowanym), F05 na domu outdoor | 25/25 **[gra]** |
+| `diag_light_sectors.py` | F05: reguła `STATIC_LIGHT_NO_PORTAL` kontra `zCVob::GetSectorNameVobIsIn` dla każdego światła statycznego domu outdoor, domu indoor i NEWWORLD | 19/19 **[gra]** |
+| `diag_region_polygons.py` | G-10 i P2 (trwałość kompilacji regionalnej po zapisie i otwarciu) | 216/216 (dom), 291/291 (siatka płytek) **[gra]** |
+| `scenario_time_rain.py`, `scenario_rain_hold.py`, `scenario_render_view.py`, `scenario_view_range.py`, `scenario_pfx_preview.py` | G-14 (czas, deszcz, tryb renderowania, widoczność klas, zasięg widoku) i G-18 (podgląd PFX) | zob. sekcja „G-14 i G-18” poniżej **[gra]** |
+
+Błędy testów znalezione przy pierwszym przebiegu `scenario_api_engine.py` (to nie były błędy produktu): klasa obiektu leży w `engine.class` odpowiedzi `engine_object`; pętla cofająca „wszystko” kasowała obiekty potrzebne do części zapisu; wyzwalacz o nieskończonej liczbie aktywacji nie zmienia żadnego pola przy wyzwoleniu, więc test wybiera wyzwalacz o stanie, który wyzwolenie zmienia (inaczej brak dowodu).
+
+## G-14 i G-18: powtarzalna weryfikacja w grze
+
+Przebieg 2026-12-21 na końcowej wtyczce (kopia testowa, każdy scenariusz przywraca wtyczkę i `Gothic.ini`) **[gra]**:
+
+| Scenariusz | Zakres | Wynik |
+|---|---|---|
+| `scenario_time_rain.py` | `engine_set_time`, `engine_set_rain`, odrzucanie złych wartości | 15/15 |
+| `scenario_rain_hold.py` | `engine_rain_hold`: pośrednie wagi deszczu 0; 0,3; 0,7; 1, ruch pikseli rośnie z wagą | 14/14 |
+| `scenario_render_view.py` | `engine_render_mode`, `engine_class_visibility` | 13/13 |
+| `scenario_view_range.py` | zasięg widoku (`vob_far_plane_z`) | 9/9 |
+| `scenario_pfx_preview.py` | G-18: podgląd PFX, nadpisania odczytane z silnika, odrzucanie błędnych nadpisań, przywrócenie presetu, liczba żywych cząsteczek zależna od `ppsValue`, zmiana pikseli kadru | 22/22 |
+
+Każdy da się uruchomić ponownie jednym poleceniem (`build\tools-python\python.exe -I scripts\app\<nazwa>.py`). Zastrzeżenie bez zmian: zrzut ekranu podglądu PFX potwierdza zmianę pikseli, a nie kształt cząsteczek; wizualna ocena efektu pozostaje po stronie człowieka.
+
 ## Co zielony wynik NIE dowodzi
 
 - Pakiety offline nie dowodzą zachowania silnika; polecenia `engine_*` mają osobne scenariusze w grze.

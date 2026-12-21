@@ -42,6 +42,31 @@ Result of the last run (2026-12-21, code of the commit after d0e4481): all suite
 
 Scenarios in `scripts/app/scenario_*.py` and `diag_*.py` run the real Gothic II on a **test copy** (`sandbox/native-regression/game`); never on the original installation. Each restores the plugin and `Gothic.ini` (baseline copy via `sa.ini_baseline()`) and ends with a checksum verification.
 
+| Scenario | What it confirms in the engine | Result (2026-12-21) |
+|---|---|---|
+| `scenario_api_engine.py` (parts `edit`, `persist`, `simulation`) | every editing command (add/rename/duplicate/bulk_*/group/rotate/convert/container/waypoint/place_on_ground) read back from the engine (`engine_object`, `engine_find`, `measure_object`, `engine_waypoint`), `undo` restores the engine state; save and reopen from disk; simulation: trigger, mover, sound, particles, cutscene camera, mob | parts `edit` and `persist` together 40/40, `simulation` 15/15 (including the closing checks: source world, `Gothic.ini`), after the test fixes (see below) **[game]** |
+| `scenario_pfx_dat.py` | `script_patch_dat`: the engine reads the new FIRE fields from the replaced `PARTICLEFX.DAT`, and the other FIRE and SNOW fields equal the original | 12/12 **[game]** |
+| `scenario_uncompiled_indoor.py` | A05 (`save_world uncompiled`), A13 (`mode=indoor`: opens in the game, save, reopen, VObs and WayNet equal to the compiled world), F05 on the outdoor house | 25/25 **[game]** |
+| `diag_light_sectors.py` | F05: the `STATIC_LIGHT_NO_PORTAL` rule against `zCVob::GetSectorNameVobIsIn` for every static light of the outdoor house, the indoor house and NEWWORLD | 19/19 **[game]** |
+| `diag_region_polygons.py` | G-10 and P2 (persistence of the regional compile after save and reopen) | 216/216 (house), 291/291 (tile grid) **[game]** |
+| `scenario_time_rain.py`, `scenario_rain_hold.py`, `scenario_render_view.py`, `scenario_view_range.py`, `scenario_pfx_preview.py` | G-14 (time, rain, render mode, class visibility, view range) and G-18 (PFX preview) | see the "G-14 and G-18" section below **[game]** |
+
+Test bugs found in the first `scenario_api_engine.py` run (not product bugs): the object class is in `engine.class` of the `engine_object` reply; a loop undoing "everything" erased objects needed by the save part; a trigger with unlimited activations changes no field when fired, so the test picks a trigger whose state the firing changes (otherwise there would be no proof).
+
+## G-14 and G-18: repeatable in-game verification
+
+Run of 2026-12-21 on the final plugin (test copy; each scenario restores the plugin and `Gothic.ini`) **[game]**:
+
+| Scenario | Scope | Result |
+|---|---|---|
+| `scenario_time_rain.py` | `engine_set_time`, `engine_set_rain`, rejection of bad values | 15/15 |
+| `scenario_rain_hold.py` | `engine_rain_hold`: intermediate rain weights 0; 0.3; 0.7; 1, pixel motion grows with the weight | 14/14 |
+| `scenario_render_view.py` | `engine_render_mode`, `engine_class_visibility` | 13/13 |
+| `scenario_view_range.py` | view range (`vob_far_plane_z`) | 9/9 |
+| `scenario_pfx_preview.py` | G-18: PFX preview, overrides read back from the engine, rejection of bad overrides, preset restored, live particle count depends on `ppsValue`, frame pixel change | 22/22 |
+
+Each can be rerun with one command (`build\tools-python\python.exe -I scripts\app\<name>.py`). Caveat unchanged: the PFX preview screenshot confirms changed pixels, not particle shape; judging the effect visually stays with a human.
+
 ## What a green result does NOT prove
 
 - The offline suites do not prove engine behaviour; `engine_*` commands have separate game scenarios.
