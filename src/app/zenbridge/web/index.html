@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>ZenBridge</title>
 <style>
-  :root { --bg:#16181b; --panel:#1f2328; --line:#343a42; --text:#dde1e6; --dim:#8b949e; --accent:#c8923a; --ok:#4f9d69; --warn:#c8923a; --bad:#c2554d; }
+  :root { color-scheme: dark; --bg:#16181b; --panel:#1f2328; --line:#343a42; --text:#dde1e6; --dim:#8b949e; --accent:#c8923a; --ok:#4f9d69; --warn:#c8923a; --bad:#c2554d; }
   * { box-sizing: border-box; }
   body { margin:0; height:100vh; display:grid; grid-template-rows:auto 1fr auto; background:var(--bg); color:var(--text); font:13px/1.4 system-ui, sans-serif; }
   header, footer { display:flex; gap:8px; align-items:center; padding:6px 10px; background:var(--panel); border-bottom:1px solid var(--line); }
@@ -12,8 +12,8 @@
   main { display:grid; grid-template-columns:300px 1fr 320px; min-height:0; }
   aside { background:var(--panel); border-right:1px solid var(--line); overflow:auto; padding:8px; min-height:0; }
   aside.right { border-right:0; border-left:1px solid var(--line); }
-  input, select, button { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:4px; padding:4px 7px; font:inherit; }
-  input { min-width:0; }
+  input, select, button, textarea { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:4px; padding:4px 7px; font:inherit; }
+  input { min-width:0; } textarea { width:100%; box-sizing:border-box; resize:vertical; }
   button { cursor:pointer; }
   button:hover:not(:disabled) { border-color:var(--accent); }
   button:disabled { opacity:.4; cursor:default; }

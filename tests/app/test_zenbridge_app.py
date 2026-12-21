@@ -1786,6 +1786,39 @@ class CompileProgress(unittest.TestCase):
         self.assertEqual(raised.exception.code, "compile_failed")
 
 
+class SingleLeafWorld(CoreTestCase):
+    """Świat z jednym liściem BSP wywraca silnik przy wczytaniu (0x0052DFF0): kompilacja odmawia, zanim ruszy oświetlenie."""
+
+    def compile(self, nodes):
+        lit = []
+
+        def compile_mesh(host, mesh, mode, output, timeout, properties):
+            Path(output).write_text("{}", encoding="utf-8")
+            return {"bsp_nodes": nodes, "polygons": 12}
+
+        self.engine.compile_mesh = compile_mesh
+        self.engine.compile_lighting = lambda *a: lit.append(a) or (_ for _ in ()).throw(ZbError("reached_lighting", "test"))
+        self.engine.log_tail = lambda: []
+        self.core._combine = lambda source, target: Path(target).write_text("{}", encoding="utf-8")
+        self.core._geometry_id = lambda: 1
+        ws = geometry.SourceMesh()
+        ws.add_face("MAT", [[0, 0, 0], [0, 0, 100], [100, 0, 100]])
+        self.core._workspace, self.core._workspace_base = ws, 1
+        with self.assertRaises(ZbError) as caught:
+            self.core.compile_geometry(lighting="vertex")
+        return caught.exception.code, lit
+
+    def test_single_leaf_is_refused_before_lighting(self):
+        code, lit = self.compile(1)
+        self.assertEqual((code, lit), ("geometry_too_simple", []))
+        self.assertEqual(self.core.revision, 1)
+
+    def test_tree_with_nodes_reaches_lighting(self):
+        code, lit = self.compile(3)
+        self.assertEqual(code, "compile_failed")  # atrapa zawodzi w oświetleniu, czyli odmowa nie zadziałała za wcześnie
+        self.assertGreaterEqual(len(lit), 1)
+
+
 class LightRegion(unittest.TestCase):
     """Pudło przeliczenia światła: walidacja argumentu region (bez gry)."""
 

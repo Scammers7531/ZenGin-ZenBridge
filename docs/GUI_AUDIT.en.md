@@ -57,7 +57,7 @@ Items deliberately outside the GUI (➖ in the Spacer II audit): window settings
 
 ## 4. Practical browser tests
 
-Status: **partly run on 2026-12-20** (in the built-in browser, a local server on 127.0.0.1, the NEWWORLD working copy in `sandbox/worlds`, no save to disk). No other engine run was active; results below.
+Status: **completed on 2026-12-21** (see the end of this document); the 2026-12-20 part (in the built-in browser, a local server on 127.0.0.1, the NEWWORLD working copy in `sandbox/worlds`, no save to disk). No other engine run was active; results below.
 
 Scope:
 
@@ -77,3 +77,19 @@ Results (2026-12-20):
 - **4. Geometry: partly.** "State" before the workshop is opened returns `no_geometry_workspace` with the hint `geometry_open` (correct behaviour). "Workshop from the current world" ends with the message "Warsztat otwarty." (workshop open). **Measured 2026-12-20: 87 s** on NEWWORLD (460,413 faces, 652 materials, 154 portal sectors). Cause: `geometry_open` exports the whole world to OBJ through the engine (`export_mesh_obj`) and parses it in Python (`geometry.read_obj`); the split between the two stages was not measured. The GUI shows only "Otwieram warsztat geometrii…" with no progress. To resolve: progress reporting or a shorter path for large worlds. The `vertex` compile from the GUI was not run in this series; it is covered by `scenario_geometry` (126/127) and `scenario_compile_progress` (18/18).
 - **Shutdown:** the "Zakończ" (End) button in the GUI ended the server; the process exited, `Gothic.ini` was restored (the `.zenbridge-backup` copy removed), no engine processes remain.
 - **Effects update:** the later scripted test `scenario_pfx_preview` (run `20261220-010535`, 22/22) confirmed the visible SNOW particles (6312 pixels changed against the baseline), so the note above about no visible particles applies only to the GUI frame.
+
+## Audit completed (2026-12-21)
+
+Built-in browser, local server, NEWWORLD from the working copy and new test worlds, engine running on the test copy. Scope: the Spawn, Geometry, Effects, Assets and Changes tabs, adding an object, undo/redo, saving, exit.
+
+- **Spawn: done.** New group, functions `STARTUP_NEWWORLD` and `STARTUP_NEWWORLD_PART_XARDAS_01`, loading scripts from the game copy (8 files), collecting the group: 1096 NPCs, 133 items, 639 points (some calls are doubled because `STARTUP_NEWWORLD` itself calls `PART_XARDAS_01`). Deleting the group works.
+- **Geometry: done.** Workshop from the current world on NEWWORLD: 46 s (was 87 s); split: mesh export 21.5 s, OBJ read 24 s. The overlay shows the stage and time. Empty workshop, `.3ds` import (12 faces), negative scale refused, `vertex` compile of five solids in 134 s (66 s mesh, 67 s lighting, both stages include a game start), preview and verified save.
+- **Effects: done.** `FIRE` with field overrides: the engine preset changed during the preview and was identical to the original after stopping. The only particle reading was 0, so emission is confirmed by `scenario_pfx_preview.py`, not by this GUI session.
+- **Assets: done.** Search, metadata, model preview in the engine.
+- **Objects: done.** Add, undo, redo (0/1 object), verified save, exit.
+
+Found and fixed:
+
+1. **A world with a single BSP leaf** (one simple solid, 12 faces): compiling with lighting crashed the engine on load (c0000005, 0x0052DFF0) and failed only after 236 s. It is now refused with `geometry_too_simple` before lighting, leaving the world unchanged (test `SingleLeafWorld`). Five solids (24 nodes) compile correctly.
+2. **The first screenshot of a small world showed the game menu** although the preview state was "current": the engine had not drawn a frame after hiding the menu. A short wait after the first load was added; the frame now shows the world.
+3. Multi-line fields and scrollbars were white on the dark background: styles fixed.

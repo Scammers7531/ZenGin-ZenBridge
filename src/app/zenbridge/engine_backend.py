@@ -400,12 +400,17 @@ class EngineBackend:
                     self._remove(folder / other)
                 except PermissionError:
                     pass
+        first_frame = False
         if not self._menu_ready:
             self._call("suppress_menu", mode="on")
             self._call("screen_clear")
             self._menu_ready = True
+            first_frame = True
         self._call("cam_own")
         self._call("freeze_world", mode="on")
+        if first_frame:
+            # Mały świat wczytuje się szybciej, niż silnik rysuje klatkę po ukryciu menu; bez tej chwili pierwszy zrzut pokazywał menu gry.
+            time.sleep(1.0)
 
     def _remove_quietly(self, path):
         try:

@@ -57,7 +57,7 @@ Pozycje świadomie poza GUI (➖ w audycie Spacera II): ustawienia okien, dźwi�
 
 ## 4. Praktyczne testy w przeglądarce
 
-Status: **częściowo wykonane 2026-12-20** (w przeglądarce wbudowanej, serwer lokalny na 127.0.0.1, świat NEWWORLD z kopii roboczej `sandbox/worlds`, bez zapisu na dysk). Silnik nie biegł równolegle z innym przebiegiem; wyniki poniżej.
+Status: **wykonane 2026-12-21** (dokończenie na końcu dokumentu); część 2026-12-20 (w przeglądarce wbudowanej, serwer lokalny na 127.0.0.1, świat NEWWORLD z kopii roboczej `sandbox/worlds`, bez zapisu na dysk). Silnik nie biegł równolegle z innym przebiegiem; wyniki poniżej.
 
 Zakres testów:
 
@@ -77,3 +77,19 @@ Wyniki (2026-12-20):
 - **4. Geometria: częściowo.** „Stan” przed otwarciem warsztatu zwraca `no_geometry_workspace` z podpowiedzią `geometry_open` (zachowanie poprawne). „Warsztat z bieżącego świata” kończy się komunikatem „Warsztat otwarty.”. **Zmierzone 2026-12-20: 87 s** na NEWWORLD (460 413 ścian, 652 materiały, 154 sektory portali). Przyczyna: `geometry_open` eksportuje cały świat do OBJ przez silnik (`export_mesh_obj`) i parsuje go w Pythonie (`geometry.read_obj`); podział czasu między te dwa etapy nie został zmierzony. GUI pokazuje tylko „Otwieram warsztat geometrii…” bez postępu. Do rozstrzygnięcia: postęp albo krótsza ścieżka dla dużych światów. Kompilacja `vertex` z GUI nie była w tej serii uruchamiana; pokrywają ją `scenario_geometry` (126/127) i `scenario_compile_progress` (18/18).
 - **Zamknięcie:** przycisk „Zakończ” w GUI zakończył serwer; proces zniknął, `Gothic.ini` przywrócony (kopia `.zenbridge-backup` usunięta), brak procesów silnika.
 - **Aktualizacja efektów:** późniejszy test skryptowy `scenario_pfx_preview` (run `20261220-010535`, 22/22) potwierdził widoczne cząsteczki SNOW (6312 zmienionych pikseli względem linii bazowej), więc powyższa uwaga o braku widocznych cząsteczek dotyczy tylko kadru z GUI.
+
+## Dokończenie audytu (2026-12-21)
+
+Przeglądarka wbudowana, serwer lokalny, świat NEWWORLD z kopii roboczej i nowe światy testowe, silnik uruchomiony na kopii testowej. Zakres: zakładki Spawn, Geometria, Efekty, Zasoby, Zmiany, dodawanie obiektu, cofnij/ponów, zapis, zakończenie.
+
+- **Spawn: zrealizowane.** Nowa grupa, dodanie funkcji `STARTUP_NEWWORLD` i `STARTUP_NEWWORLD_PART_XARDAS_01`, „Wczytaj skrypty z kopii gry” (8 plików), „Zbierz spawn grupy”: 1096 NPC, 133 przedmioty, 639 punktów (część wywołań podwójna, bo `STARTUP_NEWWORLD` sama woła `PART_XARDAS_01`). Usunięcie grupy działa.
+- **Geometria: zrealizowane.** „Warsztat z bieżącego świata” na NEWWORLD: 46 s (było 87 s); podział: eksport siatki 21,5 s, odczyt OBJ 24 s. Nakładka pokazuje etap i czas. Pusty warsztat, import `.3ds` (12 ścian), odrzucenie ujemnej skali, kompilacja `vertex` pięciu brył w 134 s (66 s siatka, 67 s oświetlenie, w obu etapach start gry), podgląd i zapis z weryfikacją.
+- **Efekty: zrealizowane.** `FIRE` z nadpisaniem pól: preset w silniku zmieniony na czas podglądu, po „Zatrzymaj podgląd” identyczny jak przed. Liczba cząsteczek w jedynym odczycie była 0, więc emisję potwierdza `scenario_pfx_preview.py`, a nie ta sesja GUI.
+- **Zasoby: zrealizowane.** Wyszukiwanie, metadane, podgląd modelu w silniku.
+- **Obiekty: zrealizowane.** Dodanie, cofnięcie, ponowienie (0/1 obiekt), zapis z weryfikacją, „Zakończ”.
+
+Znalezione i naprawione:
+
+1. **Świat z jednym liściem BSP** (jedna prosta bryła, 12 ścian): kompilacja z oświetleniem wywracała silnik przy wczytaniu (c0000005, 0x0052DFF0) i kończyła się błędem dopiero po 236 s. Teraz odmowa `geometry_too_simple` przed oświetleniem, świat bez zmian (test `SingleLeafWorld`). Pięć brył (24 węzły) kompiluje się poprawnie.
+2. **Pierwszy zrzut małego świata pokazywał menu gry**, choć stan podglądu był „aktualny”: silnik nie zdążył narysować klatki po ukryciu menu. Dodana chwila oczekiwania po pierwszym wczytaniu; po poprawce kadr pokazuje świat.
+3. Pola wielowierszowe i paski przewijania były białe na ciemnym tle: poprawione style.

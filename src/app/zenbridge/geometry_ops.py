@@ -357,6 +357,12 @@ class GeometryCommands:
                 _remove(mesh_file)
                 _remove(host)
             lap("compile")
+            if engine_report.get("bsp_nodes") is not None and int(engine_report["bsp_nodes"]) <= 1:
+                # Drzewo BSP z jednym liściem: silnik kończy się naruszeniem dostępu (0x0052DFF0) przy wczytaniu takiego świata,
+                # więc oświetlenie i podgląd nie mogą się udać. Odmowa od razu zamiast kilku minut prób z restartem gry.
+                self._drop_geometry_file(compiled)
+                raise ZbError("geometry_too_simple", "geometria jest zbyt prosta: drzewo BSP ma jeden liść, a Gothic nie potrafi wczytać takiego świata; dodaj więcej ścian "
+                              "(np. podłogę i budynek); świat nie został zmieniony", {"polygons": engine_report.get("polygons"), "bsp_nodes": engine_report.get("bsp_nodes")})
 
             result_file = compiled
             if lighting != "none":
