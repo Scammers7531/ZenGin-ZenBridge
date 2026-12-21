@@ -39,7 +39,8 @@ DIFF_INSIDE_TOLERANCE = 4.0   # średnia różnica składowych (0..255) wnętrza
 DIFF_OUTSIDE_TOLERANCE = 3.0  # średnia różnica składowych pokoju 2 względem stanu wyjściowego
 
 
-def build_house(run, zb):
+def build_house(run, zb, material_properties=None):
+    """material_properties: {material: {pole: wartosc}} nadawane przed kompilacja (np. disable_lightmap: wielokaty oswietlane wierzcholkami)."""
     zb.call("open_world", path=str(sg.WORLD), discard=True)
     roots = [o["id"] for o in zb.call("list_children")["objects"]]
     zb.call("bulk_remove", targets={"ids": roots}, recursive=True)
@@ -56,6 +57,8 @@ def build_house(run, zb):
     light("ZB_LIGHT_OUT", [-600, 1200, -200], [240, 240, 240, 255], 6000)
     zb.call("geometry_open", empty=True)
     zb.call("geometry_add_faces", faces=sg.house_faces())
+    for material, properties in (material_properties or {}).items():
+        zb.call("geometry_set_material", material=material, from_material=material, properties=properties)
     door = [[400, 10, 1015], [600, 10, 1015], [600, 300, 1015], [400, 300, 1015]]
     inner = [[1000, 10, 1300], [1000, 10, 1500], [1000, 300, 1500], [1000, 300, 1300]]
     zb.call("geometry_add_portal", vertices=door, facing=[0, 0, 1], front="ROOM1", back="")

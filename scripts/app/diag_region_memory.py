@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scenario_agent as sa  # noqa: E402
 import scenario_geometry as sg  # noqa: E402
 import scenario_region_light as rl  # noqa: E402
+import region_compare as rc  # noqa: E402
 
 ROOT = sa.ROOT
 GAME_DLL = rl.GAME_DLL
@@ -96,10 +97,27 @@ def main():
             print("control_full_private_mb:", control, flush=True)
             run.check("control_full_done", len(control) == ITERATIONS, str(len(control)))
             raise SystemExit(0)  # sprzatanie w finally ponizej
-        region_cmd = "compile_light_region " + " ".join(str(v) for v in rl.REGION["min"] + rl.REGION["max"]) + " " + rl.QUALITY
+        # ZB_MEM_ALT=1: kolejne przeliczenia na przemian z trzema roznymi pudlami (granice przez wspolne cechy i mapy), w tym samym
+        # swiecie bez ponownego wczytania: sprawdza to wielokrotne przestawianie granicy, a nie tylko powtarzanie jednego regionu.
+        boxes = [rl.REGION]
+        if os.environ.get("ZB_MEM_ALT") == "1":
+            boxes += [{"min": [1000, 0, 1000], "max": [1030, 430, 1800]}, {"min": [0, 0, 1000], "max": [500, 430, 1800]}]
+        commands = ["compile_light_region " + " ".join(str(v) for v in b["min"] + b["max"]) + " " + rl.QUALITY for b in boxes]
+
+        def dump_of(label):
+            path = out_dir / f"dump_{label}.jsonl"
+            raw_call(f"light_dump {path}")
+            with open(path, encoding="utf-8") as handle:
+                return rc.parse_dump(handle)
+
+        baseline_dump = dump_of("baseline")
+        run.check("baseline_dump_complete", not rc.completeness_issues(baseline_dump, "baseline"),
+                  json.dumps(rc.completeness_issues(baseline_dump, "baseline")[:3]))
+        keys = set(baseline_dump["rows"])
         for i in range(1, ITERATIONS + 1):
             started = time.time()
-            eng = raw_call(region_cmd)
+            which = (i - 1) % len(commands)
+            eng = raw_call(commands[which])
             mem = raw_call("memstat")
             steps.append({"iteration": i, "stage": "after_region", "pid": mem.get("pid"),
                           "private_mb": mem.get("private_mb"), "world": mem.get("world"),
@@ -108,7 +126,7 @@ def main():
                           "remaining_changed_corners": eng.get("remaining_changed_corners"),
                           "remaining_changed_lightmaps": eng.get("remaining_changed_lightmaps"),
                           "unrestorable_refs": eng.get("unrestorable_refs"),
-                          "lightmaps": eng.get("inside_maps_after"), "audit": audit_of(mem)})
+                          "box": which, "lightmaps": eng.get("inside_maps_after"), "audit": audit_of(mem)})
             audit = audit_of(mem)
             run.check(f"iteration_{i}_no_leak_no_dangling", audit["unreferenced"] == 0 and audit["dangling"] == 0
                       and audit["live"] == audit["referenced"] and audit["refcount_low"] <= baseline_audit["refcount_low"],
@@ -118,20 +136,43 @@ def main():
                       and eng.get("remaining_changed_lightmaps") == 0 and eng.get("unrestorable_refs") == 0,
                       json.dumps({k: eng.get(k) for k in ("compiled", "remaining_changed_corners",
                                                           "remaining_changed_lightmaps", "unrestorable_refs")}))
+            # Calosc wnetrza gry po zapisie swiata: zapis rozdziela i laczy cechy oraz zwalnia ich bloki, wiec tu wychodzi
+            # uszkodzenie pamieci cech (np. dwa wielokaty na jednym bloku). Geometria, normalne i UV nie zmieniaja sie nigdy.
+            for stage, command in (("after_region", None), ("after_save", f"save_world_compiled memchk-{os.getpid()}-{i}.ZEN")):
+                if command:
+                    saved = raw_call(command)
+                    run.check(f"iteration_{i}_save_ok", saved.get("bytes", 0) > 0, json.dumps(saved)[:160])
+                now = dump_of(f"{i}_{stage}")
+                issues = rc.structure_issues(baseline_dump, now)
+                at = rc.attribute_stats(baseline_dump, now, keys, f"iteration {i} {stage}")
+                run.check(f"iteration_{i}_{stage}_features_intact", not issues and at["corners"] == len(keys) and at["changed"] == 0,
+                          json.dumps({"structure": issues[:3], "attributes": {k: at[k] for k in ("corners", "changed", "max_normal_uv")}}))
         run.measurements["steps"] = steps
         pids = {s["pid"] for s in steps}
         run.check("single_game_process", len(pids) == 1 and None not in pids, json.dumps(sorted(p for p in pids if p)))
         lightmaps = {s["lightmaps"] for s in steps[1:]}
-        run.check("lightmap_count_stable", len(lightmaps) == 1, json.dumps(sorted(lightmaps)))
+        # Przy przeplatanych pudlach pierwsze odwiedziny pudla widza jeszcze oryginalne mapy swiata wczytanego z ZEN (inna liczba
+        # zywych map); po pierwszym pelnym cyklu liczba dla kazdego pudla musi byc stala.
+        warm = len(boxes) if len(boxes) > 1 else 0
+        by_box = {}
+        for s in steps[1:]:
+            if s["iteration"] > warm:
+                by_box.setdefault(s["box"], set()).add(s["lightmaps"])
+        run.check("lightmap_count_stable_per_box", all(len(v) == 1 for v in by_box.values()),
+                  json.dumps({k: sorted(v) for k, v in by_box.items()}))
         # Dokladny kryterium wycieku: liczba zywych map (rejestr konstruktorow i destruktorow) po rozgrzewce jest stala,
         # a liczba kopii cech nie rosnie (zamiany sa zastepowane, nie dopisywane).
         live = [s["audit"]["live"] for s in steps[1:]]
         copies = [s["audit"]["feature_copies"] for s in steps[1:]]
         run.measurements["live_lightmaps"] = live
         run.measurements["feature_copies"] = copies
-        run.check("live_lightmap_count_constant", len(set(live)) == 1, json.dumps(sorted(set(live))))
-        run.check("feature_copies_do_not_grow", len(set(copies[1:])) <= 1 and (not copies or max(copies) <= copies[0] + 0),
-                  json.dumps(copies[:6]))
+        live_by_box = {}
+        for s in steps[1:]:
+            if s["iteration"] > warm:
+                live_by_box.setdefault(s["box"], set()).add(s["audit"]["live"])
+        run.check("live_lightmap_count_constant_per_box", all(len(v) == 1 for v in live_by_box.values()),
+                  json.dumps({k: sorted(v) for k, v in live_by_box.items()}))
+        run.check("no_foreign_features_left_in_world", all(c == 0 for c in copies), json.dumps(copies[:6]))
         mbs = [s["private_mb"] for s in steps]
         run.measurements["private_mb"] = mbs
         post = mbs[WARMUP:]  # wartosci po rozgrzewce: indeks 0 = iteracja WARMUP
@@ -154,6 +195,8 @@ def main():
             program.wait(timeout=120)
         except subprocess.TimeoutExpired:
             program.kill()
+        for leftover in GAME_DLL.parents[2].rglob(f"memchk-{os.getpid()}-*.ZEN"):
+            leftover.unlink()  # zapisy kontrolne iteracji (kopia testowa, odtwarzalne)
         rl.restore_dll(backup, old_hash)
         run.check("previous_dll_restored", sa.sha256(GAME_DLL) == old_hash)
         run.check("source_world_unchanged", sa.sha256(sg.WORLD) == world_hash)

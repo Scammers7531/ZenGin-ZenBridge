@@ -270,10 +270,10 @@ def decode_texel(raw):
     return (raw[0],) * 3 if raw else (0, 0, 0)
 
 
-def sample_colours(dump, poly, shrink=0.5):
-    """Kolory z atlasu w punktach wewnatrz wielokata (srodek i rogi sciagniete do srodka o `shrink`), przez odwzorowanie
-    mapy swiatla: u = (P - origin) . right, v = (P - origin) . up. Punkty przy samej krawedzi pomijamy: tekseli brzegowych
-    nie wyznacza oswietlenie wielokata, tylko sasiedztwo w atlasie. None przy braku danych."""
+def sample_windows(dump, poly, shrink=0.5, radius=0):
+    """Dla kazdej probki (srodek i rogi sciagniete do srodka o `shrink`): kolor teksela probki (pierwszy) oraz kolory
+    tekseli okna (2*radius+1)^2 wokol niego, przycietego do tekstury. Okno pozwala odroznic przesuniecie probki o
+    ulamek teksela (granica teksela przy innym przepakowaniu atlasu) od innego oswietlenia. None przy braku danych."""
     record = dump["polys"].get(poly)
     map_record = _map_of(dump, poly)
     if record is None or map_record is None:
@@ -288,25 +288,50 @@ def sample_colours(dump, poly, shrink=0.5):
     samples = [centre] + [tuple(centre[a] + shrink * (p[a] - centre[a]) for a in range(3)) for p in points]
     pixels = _pixels(tex)
     per_texel = tex["pitch"] // tex["w"]
-    colours = []
+    windows = []
     for point in samples:
         offset = tuple(point[a] - map_record["origin"][a] for a in range(3))
         u, v = _dot(offset, map_record["right"]), _dot(offset, map_record["up"])
         x = min(max(int(u * tex["w"]), 0), tex["w"] - 1)
         y = min(max(int(v * tex["h"]), 0), tex["h"] - 1)
-        start = y * tex["pitch"] + x * per_texel
-        colours.append(decode_texel(pixels[start:start + per_texel]))
-    return colours
+        window = []
+        for dy in range(-radius, radius + 1):
+            for dx in range(-radius, radius + 1):
+                xx, yy = x + dx, y + dy
+                if 0 <= xx < tex["w"] and 0 <= yy < tex["h"]:
+                    start = yy * tex["pitch"] + xx * per_texel
+                    colour = decode_texel(pixels[start:start + per_texel])
+                    if dx == 0 and dy == 0:
+                        window.insert(0, colour)
+                    else:
+                        window.append(colour)
+        windows.append(window)
+    return windows
 
 
-def lightmap_stats(ref, other, polys, name, tolerance=0.0):
+def sample_colours(dump, poly, shrink=0.5):
+    """Kolory z atlasu w punktach wewnatrz wielokata (srodek i rogi sciagniete do srodka o `shrink`), przez odwzorowanie
+    mapy swiatla: u = (P - origin) . right, v = (P - origin) . up. Punkty przy samej krawedzi pomijamy: tekseli brzegowych
+    nie wyznacza oswietlenie wielokata, tylko sasiedztwo w atlasie. None przy braku danych."""
+    windows = sample_windows(dump, poly, shrink, 0)
+    return None if windows is None else [w[0] for w in windows]
+
+
+def _channel_gap(u, v):
+    return max(abs(x - y) for x, y in zip(u, v))
+
+
+def lightmap_stats(ref, other, polys, name, tolerance=0.0, radius=0):
     """Porownanie tego, co mapa swiatla daje wielokatom o tej samej tozsamosci (indeks wielokata): kolory probek atlasu
     wewnatrz wielokata. Miara wielokata to srednia (po probkach) z maksymalnej roznicy kanalu 0..255; wielokat jest
     zmieniony, gdy miara > tolerance. Osobno raportowane: zmiana obecnosci mapy, skali mapowania (|right|, |up|) i bledy
-    danych (brak rekordu, nieczytelna tekstura, niepoprawne piksele), ktore nigdy nie liczą sie jako zgodnosc."""
+    danych (brak rekordu, nieczytelna tekstura, niepoprawne piksele), ktore nigdy nie liczą sie jako zgodnosc.
+    radius > 0: roznica probki to mniejsza z dwoch odleglosci probki jednego zrzutu od okna (2*radius+1)^2 wokol probki
+    drugiego (i odwrotnie), czyli tolerancja przesuniecia o ulamek teksela. Zawsze liczona tez miara scisla
+    (strict_max_polygon_difference), zeby tolerancja nie ukrywala jej wartosci."""
     summary = {"name": name, "polygons": 0, "identical": 0, "no_map_in_both": 0, "content_changed": 0,
                "presence_changed": 0, "scale_changed": 0, "data_errors": 0, "samples": 0,
-               "max_polygon_difference": 0.0, "mean_polygon_difference": 0.0}
+               "max_polygon_difference": 0.0, "mean_polygon_difference": 0.0, "strict_max_polygon_difference": 0.0}
     changed, measures = [], []
     for p in sorted(polys):
         if p not in ref["polys"] or p not in other["polys"]:
@@ -320,8 +345,8 @@ def lightmap_stats(ref, other, polys, name, tolerance=0.0):
             summary["presence_changed"] += 1
             changed.append({"poly": p, "what": "presence", "ref": int(has_a), "other": int(has_b)})
             continue
-        ca, cb = sample_colours(ref, p), sample_colours(other, p)
-        if ca is None or cb is None or len(ca) != len(cb):
+        wa, wb = sample_windows(ref, p, 0.5, radius), sample_windows(other, p, 0.5, radius)
+        if wa is None or wb is None or len(wa) != len(wb):
             summary["data_errors"] += 1
             changed.append({"poly": p, "what": "data_error"})
             continue
@@ -335,7 +360,9 @@ def lightmap_stats(ref, other, polys, name, tolerance=0.0):
                 changed.append({"poly": p, "what": "scale", "axis": key})
                 same = False
                 break
-        diffs = [max(abs(x - y) for x, y in zip(u, v)) for u, v in zip(ca, cb)]
+        strict = [_channel_gap(u[0], v[0]) for u, v in zip(wa, wb)]
+        summary["strict_max_polygon_difference"] = round(max(summary["strict_max_polygon_difference"], sum(strict) / len(strict)), 2)
+        diffs = [min(min(_channel_gap(u[0], n) for n in v), min(_channel_gap(v[0], n) for n in u)) for u, v in zip(wa, wb)]
         summary["samples"] += len(diffs)
         measure = sum(diffs) / len(diffs)
         measures.append(measure)

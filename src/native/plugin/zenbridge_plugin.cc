@@ -102,60 +102,6 @@ HOOKSPACE(Gothic_II_Addon, GetGameVersion() == Engine_G2A);
 
 namespace GOTHIC_NAMESPACE {
 
-// G-10 (2026-12-20): rozdzielanie wspolnych cech wierzcholkow na granicy regionu. Cecha (zCVertFeature) wspolna dla
-// wielokata w regionie i wielokata poza regionem nie moze miec dwoch kolorow, wiec rogi wielokatow POZA regionem dostaja
-// prywatna kopie cechy (z kolorem sprzed przeliczenia), a wnetrze zachowuje oryginal przeliczony przez silnik.
-// Kopie nie naleza do silnika (nie sa w tablicy cech siatki), wiec wlasnosc ma wtyczka. Destruktor wielokata silnika
-// zwalnia blok cech przez feature[0] (zCPolygon::~zCPolygon, 0x005B6FE0), dlatego przed KAZDA operacja niszczaca siatke
-// statyczna (open/LoadGame, DisposeWorld, DisposeStaticWorld) przywracamy oryginalne wskazniki i dopiero wtedy zwalniamy
-// kopie: silnik widzi dokladnie ten uklad, ktory sam stworzyl.
-struct RegionFeatureSwap {
-  zCPolygon* poly;
-  int corner;
-  zCVertFeature* original;
-  zCVertFeature* copy;
-};
-static std::map<std::pair<zCPolygon*, int>, RegionFeatureSwap> g_regionSwaps;
-static std::set<zCVertFeature*> g_regionCopies;
-static zCWorld* g_regionSwapWorld = nullptr;
-static std::size_t g_regionSwapsRestored = 0, g_regionCopiesFreed = 0, g_regionSwapsDropped = 0;
-
-// Zwalnia kopie, do ktorych nie prowadzi juz zaden zapis zamiany (po ponownym przeliczeniu inna granica).
-static void ReleaseUnreferencedRegionCopies() {
-  std::set<zCVertFeature*> used;
-  for (const auto& kv : g_regionSwaps) used.insert(kv.second.copy);
-  for (auto it = g_regionCopies.begin(); it != g_regionCopies.end();) {
-    if (!used.count(*it)) { delete *it; ++g_regionCopiesFreed; it = g_regionCopies.erase(it); }
-    else ++it;
-  }
-}
-
-// Przywraca oryginalne cechy i zwalnia kopie. world: biezacy swiat gry; zamiany zapisane dla innego swiata sa porzucane
-// (wielokaty nie istnieja), a ich kopie nie sa zwalniane, bo nie wiadomo, czy silnik ich nie zwolnil (raportowane).
-static void RestoreRegionFeatures(zCWorld* world) {
-  if (g_regionSwaps.empty() && g_regionCopies.empty()) return;
-  std::set<zCPolygon*> live;
-  if (world && world == g_regionSwapWorld && world->bspTree.treePolyList) {
-    for (int i = 0; i < world->bspTree.numPolys; ++i) if (world->bspTree.treePolyList[i]) live.insert(world->bspTree.treePolyList[i]);
-  }
-  const bool sameWorld = !live.empty();
-  for (auto& kv : g_regionSwaps) {
-    RegionFeatureSwap& swap = kv.second;
-    if (sameWorld && live.count(swap.poly) && swap.poly->feature && swap.poly->feature[swap.corner] == swap.copy) {
-      swap.poly->feature[swap.corner] = swap.original;
-      ++g_regionSwapsRestored;
-    } else {
-      ++g_regionSwapsDropped;
-    }
-  }
-  if (sameWorld) {
-    for (zCVertFeature* f : g_regionCopies) { delete f; ++g_regionCopiesFreed; }
-  }
-  g_regionSwaps.clear();
-  g_regionCopies.clear();
-  g_regionSwapWorld = nullptr;
-}
-
 // G-10 (2026-12-20): dokladny rejestr zywych obiektow zCLightMap (haki na konstruktor i destruktor, ustawiane nizej).
 // Pomiar pamieci procesu nie wykrywa wycieku kilku map na przeliczenie, a zCObject::GetMemStats zwraca 0 dla map.
 static std::set<zCLightMap*> g_liveLightmaps;
@@ -948,7 +894,6 @@ void ProcessCommandOnEngineThread() {
       AppendLog("zenbridge-native: open ChangeDir(DIR_WORLD) returned");
       zSTRING worldFile(name.c_str());
       AppendLog("zenbridge-native: open LoadGame enter");
-      RestoreRegionFeatures(ogame->GetWorld());  // G-10: przed zniszczeniem starego swiata
       ogame->LoadGame(-2, worldFile);
       AppendLog("zenbridge-native: open LoadGame exit");
       g_inCommand = false;
@@ -1184,7 +1129,6 @@ void ProcessCommandOnEngineThread() {
       }
       int materialsKept = 0;
       AppendLog("zenbridge-native: mesh_compile dispose world");
-      RestoreRegionFeatures(world);  // G-10
       world->DisposeWorld();
       AppendLog("zenbridge-native: mesh_compile load mesh enter");
       zoptions->ChangeDir(DIR_MESHES);
@@ -1262,7 +1206,6 @@ void ProcessCommandOnEngineThread() {
       } else {
         const DWORD t1 = GetTickCount();
         AppendLog("zenbridge-native: mesh_compile bsp enter");
-        RestoreRegionFeatures(world);  // G-10
         world->DisposeStaticWorld();
         world->CompileWorld(mode == "outdoor" ? zBSP_MODE_OUTDOOR : zBSP_MODE_INDOOR, 1.0f, FALSE, 0, nullptr);
         AppendLog("zenbridge-native: mesh_compile bsp exit");
@@ -1369,7 +1312,6 @@ void ProcessCommandOnEngineThread() {
         AppendLog(row.c_str());
       }
       AppendLog("zenbridge-native: compile_world dispose");
-      RestoreRegionFeatures(world);  // G-10
       world->DisposeStaticWorld();
       AppendLog("zenbridge-native: compile_world compile enter");
       world->CompileWorld(outdoor ? zBSP_MODE_OUTDOOR : zBSP_MODE_INDOOR, 1.0f, FALSE, 0, nullptr);
@@ -1469,6 +1411,9 @@ void ProcessCommandOnEngineThread() {
         if (lb[a + 3] < b[a + 3]) lb[a + 3] = b[a + 3];
       }
       const bool vertexOnly = cmd.find("vertex") != std::string::npos;
+      // Kontrola negatywna diagnostyki G-10: "norestore" pomija przywracanie kolorow, map i rozdzielanie cech, zeby wykazac,
+      // ze diagnostyka wykrywa zmiany silnika poza pudlem. Zostawia swiat w stanie uszkodzonym: tylko do odczytu light_dump.
+      const bool noRestore = cmd.find("norestore") != std::string::npos;
       if (!vertexOnly) regionWorld->worldRenderMode = zWLD_RENDER_MODE_LIGHTMAPS;
       const bool qualHi = cmd.find(" hi") != std::string::npos;
       const bool qualMid = !qualHi && cmd.find(" mid") != std::string::npos;
@@ -1486,7 +1431,7 @@ void ProcessCommandOnEngineThread() {
       // Dlatego zapamiętujemy kolor wierzchołków (lightStat) wielokątów poza WSKAZANYM pudłem i przywracamy go po
       // przeliczeniu. Cecha wspólna z wielokątem w pudle zostaje przeliczona. Mapy świateł poza pudłem silnik
       // przelicza sam (pudło ogranicza je tylko do świateł o zasięgu w pudle); ich przywracanie wymaga kopii danych tekstur.
-      struct KeptCorner { zCPolygon* poly; int corner; zCOLOR color; bool shared_with_inside; };
+      struct KeptCorner { zCPolygon* poly; int corner; zCOLOR color; bool follow = false; };
       // G-10 (2026-12-18): silnik przelicza światło przez całą geometrię i podmienia obiekty map wielokątów poza pudłem.
       // Przed przeliczeniem zapisujemy piksele i wektory UV map poza pudłem (bez zmiany liczników referencji, bo
       // referencja zmienia zachowanie silnika w pudle). Po przeliczeniu zapisujemy je z powrotem do obiektu, który wielokąt
@@ -1516,7 +1461,6 @@ void ProcessCommandOnEngineThread() {
       std::vector<MapData> data;
       std::map<zCLightMap*, std::size_t> data_index;
       std::size_t candidate_count = 0;
-      std::size_t private_split_features = 0, private_split_corners = 0;
       std::size_t shared_before = 0;
       zCBspTree& tree = regionWorld->bspTree;
       const int total_polys = tree.treePolyList ? tree.numPolys : 0;
@@ -1524,7 +1468,6 @@ void ProcessCommandOnEngineThread() {
       if (tree.treePolyList && total_polys > 0) saved_order.assign(tree.treePolyList, tree.treePolyList + total_polys);
       std::vector<zCPolygon*> inside_list, outside_list;
       {
-        std::set<zCVertFeature*> inside_feats;
         std::set<zCLightMap*> inside_maps;
         std::vector<KeptCorner> outside;
         for (zCPolygon* poly : saved_order) {
@@ -1542,7 +1485,6 @@ void ProcessCommandOnEngineThread() {
           if (in_box) {
             inside_list.push_back(poly);
             if (poly->lightmap) inside_maps.insert(poly->lightmap);
-            for (int c = 0; c < poly->polyNumVert; ++c) if (poly->feature[c]) inside_feats.insert(poly->feature[c]);
           } else {
             outside_list.push_back(poly);
             for (int c = 0; c < poly->polyNumVert; ++c) {
@@ -1567,13 +1509,9 @@ void ProcessCommandOnEngineThread() {
           data_index[r.original] = data.size();
           data.push_back(std::move(d));
         }
-        // G-10: cecha wspolna z wielokatem w regionie jest oznaczona; kopie powstaja DOPIERO po przeliczeniu (silnik liczy
-        // wtedy cechy wspolne dokladnie jak przy pelnym przeliczeniu, wiec wnetrze regionu jest identyczne z pelnym).
-        for (auto& k : outside) {
-          zCVertFeature* shared = k.poly->feature[k.corner];
-          k.shared_with_inside = shared && inside_feats.count(shared) != 0;
-          kept.push_back(k);
-        }
+        // Rogi poza pudlem: stary kolor zapamietany przed przeliczeniem; rozdzielanie wspolnych cech dzieje sie PO nim
+        // (silnik liczy wtedy cechy wspolne dokladnie jak przy pelnym przeliczeniu, wiec wnetrze regionu jest rowne pelnemu).
+        for (auto& k : outside) kept.push_back(k);
       }
       // G-10 eksperyment (2026-12-20): silnik przelicza caly swiat jak przy pelnym przeliczeniu (bez przestawiania listy
       // wielokatow); poza pudlem stan przywracany po przeliczeniu (kolory i mapy), wiec wynik poza pudlem nie zmienia sie.
@@ -1587,35 +1525,39 @@ void ProcessCommandOnEngineThread() {
       int lm_objects_before = 0, lm_bytes_before = 0;
       zCObject::GetMemStats(lm_objects_before, lm_bytes_before, zCLightMap::classDef);
       regionWorld->GenerateStaticWorldLighting(regionMode, &lightBox);
-      // G-10: rogi poza regionem ze wspolna cecha dostaja prywatna kopie z kolorem sprzed przeliczenia; cecha oryginalna
-      // zostaje przy wnetrzu z wartoscia silnika. Rogi bez wspolnej cechy odzyskuja kolor w petli "restored" nizej.
-      {
-        std::map<zCVertFeature*, zCVertFeature*> private_feats;
-        g_regionSwapWorld = regionWorld;
-        for (auto& k : kept) {
-          if (!k.shared_with_inside || !k.poly->feature) continue;
-          zCVertFeature* shared = k.poly->feature[k.corner];
-          if (!shared) continue;
-          auto it = private_feats.find(shared);
-          if (it == private_feats.end()) {
-            zCVertFeature* copy = new zCVertFeature();
-            *copy = *shared;
-            copy->lightStat = k.color;
-            g_regionCopies.insert(copy);
-            it = private_feats.emplace(shared, copy).first;
-          }
-          const auto key = std::make_pair(k.poly, k.corner);
-          auto sw = g_regionSwaps.find(key);
-          if (sw == g_regionSwaps.end()) g_regionSwaps[key] = RegionFeatureSwap{k.poly, k.corner, shared, it->second};
-          else sw->second.copy = it->second;
-          k.poly->feature[k.corner] = it->second;
-          ++private_split_corners;
+      // G-10 (2026-12-21): rogi na granicy regionu. Silnik laczy cechy tego samego wierzcholka, gdy normalne maja iloczyn
+      // skalarny > 0,7 a UV roznia sie najwyzej o 0,03 (S_FeaturesAreEqual, 0x00571B20; kolor nie jest porownywany), i to przy
+      // KAZDYM zapisie swiata (ShareFeatures). Cecha ma jeden kolor, wiec rog poza pudlem, rownowazny rogowi w pudle, nie moze
+      // zachowac starego koloru niezaleznie od wnetrza: zapis i tak scalilby oba rogi, a zwyciezca bylby przypadkowy (wnetrze
+      // dostawalo wtedy stary kolor). Taki rog dostaje wiec kolor wnetrza (wartosc silnika) i nie jest przywracany; wszystkie
+      // pozostale rogi poza pudlem wracaja do starego koloru. Wczesniejsze proby (kopie cech z `new`, UnshareFeatures z
+      // ShareFeatures, prywatne bloki) albo psuly pamiec silnika przy zapisie, albo byly cofane przez to scalanie.
+      std::size_t boundary_followed = 0;
+      if (!noRestore) {
+        typedef int(__cdecl * FeaturesEqualFn)(const zCVertFeature&, const zCVertFeature&);
+        const FeaturesEqualFn featuresEqual = reinterpret_cast<FeaturesEqualFn>(0x00571B20);
+        std::map<zCVertex*, std::vector<zCVertFeature*>> inside_at_vertex;
+        for (zCPolygon* poly : inside_list) {
+          if (!poly || !poly->feature || !poly->vertex) continue;
+          for (int c = 0; c < poly->polyNumVert; ++c) if (poly->feature[c] && poly->vertex[c]) inside_at_vertex[poly->vertex[c]].push_back(poly->feature[c]);
         }
-        private_split_features = private_feats.size();
-        ReleaseUnreferencedRegionCopies();
+        for (auto& k : kept) {
+          zCVertFeature* f = k.poly->feature ? k.poly->feature[k.corner] : nullptr;
+          zCVertex* v = k.poly->vertex ? k.poly->vertex[k.corner] : nullptr;
+          if (!f || !v) continue;
+          auto it = inside_at_vertex.find(v);
+          if (it == inside_at_vertex.end()) continue;
+          for (zCVertFeature* g : it->second) {
+            if (g == f || featuresEqual(*f, *g)) {
+              f->lightStat = g->lightStat;
+              k.follow = true;
+              ++boundary_followed;
+              break;
+            }
+          }
+        }
         char split[200];
-        std::snprintf(split, sizeof(split), "zenbridge-native: vertex_split features=%zu corners=%zu swaps_total=%zu copies_total=%zu",
-                      private_split_features, private_split_corners, g_regionSwaps.size(), g_regionCopies.size());
+        std::snprintf(split, sizeof(split), "zenbridge-native: boundary_followed corners=%zu", boundary_followed);
         AppendLog(split);
       }
       // G-10 (2026-12-20): mapy utworzone przez silnik w tej operacji (bez oryginalnych map z diag_maps).
@@ -1691,6 +1633,7 @@ void ProcessCommandOnEngineThread() {
         AppendLog(diag);
       }
       for (const auto& r : refs) {
+        if (noRestore) break;
         zCLightMap* target = r.poly->lightmap;
         if (target == r.original) continue;
         if (target) ++pointer_changes;
@@ -1751,6 +1694,8 @@ void ProcessCommandOnEngineThread() {
       }
       std::size_t restored = 0;
       for (const auto& k : kept) {
+        if (noRestore) break;
+        if (k.follow) continue;
         if (k.poly->feature && k.poly->feature[k.corner]) {
           k.poly->feature[k.corner]->lightStat = k.color;
           ++restored;
@@ -1758,12 +1703,13 @@ void ProcessCommandOnEngineThread() {
       }
       std::size_t remaining_corners = 0;
       for (const auto& k : kept) {
+        if (k.follow) continue;
         if (k.poly->feature && k.poly->feature[k.corner] && k.poly->feature[k.corner]->lightStat.dword != k.color.dword) ++remaining_corners;
       }
-      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"compile_light_region\",\"compiled\":%d,\"vertex_only\":%s,\"kept_corners\":%zu,\"restored_corners\":%zu,\"remaining_changed_corners\":%zu,\"outside_candidates\":%zu,\"changed_outside_corners\":%zu,\"outside_map_refs\":%zu,\"outside_lightmaps\":%zu,\"changed_outside_lightmaps\":%zu,\"restored_lightmaps\":%zu,\"remaining_changed_lightmaps\":%zu,\"lightmap_pointer_changes\":%zu,\"skipped_shared_refs\":%zu,\"unrestorable_refs\":%zu,\"shared_outside_inside_before\":%zu,\"inside_maps_after\":%zu,\"reason_unreadable\":%zu,\"reason_no_texture\":%zu,\"reason_target_unreadable\":%zu,\"reason_size_mismatch\":%zu,\"sample_target_bytes\":%zu,\"sample_original_bytes\":%zu}",
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"compile_light_region\",\"compiled\":%d,\"vertex_only\":%s,\"kept_corners\":%zu,\"restored_corners\":%zu,\"remaining_changed_corners\":%zu,\"outside_candidates\":%zu,\"changed_outside_corners\":%zu,\"outside_map_refs\":%zu,\"outside_lightmaps\":%zu,\"changed_outside_lightmaps\":%zu,\"restored_lightmaps\":%zu,\"remaining_changed_lightmaps\":%zu,\"lightmap_pointer_changes\":%zu,\"skipped_shared_refs\":%zu,\"unrestorable_refs\":%zu,\"shared_outside_inside_before\":%zu,\"inside_maps_after\":%zu,\"reason_unreadable\":%zu,\"reason_no_texture\":%zu,\"reason_target_unreadable\":%zu,\"reason_size_mismatch\":%zu,\"sample_target_bytes\":%zu,\"sample_original_bytes\":%zu,\"boundary_followed_corners\":%zu}",
                     regionWorld->compiled, vertexOnly ? "true" : "false", kept.size(), restored, remaining_corners, candidate_count, changed_corners,
                     refs.size(), data.size(), changed_refs, restored_refs, remaining_refs, pointer_changes, skipped_shared, unrestorable, shared_before, inside_maps_after.size(),
-                    reason_unreadable, reason_no_texture, reason_target_unreadable, reason_size_mismatch, sample_sizes >> 20, sample_sizes & 0xFFFFF);
+                    reason_unreadable, reason_no_texture, reason_target_unreadable, reason_size_mismatch, sample_sizes >> 20, sample_sizes & 0xFFFFF, boundary_followed);
     }
   } else if (cmd.rfind("export_bsp_3ds ", 0) == 0) {
     // export_bsp_3ds <name.3DS> : zCWorld::SaveBspTreeMesh3DS writes the static world mesh of the BSP tree as a 3DS file
@@ -3466,7 +3412,10 @@ void ProcessCommandOnEngineThread() {
     // indeks wielokąta i rogu, pozycję wierzchołka oraz kolor rogu (feature->lightStat). Plik, a nie odpowiedź,
     // bo odpowiedź ma 4096 znaków.
     zCWorld* dumpWorld = ogame ? ogame->GetWorld() : nullptr;
-    const std::string dumpPath = cmd.substr(11);
+    // Opcja " --no-maps" na koncu: bez rekordow map i tekstur (duze swiaty: sam kolor cech wierzcholkow, bez atlasow).
+    std::string dumpPath = cmd.substr(11);
+    bool dumpNoMaps = false;
+    if (dumpPath.size() > 10 && dumpPath.compare(dumpPath.size() - 10, 10, " --no-maps") == 0) { dumpNoMaps = true; dumpPath.resize(dumpPath.size() - 10); }
     if (!dumpWorld || !dumpWorld->compiled || !dumpWorld->bspTree.treePolyList || dumpPath.empty()) {
       std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"light_dump\",\"error\":\"world_not_compiled_or_no_path\"}");
     } else {
@@ -3485,7 +3434,7 @@ void ProcessCommandOnEngineThread() {
         for (int p = 0; p < dumpPolys; ++p) {
           zCPolygon* poly = dumpWorld->bspTree.treePolyList[p];
           if (!poly || !poly->vertex || !poly->feature) continue;
-          zCLightMap* lm = poly->lightmap;
+          zCLightMap* lm = dumpNoMaps ? nullptr : poly->lightmap;
           int lmId = -1;
           if (lm) {
             auto mit = mapIds.find(lm);
@@ -3536,14 +3485,15 @@ void ProcessCommandOnEngineThread() {
               if (it == featureIds.end()) it = featureIds.emplace(feat, static_cast<int>(featureIds.size())).first;
               fid = it->second;
             }
-            std::fprintf(dumpFile, "{\"poly\":%d,\"corner\":%d,\"x\":%.3f,\"y\":%.3f,\"z\":%.3f,\"r\":%d,\"g\":%d,\"b\":%d,\"nv\":%d,\"fid\":%d,\"nx\":%.4f,\"ny\":%.4f,\"nz\":%.4f,\"u\":%.4f,\"v\":%.4f,\"dyn\":%u}\n",
+            std::fprintf(dumpFile, "{\"poly\":%d,\"corner\":%d,\"x\":%.3f,\"y\":%.3f,\"z\":%.3f,\"r\":%d,\"g\":%d,\"b\":%d,\"nv\":%d,\"fid\":%d,\"nx\":%.4f,\"ny\":%.4f,\"nz\":%.4f,\"u\":%.4f,\"v\":%.4f,\"dyn\":%u,\"fp\":\"%08x\",\"pfp\":\"%08x\"}\n",
                          p, c, v.n[0], v.n[1], v.n[2],
                          feat ? static_cast<int>(feat->lightStat.r) : -1,
                          feat ? static_cast<int>(feat->lightStat.g) : -1,
                          feat ? static_cast<int>(feat->lightStat.b) : -1,
                          static_cast<int>(poly->polyNumVert), fid,
                          feat ? feat->vertNormal.n[0] : 0.0f, feat ? feat->vertNormal.n[1] : 0.0f, feat ? feat->vertNormal.n[2] : 0.0f,
-                         feat ? feat->texu : 0.0f, feat ? feat->texv : 0.0f, feat ? static_cast<unsigned>(feat->lightDyn.dword) : 0u);
+                         feat ? feat->texu : 0.0f, feat ? feat->texv : 0.0f, feat ? static_cast<unsigned>(feat->lightDyn.dword) : 0u,
+                         static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(feat)), static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(poly->feature)));
             ++dumpCorners;
           }
         }
@@ -3563,11 +3513,11 @@ void ProcessCommandOnEngineThread() {
     zCWorld* memWorldPtr = ogame ? ogame->GetWorld() : nullptr;
     const LightmapAudit audit = AuditLightmaps(memWorldPtr);
     std::snprintf(resp, sizeof(resp),
-                  "{\"ok\":%s,\"command\":\"memstat\",\"pid\":%lu,\"private_mb\":%.1f,\"working_set_mb\":%.1f,\"world\":\"%s\",\"lightmaps_live\":%zu,\"lightmaps_referenced\":%zu,\"lightmaps_unreferenced\":%zu,\"lightmaps_refcount_wrong\":%zu,\"lightmaps_refcount_low\":%zu,\"lightmap_polys\":%zu,\"lightmaps_shared\":%zu,\"lightmaps_dangling\":%zu,\"lightmap_ctors\":%zu,\"lightmap_dtors\":%zu,\"feature_copies\":%zu}",
+                  "{\"ok\":%s,\"command\":\"memstat\",\"pid\":%lu,\"private_mb\":%.1f,\"working_set_mb\":%.1f,\"world\":\"%s\",\"lightmaps_live\":%zu,\"lightmaps_referenced\":%zu,\"lightmaps_unreferenced\":%zu,\"lightmaps_refcount_wrong\":%zu,\"lightmaps_refcount_low\":%zu,\"lightmap_polys\":%zu,\"lightmaps_shared\":%zu,\"lightmaps_dangling\":%zu,\"lightmap_ctors\":%zu,\"lightmap_dtors\":%zu,\"feature_copies\":0}",
                   memOk ? "true" : "false", static_cast<unsigned long>(GetCurrentProcessId()),
                   memOk ? pmc.PrivateUsage / 1048576.0 : -1.0, memOk ? pmc.WorkingSetSize / 1048576.0 : -1.0, memWorld.c_str(),
                   audit.live, audit.referenced, audit.unreferenced, audit.refcount_wrong, audit.refcount_low, audit.polys_with_map,
-                  audit.shared_maps, audit.dangling, g_lightmapCtors, g_lightmapDtors, g_regionCopies.size());
+                  audit.shared_maps, audit.dangling, g_lightmapCtors, g_lightmapDtors);
   } else if (cmd == "sky_refresh") {
     // Diagnostyka G-18 (2026-12-20): przelicza zależności nieba (UpdateWorldDependencies) po zmianie pory dnia.
     oCWorld* skyWorld = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;

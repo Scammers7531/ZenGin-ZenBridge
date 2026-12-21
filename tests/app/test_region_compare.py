@@ -519,3 +519,44 @@ class Evaluation(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TexelBoundaryTolerance(unittest.TestCase):
+    """Przepakowanie atlasu moze przesunac probke o ulamek teksela: to nie jest inne oswietlenie, ale gruntownie inna
+    zawartosc nadal musi byc wykryta (G-10, siatka plytek: probka w ostrym gradiencie lezala na granicy teksela)."""
+
+    def shifted(self, texels=1):
+        # origin przesuniety o `texels` tekseli w v: probka wielokata 1 trafia w sasiedni wiersz tej samej zawartosci
+        maps = base_maps()
+        maps[1] = map_spec(1, origin=(0.0, 0.0, 880.0 + 100.0 * texels), right=(0.004, 0.0, 0.0), up=(0.0, 0.0, 0.0025))
+        return parsed(maps=maps)
+
+    def test_strict_metric_sees_a_one_texel_shift(self):
+        stats = rc.lightmap_stats(parsed(), self.shifted(), {1}, "strict", radius=0)
+        self.assertEqual(stats["content_changed"], 1)
+
+    def test_window_metric_accepts_a_one_texel_shift_and_reports_the_strict_value(self):
+        stats = rc.lightmap_stats(parsed(), self.shifted(), {1}, "window", radius=1)
+        self.assertEqual(stats["differences"], 0)
+        self.assertGreater(stats["strict_max_polygon_difference"], 0)  # tolerancja nie ukrywa miary scislej
+
+    def test_window_metric_does_not_accept_a_three_texel_shift(self):
+        stats = rc.lightmap_stats(parsed(), self.shifted(3), {1}, "far", radius=1)
+        self.assertEqual(stats["content_changed"], 1)
+
+    def test_window_metric_still_detects_different_content(self):
+        white = {row: bytes([255] * ROW) for row in range(4)}
+        other = parsed(texs=[tex_spec(px=with_row(white))])
+        stats = rc.lightmap_stats(parsed(), other, {0, 1}, "different", radius=1)
+        self.assertEqual(stats["content_changed"], 2)
+
+    def test_window_metric_still_detects_swapped_content(self):
+        rows = {1: atlas()[3 * ROW:4 * ROW], 3: atlas()[ROW:2 * ROW]}
+        stats = rc.lightmap_stats(parsed(), parsed(texs=[tex_spec(px=with_row(rows))]), {0, 1}, "swap", radius=0)
+        self.assertEqual(stats["content_changed"], 2)
+
+    def test_window_never_hides_missing_data(self):
+        stats = rc.lightmap_stats(parsed(), parsed(maps={0: base_maps()[0]}), {0, 1}, "presence", radius=1)
+        self.assertEqual(stats["presence_changed"], 1)
+        stats = rc.lightmap_stats(parsed(), parsed(texs=[tex_spec(readable=0)]), {0, 1}, "unreadable", radius=1)
+        self.assertEqual(stats["data_errors"], 2)

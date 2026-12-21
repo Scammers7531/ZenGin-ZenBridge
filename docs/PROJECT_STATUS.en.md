@@ -8,8 +8,8 @@ Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running e
 
 ## State as of 2026-12-20 (G-10 closed)
 
-- **G-10 confirmed in the game:** regional light compilation: 0.0 outside the region, the inside matches the full compile within noise, no map leak over 30 repetitions, save and reopen unchanged (136/136 in `mid` mode, 123/123 in `vertex`, memory 72/72, scenario 10/10). Details and limits (the region is not faster than a full compile): [CHANGELOG.en.md](../CHANGELOG.en.md), [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md).
-- **Static check:** `tests/app` 277/277.
+- **G-10 confirmed in the game:** regional light compilation: 0.0 outside the region, the inside matches the full compile within noise, no map leak over 30 repetitions, save and reopen unchanged (after the 2026-12-21 fix of feature memory corruption on save: house `mid` 131/131, `vertex` 118/118, tile grid 180/180, memory with interleaved regions and saves 163/163, scenario 10/10, real world OLDWORLD in `vertex` mode 58/59 with the only failure in the `Gothic.ini` checksum). Details and limits (the region is not faster than a full compile): [CHANGELOG.en.md](../CHANGELOG.en.md), [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md).
+- **Static check:** `tests/app` 283/283.
 
 ## State as of 2026-12-20 (1.0 session: tests, disk space)
 

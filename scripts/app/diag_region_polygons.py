@@ -45,6 +45,39 @@ REGIONS = {
     "corner": {"min": [1900, 0, 1700], "max": [2100, 60, 1900]},  # maly narozny fragment pokoju 2
     "empty": {"min": [5000, 5000, 5000], "max": [5100, 5100, 5100]},  # nie przecina zadnego wielokata
 }
+# Uklad "grid": ten sam dom, ale podloga, sufit i sciana pokoju 1 podzielone na siatke plytek (wspolne wierzcholki wielu wielokatow
+# po obu stronach granicy regionu). Plytki: x 30, 268,75, 507,5, 746,25, 985; z 1030, 1215, 1400, 1585, 1770.
+REGIONS_GRID = {
+    "gridline": {"min": [0, 0, 1000], "max": [507.5, 430, 1800]},    # granica dokladnie na linii siatki
+    "midtile": {"min": [0, 0, 1000], "max": [400, 430, 1800]},       # granica przez srodek plytki
+    "stripz": {"min": [0, 0, 1215], "max": [1014, 430, 1585]},       # pas przez cala podloge i sufit
+    "floor": {"min": [0, 0, 1000], "max": [1014, 30, 1800]},         # tylko podloga i dolne krawedzie scian
+    "tile": {"min": [268, 0, 1215], "max": [508, 30, 1400]},         # jedna plytka podlogi
+    "ceiling": {"min": [0, 400, 1000], "max": [1014, 430, 1800]},    # tylko sufit i gorne krawedzie
+    "empty": {"min": [5000, 5000, 5000], "max": [5100, 5100, 5100]},
+}
+
+
+def grid_faces():
+    """house_faces() z siatka plytek 4x4 zamiast pojedynczej podlogi i sufitu pokoju 1 oraz plytkami tylnej sciany."""
+    X, Y, Z = 0, 1, 2
+    faces = sg.house_faces_original()
+    drop = [sg.rect(sg.FLOOR1, Y, 10, 1, (30, 985), (1030, 1770)), sg.rect(sg.WOOD1, Y, 420, -1, (30, 985), (1030, 1770)),
+            sg.rect(sg.WOOD1, Z, 1770, -1, (30, 985), (10, 420))]
+    for d in drop:
+        assert d in faces, d["material"]
+        faces.remove(d)
+    xs = [30 + 955 * i / 4 for i in range(5)]
+    zs = [1030 + 740 * k / 4 for k in range(5)]
+    for i in range(4):
+        for k in range(4):
+            faces.append(sg.rect(sg.FLOOR1, Y, 10, 1, (xs[i], xs[i + 1]), (zs[k], zs[k + 1])))
+            faces.append(sg.rect(sg.WOOD1, Y, 420, -1, (xs[i], xs[i + 1]), (zs[k], zs[k + 1])))
+        for j in range(2):
+            faces.append(sg.rect(sg.WOOD1, Z, 1770, -1, (xs[i], xs[i + 1]), (10 + 205 * j, 10 + 205 * (j + 1))))
+    return faces
+
+
 COLOURS = [[255, 255, 255, 255], [255, 200, 60, 255], [60, 255, 120, 255], [200, 60, 255, 255], [255, 60, 60, 255]]
 LIGHTS = ("ZB_LIGHT_ROOM1", "ZB_LIGHT_ROOM2", "ZB_LIGHT_OUT")
 
@@ -70,11 +103,18 @@ def brief(stats):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--regions", default="room1,slab,half,corner,empty")
+    parser.add_argument("--regions", default=None)
+    parser.add_argument("--layout", default="house", choices=("house", "grid", "vertexlit"))
     parser.add_argument("--quality", default="mid")
     parser.add_argument("--no-reopen", action="store_true")
+    parser.add_argument("--negative-control", action="store_true", help="na koniec: region z wylaczonym przywracaniem (norestore) musi zostac wykryty")
     args = parser.parse_args()
-    names = [n for n in args.regions.split(",") if n]
+    global REGIONS
+    if args.layout in ("grid", "vertexlit"):
+        REGIONS = REGIONS_GRID
+        sg.house_faces_original = sg.house_faces
+        sg.house_faces = grid_faces
+    names = [n for n in (args.regions or ",".join(REGIONS)).split(",") if n]
     if os.name != "nt":
         sys.exit("diagnostyka wymaga Windows i kopii testowej Gothic II")
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -93,7 +133,10 @@ def main():
     try:
         hello = json.loads(program.stdout.readline())
         zb = sa.Client(hello["url"], hello["token"])
-        rl.build_house(run, zb)
+        # vertexlit: podloga, sufit i sciana pokoju 1 bez map swiatla (disable_lightmap), wiec oswietla je tryb wierzcholkowy
+        # i kolory cech zalezne od swiatel sa mierzalne wewnatrz i poza regionem
+        no_maps = {sg.FLOOR1: {"disable_lightmap": True}, sg.WOOD1: {"disable_lightmap": True}} if args.layout == "vertexlit" else None
+        rl.build_house(run, zb, material_properties=no_maps)
         zb.call("refresh_preview")
         light_ids = {n: zb.call("find_objects", name_contains=n)["objects"][0]["id"] for n in LIGHTS}
 
@@ -155,7 +198,7 @@ def main():
                 everything_p, everything_k = set(full_inproc["polys"]), set(full_inproc["rows"])
                 pairs = (("full vs full2", full_inproc, noise_inproc), ("full vs full3", full_inproc, noise3_inproc),
                          ("full2 vs full3", noise_inproc, noise3_inproc))
-                stats = [(rc.lightmap_stats(a, b, everything_p, f"noise: {n}"), rc.lighting_stats(a, b, everything_k, f"noise colours: {n}"))
+                stats = [(rc.lightmap_stats(a, b, everything_p, f"noise: {n}", radius=1), rc.lighting_stats(a, b, everything_k, f"noise colours: {n}"))
                          for n, a, b in pairs]
                 m = max((x[0] for x in stats), key=lambda x: x["max_polygon_difference"])
                 c = max((x[1] for x in stats), key=lambda x: x.get("max", 0))
@@ -191,7 +234,9 @@ def main():
             tol_noise = max(noise.get("tolerance", 0.0), 5.0) + 1.0
 
             def maps(a, b, polys, label, tolerance=None):
-                return rc.lightmap_stats(dumps[a], dumps[b], polys, label, tolerance=tol_noise if tolerance is None else tolerance)
+                # radius=1: tolerancja przesuniecia probki o ulamek teksela (granica teksela po przepakowaniu atlasu, G-10);
+                # miara scisla zostaje w raporcie jako strict_max_polygon_difference
+                return rc.lightmap_stats(dumps[a], dumps[b], polys, label, tolerance=tol_noise if tolerance is None else tolerance, radius=1)
 
             def attrs(a, b, keys, label):
                 return rc.attribute_stats(dumps[a], dumps[b], keys, label)
@@ -244,9 +289,25 @@ def main():
             # (changed_outside_corners) albo ze rozdzielono cechy, czyli ze ochrona poza pudlem byla naprawde sprawdzona.
             if vertex_mode:
                 step["vertex_light_sensitive"] = col_all.get("max", 0) > 0
+                # Czulosc wnetrza w trybie vertex (uklad vertexlit): rogi wewnatrz regionu, ktore pelne przeliczenie zmienia wzgledem
+                # stanu sprzed, musza byc zmienione dokladnie tak samo przez region (kolor rowny pelnemu), a rogi poza - bez zmian.
+                sens_keys = [k for k in inside_k if k in ref["rows"] and k in dumps["full_inproc"]["rows"]
+                             and ref["rows"][k]["col"] != dumps["full_inproc"]["rows"][k]["col"]]
+                hit_keys = [k for k in sens_keys if dumps["region_inproc"]["rows"][k]["col"] == dumps["full_inproc"]["rows"][k]["col"]]
+                outside_sens = [k for k in outside_k if k in ref["rows"] and k in dumps["full_inproc"]["rows"]
+                                and ref["rows"][k]["col"] != dumps["full_inproc"]["rows"][k]["col"]]
+                outside_kept = [k for k in outside_sens if dumps["region_inproc"]["rows"][k]["col"] == ref["rows"][k]["col"]]
+                step["vertex_inside_sensitive_corners"], step["vertex_inside_reproduced_by_region"] = len(sens_keys), len(hit_keys)
+                step["vertex_outside_sensitive_corners"], step["vertex_outside_kept_by_region"] = len(outside_sens), len(outside_kept)
+                if args.layout == "vertexlit":
+                    run.check(f"{tag}_vertex_inside_follows_full_compile", len(hit_keys) == len(sens_keys),
+                              json.dumps({"sensitive_inside": len(sens_keys), "reproduced": len(hit_keys)}))
+                    run.check(f"{tag}_vertex_outside_keeps_old_colours", len(outside_kept) == len(outside_sens),
+                              json.dumps({"sensitive_outside": len(outside_sens), "kept": len(outside_kept)}))
                 vertex_evidence.append({"region": name, "light_sensitive": col_all.get("max", 0) > 0,
+                                        "inside_sensitive": len(sens_keys), "outside_sensitive": len(outside_sens),
                                         "engine_changed_outside_corners": region_report.get("engine", {}).get("changed_outside_corners", 0),
-                                        "feature_copies": region_memory.get("feature_copies", 0)})
+                                        "boundary_followed_corners": region_report.get("engine", {}).get("boundary_followed_corners", 0)})
             else:
                 run.check(f"{tag}_sensitivity_full_changes_lighting", sens_all["differences"] > 0,
                           json.dumps({"maps": brief(sens_all), "colours": brief(col_all)}))
@@ -261,9 +322,7 @@ def main():
                 run.check(f"{tag}_{label}_refcounts_not_worse_than_loaded_world",
                           stat.get("lightmaps_refcount_low", 99) <= baseline_low,
                           json.dumps({"low": stat.get("lightmaps_refcount_low"), "baseline_low": baseline_low}))
-            run.check(f"{tag}_feature_copies_released_by_next_open", full_memory.get("feature_copies") == 0,
-                      json.dumps({"after_region": region_memory.get("feature_copies"), "after_full": full_memory.get("feature_copies")}))
-            step["feature_copies_after_region"] = region_memory.get("feature_copies")
+            step["boundary_followed_corners"] = region_report.get("engine", {}).get("boundary_followed_corners", 0)
             # 6. wspoldzielone cechy: uklad wspoldzielenia regionu wzgledem pelnego przeliczenia tego samego stanu; rozdzielenie
             # dozwolone tylko na granicy regionu (grupa obejmuje wielokaty po obu stronach), scalen nie ma.
             # (Silnik po przeliczeniu ma wiecej cech niz swiat wczytany z ZEN, wiec porownanie z "before" byloby nieuczciwe.)
@@ -275,9 +334,40 @@ def main():
                           structure_ok and not classified["unexpected_splits"] and not classified["merges"],
                           json.dumps({k: v[:2] for k, v in classified.items()})[:500])
             last_full_saved = full_saved
+        if args.negative_control:
+            # Kontrola negatywna: ta sama diagnostyka musi wykryc naruszenie, gdy plugin NIE chroni obszaru poza pudlem
+            # (norestore pomija przywracanie kolorow i map oraz rozdzielanie cech). Bez niej zielone wyniki moglyby znaczyc,
+            # ze diagnostyka jest slepa na dany tryb (w trybie vertex swiatla nie zmieniaja kolorow, wiec bodzcem jest sam region).
+            ctrl = names[0]
+            if args.quality == "vertex":
+                ctrl = next((e["region"] for e in vertex_evidence if e["engine_changed_outside_corners"] > 0), names[0])
+            region = REGIONS[ctrl]
+            for light_id in light_ids.values():
+                zb.call("set_property", id=light_id, field="color", value=COLOURS[(len(names) + 1) % len(COLOURS)])
+            zb.call("refresh_preview", full=True)
+            neg_before, _ = dump("neg_before")
+            box = " ".join(str(v) for v in region["min"] + region["max"])
+            neg_engine = raw_call(f"compile_light_region {box} {args.quality} norestore")
+            neg_after, _ = dump("neg_after")
+            in_p, out_p = rc.region_polygons(neg_before, region["min"], region["max"])
+            in_k, out_k = rc.region_keys(neg_before, region["min"], region["max"])
+            tol = max(noise.get("tolerance", 0.0), 5.0) + 1.0
+            col = rc.lighting_stats(neg_before, neg_after, out_k, "negative control: outside colours")
+            mp = rc.lightmap_stats(neg_before, neg_after, out_p, "negative control: outside maps", tolerance=tol, radius=1)
+            run.measurements["negative_control"] = {"region": ctrl, "colours": brief(col), "maps": brief(mp),
+                                                    "engine": {k: neg_engine.get(k) for k in ("changed_outside_corners", "restored_corners", "remaining_changed_corners")}}
+            run.check("negative_control_diagnostic_detects_unprotected_region", col.get("max", 0) > 0 or mp["differences"] > 0,
+                      json.dumps({"region": ctrl, "colours": brief(col), "maps": brief(mp)}))
+        if args.quality == "vertex":
+            # Pomiar, nie warunek: w tym swiecie (takze z disable_lightmap na podlodze/suficie/scianie) kolory wierzcholkow nie
+            # reaguja na swiatla (zmierzone 2026-12-21), wiec czulosc wnetrza w trybie vertex dowodzi diag_region_world.py na
+            # prawdziwym swiecie gry. Tu zapisujemy tylko, czy w tym ukladzie jakis rog zmienil sie po zmianie swiatla.
+            run.measurements["vertex_light_sensitive_in_this_layout"] = {
+                "inside_sensitive_corners": sum(e["inside_sensitive"] for e in vertex_evidence),
+                "outside_sensitive_corners": sum(e["outside_sensitive"] for e in vertex_evidence)}
         if args.quality == "vertex":
             run.check("vertex_protection_of_outside_was_exercised",
-                      any(e["engine_changed_outside_corners"] > 0 or e["feature_copies"] > 0 for e in vertex_evidence),
+                      any(e["engine_changed_outside_corners"] > 0 or e["boundary_followed_corners"] > 0 for e in vertex_evidence),
                       json.dumps(vertex_evidence))
         if not args.no_reopen:
             # Zapis swiata przez ZenBridge i ponowne otwarcie: oswietlenie nie moze sie zmienic.
