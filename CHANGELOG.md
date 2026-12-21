@@ -6,6 +6,9 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-21 — Licencja MIT
+- Decyzja właściciela: własny kod ZenBridge jest dostępny na MIT, również do modyfikacji, forków, zmiany przeznaczenia i zastosowań komercyjnych. Zależności i cudze zasoby zachowują własne licencje. Zaktualizowano README PL/EN oraz informacje licencyjne.
+
 ### 2026-12-16 — Public Beta
 - Stan rewizji `1f65fc1` opublikowany na `main` jako wersja rozwojowa do wypróbowania. Bez taga i bez wydania.
 - Nowe README (PL i EN) z instrukcją uruchomienia i podłączenia agenta, zrzutami ekranu, wynikami testów i ograniczeniami; macierz zgodności ze Spacerem II i lista ograniczeń przepisane do aktualnego stanu; starsze dokumenty przekazania oznaczone jako historyczne.
