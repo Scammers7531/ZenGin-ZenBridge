@@ -53,7 +53,7 @@ def main():
     shutil.copy2(NEW_DLL, GAME_DLL)
     run.check("dll_swapped_in_test_copy", sa.sha256(GAME_DLL) == sa.sha256(NEW_DLL))
     world_hash = sa.sha256(sa.WORLD)
-    ini_hash = sa.sha256(sa.INI)
+    ini_hash = sa.ini_baseline()
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
     program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=ROOT, env=env,
                                stdout=subprocess.PIPE, text=True, encoding="utf-8")

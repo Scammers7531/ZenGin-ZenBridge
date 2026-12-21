@@ -110,6 +110,7 @@
         <button data-tab="geometry">Geometria</button>
         <button data-tab="commands">Polecenia</button>
         <button data-tab="effects">Efekty</button>
+        <button data-tab="spawn">Spawn</button>
       </div>
       <div id="tab-changes" class="tabpane"><div id="journal"></div><div id="journalEmpty" class="muted">Jeszcze nic się nie zmieniło. Tu pojawi się każda zmiana świata, także wykonana przez agenta.</div></div>
       <div id="tab-assets" class="tabpane" hidden>
@@ -120,6 +121,10 @@
       <div id="tab-geometry" class="tabpane" hidden>
         <div class="row"><button id="geoOpen">Warsztat z bieżącego świata</button><button id="geoEmpty">Pusty warsztat</button><button id="geoSummary">Stan</button></div>
         <div class="row"><select id="geoLighting"><option>none</option><option>vertex</option><option selected>low</option><option>mid</option><option>hi</option></select><button id="geoCompile" class="primary">Kompiluj siatkę, BSP, portale i światło</button><button id="geoLight">Tylko światło</button></div>
+        <div class="row"><input id="geoImpPath" placeholder="plik .3ds albo .obj na tym komputerze"><button id="geoImport">Importuj do warsztatu</button></div>
+        <div class="row"><input id="geoImpScale" placeholder="skala (1)" size="8"><input id="geoImpOffset" placeholder="przesunięcie x, y, z" size="16"><label class="muted"><input type="checkbox" id="geoImpFlip"> odwróć ściany</label></div>
+        <textarea id="geoImpMap" rows="2" placeholder='zamiana materiałów (JSON), np. {"GRUPA_3DS": "OW_WALL_01"}; puste = bez zamiany'></textarea>
+        <input id="geoImpDefault" placeholder="materiał domyślny dla ścian OBJ bez usemtl (opcjonalnie)">
         <div class="muted">Kompilacja używa oryginalnego silnika; mały świat to sekundy, Khorinis ok. godziny. Wynik jest jedną rewizją (można cofnąć).</div>
         <pre id="geoInfo"></pre>
       </div>
@@ -128,7 +133,18 @@
         <div class="row"><input id="pfxName" placeholder="nazwa instancji, np. MAGICSUN (bez spacji)"><input id="pfxPos" placeholder="x, y, z"><button id="pfxFromSel">Z zaznaczonego obiektu</button></div>
         <textarea id="pfxOverrides" rows="3" placeholder='nadpisania JSON, np. {"ppsValue": 40, "visSizeStart": [2, 2]}'></textarea>
         <div class="row"><button id="pfxPreview" class="primary">Podgląd</button><button id="pfxStop">Zatrzymaj podgląd</button><button id="pfxState">Stan</button><button id="pfxEmitter">Pola emitera</button></div>
+        <div class="row"><input id="pfxSaveName" placeholder="nowy plik .DAT w exports (opcjonalnie)"><button id="pfxSave" title="Zapisuje nadpisania do NOWEGO pliku PARTICLEFX.DAT bez kompilatora; plików gry nie zmienia">Zapisz do .DAT</button></div>
         <pre id="pfxOut"></pre>
+      </div>
+      <div id="tab-spawn" class="tabpane" hidden>
+        <div class="muted">Miejsca spawnu NPC wg funkcji skryptu (jak zakładka Spawn w Spacerze). Funkcje grupy uruchamiane są w maszynie skryptów; ich wywołania Wld_InsertNpc i Wld_InsertItem są zbierane, nic nie jest wstawiane do świata. Potrzebne: wczytane skrypty (GOTHIC.DAT).</div>
+        <div class="row"><select id="spGroup" title="grupa funkcji spawnu"></select><button id="spGroupNew">Nowa grupa</button><button id="spGroupDelete" class="danger">Usuń grupę</button></div>
+        <div class="row"><input id="spFunc" placeholder="funkcja, np. STARTUP_NEWWORLD"><button id="spFuncAdd">Dodaj do grupy</button></div>
+        <ul class="tree" id="spFuncs"></ul>
+        <div class="row"><button id="spScripts">Wczytaj skrypty z kopii gry</button><button id="spCollect" class="primary">Zbierz spawn grupy</button></div>
+        <div class="muted" id="spPath"></div>
+        <table class="props" id="spTable"></table>
+        <pre id="spInfo"></pre>
       </div>
       <div id="tab-commands" class="tabpane" hidden>
         <div class="row"><select id="cmdGroup" title="grupa poleceń"></select><select id="cmdName" title="polecenie"></select></div>
@@ -218,13 +234,29 @@ function say(text, isError = false) {
   $("message").classList.toggle("error", isError);
 }
 
+// Postęp długich operacji (geometry_open, kompilacje): osobne zapytanie nie czeka na sesję, więc działa w trakcie operacji.
+function describeProgress(p) {
+  if (!p || !p.running) return "";
+  const parts = [];
+  if (p.operation) parts.push(p.stage + " (" + Math.round(p.stage_seconds) + " s, łącznie " + Math.round(p.elapsed_seconds) + " s)");
+  if (p.compile) parts.push("kompilacja: " + p.compile.stage + ", " + Math.round(p.compile.elapsed_seconds) + " s");
+  return parts.join(" · ");
+}
 async function run(label, work) {
   document.body.classList.add("busy");
   $("busyText").textContent = label + "…";
   say("");
+  let polling = false;
+  const poll = setInterval(async () => {
+    if (polling) return;
+    polling = true;
+    try { const text = describeProgress(await call("operation_progress")); $("busyText").textContent = label + "…" + (text ? " " + text : ""); } catch (e) { /* program mógł się zakończyć */ }
+    polling = false;
+  }, 1000);
   try { const message = await work(); if (message) say(message); }
   catch (e) { say(e.message + (e.code ? " [" + e.code + "]" : ""), true); }
   finally {
+    clearInterval(poll);
     document.body.classList.remove("busy");
     try { await refreshStatus(); } catch (e) { /* program mógł się właśnie zakończyć */ }
   }
@@ -614,12 +646,119 @@ $("assetUse").onclick = () => { $("newVisual").value = visualName(assetChosen); 
 const showGeo = value => { $("geoInfo").textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2).slice(0, 3000); };
 $("geoOpen").onclick = () => run("Otwieram warsztat geometrii", async () => { showGeo(await call("geometry_open")); return "Warsztat otwarty."; });
 $("geoEmpty").onclick = () => run("Otwieram pusty warsztat", async () => { showGeo(await call("geometry_open", { empty: true })); return "Pusty warsztat."; });
+$("geoImport").onclick = () => run("Importuję geometrię", async () => {
+  const path = $("geoImpPath").value.trim();
+  if (!path) throw new Error("Podaj ścieżkę pliku .3ds albo .obj.");
+  const params = { path };
+  const scale = $("geoImpScale").value.trim();
+  if (scale) { params.scale = Number(scale); if (!(params.scale > 0)) throw new Error("Skala musi być liczbą dodatnią."); }
+  const offset = $("geoImpOffset").value.trim();
+  if (offset) { params.offset = offset.split(",").map(Number); if (params.offset.length !== 3 || params.offset.some(Number.isNaN)) throw new Error("Przesunięcie: trzy liczby x, y, z."); }
+  if ($("geoImpFlip").checked) params.flip = true;
+  const map = $("geoImpMap").value.trim();
+  if (map) { try { params.material_map = JSON.parse(map); } catch (e) { throw new Error("Zamiana materiałów musi być poprawnym JSON."); } }
+  const isObj = /\.obj$/i.test(path);
+  if (isObj && $("geoImpDefault").value.trim()) params.default_material = $("geoImpDefault").value.trim();
+  const result = await call(isObj ? "geometry_import_obj" : "geometry_import_3ds", params);
+  showGeo(result);
+  return "Zaimportowano ściany: " + (result.added !== undefined ? result.added : "?") + ". Warsztat zmienia świat dopiero po kompilacji.";
+});
 $("geoSummary").onclick = () => run("Czytam stan", async () => { showGeo(await call("geometry_status")); });
 $("geoCompile").onclick = () => run("Kompiluję świat (może potrwać)", async () => {
   const report = await call("compile_geometry", { lighting: $("geoLighting").value, timeout: 10800 });
   showGeo(report); await grabFrameIfLive(); return "Skompilowano. Odśwież podgląd, aby zobaczyć wynik.";
 });
 $("geoLight").onclick = () => run("Liczę oświetlenie", async () => { showGeo(await call("compile_lighting", { quality: $("geoLighting").value, timeout: 10800 })); return "Oświetlenie przeliczone."; });
+// ------------------------------------------------------------------ spawn
+let spawnGroups = {};
+function showSpawnGroups(keep) {
+  const select = $("spGroup");
+  const current = keep !== undefined ? keep : select.value;
+  select.textContent = "";
+  for (const name of Object.keys(spawnGroups)) { const o = document.createElement("option"); o.textContent = name; select.append(o); }
+  if (current && spawnGroups[current]) select.value = current;
+  showSpawnFuncs();
+}
+function showSpawnFuncs() {
+  const list = $("spFuncs");
+  list.textContent = "";
+  const group = $("spGroup").value;
+  for (const func of spawnGroups[group] || []) {
+    const li = document.createElement("li"), row = document.createElement("div"), label = document.createElement("span"), del = document.createElement("button");
+    row.className = "node"; label.className = "label"; label.textContent = func; del.textContent = "Usuń"; del.className = "danger";
+    del.onclick = () => run("Zapisuję grupę", async () => {
+      await call("spawn_group_set", { group, functions: spawnGroups[group].filter(f => f !== func) });
+      await loadSpawnGroups(group);
+    });
+    row.append(label, del); li.append(row); list.append(li);
+  }
+}
+async function loadSpawnGroups(keep) {
+  const result = await call("spawn_groups");
+  spawnGroups = result.groups;
+  $("spPath").textContent = "plik: " + result.path + (result.exists ? "" : " (jeszcze nie istnieje)");
+  showSpawnGroups(keep);
+}
+$("spGroup").onchange = showSpawnFuncs;
+for (const b of document.querySelectorAll("#tabs [data-tab='spawn']")) b.addEventListener("click", () => loadSpawnGroups().catch(e => say(e.message, true)));
+$("spGroupNew").onclick = () => run("Zapisuję grupę", async () => {
+  const name = (prompt("Nazwa nowej grupy spawnu (bez średnika):") || "").trim();
+  if (!name) return;
+  await call("spawn_group_set", { group: name, functions: [] });
+  await loadSpawnGroups(name);
+});
+$("spGroupDelete").onclick = () => run("Usuwam grupę", async () => {
+  const group = $("spGroup").value;
+  if (!group) throw new Error("Nie wybrano grupy.");
+  if (!confirm("Usunąć grupę „" + group + "” z pliku spawnlist_spacernet.txt?")) return;
+  await call("spawn_group_delete", { group });
+  await loadSpawnGroups();
+});
+$("spFuncAdd").onclick = () => run("Zapisuję grupę", async () => {
+  const group = $("spGroup").value, func = $("spFunc").value.trim();
+  if (!group) throw new Error("Najpierw wybierz albo utwórz grupę.");
+  if (!func) throw new Error("Podaj nazwę funkcji.");
+  const funcs = spawnGroups[group] || [];
+  if (!funcs.includes(func)) funcs.push(func);
+  await call("spawn_group_set", { group, functions: funcs });
+  $("spFunc").value = "";
+  await loadSpawnGroups(group);
+});
+$("spScripts").onclick = () => run("Wczytuję skrypty", async () => {
+  const result = await call("script_load_dir", { dir: state.game_dir + "/_work/Data/Scripts/_compiled" });
+  return "Wczytane pliki skryptów: " + result.loaded.length;
+});
+$("spCollect").onclick = () => run("Zbieram spawn", async () => {
+  const group = $("spGroup").value;
+  if (!group) throw new Error("Nie wybrano grupy.");
+  const result = await call("spawn_collect", { group });
+  const table = $("spTable");
+  table.textContent = "";
+  const head = table.insertRow();
+  for (const h of ["punkt", "NPC", "przedmioty", "pozycja", ""]) { const th = document.createElement("th"); th.textContent = h; head.append(th); }
+  for (const point of result.points) {
+    const row = table.insertRow();
+    row.insertCell().textContent = point.point + (point.found === false ? " (brak w świecie)" : "");
+    row.insertCell().textContent = point.npcs.join(", ");
+    row.insertCell().textContent = point.items.join(", ");
+    row.insertCell().textContent = point.position ? point.position.map(c => Math.round(c)).join(", ") : "";
+    const cell = row.insertCell();
+    if (point.found && point.npcs.length) {
+      const button = document.createElement("button");
+      button.textContent = "Wstaw w grze";
+      button.onclick = () => run("Wstawiam NPC w grze", async () => {
+        const inserted = [];
+        for (const npc of point.npcs) { await call("engine_npc_spawn", { instance: npc, waypoint: point.point }); inserted.push(npc); }
+        return "Wstawiono w grze: " + inserted.join(", ");
+      });
+      cell.append(button);
+    }
+  }
+  $("spInfo").textContent = "NPC: " + result.total_npcs + ", przedmioty: " + result.total_items + ", punktów: " + result.points.length +
+    (result.points_missing_in_world ? ", bez odpowiednika w świecie: " + result.points_missing_in_world : "") +
+    "\n" + result.functions.map(f => f.name + ": " + (f.ok ? "wywołań " + f.calls : "błąd: " + f.error)).join("\n");
+  return "Zebrano punktów: " + result.points.length;
+});
 // --------------------------------------------------------- wszystkie polecenia API
 // Formularz powstaje z opisu parametrów (describe): każde polecenie API jest dostępne z GUI, także bez osobnego ekranu.
 const DESTRUCTIVE = new Set(["new_world", "close_world", "geometry_discard", "geometry_remove", "shutdown"]);
@@ -731,6 +870,20 @@ $("pfxPreview").onclick = () => run("Dodaję efekt do podglądu", async () => {
 });
 $("pfxStop").onclick = () => run("Zatrzymuję efekt", async () => { showPfx(await call("engine_pfx_preview_stop")); await grabFrameIfLive(); return "Podgląd PFX zatrzymany."; });
 $("pfxState").onclick = () => run("Czytam stan efektu", async () => { showPfx(await call("engine_pfx_preview_state")); });
+$("pfxSave").onclick = () => run("Zapisuję efekt do .DAT", async () => {
+  const instance = $("pfxName").value.trim();
+  if (!instance) throw new Error("podaj nazwę instancji PFX");
+  const overrides = parsePfxOverrides($("pfxOverrides").value);
+  if (!overrides) throw new Error("wpisz nadpisania JSON: to one trafią do pliku");
+  if (!(await call("script_list")).files.some(f => /PARTICLEFX\.DAT$/i.test(f.path)))
+    await call("script_load_dir", { dir: state.game_dir + "/_work/Data/Scripts/_compiled" });
+  const params = { instance, overrides };
+  const output = $("pfxSaveName").value.trim();
+  if (output) params.output = output;
+  const result = await call("script_patch_dat", params);
+  showPfx(result);
+  return "Zapisano " + result.output + " (zmienione pola: " + result.changes.length + ", zweryfikowano maszyną wirtualną). Skopiuj plik do kopii testowej pod nazwą PARTICLEFX.DAT.";
+});
 $("pfxEmitter").onclick = () => run("Czytam pola emitera", async () => {
   const name = $("pfxName").value.trim();
   if (!name) throw new Error("podaj nazwę instancji PFX");

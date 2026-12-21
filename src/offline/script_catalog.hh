@@ -48,4 +48,10 @@ private:
 /// wywoływane w procesie potomnym (limit czasu i pamięci).
 nlohmann::json script_instance_fields(const std::filesystem::path& dat, const std::string& instance_name);
 
+/// I04 (zakładka Spawn Spacera): uruchamia wskazane funkcje (np. STARTUP_NEWWORLD, INIT_*) w VM ZenKit i zapisuje wywołania
+/// Wld_InsertNpc / Wld_InsertItem zamiast je wykonywać (jak hak Wld_InsertNpc w SpacerNET). Pozostałe funkcje zewnętrzne
+/// są no-op. Wynik: {functions:[{name, ok, error?, calls}], points:[{point, npcs:[...], items:[...]}], total_npcs, total_items}.
+/// Wymaga zaufanego .DAT; w CLI wywoływane w procesie potomnym (limit czasu i pamięci).
+nlohmann::json script_collect_spawns(const std::filesystem::path& dat, const std::vector<std::string>& functions);
+
 } // namespace zenbridge::offline

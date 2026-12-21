@@ -59,7 +59,8 @@ ZENBRIDGE = {
         "save_world": ("Zapisuje świat do nowego pliku z weryfikacją i kopią zapasową. Zeruje historię cofania.",
                        {"name": _req("string", "nazwa zapisu bez rozszerzenia; plik powstaje w katalogu saves"),
                         "format": _opt("string", "binsafe (domyślnie, jak oryginalne światy) | binary | ascii (eksperymentalny, liczby do 6 miejsc)"),
-                        "allow_class_loss": _opt("boolean", "zapisz bez obiektów klas, których ZenKit nie zna, gdy nie da się ich zachować bajt w bajt (zmieniona struktura świata, format inny niż BIN_SAFE); obiekty nieznanych klas z pliku BIN_SAFE są zachowywane bez tej zgody; domyślnie false")}),
+                        "allow_class_loss": _opt("boolean", "zapisz bez obiektów klas, których ZenKit nie zna, gdy nie da się ich zachować bajt w bajt (zmieniona struktura świata, format inny niż BIN_SAFE); obiekty nieznanych klas z pliku BIN_SAFE są zachowywane bez tej zgody; domyślnie false"),
+                        "uncompiled": _opt("boolean", "zapisz sam świat VObów bez siatki i BSP (jak SAVE_ZEN_UC w Spacerze); świat w sesji zostaje skompilowany; domyślnie false")}),
         "undo": ("Cofa ostatnią zmianę.", {}),
         "redo": ("Ponawia cofniętą zmianę.", {}),
         "history_log": ("Dziennik zmian sesji: kto (gui, stdio, api), jakim poleceniem, kiedy i w której rewizji. Wspólny dla GUI i agentów; since pozwala odczytać tylko nowe wpisy.",
@@ -117,6 +118,24 @@ ZENBRIDGE = {
                             {"path": _req("string", "plik .ZEN ze źródłowymi obiektami"), "ids": _req("array", "identyfikatory obiektów w tamtym świecie"),
                              "offset": _opt("vec3", "przesunięcie kopii"), "parent_id": _opt("string", "rodzic w bieżącym świecie")}),
     },
+    "scripts": {
+        "spawn_groups": ("Grupy funkcji spawnu (zakładka Spawn Spacera) z pliku spawnlist_spacernet.txt (format SpacerNET: pierwsza linia nazwy grup rozdzielone ';', dalej 'grupa;funkcja'). Domyślny plik: katalog work programu.",
+                         {"path": _opt("string", "inny plik, np. _work/tools/spawnlist_spacernet.txt kopii gry (względny od katalogu programu)")}),
+        "spawn_group_set": ("Tworzy albo zastępuje grupę funkcji spawnu i zapisuje plik spawnlist_spacernet.txt.",
+                            {"group": _req("string", "nazwa grupy (bez ';')"), "functions": _req("array", "nazwy funkcji skryptu, np. [\"STARTUP_NEWWORLD\"]"),
+                             "path": _opt("string", "inny plik spawnlist_spacernet.txt")}),
+        "spawn_group_delete": ("Usuwa grupę funkcji spawnu z pliku.", {"group": _req("string", "nazwa grupy"), "path": _opt("string", "inny plik spawnlist_spacernet.txt")}),
+        "spawn_collect": ("Zakładka Spawn: uruchamia funkcje grupy (albo podane w functions) w VM skryptów i zwraca punkty otwartego świata z NPC i przedmiotami, które skrypt tam wstawia "
+                          "(Wld_InsertNpc/Wld_InsertItem), z pozycjami. Wymaga script_load (GOTHIC.DAT). Nic nie zmienia; w grze wstawia engine_npc_spawn.",
+                          {"group": _opt("string", "grupa z pliku spawnlist_spacernet.txt"), "functions": _opt("array", "funkcje do uruchomienia zamiast grupy"),
+                           "dat": _opt("string", "plik .DAT ze skryptami"), "path": _opt("string", "inny plik spawnlist_spacernet.txt")}),
+        "script_patch_dat": ("Zapis zmienionych pól instancji skryptu (np. efektu C_PARTICLEFX) do NOWEGO pliku .DAT w katalogu exports, bez kompilatora Daedalus: "
+                             "podmienia liczby i teksty w konstruktorze instancji. Zweryfikowany maszyną wirtualną (script_instance na nowym pliku); pole nieprzypisywane "
+                             "w konstruktorze albo prototyp nie są obsługiwane. Plików gry nie zmienia; wynik trzeba skopiować do kopii testowej pod nazwą oryginału.",
+                             {"instance": _req("string", "nazwa instancji, np. FIRE"), "overrides": _req("object", "{POLE: wartość}: liczba całkowita, liczba albo tekst zależnie od pola"),
+                              "output": _opt("string", "nazwa nowego pliku w katalogu exports (domyślnie <plik>_<instancja>_patched.DAT)"),
+                              "dat": _opt("string", "wczytany skrypt, domyślnie PARTICLEFX.DAT")}),
+    },
     "waynet_basic": {
         "list_waypoints": ("Punkty WayNet.", {"name_contains": _opt("string", "fragment nazwy"), "limit": _opt("integer", "domyślnie 200")}),
         "get_waypoint": ("Punkt WayNet z listą sąsiadów.", {"name": _req("string", "nazwa punktu")}),
@@ -171,6 +190,7 @@ ZENBRIDGE = {
                           {"empty": _opt("boolean", "zacznij od pustej geometrii zamiast od siatki otwartego świata"),
                            "sectors": _opt("boolean", "dołącz nazwy sektorów portalowych (domyślnie tylko ich liczba)")}),
         "compile_progress": ("Postęp trwającej kompilacji (etap, czas, pliki pośrednie, dziennik silnika). Nie czeka na kompilację i nie blokuje sesji: wywołaj z drugiego połączenia HTTP (przez stdio polecenia idą po kolei, więc tam zwróci stan dopiero po kompilacji).", {}),
+        "operation_progress": ("Postęp trwającej długiej operacji (geometry_open: eksport siatki, odczyt OBJ; kompilacja: etap) z czasem całości i etapu oraz zakończonymi etapami. Nie czeka i nie blokuje sesji: wywołaj z drugiego połączenia HTTP.", {}),
         "compile_cancel": ("Przerywa trwającą kompilację (zamyka silnik gry); świat w sesji zostaje bez zmian, a kompilujące polecenie kończy się błędem compile_cancelled. Wywołaj z drugiego połączenia HTTP.", {}),
         "geometry_status": ("Stan warsztatu: liczba ścian, materiałów, liczba sektorów z portali (nazwy: sectors=true), bryła.",
                             {"sectors": _opt("boolean", "dołącz nazwy sektorów portalowych")}),
@@ -342,7 +362,7 @@ class Dispatcher:
         except Exception as e:  # błąd programu nie może zerwać kanału agenta
             response["ok"] = False
             response["error"] = {"code": "internal_error", "message": f"{type(e).__name__}: {e}", "details": {}}
-        if isinstance(request, dict) and isinstance(request.get("command"), str) and request["command"] not in ("history_log", "status", "describe", "shutdown", "compile_progress", "compile_cancel"):
+        if isinstance(request, dict) and isinstance(request.get("command"), str) and request["command"] not in ("history_log", "status", "describe", "shutdown", "compile_progress", "compile_cancel", "operation_progress"):
             params = request.get("params") if isinstance(request.get("params"), dict) else {}
             error = None if response["ok"] else response["error"].get("code")
             self.core.record_journal(request["command"], params, client, response["ok"], before, error)

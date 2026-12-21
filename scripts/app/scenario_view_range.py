@@ -76,7 +76,7 @@ def main():
     out_dir = ROOT / "build" / "app-view-range-scenario" / time.strftime("%Y%m%d-%H%M%S")
     out_dir.mkdir(parents=True)
     run = sa.Run(out_dir)
-    ini_before = sa.sha256(sa.INI)
+    ini_before = sa.ini_baseline()
     run.measurements["gothic_ini_before"] = ini_before
 
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")

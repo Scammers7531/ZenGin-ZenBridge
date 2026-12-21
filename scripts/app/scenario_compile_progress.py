@@ -53,7 +53,7 @@ def main():
     out_dir = ROOT / "build" / "app-compile-progress-scenario" / time.strftime("%Y%m%d-%H%M%S")
     out_dir.mkdir(parents=True)
     run = sa.Run(out_dir)
-    world_hash, ini_hash = sa.sha256(WORLD), sa.sha256(sa.INI)
+    world_hash, ini_hash = sa.sha256(WORLD), sa.ini_baseline()
     backup = out_dir / "ZenBridgeNative.dll.previous"
     old_hash = sa.sha256(GAME_DLL)
     shutil.copy2(GAME_DLL, backup)

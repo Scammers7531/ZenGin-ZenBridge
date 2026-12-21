@@ -199,6 +199,16 @@ class FakeOffline:
         if command == "waynet_export":
             return {"nodes": [{"name": n, "position": list(v)} for n, v in self.doc["waypoints"].items()],
                     "edges": [{"a": a, "b": b} for a, b in self.doc["edges"]]}
+        if command == "nearest_waypoints":
+            ranked = sorted(self.doc["waypoints"].items(), key=lambda kv: sum((a - b) ** 2 for a, b in zip(kv[1], p["position"])))
+            return {"items": [{"name": n} for n, _ in ranked[:p.get("k", 1)]]}
+        if command == "waynet_import":
+            self._change()
+            for node in p["data"]["nodes"]:
+                self.doc["waypoints"][node["name"]] = list(node["position"])
+            for edge in p["data"]["edges"]:
+                self.doc["edges"].append([edge["a"], edge["b"]])
+            return {}
         if command == "export_preview":
             Path(p["output"]).write_text(json.dumps(self.doc), encoding="utf-8")
             return {}
@@ -330,6 +340,25 @@ class PlacementAfterEdit(CoreTestCase):
         self.core.refresh_preview()
         report = self.core.evaluate_placement("BOX.3DS", [10, 300, 10])
         self.assertIsNone(report["preview_sync"])
+
+
+class AddWaypointIsOneStep(CoreTestCase):
+    """add_waypoint z connect_nearest to jedna rewizja i jedno undo (wcześniej add + k × connect: undo zostawiało punkt i krawędź)."""
+
+    def test_point_with_edges_is_one_revision_and_one_undo(self):
+        before_doc = copy.deepcopy(self.offline.doc)
+        revision = self.core.revision
+        result = self.core.add_waypoint("WP_NEAR", [1, 0, 1], connect_nearest=2)
+        self.assertEqual(len(result["connected_to"]), 2)
+        self.assertEqual(self.core.revision, revision + 1)
+        self.assertEqual(sum(1 for e in self.offline.doc["edges"] if "WP_NEAR" in e), 2)
+        self.core.undo()
+        self.assertEqual(self.offline.doc, before_doc)
+
+    def test_without_neighbours_it_is_a_plain_add(self):
+        self.core.add_waypoint("WP_ALONE", [9, 9, 9])
+        self.assertNotIn("waynet_import", self.offline.calls)
+        self.assertIn("WP_ALONE", self.offline.doc["waypoints"])
 
 
 class Revisions(CoreTestCase):
@@ -1495,6 +1524,11 @@ class ContainerItems(unittest.TestCase):
     def test_format_matches_the_spacer_notation(self):
         self.assertEqual(self.fmt([{"instance": "itfo_apple", "count": 3}, {"instance": "ITMI_GOLD"}, "ITFO_BREAD"]), "ITFO_APPLE:3,ITMI_GOLD,ITFO_BREAD")
         self.assertEqual(self.fmt([]), "")
+
+    def test_unknown_item_keys_are_refused_instead_of_silently_ignored(self):
+        with self.assertRaises(ZbError) as ctx:
+            self.fmt([{"instance": "ITMI_GOLD", "amount": 7}])  # "amount" zamiast "count" dawało po cichu ilość 1
+        self.assertEqual(ctx.exception.details["unknown"], ["amount"])
 
     def test_bad_names_and_counts_are_refused(self):
         for bad in ([{"instance": "ITFO APPLE"}], [{"instance": "ITFO_APPLE", "count": 0}], [{"instance": "ITFO_APPLE", "count": 1.5}],

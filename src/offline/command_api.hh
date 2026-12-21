@@ -111,6 +111,8 @@ public:
 	WorldSession& session(const Params& params);
 	/// Uruchamia konstruktor instancji w VM; dat puste = pierwszy wczytany katalog zawierający instancję o tej nazwie.
 	nlohmann::json run_script_instance(const std::string& name, const std::string& dat = "");
+	/// I04: funkcje startowe skryptu w VM (proces potomny) z przechwytywaniem Wld_InsertNpc/Wld_InsertItem.
+	nlohmann::json run_script_spawns(const std::vector<std::string>& functions, const std::string& dat = "");
 	WorldSession& open_session(const std::filesystem::path& path, bool isolated_check = true);
 	void close_session(const std::string& id);
 	nlohmann::json run_batch(const nlohmann::json& commands, bool stop_on_error, bool atomic,

@@ -106,7 +106,7 @@ def main():
     out_dir.mkdir(parents=True)
     run = sa.Run(out_dir)
     world_hash = sa.sha256(OLDWORLD)
-    run.measurements["gothic_ini_before"] = sa.sha256(sa.INI)  # stan kopii testowej sprzed testu; po teście ma być taki sam
+    run.measurements["gothic_ini_before"] = sa.ini_baseline()  # stan kopii testowej sprzed testu; po teście ma być taki sam
     expected = build_models(run)
     if expected is None:
         return finish(run, out_dir, world_hash)

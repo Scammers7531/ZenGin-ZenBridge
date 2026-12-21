@@ -82,11 +82,35 @@ COLOURS = [[255, 255, 255, 255], [255, 200, 60, 255], [60, 255, 120, 255], [200,
 LIGHTS = ("ZB_LIGHT_ROOM1", "ZB_LIGHT_ROOM2", "ZB_LIGHT_OUT")
 
 
+CALLS = []  # wywolania API i polecenia surowe w kolejnosci: dowod kolejnosci dla P2 (okno bez pelnej kompilacji)
+NATIVE_LOG = GAME_DLL.parent.parent / "zenbridge-native.log"
+
+
+class RecordingClient(sa.Client):
+    def call(self, command, /, **params):
+        CALLS.append((command, dict(params)))
+        return super().call(command, **params)
+
+
 def raw_call(command):
     sys.path.insert(0, str(ROOT / "src" / "app"))  # -I ignoruje PYTHONPATH
     from zenbridge.offline_backend import zenbridge_client
+    CALLS.append(("raw:" + command.split(" ")[0], {"command": command}))
     with zenbridge_client.connect("native:" + str(GAME_DLL.parent.parent), timeout=600) as conn:
         return conn.call(command)
+
+
+def log_size():
+    return NATIVE_LOG.stat().st_size if NATIVE_LOG.exists() else 0
+
+
+def log_since(offset):
+    """Nowe wpisy zenbridge-native.log od podanego rozmiaru (pusty wynik to brak dowodu, nie dowod braku)."""
+    if not NATIVE_LOG.exists():
+        return []
+    with open(NATIVE_LOG, "rb") as handle:
+        handle.seek(offset)
+        return handle.read().decode("utf-8", errors="replace").splitlines()
 
 
 def parse_file(path):
@@ -101,12 +125,133 @@ def brief(stats):
     return {k: v for k, v in stats.items() if k not in ("worst", "changed")}
 
 
+def persistence_phase(zb, run, args, names, light_ids, noise, out_dir):
+    """P2 (audyt commita 230afe74): trwalosc wyniku SAMEJ kompilacji regionalnej, zapisanego na dysk i otwartego ponownie.
+
+    Dla kazdego regionu: (1) swiat zapisany i otwarty z dysku = stan wyjsciowy, zrzut; (2) zmiana koloru swiatel; (3) WYLACZNIE
+    kompilacja regionalna, zrzut w procesie gry tuz przed zapisem; (4) save_world bez zadnej pelnej kompilacji; (5) open_world
+    z dysku + odswiezenie podgladu; (6) zrzut i porownanie stanu sprzed zapisu ze stanem po otwarciu (struktura, kolory, atrybuty
+    rogow, mapy swiatla, wnetrze i zewnetrze regionu, wspoldzielenie cech z udokumentowanym wyjatkiem granicy).
+    Dowod kolejnosci: rejestr wywolan API i polecen surowych oraz wpisy zenbridge-native.log z tego samego okna
+    (region_compare.window_violations). Kontrola negatywna: ta sama sekwencja z celowo wstawiona pelna kompilacja musi zostac
+    wykryta jako naruszenie kolejnosci."""
+    records = run.measurements.setdefault("persistence", [])
+
+    def dump(label):
+        path = out_dir / f"dump_{label}.jsonl"
+        response = raw_call(f"light_dump {path}")
+        run.check(f"light_dump_{label}_ok", response.get("corners", 0) > 0 and path.exists()
+                  and response.get("unreadable_lightmaps", 1) == 0 and response.get("lightmaps", 0) > 0, json.dumps(response)[:240])
+        return parse_file(path)
+
+    def resolve_lights():
+        return {n: zb.call("find_objects", name_contains=n)["objects"][0]["id"] for n in LIGHTS}
+
+    def save_and_reopen(label):
+        name = f"g10-persist-{os.getpid()}-{label}"
+        saved = zb.call("save_world", name=name)
+        run.check(f"persist_{label}_save_verified", saved["verified"], json.dumps(saved.get("verification", {}))[:300])
+        zb.call("open_world", path=saved["path"], discard=True)
+        preview = zb.call("refresh_preview")
+        run.check(f"persist_{label}_reopened_preview_current", preview["preview"]["current"], json.dumps(preview, ensure_ascii=False)[:300])
+        return saved["path"]
+
+    saved_files = []
+    try:
+        # (1) stan wyjsciowy: swiat zapisany i otwarty z dysku
+        saved_files.append(save_and_reopen("base"))
+        light_ids = resolve_lights()
+        before = dump("persist_base")
+        run.check("persist_base_dump_complete", not rc.completeness_issues(before, "persist_base"),
+                  json.dumps(rc.completeness_issues(before, "persist_base")[:5]))
+        tol_noise = max(noise.get("tolerance", 0.0), 5.0) + 1.0
+
+        def sequence(tag, region, colour, inject_full):
+            for light_id in light_ids.values():
+                zb.call("set_property", id=light_id, field="color", value=colour)
+            calls_start, log_start = len(CALLS), log_size()
+            report = zb.call("compile_lighting", quality=args.quality, region=region)  # (3) tylko region
+            inproc = dump(f"{tag}_inproc")  # stan w procesie gry tuz przed zapisem
+            if inject_full:
+                zb.call("compile_lighting", quality=args.quality)  # tylko w kontroli negatywnej wykrywalnosci
+            path = save_and_reopen(tag)  # (4) i (5)
+            reopened = dump(f"{tag}_reopened")  # (6)
+            window = CALLS[calls_start:]
+            lines = log_since(log_start)
+            return report, inproc, reopened, rc.window_violations(window, lines), path, lines
+
+        for index, name in enumerate(names):
+            region = REGIONS[name]
+            tag = f"persist_{index}_{name}"
+            colour = COLOURS[(index + len(names)) % len(COLOURS)]
+            report, inproc, reopened, violations, path, lines = sequence(tag, region, colour, False)
+            saved_files.append(path)
+            run.check(f"{tag}_no_full_compile_between_region_and_reopen", not violations,
+                      json.dumps({"violations": violations[:5], "log": [l.strip()[-70:] for l in lines if "compile" in l][:6]}))
+            result = rc.persistence_report(before, inproc, reopened, region["min"], region["max"], tol_noise)
+            failures = result.pop("failures")
+            kinds = {f["kind"] for f in failures}
+            run.check(f"{tag}_structure_intact_after_save_and_reopen", not any(k.startswith("structure_") for k in kinds), json.dumps(failures[:2])[:500])
+            run.check(f"{tag}_colours_persisted", "persist_colours_differ" not in kinds, json.dumps(result.get("persist", {}).get("colours")))
+            run.check(f"{tag}_corner_attributes_persisted", "persist_attributes_differ" not in kinds, json.dumps(result.get("persist", {}).get("attributes")))
+            run.check(f"{tag}_lightmaps_persisted", "persist_lightmaps_differ" not in kinds, json.dumps(result.get("persist", {}).get("maps")))
+            run.check(f"{tag}_outside_unchanged_after_reopen", not any(k.startswith("outside_") for k in kinds), json.dumps(result.get("outside")))
+            run.check(f"{tag}_sharing_only_boundary_split", not any(k.startswith("sharing_") for k in kinds), json.dumps(result.get("sharing_vs_before")))
+            inside_p, _ = rc.region_polygons(before, region["min"], region["max"])
+            if args.quality != "vertex" and any(before["polys"][p]["map"] for p in inside_p):
+                run.check(f"{tag}_region_compile_changed_inside_and_it_persisted", result.get("inside_changed") is True, json.dumps(result.get("inside_vs_before")))
+            records.append({"region": name, "colour": colour, "region_report": {k: report.get(k) for k in ("seconds", "engine")},
+                            "window_violations": violations, "result": result, "failures": failures,
+                            "native_log": [l.strip() for l in lines if "compile" in l]})
+            before = reopened  # nastepny region zaczyna od stanu otwartego z dysku
+            light_ids = resolve_lights()
+            memory_state = raw_call("memstat")
+            run.check(f"{tag}_no_leaked_or_dangling_lightmaps", memory_state.get("lightmaps_unreferenced") == 0 and memory_state.get("lightmaps_dangling") == 0,
+                      json.dumps({k: v for k, v in memory_state.items() if k.startswith("lightmap")}))
+
+        # zgodnosc z pelnym przeliczeniem (poza oknem dowodu): wnetrze ostatniego regionu po otwarciu z dysku == pelne przeliczenie
+        last = names[-1]
+        region = REGIONS[last]
+        zb.call("compile_lighting", quality=args.quality)
+        full = dump("persist_full_after")
+        inside_p, _ = rc.region_polygons(before, region["min"], region["max"])
+        inside_k, _ = rc.region_keys(before, region["min"], region["max"])
+        mp = rc.lightmap_stats(full, before, inside_p, "persisted region vs full (inside)", tolerance=tol_noise, radius=1)
+        col = rc.lighting_stats(full, before, inside_k, "persisted region vs full colours (inside)")
+        run.measurements["persist_inside_vs_full"] = {"region": last, "maps": brief(mp), "colours": brief(col)}
+        run.check("persist_inside_of_reopened_region_matches_full_compile",
+                  col["corners"] == len(inside_k) and col.get("max", 0) <= max(noise.get("colour", 0), 0) and mp["polygons"] == len(inside_p) and mp["differences"] == 0,
+                  json.dumps({"maps": brief(mp), "colours": brief(col)}))
+        saved_files.append(save_and_reopen("after_full"))
+        light_ids = resolve_lights()
+
+        # kontrola negatywna dowodu kolejnosci: ta sama sekwencja z wstawiona pelna kompilacja MUSI byc wykryta
+        control_region = REGIONS[names[0]]
+        _, _, _, violations, path, lines = sequence("persist_control_injected_full", control_region, COLOURS[(len(names) + 1) % len(COLOURS)], True)
+        saved_files.append(path)
+        kinds = {v["kind"] for v in violations}
+        run.measurements["persist_order_control"] = {"violations": violations, "log": [l.strip() for l in lines if "compile" in l]}
+        run.check("persist_order_guard_detects_injected_full_compile_in_calls", "full_compile_call" in kinds, json.dumps(violations[:4]))
+        run.check("persist_order_guard_detects_injected_full_compile_in_native_log", "full_compile_in_log" in kinds, json.dumps(violations[:4]))
+        light_ids = resolve_lights()
+    finally:
+        for path in saved_files:
+            for leftover in Path(path).parent.glob(Path(path).stem + ".ZEN*"):
+                try:
+                    leftover.unlink()
+                except OSError:
+                    pass
+    return light_ids
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--regions", default=None)
     parser.add_argument("--layout", default="house", choices=("house", "grid", "vertexlit"))
     parser.add_argument("--quality", default="mid")
     parser.add_argument("--no-reopen", action="store_true")
+    parser.add_argument("--no-persistence", action="store_true", help="pomin P2: zapis i ponowne otwarcie wyniku samej kompilacji regionalnej")
+    parser.add_argument("--persist-regions", default=None, help="regiony sekwencji P2 (domyslnie: jak --regions)")
     parser.add_argument("--negative-control", action="store_true", help="na koniec: region z wylaczonym przywracaniem (norestore) musi zostac wykryty")
     args = parser.parse_args()
     global REGIONS
@@ -125,14 +270,14 @@ def main():
     backup = out_dir / "ZenBridgeNative.dll.previous"
     shutil.copy2(GAME_DLL, backup)
     shutil.copy2(NEW_DLL, GAME_DLL)
-    world_hash, ini_hash = sa.sha256(sg.WORLD), sa.sha256(sa.INI)
+    world_hash, ini_hash = sa.sha256(sg.WORLD), sa.ini_baseline()
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
     program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=ROOT, env=env,
                                stdout=subprocess.PIPE, text=True, encoding="utf-8")
     zb = None
     try:
         hello = json.loads(program.stdout.readline())
-        zb = sa.Client(hello["url"], hello["token"])
+        zb = RecordingClient(hello["url"], hello["token"])
         # vertexlit: podloga, sufit i sciana pokoju 1 bez map swiatla (disable_lightmap), wiec oswietla je tryb wierzcholkowy
         # i kolory cech zalezne od swiatel sa mierzalne wewnatrz i poza regionem
         no_maps = {sg.FLOOR1: {"disable_lightmap": True}, sg.WOOD1: {"disable_lightmap": True}} if args.layout == "vertexlit" else None
@@ -334,30 +479,6 @@ def main():
                           structure_ok and not classified["unexpected_splits"] and not classified["merges"],
                           json.dumps({k: v[:2] for k, v in classified.items()})[:500])
             last_full_saved = full_saved
-        if args.negative_control:
-            # Kontrola negatywna: ta sama diagnostyka musi wykryc naruszenie, gdy plugin NIE chroni obszaru poza pudlem
-            # (norestore pomija przywracanie kolorow i map oraz rozdzielanie cech). Bez niej zielone wyniki moglyby znaczyc,
-            # ze diagnostyka jest slepa na dany tryb (w trybie vertex swiatla nie zmieniaja kolorow, wiec bodzcem jest sam region).
-            ctrl = names[0]
-            if args.quality == "vertex":
-                ctrl = next((e["region"] for e in vertex_evidence if e["engine_changed_outside_corners"] > 0), names[0])
-            region = REGIONS[ctrl]
-            for light_id in light_ids.values():
-                zb.call("set_property", id=light_id, field="color", value=COLOURS[(len(names) + 1) % len(COLOURS)])
-            zb.call("refresh_preview", full=True)
-            neg_before, _ = dump("neg_before")
-            box = " ".join(str(v) for v in region["min"] + region["max"])
-            neg_engine = raw_call(f"compile_light_region {box} {args.quality} norestore")
-            neg_after, _ = dump("neg_after")
-            in_p, out_p = rc.region_polygons(neg_before, region["min"], region["max"])
-            in_k, out_k = rc.region_keys(neg_before, region["min"], region["max"])
-            tol = max(noise.get("tolerance", 0.0), 5.0) + 1.0
-            col = rc.lighting_stats(neg_before, neg_after, out_k, "negative control: outside colours")
-            mp = rc.lightmap_stats(neg_before, neg_after, out_p, "negative control: outside maps", tolerance=tol, radius=1)
-            run.measurements["negative_control"] = {"region": ctrl, "colours": brief(col), "maps": brief(mp),
-                                                    "engine": {k: neg_engine.get(k) for k in ("changed_outside_corners", "restored_corners", "remaining_changed_corners")}}
-            run.check("negative_control_diagnostic_detects_unprotected_region", col.get("max", 0) > 0 or mp["differences"] > 0,
-                      json.dumps({"region": ctrl, "colours": brief(col), "maps": brief(mp)}))
         if args.quality == "vertex":
             # Pomiar, nie warunek: w tym swiecie (takze z disable_lightmap na podlodze/suficie/scianie) kolory wierzcholkow nie
             # reaguja na swiatla (zmierzone 2026-12-21), wiec czulosc wnetrza w trybie vertex dowodzi diag_region_world.py na
@@ -390,6 +511,32 @@ def main():
             memory("after_reopen")
             for path in sg.SAVES.glob(f"{name}.ZEN*"):
                 path.unlink()
+        if not args.no_reopen and not args.no_persistence:
+            light_ids = persistence_phase(zb, run, args, names, light_ids, noise, out_dir)
+        if args.negative_control:
+            # Kontrola negatywna: ta sama diagnostyka musi wykryc naruszenie, gdy plugin NIE chroni obszaru poza pudlem
+            # (norestore pomija przywracanie kolorow i map oraz rozdzielanie cech). Bez niej zielone wyniki moglyby znaczyc,
+            # ze diagnostyka jest slepa na dany tryb (w trybie vertex swiatla nie zmieniaja kolorow, wiec bodzcem jest sam region).
+            ctrl = names[0]
+            if args.quality == "vertex":
+                ctrl = next((e["region"] for e in vertex_evidence if e["engine_changed_outside_corners"] > 0), names[0])
+            region = REGIONS[ctrl]
+            for light_id in light_ids.values():
+                zb.call("set_property", id=light_id, field="color", value=COLOURS[(len(names) + 1) % len(COLOURS)])
+            zb.call("refresh_preview", full=True)
+            neg_before, _ = dump("neg_before")
+            box = " ".join(str(v) for v in region["min"] + region["max"])
+            neg_engine = raw_call(f"compile_light_region {box} {args.quality} norestore")
+            neg_after, _ = dump("neg_after")
+            in_p, out_p = rc.region_polygons(neg_before, region["min"], region["max"])
+            in_k, out_k = rc.region_keys(neg_before, region["min"], region["max"])
+            tol = max(noise.get("tolerance", 0.0), 5.0) + 1.0
+            col = rc.lighting_stats(neg_before, neg_after, out_k, "negative control: outside colours")
+            mp = rc.lightmap_stats(neg_before, neg_after, out_p, "negative control: outside maps", tolerance=tol, radius=1)
+            run.measurements["negative_control"] = {"region": ctrl, "colours": brief(col), "maps": brief(mp),
+                                                    "engine": {k: neg_engine.get(k) for k in ("changed_outside_corners", "restored_corners", "remaining_changed_corners")}}
+            run.check("negative_control_diagnostic_detects_unprotected_region", col.get("max", 0) > 0 or mp["differences"] > 0,
+                      json.dumps({"region": ctrl, "colours": brief(col), "maps": brief(mp)}))
         final = memory("final")
         run.measurements["pids"] = sorted({st.get("pid") for st in run.measurements["memstat"].values()})
         run.check("final_no_unreferenced_lightmaps", final.get("lightmaps_unreferenced") == 0, json.dumps(final))

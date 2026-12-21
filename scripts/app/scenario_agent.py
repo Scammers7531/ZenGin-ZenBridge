@@ -24,6 +24,21 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 WORLD = ROOT / "sandbox/worlds/extracted-gothicvdfs/Worlds_Addon/_WORK/DATA/WORLDS/NEWWORLD/NEWWORLD.ZEN"
 INI = ROOT / "sandbox/native-regression/game/System/Gothic.ini"
+INI_BACKUP = INI.with_name("Gothic.ini.zenbridge-backup")
+
+
+def ini_baseline():
+    """Skrót Gothic.ini kopii testowej, od którego scenariusz liczy „przywrócony”.
+
+    Program (EngineBackend) kopiuje Gothic.ini przed uruchomieniem gry i przywraca go po jej zakończeniu; po zabiciu serwera
+    zostaje plik Gothic.ini.zenbridge-backup, który następny start serwera przywraca. Skrót policzony PRZED tym startem opisywał
+    więc stan, który serwer zaraz nadpisywał, i test „gothic_ini_restored” padał mimo poprawnego przywracania (przyczyna porażki
+    58/59 z 2026-12-21: pozostałość po moim zabiciu poprzedniego przebiegu). Tutaj pozostałość jest przywracana tym samym
+    krokiem (os.replace) przed policzeniem skrótu, a jej wystąpienie wypisywane."""
+    if INI_BACKUP.is_file():
+        print(f"uwaga: pozostałość {INI_BACKUP.name} po przerwanym przebiegu; przywracam ją przed pomiarem bazowym", flush=True)
+        os.replace(INI_BACKUP, INI)
+    return sha256(INI)
 BARREL = "NW_HARBOUR_BARREL_01.3DS"
 
 

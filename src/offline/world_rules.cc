@@ -232,6 +232,30 @@ json WorldSession::check_rules(const ScriptLookup& lookup, size_t limit) const {
 		}
 	}
 
+	{ // STATIC_LIGHT_NO_PORTAL (F05): światło statyczne poza każdym sektorem portalowym (Spacer: GetSectorNameVobIsIn == null, poziom INFO).
+		// Liść BSP z pozycji światła; sektor to zbiór węzłów (node_indices), więc światło jest w sektorze, gdy liść lub jego przodek należy do sektora.
+		auto const& bsp = world_->world_bsp_tree;
+		if (!bsp.nodes.empty() && !bsp.sectors.empty()) {
+			std::vector<char> in_sector(bsp.nodes.size(), 0);
+			for (auto const& sector : bsp.sectors) {
+				for (auto idx : sector.node_indices) if (idx < in_sector.size()) in_sector[idx] = 1;
+			}
+			for (auto const* light : lights) {
+				if (!light->is_static) continue;
+				bool inside = false;
+				std::int32_t node = 0;
+				for (size_t guard = 0; node >= 0 && static_cast<size_t>(node) < bsp.nodes.size() && guard < bsp.nodes.size(); ++guard) {
+					auto const& n = bsp.nodes[static_cast<size_t>(node)];
+					if (in_sector[static_cast<size_t>(node)]) { inside = true; break; }
+					if (n.is_leaf()) break;
+					const float side = n.plane.x * light->position.x + n.plane.y * light->position.y + n.plane.z * light->position.z - n.plane.w;
+					node = side >= 0.0f ? n.front_index : n.back_index;
+				}
+				if (!inside) add("STATIC_LIGHT_NO_PORTAL", INFO, light, "światło statyczne poza sektorami portalowymi");
+			}
+		}
+	}
+
 	if (world_->way_net) {
 		auto const& net = *world_->way_net;
 		std::map<std::string, size_t> names, degree;

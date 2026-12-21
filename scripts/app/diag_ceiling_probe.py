@@ -27,7 +27,7 @@ def main():
     backup = out_dir / "ZenBridgeNative.dll.previous"
     shutil.copy2(dp.GAME_DLL, backup)
     shutil.copy2(dp.NEW_DLL, dp.GAME_DLL)
-    ini_hash = sa.sha256(sa.INI)
+    ini_hash = sa.ini_baseline()
     sg.house_faces_original = sg.house_faces
     sg.house_faces = dp.grid_faces
     env = dict(os.environ, PYTHONPATH=str(dp.ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")

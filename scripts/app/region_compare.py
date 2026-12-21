@@ -505,3 +505,178 @@ def evaluate(dumps, reference_name="before"):
         report["structure_errors"] += len(issues)
     report["structure_ok"] = report["structure_errors"] == 0
     return report
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# P2 (audyt commita 230afe74): trwalosc wyniku SAMEJ kompilacji regionalnej, zapisanego i ponownie otwartego z dysku, bez
+# pelnej kompilacji pomiedzy pomiarem regionalnym a ponownym otwarciem.
+
+# Wpisy w zenbridge-native.log, ktore zostawia KAZDA pelna sciezka przeliczenia swiatla w pluginie (zob. zenbridge_plugin.cc).
+FULL_COMPILE_LOG_MARKERS = ("compile_light lightmaps enter", "compile_light vertex enter", "compile_light before GenerateStaticWorldLighting",
+                            "compile_world light enter", "mesh_compile light enter")
+REGION_LOG_ENTER = "compile_light_region enter"
+REGION_LOG_EXIT = "compile_light_region exit"
+# Polecenia API, ktore przeliczaja geometrie albo swiatlo calego swiata (compile_lighting bez region sprawdzane osobno).
+FULL_COMPILE_COMMANDS = ("compile_geometry",)
+
+
+def window_violations(calls, log_lines):
+    """Dowod kolejnosci: w oknie od pomiaru regionalnego do ponownego otwarcia byla DOKLADNIE jedna kompilacja regionalna i
+    zadna pelna. calls: [(polecenie, parametry)] wywolania API w oknie (wlacznie z kompilacja regionalna); log_lines: wpisy
+    zenbridge-native.log z tego samego okna. Zwraca liste naruszen (pusta = kolejnosc udowodniona); brak dowodow (puste
+    calls albo log) tez jest naruszeniem, nie zaliczeniem."""
+    violations = []
+    if not calls:
+        violations.append({"kind": "no_calls_recorded"})
+    if not log_lines:
+        violations.append({"kind": "no_log_lines"})
+    regional = [i for i, (command, params) in enumerate(calls) if command == "compile_lighting" and params.get("region")]
+    full = [i for i, (command, params) in enumerate(calls)
+            if (command == "compile_lighting" and not params.get("region")) or command in FULL_COMPILE_COMMANDS]
+    if len(regional) != 1:
+        violations.append({"kind": "regional_compiles_in_calls", "count": len(regional)})
+    for index in full:
+        violations.append({"kind": "full_compile_call", "command": calls[index][0], "index": index})
+    for command, _ in calls:
+        if command.startswith("raw:compile_") and command != "raw:compile_light_region":
+            violations.append({"kind": "full_compile_raw_command", "command": command})
+    # sekwencja: kompilacja regionalna -> zapis na dysk -> ponowne otwarcie -> odswiezenie podgladu; nic wiecej nie przelicza swiata
+    names = [command for command, _ in calls]
+    first = {}
+    for want in ("compile_lighting", "save_world", "open_world", "refresh_preview"):
+        positions = [i for i, n in enumerate(names) if n == want and (want != "compile_lighting" or calls[i][1].get("region"))]
+        if not positions:
+            violations.append({"kind": "missing_step", "command": want})
+        else:
+            first[want] = positions[0]
+    ordered = [first[w] for w in ("compile_lighting", "save_world", "open_world", "refresh_preview") if w in first]
+    if ordered != sorted(ordered) or len(set(ordered)) != len(ordered):
+        violations.append({"kind": "sequence_order", "positions": first})
+    enters = sum(1 for line in log_lines if REGION_LOG_ENTER in line)
+    exits = sum(1 for line in log_lines if REGION_LOG_EXIT in line)
+    if enters != 1 or exits != 1:
+        violations.append({"kind": "regional_markers_in_log", "enter": enters, "exit": exits})
+    for line in log_lines:
+        for marker in FULL_COMPILE_LOG_MARKERS:
+            if marker in line:
+                violations.append({"kind": "full_compile_in_log", "line": line.strip()[:160]})
+    return violations
+
+
+def features_equal(a, b):
+    """Warunek silnika na wspolna ceche (S_FeaturesAreEqual, 0x00571B20): iloczyn skalarny normalnych > 0,7 i UV rozne
+    najwyzej o 0,03; kolor nie jest porownywany."""
+    if a is None or b is None:
+        return False
+    dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    return dot > 0.7 and abs(a[3] - b[3]) <= 0.03 and abs(a[4] - b[4]) <= 0.03
+
+
+def boundary_corners(ref, inside_polys, outside_keys):
+    """Rogi poza regionem zwiazane z wnetrzem wspolna cecha (udokumentowane ograniczenie G-10: silnik scala takie cechy przy
+    kazdym zapisie, wiec rog dostaje wartosc wybrana przez silnik, nie stary kolor). Zwraca {rog zewnetrzny: [rogi wewnetrzne]}.
+    Zwiazanie: ten sam numer cechy w stanie wyjsciowym albo ta sama pozycja i cechy rowne wg warunku silnika."""
+    by_fid, by_pos = {}, {}
+    for key, row in ref["rows"].items():
+        if key[0] not in inside_polys:
+            continue
+        if row["fid"] is not None and row["fid"] >= 0:
+            by_fid.setdefault(row["fid"], []).append(key)
+        by_pos.setdefault(tuple(round(v, 2) for v in row["pos"]), []).append(key)
+    bound = {}
+    for key in outside_keys:
+        row = ref["rows"].get(key)
+        if row is None:
+            continue
+        partners = list(by_fid.get(row["fid"], [])) if row["fid"] is not None and row["fid"] >= 0 else []
+        for other in by_pos.get(tuple(round(v, 2) for v in row["pos"]), []):
+            if other not in partners and features_equal(row["attrs"], ref["rows"][other]["attrs"]):
+                partners.append(other)
+        if partners:
+            bound[key] = partners
+    return bound
+
+
+def persistence_report(before, inproc, reopened, box_min, box_max, tolerance):
+    """Trwalosc kompilacji regionalnej. before: stan wyjsciowy (po zapisie i ponownym otwarciu), inproc: stan w procesie gry
+    bezposrednio PO kompilacji regionalnej i PRZED zapisem, reopened: stan po zapisie na dysk i ponownym otwarciu.
+    Zwraca slownik pomiarow i liste 'failures' (pusta = zaliczone). Zadne porownanie nie jest pomijane, gdy brakuje danych:
+    brak rogow, map albo atrybutow jest bledem."""
+    failures = []
+    inside_p, outside_p = region_polygons(before, box_min, box_max)
+    inside_k, outside_k = region_keys(before, box_min, box_max)
+    all_k, all_p = set(before["rows"]), set(before["polys"])
+    out = {"inside_polygons": len(inside_p), "outside_polygons": len(outside_p)}
+
+    def fail(kind, detail=None):
+        failures.append({"kind": kind, "detail": detail})
+
+    # struktura: w procesie wzgledem stanu wyjsciowego i po otwarciu wzgledem stanu w procesie
+    for label, a, b in (("inproc_vs_before", before, inproc), ("reopened_vs_inproc", inproc, reopened), ("reopened_vs_before", before, reopened)):
+        issues = structure_issues(a, b)
+        out[f"structure_{label}"] = len(issues)
+        if issues:
+            fail(f"structure_{label}", issues[:4])
+    if failures:  # przy blednej strukturze porownania kolorow i map nie maja sensu
+        return {**out, "failures": failures}
+
+    # 1. trwalosc: to, co bylo w procesie tuz przed zapisem, jest po otwarciu (cale oswietlenie, rowno; mapy z tolerancja szumu)
+    col = lighting_stats(inproc, reopened, all_k, "persist colours")
+    mp = lightmap_stats(inproc, reopened, all_p, "persist maps", tolerance=tolerance, radius=1)
+    at = attribute_stats(inproc, reopened, all_k, "persist attributes")
+    out["persist"] = {"colours": _brief(col), "maps": _brief(mp), "attributes": _brief(at)}
+    if col["corners"] != len(all_k) or col.get("max", 0) != 0:
+        fail("persist_colours_differ", col["worst"][:3])
+    if mp["polygons"] != len(all_p) or mp["differences"] != 0 or mp.get("data_errors", 0):
+        fail("persist_lightmaps_differ", {"stats": _brief(mp), "changed": mp["changed"][:3]})
+    if at["corners"] != len(all_k) or at["changed"] != 0 or at["missing"]:
+        fail("persist_attributes_differ", {"stats": at["corners"], "changed": at["changed"], "missing": at["missing"], "worst": at["worst"][:3]})
+
+    # 2. poza regionem nic sie nie zmienilo wzgledem stanu wyjsciowego (po otwarciu z dysku)
+    # Rogi zwiazane z wnetrzem wspolna cecha (granica): kolor ma byc starym albo kolorem rogu wnetrza (wybor silnika); reszta bez zmian.
+    bound = boundary_corners(before, inside_p, outside_k)
+    plain_k = outside_k - set(bound)
+    col = lighting_stats(before, reopened, plain_k, "outside colours")
+    mp = lightmap_stats(before, reopened, outside_p, "outside maps", tolerance=tolerance, radius=1)
+    at = attribute_stats(before, reopened, outside_k, "outside attributes")
+    stray = []
+    for key, partners in sorted(bound.items()):
+        if key not in reopened["rows"]:
+            stray.append({"key": list(key), "reason": "missing"})
+            continue
+        allowed = {before["rows"][key]["col"]} | {reopened["rows"][p]["col"] for p in partners if p in reopened["rows"]}
+        if reopened["rows"][key]["col"] not in allowed:
+            stray.append({"key": list(key), "got": list(reopened["rows"][key]["col"]), "allowed": [list(a) for a in sorted(allowed)]})
+    out["outside"] = {"colours": _brief(col), "maps": _brief(mp), "attributes": _brief(at),
+                      "boundary_corners": len(bound), "boundary_followed_inside": sum(1 for k in bound if k in reopened["rows"] and reopened["rows"][k]["col"] != before["rows"][k]["col"])}
+    if col["corners"] != len(plain_k) or col.get("max", 0) != 0:
+        fail("outside_colours_changed", col["worst"][:3])
+    if stray:
+        fail("outside_boundary_corner_neither_old_nor_inside_colour", stray[:3])
+    if mp["polygons"] != len(outside_p) or mp["differences"] != 0:
+        fail("outside_lightmaps_changed", {"stats": _brief(mp), "changed": mp["changed"][:3]})
+    if at["corners"] != len(outside_k) or at["changed"] != 0:
+        fail("outside_attributes_changed", {"changed": at["changed"], "worst": at["worst"][:3]})
+
+    # 3. czulosc: w regionie kompilacja cos zmienila (inaczej diagnostyka jest slepa), a zmiana przetrwala zapis
+    sens_p = lightmap_stats(before, reopened, inside_p, "inside maps vs before", tolerance=tolerance, radius=1)
+    sens_c = lighting_stats(before, reopened, inside_k, "inside colours vs before")
+    out["inside_vs_before"] = {"maps": _brief(sens_p), "colours": _brief(sens_c)}
+    out["inside_changed"] = sens_p["differences"] > 0 or sens_c.get("max", 0) > 0
+
+    # 4. wspoldzielone cechy: zapis i otwarcie nie zmieniaja ukladu wspoldzielenia; wzgledem stanu wyjsciowego dozwolone
+    # tylko rozdzielenie na granicy regionu (udokumentowane ograniczenie cech granicznych), scalen i innych rozdzielen nie ma
+    persisted = sharing_changes(inproc, reopened)
+    out["sharing_persist"] = {k: len(v) for k, v in persisted.items()}
+    if persisted["splits"] or persisted["merges"]:
+        fail("sharing_changed_by_save_and_reopen", {k: v[:2] for k, v in persisted.items()})
+    classified = classify_sharing(sharing_changes(before, reopened), inside_p)
+    out["sharing_vs_before"] = {k: len(v) for k, v in classified.items()}
+    if classified["unexpected_splits"] or classified["merges"]:
+        fail("sharing_changed_outside_boundary", {k: v[:2] for k, v in classified.items()})
+    out["failures"] = failures
+    return out
+
+
+def _brief(stats):
+    return {k: v for k, v in stats.items() if k not in ("worst", "changed", "windows", "name")}

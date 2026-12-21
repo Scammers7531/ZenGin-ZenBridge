@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import catalog, lightpresets, livesync, spatial
+from . import catalog, datpatch, lightpresets, livesync, spatial
 from . import defaults as engine_defaults
 from .binding import Binding, EngineVob
 from .errors import BackendLost, EngineLost, ZbError
@@ -322,7 +322,7 @@ class Core(GeometryCommands, Perception):
                           {"command": command, "revision": self.revision})
         self._log.append((command, {}))
 
-    def save_world(self, name, format="binsafe", allow_class_loss=False):
+    def save_world(self, name, format="binsafe", allow_class_loss=False, uncompiled=False):
         with self._lock:
             self._require_world()
             if format not in ("binsafe", "binary", "ascii"):
@@ -344,7 +344,7 @@ class Core(GeometryCommands, Perception):
             self._log.append(("commit_edit", {}))
             try:
                 result = self.offline.call("save_experimental", session=self._session, output=str(output), enabled=True,
-                                           format=format, allow_class_loss=bool(allow_class_loss),
+                                           format=format, allow_class_loss=bool(allow_class_loss), uncompiled=bool(uncompiled),
                                            backup_dir=str(Path(self.config.work_dir) / "backups"))
             except BackendLost as e:
                 self._log.pop()
@@ -565,6 +565,9 @@ class Core(GeometryCommands, Perception):
                 item = {"instance": item}
             if not isinstance(item, dict) or not re.fullmatch(r"[A-Za-z0-9_]{1,64}", str(item.get("instance", ""))):
                 raise ZbError("invalid_params", "instance: nazwa instancji C_ITEM (litery, cyfry i _, bez spacji)", {"item": item})
+            extra = sorted(set(item) - {"instance", "count"})
+            if extra:  # np. "amount" zamiast "count" dawało po cichu ilość 1
+                raise ZbError("invalid_params", "pozycja przedmiotu ma tylko pola instance i count", {"item": item, "unknown": extra})
             count = item.get("count", 1)
             if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 9999:
                 raise ZbError("invalid_params", "count: liczba całkowita 1..9999", {"item": item})
@@ -614,6 +617,139 @@ class Core(GeometryCommands, Perception):
             keys = self.edit_keyframes(current, op, index, position, rotation)
             self._mutate("set_property", id=id, field="keyframes", value=keys)
             return {"id": id, "keyframes": keys, "count": len(keys), "revision": self.revision}
+
+    # ---------------------------------------------------------------- Spawn (I04): grupy funkcji spawnu jak w zakładce Spawn Spacera
+
+    def _spawnlist_path(self, path=None):
+        if path:
+            target = Path(path)
+            return target if target.is_absolute() else Path(self.config.root) / target
+        return Path(self.config.work_dir) / "spawnlist_spacernet.txt"
+
+    @staticmethod
+    def parse_spawnlist(text):
+        """Format pliku spawnlist_spacernet.txt (ObjectsWin.cs LoadSpawnFile/SaveSpawnFile w SpacerNET_Interface): pierwsza linia to nazwy
+        grup rozdzielone ';', kolejne linie to 'grupa;funkcja'. Zwraca {grupa: [funkcje]} w kolejności pliku."""
+        lines = text.splitlines()
+        groups = {}
+        if lines:
+            for name in lines[0].strip().split(";"):
+                if name.strip():
+                    groups[name.strip()] = []
+        for line in lines[1:]:
+            parts = line.strip().split(";")
+            if len(parts) == 2 and parts[0] in groups and parts[1]:
+                groups[parts[0]].append(parts[1])
+        return groups
+
+    @staticmethod
+    def format_spawnlist(groups):
+        lines = [";".join(groups) + ";"]
+        for name, funcs in groups.items():
+            lines.extend(f"{name};{func}" for func in funcs)
+        return "\n".join(lines) + "\n"
+
+    def _read_spawnlist(self, path):
+        target = self._spawnlist_path(path)
+        if not target.is_file():
+            return target, {}
+        return target, self.parse_spawnlist(target.read_text(encoding="utf-8-sig"))
+
+    def _write_spawnlist(self, target, groups):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(target.name + ".tmp")
+        tmp.write_text(self.format_spawnlist(groups), encoding="utf-8", newline="\n")
+        tmp.replace(target)
+
+    def spawn_groups(self, path=None):
+        """Grupy funkcji spawnu (zakładka Spawn). Domyślny plik: work/spawnlist_spacernet.txt; path wskazuje np. plik Spacera _work/tools/spawnlist_spacernet.txt."""
+        with self._lock:
+            target, groups = self._read_spawnlist(path)
+            return {"path": str(target), "exists": target.is_file(), "groups": groups}
+
+    def spawn_group_set(self, group, functions, path=None):
+        with self._lock:
+            name = (group or "").strip()
+            if not name or ";" in name or "\n" in name or "\r" in name:
+                raise ZbError("invalid_name", "nazwa grupy: niepusty tekst bez ';' i końców linii", {"group": group})
+            if not isinstance(functions, list) or any(not isinstance(f, str) or not f.strip() or ";" in f or "\n" in f or "\r" in f for f in functions):
+                raise ZbError("invalid_params", "functions: lista nazw funkcji (niepuste teksty bez ';')")
+            target, groups = self._read_spawnlist(path)
+            groups[name] = [f.strip() for f in functions]
+            self._write_spawnlist(target, groups)
+            return {"path": str(target), "group": name, "functions": groups[name], "groups": list(groups)}
+
+    def spawn_group_delete(self, group, path=None):
+        with self._lock:
+            target, groups = self._read_spawnlist(path)
+            if group not in groups:
+                raise ZbError("group_not_found", "nie ma takiej grupy spawnu", {"group": group, "groups": list(groups)})
+            del groups[group]
+            self._write_spawnlist(target, groups)
+            return {"path": str(target), "deleted": group, "groups": list(groups)}
+
+    def spawn_collect(self, group=None, functions=None, dat=None, path=None):
+        """Uruchamia funkcje spawnu grupy (albo podane w functions) w VM skryptów i zwraca punkty świata z NPC/przedmiotami, które skrypt tam wstawia.
+        Wymaga otwartego świata i script_load GOTHIC.DAT. Nic nie zmienia w świecie ani w grze; do wstawienia NPC w grze służy engine_npc_spawn."""
+        with self._lock:
+            self._require_world()
+            if (group is None) == (functions is None):
+                raise ZbError("invalid_params", "podaj dokładnie jedno z: group, functions")
+            if group is not None:
+                _, groups = self._read_spawnlist(path)
+                if group not in groups:
+                    raise ZbError("group_not_found", "nie ma takiej grupy spawnu", {"group": group, "groups": list(groups)})
+                functions = groups[group]
+            if not isinstance(functions, list) or not functions or any(not isinstance(f, str) or not f for f in functions):
+                raise ZbError("invalid_params", "functions: niepusta lista nazw funkcji")
+            params = {"functions": list(functions)}
+            if dat:
+                params["dat"] = dat
+            result = self._read("script_collect_spawns", **params)
+            return {"group": group, **result}
+
+    def script_patch_dat(self, instance, overrides, output=None, dat="PARTICLEFX.DAT"):
+        """Zapisuje zmienione pola instancji skryptu (np. efektu C_PARTICLEFX) do NOWEGO pliku .DAT w katalogu exports.
+
+        Bez kompilatora Daedalus: podmienia operandy liczb i teksty stałych w konstruktorze instancji (zob. datpatch.py). Wynik jest
+        weryfikowany maszyną wirtualną ZenKit: nowy plik jest wczytywany, instancja odczytana ponownie, a każde pole musi być równe
+        oryginałowi, z wyjątkiem pól zmienionych, które muszą mieć nowe wartości; inaczej plik jest usuwany, a polecenie zawodzi.
+        Plików gry nie zmienia: skopiuj wynik do _work/Data/Scripts/_compiled kopii testowej (nazwa pliku jak oryginału)."""
+        with self._lock:
+            self._require_world()
+            wanted = str(dat or "").strip()
+            loaded = self._read("script_list")["files"]
+            match = [f for f in loaded if Path(f["path"]).name.upper() == Path(wanted).name.upper()]
+            if not match:
+                raise ZbError("script_not_loaded", "skrypt nie jest wczytany; najpierw script_load albo script_load_dir", {"dat": wanted, "loaded": [Path(f["path"]).name for f in loaded]})
+            source = Path(match[0]["path"])
+            if output is None:
+                output = f"{source.stem}_{instance}_patched.DAT"
+            target = self._export_path(output)
+            if target.name.upper() == source.name.upper():
+                raise ZbError("invalid_params", "nazwa pliku wyjściowego musi różnić się od nazwy skryptu źródłowego (weryfikacja wczytuje oba)", {"output": str(output)})
+            if target.exists():
+                raise ZbError("output_exists", "plik wyjściowy już istnieje; nie nadpisujemy", {"output": str(target)})
+            parsed = datpatch.DatScript(source.read_bytes())
+            data, report = parsed.patched(instance, overrides)
+            target.write_bytes(data)
+            try:
+                before = self._read("script_instance", name=instance, dat=source.name)["fields"]
+                self.backend_command("script_load", {"path": str(target)})
+                try:
+                    after = self._read("script_instance", name=instance, dat=target.name)["fields"]
+                finally:
+                    self.backend_command("script_unload", {"path": str(target)})
+                problems, side_effects = datpatch.compare_fields(before, after, report["changes"])
+            except Exception:
+                target.unlink(missing_ok=True)
+                raise
+            if problems:
+                target.unlink(missing_ok=True)
+                raise ZbError("verification_failed", "nowy skrypt czyta się inaczej, niż zapisano; plik usunięty", {"problems": problems[:20]})
+            return {"output": str(target), "bytes": len(data), "source": str(source), "instance": instance, "verified": True,
+                    "changes": report["changes"], "side_effects": side_effects, "unsupported_instructions": report["unsupported_instructions"],
+                    "note": "zweryfikowano maszyną wirtualną ZenKit; zgodność w grze: skopiuj plik do kopii testowej pod nazwą oryginału i sprawdź engine_pfx_emitter"}
 
     def light_presets_import_engine(self, path=None, overwrite=False):
         """Wczytuje presety świateł z LIGHTPRESETS.ZEN silnika (domyślnie z kopii gry w config.game_dir) do biblioteki presetów sesji."""
@@ -728,9 +864,16 @@ class Core(GeometryCommands, Perception):
             params = {"name": name, "position": position}
             if direction:
                 params["direction"] = direction
-            self._mutate("add_waypoint", **params)
-            for other in neighbours:
-                self._mutate("connect_waypoints", a=name, b=other)
+            if neighbours:
+                # punkt i jego krawędzie w JEDNEJ rewizji: jedno undo cofa całość (wcześniej add + k × connect = k+1 kroków,
+                # a undo zostawiało punkt z częścią krawędzi; wykryte testem suite_editing 2026-12-21)
+                node = {"name": name, "position": position}
+                if direction:
+                    node["direction"] = direction
+                self._mutate("waynet_import", data={"format": "zenbridge-waynet-1", "nodes": [node],
+                                                    "edges": [{"a": name, "b": other} for other in neighbours]})
+            else:
+                self._mutate("add_waypoint", **params)
             return {"name": name, "connected_to": neighbours, "revision": self.revision}
 
     def set_waypoint(self, name, field, value):

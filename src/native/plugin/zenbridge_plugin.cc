@@ -1524,7 +1524,11 @@ void ProcessCommandOnEngineThread() {
       for (zCLightMap* m : diag_maps) { diag_before.push_back({m, m->refCtr}); m->AddRef(); }
       int lm_objects_before = 0, lm_bytes_before = 0;
       zCObject::GetMemStats(lm_objects_before, lm_bytes_before, zCLightMap::classDef);
+      // Ślad w logu: diagnostyka G-10 (P2) dowodzi nim, że między pomiarem regionalnym a ponownym otwarciem nie było pełnej
+      // kompilacji (pełne ścieżki logują "compile_light ... enter", "compile_world light enter" albo "mesh_compile light enter").
+      AppendLog("zenbridge-native: compile_light_region enter");
       regionWorld->GenerateStaticWorldLighting(regionMode, &lightBox);
+      AppendLog("zenbridge-native: compile_light_region exit");
       // G-10 (2026-12-21): rogi na granicy regionu. Silnik laczy cechy tego samego wierzcholka, gdy normalne maja iloczyn
       // skalarny > 0,7 a UV roznia sie najwyzej o 0,03 (S_FeaturesAreEqual, 0x00571B20; kolor nie jest porownywany), i to przy
       // KAZDYM zapisie swiata (ShareFeatures). Cecha ma jeden kolor, wiec rog poza pudlem, rownowazny rogowi w pudle, nie moze

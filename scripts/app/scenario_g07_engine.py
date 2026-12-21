@@ -189,7 +189,7 @@ def main():
     shutil.copy2(NEW_DLL, GAME_DLL)
     run.check("dll_swapped_in_test_copy", sa.sha256(GAME_DLL) == sa.sha256(NEW_DLL))
     world_hash = sa.sha256(CLASSIC_WORLD)
-    ini_hash = sa.sha256(sa.INI)
+    ini_hash = sa.ini_baseline()
     try:
         names, out_path, removed_name = offline_part(run, out_dir)
         engine_part(run, names, out_path, removed_name)

@@ -20,7 +20,7 @@ READ = {
     "find_references", "list_selections", "get_hierarchy", "list_classes", "check_spacer_rules",
     "asset_stats", "asset_list", "asset_info", "asset_mounts", "asset_duplicates", "asset_compare", "asset_dependencies",
     "asset_resolve",
-    "script_list", "script_find", "script_instance", "script_instance_to_daedalus", "check_world_scripts",
+    "script_list", "script_find", "script_instance", "script_collect_spawns", "script_instance_to_daedalus", "check_world_scripts",
     "compare_worlds",
 }
 

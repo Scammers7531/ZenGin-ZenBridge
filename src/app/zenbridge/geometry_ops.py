@@ -70,6 +70,43 @@ class GeometryCommands:
             pass
         return out
 
+    # ---- ogólny postęp długich operacji (geometry_open, zapis, kompilacje): bez blokady sesji, jak compile_progress
+
+    def _op_begin(self, name):
+        self._operation = {"operation": name, "stage": "start", "started": time.time(), "stage_started": time.time(), "stages": []}
+
+    def _op_stage(self, stage, detail=None):
+        op = getattr(self, "_operation", None)
+        if op is None:
+            return
+        now = time.time()
+        if op["stages"] is not None and op["stage"] != "start":
+            op["stages"].append({"stage": op["stage"], "seconds": round(now - op["stage_started"], 2)})
+        op["stage"], op["stage_started"], op["detail"] = stage, now, detail
+
+    def _op_end(self):
+        op = getattr(self, "_operation", None)
+        self._operation = None
+        if op is None:
+            return []
+        op["stages"].append({"stage": op["stage"], "seconds": round(time.time() - op["stage_started"], 2)})
+        return [s for s in op["stages"] if s["stage"] != "start"]
+
+    def operation_progress(self):
+        """Postęp trwającej długiej operacji (operacja, etap, czas całości i etapu, zakończone etapy). Nie czeka i nie blokuje sesji:
+        wywołaj z drugiego połączenia HTTP. Kompilacja w silniku: stage i engine_log z compile_progress."""
+        op = getattr(self, "_operation", None)
+        state = getattr(self, "_compile_state", None)
+        out = {"running": op is not None or state is not None}
+        if op is not None:
+            now = time.time()
+            out.update({"operation": op["operation"], "stage": op["stage"], "detail": op.get("detail"),
+                        "elapsed_seconds": round(now - op["started"], 1), "stage_seconds": round(now - op["stage_started"], 1),
+                        "done_stages": list(op["stages"])})
+        if state is not None:
+            out["compile"] = {"stage": state["stage"], "elapsed_seconds": round(time.time() - state["started"], 1)}
+        return out
+
     def compile_cancel(self):
         """Przerywa trwającą kompilację (zamyka proces silnika). Świat w sesji zostaje bez zmian, a kompilujące polecenie kończy się błędem compile_cancelled."""
         state = getattr(self, "_compile_state", None)
@@ -117,19 +154,25 @@ class GeometryCommands:
         with self._lock:
             self._require_world()
             mesh = geometry.SourceMesh()
+            timing = []
             if not empty:
                 obj = self._session_dir / "geometry-source.obj"
                 _remove(obj)
                 _remove(obj.with_suffix(".mtl"))
+                self._op_begin("geometry_open")
                 try:
+                    self._op_stage("eksport siatki świata do OBJ (backend offline)")
                     self._read("export_mesh_obj", output=str(obj), normals=False, source=True)
+                    self._op_stage("odczyt OBJ do warsztatu", {"bytes": obj.stat().st_size if obj.exists() else 0})
                     geometry.read_obj(obj, mesh)
                 finally:
+                    timing = self._op_end()
                     _remove(obj)
                     _remove(obj.with_suffix(".mtl"))
             self._workspace = mesh
             self._workspace_base = self._geometry_id()
-            return {**self._summary_view(mesh.summary(), sectors), "from": "empty" if empty else "world", "revision": self.revision}
+            return {**self._summary_view(mesh.summary(), sectors), "from": "empty" if empty else "world", "revision": self.revision,
+                    "timing": timing}
 
     def geometry_status(self, sectors=False):
         with self._lock:

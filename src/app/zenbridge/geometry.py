@@ -124,7 +124,8 @@ class SourceMesh:
         face = Face(self._next_id, material, tuple(points), tuple(uv))
         self.faces[face.id] = face
         self._next_id += 1
-        self.textures.setdefault(material, texture_for(material))
+        if material not in self.textures:  # setdefault liczyłby texture_for przy każdej ścianie (setki tysięcy razy w dużym świecie)
+            self.textures[material] = texture_for(material)
         return face.id
 
     def add_face(self, material, vertices, facing=None, uv=None, uv_scale=DEFAULT_UV_SCALE):
@@ -381,30 +382,54 @@ def _convex(points, facing):
 
 
 def read_obj(path, mesh, offset=(0.0, 0.0, 0.0), scale=1.0, flip=False, material_map=None, default_material=None):
-    """Dodaje ściany z pliku OBJ (z MTL obok, jeśli jest). Zwraca (dodane, pominięte bez pola)."""
+    """Dodaje ściany z pliku OBJ (z MTL obok, jeśli jest). Zwraca (dodane, pominięte bez pola).
+
+    Pętla jest zoptymalizowana pod duże światy (geometry_open na NEWWORLD czyta ok. 460 tys. ścian): trójkąty idą ścieżką bez list
+    pośrednich i bez Newella, reszta (czworokąty i więcej) ogólną gałęzią; oba warianty dają te same ściany (test_geometry_read_obj)."""
     verts, texcoords, added, skipped = [], [], 0, 0
     material = default_material
-    off = _point(offset)
+    ox, oy, oz = _point(offset)
+    identity = scale == 1.0 and ox == 0.0 and oy == 0.0 and oz == 0.0
     mapping = material_map or {}
+    faces, textures, new_id = mesh.faces, mesh.textures, mesh._next_id
+    seen_usemtl = False
     with open(path, encoding="latin-1") as f:
         for line in f:
             parts = line.split()
             if not parts:
                 continue
             key = parts[0]
-            if key == "v":
-                verts.append(tuple(float(parts[i + 1]) * scale + off[i] for i in range(3)))
-            elif key == "vt":
-                texcoords.append((float(parts[1]), 1.0 - float(parts[2]) if len(parts) > 2 else 0.0))
-            elif key == "mtllib":
-                _read_mtl(path.parent / line.split(None, 1)[1].strip(), mesh, mapping)
-            elif key == "usemtl":
-                raw = line.split(None, 1)[1].strip()
-                material = mapping.get(raw, raw)
-                _check_material(material)
-            elif key == "f":
+            if key == "f":
                 if material is None:
                     raise ZbError("invalid_geometry", "plik OBJ ma ściany bez materiału; podaj default_material")
+                n = len(parts)
+                if n == 4:
+                    corners = [c.split("/") for c in parts[1:]]
+                    vi = [int(c[0]) for c in corners]
+                    pa, pb, pc = (verts[i - 1 if i > 0 else i] for i in vi)
+                    has_uv = all(len(c) > 1 and c[1] for c in corners)
+                    if has_uv:
+                        uvs = [texcoords[int(c[1]) - 1 if int(c[1]) > 0 else int(c[1])] for c in corners]
+                    if flip:
+                        pa, pc = pc, pa
+                        if has_uv:
+                            uvs.reverse()
+                    # Newell trójkąta to iloczyn wektorowy (b-a)x(c-a); odrzucamy ściany o długości < 1e-6 jak facing_of
+                    ux, uy, uz = pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]
+                    wx, wy, wz = pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]
+                    cx, cy, cz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
+                    if cx * cx + cy * cy + cz * cz < 1e-12:
+                        skipped += 1
+                        continue
+                    points = (pa, pb, pc)
+                    if has_uv:
+                        uv = tuple(uvs)
+                    else:
+                        uv = tuple(planar_uv(points, facing_of(points), DEFAULT_UV_SCALE))
+                    faces[new_id] = Face(new_id, material, points, uv)
+                    new_id += 1
+                    added += 1
+                    continue
                 points, uv = [], []
                 for corner in parts[1:]:
                     idx = corner.split("/")
@@ -420,8 +445,28 @@ def read_obj(path, mesh, offset=(0.0, 0.0, 0.0), scale=1.0, flip=False, material
                 if normal is None:
                     skipped += 1
                     continue
-                mesh._new(material, points, uv if len(uv) == len(points) else planar_uv(points, normal, DEFAULT_UV_SCALE))
+                faces[new_id] = Face(new_id, material, tuple(points), tuple(uv if len(uv) == len(points) else planar_uv(points, normal, DEFAULT_UV_SCALE)))
+                new_id += 1
                 added += 1
+            elif key == "v":
+                x, y, z = float(parts[1]), float(parts[2]), float(parts[3])
+                verts.append((x, y, z) if identity else (x * scale + ox, y * scale + oy, z * scale + oz))
+            elif key == "vt":
+                texcoords.append((float(parts[1]), 1.0 - float(parts[2]) if len(parts) > 2 else 0.0))
+            elif key == "mtllib":
+                _read_mtl(path.parent / line.split(None, 1)[1].strip(), mesh, mapping)
+            elif key == "usemtl":
+                raw = line.split(None, 1)[1].strip()
+                if not seen_usemtl and added and default_material is not None and default_material not in textures:
+                    textures[default_material] = texture_for(default_material)  # ściany sprzed pierwszego usemtl mają materiał domyślny
+                seen_usemtl = True
+                material = mapping.get(raw, raw)
+                _check_material(material)
+                if material not in textures:
+                    textures[material] = texture_for(material)
+    if not seen_usemtl and added and default_material is not None and default_material not in textures:
+        textures[default_material] = texture_for(default_material)
+    mesh._next_id = new_id
     return added, skipped
 
 

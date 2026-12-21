@@ -78,6 +78,9 @@ public:
 	[[nodiscard]] nlohmann::json hierarchy(std::optional<std::string> root_id, int max_depth) const;
 	[[nodiscard]] nlohmann::json get_object(const std::string& id) const;
 	[[nodiscard]] nlohmann::json waynet_summary() const;
+	/// I04: dla nazw punktów spawnu (Wld_InsertNpc) zwraca {point, found, kind: waypoint|vob, id?, type?, position?}; nazwy bez
+	/// rozróżniania wielkości liter (jak Upper() w Spacerze); najpierw waypointy WayNetu, potem VObe (freepointy to zCVobSpot).
+	[[nodiscard]] nlohmann::json resolve_spawn_points(const std::vector<std::string>& names) const;
 	[[nodiscard]] nlohmann::json list_waypoints(bool main_list_only, size_t limit, size_t offset = 0) const;
 	/// Freepointy (VOby zCVobSpot, zwykle FP_*) oraz raport do potwierdzenia interpretacji na prawdziwych danych.
 	[[nodiscard]] nlohmann::json list_freepoints(size_t limit) const;
@@ -323,7 +326,7 @@ public:
 	nlohmann::json export_preview(const std::filesystem::path& output);
 	nlohmann::json save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir = {},
 	                                 bool ascii = false, bool keep_failed = false, bool binsafe = true,
-	                                 bool allow_mesh_reserialization = false);
+	                                 bool allow_mesh_reserialization = false, bool uncompiled = false);
 
 	/// `binsafe`=true: zapis w wariancie BIN_SAFE (format oryginalnych światów; enumy 32-bitowe, wartości zastane
 	/// zachowane bez zmian). Nie łączy się z `ascii`.

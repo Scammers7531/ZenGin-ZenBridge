@@ -39,7 +39,7 @@ DIFF_INSIDE_TOLERANCE = 4.0   # średnia różnica składowych (0..255) wnętrza
 DIFF_OUTSIDE_TOLERANCE = 3.0  # średnia różnica składowych pokoju 2 względem stanu wyjściowego
 
 
-def build_house(run, zb, material_properties=None):
+def build_house(run, zb, material_properties=None, mode=None, lighting="mid"):
     """material_properties: {material: {pole: wartosc}} nadawane przed kompilacja (np. disable_lightmap: wielokaty oswietlane wierzcholkami)."""
     zb.call("open_world", path=str(sg.WORLD), discard=True)
     roots = [o["id"] for o in zb.call("list_children")["objects"]]
@@ -63,7 +63,7 @@ def build_house(run, zb, material_properties=None):
     inner = [[1000, 10, 1300], [1000, 10, 1500], [1000, 300, 1500], [1000, 300, 1300]]
     zb.call("geometry_add_portal", vertices=door, facing=[0, 0, 1], front="ROOM1", back="")
     zb.call("geometry_add_portal", vertices=inner, facing=[1, 0, 0], front="ROOM2", back="ROOM1")
-    report = zb.call("compile_geometry", lighting="mid")
+    report = zb.call("compile_geometry", lighting=lighting, **({"mode": mode} if mode else {}))
     run.measurements["house_compile"] = {"lightmaps": report["compiled"]["lightmaps"], "bsp_nodes": report["compiled"]["bsp_nodes"]}
     run.check("house_has_lightmaps", report["compiled"]["lightmaps"] > 0, str(report["compiled"]["lightmaps"]))
     return report
@@ -94,7 +94,7 @@ def main():
     shutil.copy2(GAME_DLL, backup)
     shutil.copy2(NEW_DLL, GAME_DLL)
     run.check("dll_swapped_in_test_copy", sa.sha256(GAME_DLL) == sa.sha256(NEW_DLL))
-    world_hash, ini_hash = sa.sha256(sg.WORLD), sa.sha256(sa.INI)
+    world_hash, ini_hash = sa.sha256(sg.WORLD), sa.ini_baseline()
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
     program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=ROOT, env=env,
                                stdout=subprocess.PIPE, text=True, encoding="utf-8")

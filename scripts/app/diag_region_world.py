@@ -169,7 +169,7 @@ def main():
     backup = out_dir / "ZenBridgeNative.dll.previous"
     shutil.copy2(dp.GAME_DLL, backup)
     shutil.copy2(dp.NEW_DLL, dp.GAME_DLL)
-    world_hash, ini_hash = sa.sha256(sg.WORLD), sa.sha256(sa.INI)
+    world_hash, ini_hash = sa.sha256(sg.WORLD), sa.ini_baseline()
     ini_text = sa.INI.read_text(encoding="latin-1").splitlines()
     env = dict(os.environ, PYTHONPATH=str(dp.ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
     program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=dp.ROOT, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8")

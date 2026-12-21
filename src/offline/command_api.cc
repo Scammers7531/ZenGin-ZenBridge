@@ -756,7 +756,7 @@ std::vector<CommandSpec> build_commands() {
 	    {req("session", S, "Identyfikator sesji"), req("name", S, "Nazwa presetu"), req("from_id", S, "Światło wzorcowe")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).light_preset_update_from_vob(p.str("name"), p.str("from_id")); });
 
-	add("light_preset_apply", "Stosuje preset do wskazanych świateł (ids) lub do wszystkich świateł używających nazwy presetu; z undo.",
+	add("light_preset_apply", "Stosuje preset do wskazanych świateł (ids) albo, bez ids, do wszystkich świateł, których właściwość klasy preset ma nazwę tego presetu (to nie to samo co pole obiektu preset_name); zapisuje tę nazwę w świetle; z undo.",
 	    {req("session", S, "Identyfikator sesji"), req("name", S, "Nazwa presetu"), opt("ids", A, "Identyfikatory świateł (puste = wszystkie używające presetu)")},
 	    true, false, [](CommandApi& api, const Params& p) {
 		    std::vector<std::string> ids;
@@ -1396,6 +1396,7 @@ std::vector<CommandSpec> build_commands() {
 	     opt("format", S, "binsafe (domyślnie; BIN_SAFE jak oryginalne światy; wartości zastane zachowane), binary (format BINARY ZenKit; bez nagłówka BIN_SAFE) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)"),
 	     opt("allow_class_loss", B, "Zezwól na zapis bez obiektów nieznanych klas, których nie da się zachować bajt w bajt (zmieniona struktura świata, format inny niż BIN_SAFE); obiekty nieznanych klas z pliku BIN_SAFE są zachowywane bez tej zgody. Domyślnie false"),
 	     opt("keep_failed", B, "Przy niezgodnym odczycie zachowaj plik jako <output>.verification_failed do diagnozy (domyślnie false; błąd zawiera differences_by_field i listę różnic z typem/nazwą obiektu)"),
+	     opt("uncompiled", B, "Zapisz sam świat VObów bez siatki i BSP (jak SAVE_ZEN_UC w Spacerze; plik wczytywany dalej przez geometry_open i compile_geometry). Domyślnie false"),
 	     opt("allow_mesh_reserialization", B, "Zgoda na ponowną serializację zmienionej albo ponownie serializowanej siatki/BSP (niezgodne z silnikiem). Świat bez MeshAndBsp (np. zapis nieskompilowany przez silnik) i świat z niezmienioną siatką zapisują się bez zgody; domyślnie false")},
 	    false, true, [](CommandApi& api, const Params& p) {
 		    if (!p.boolean("enabled", false)) {
@@ -1407,7 +1408,7 @@ std::vector<CommandSpec> build_commands() {
 		    auto fmt = p.opt_str("format").value_or("binsafe");
 		    if (fmt != "binary" && fmt != "binsafe" && fmt != "ascii") throw OfflineError("invalid_params", "format: binary, binsafe albo ascii");
 		    return api.session(p).save_experimental(p.str("output"), bd, fmt == "ascii", p.boolean("keep_failed", false), fmt == "binsafe",
-		                                            p.boolean("allow_mesh_reserialization", false));
+		                                            p.boolean("allow_mesh_reserialization", false), p.boolean("uncompiled", false));
 	    });
 
 	add("script_load", "Wczytuje symbole skryptów Daedalus z jednego lub wielu plików .DAT (path albo paths; GOTHIC.DAT, PARTICLEFX.DAT, ...); pliki są dodawane do już wczytanych (ta sama ścieżka zastępuje). Tylko odczyt.",
@@ -1504,6 +1505,32 @@ std::vector<CommandSpec> build_commands() {
 	    false, false, [](CommandApi& api, const Params& p) {
 		    if (api.scripts().empty()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
 		    return api.run_script_instance(p.str("name"), p.opt_str("dat").value_or(""));
+	    });
+
+	add("script_collect_spawns", "Zakładka Spawn (I04): uruchamia wskazane funkcje skryptu (np. STARTUP_NEWWORLD, INIT_*) w VM i zbiera wywołania Wld_InsertNpc/Wld_InsertItem zamiast je wykonywać, jak hak SpacerNET. Wynik: punkty (waypointy i freepointy) z listą NPC i przedmiotów. Tylko odczyt; w procesie potomnym.",
+	    {req("functions", A, "Nazwy funkcji do uruchomienia (np. [\"STARTUP_NEWWORLD\"])"), opt("session", S, "Sesja świata: punkty dostają pozycje (waypoint albo VOb o tej nazwie)"), opt("dat", S, "Nazwa lub ścieżka pliku .DAT (domyślnie pierwszy zawierający wszystkie funkcje)")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    if (api.scripts().empty()) throw OfflineError("scripts_not_loaded", "najpierw wywołaj script_load");
+		    std::vector<std::string> functions;
+		    if (!p.raw("functions").is_array()) throw OfflineError("invalid_params", "functions musi być tablicą tekstów");
+		    for (auto const& x : p.raw("functions")) {
+			    if (!x.is_string() || x.get<std::string>().empty()) throw OfflineError("invalid_params", "functions musi zawierać niepuste teksty");
+			    functions.push_back(x.get<std::string>());
+		    }
+		    auto out = api.run_script_spawns(functions, p.opt_str("dat").value_or(""));
+		    if (p.has("session")) {
+			    // Pozycje punktów z otwartego świata (waypoint WayNetu albo VOb o tej nazwie, np. zCVobSpot).
+			    std::vector<std::string> names;
+			    for (auto const& e : out["points"]) names.push_back(e["point"].get<std::string>());
+			    auto resolved = api.session(p).resolve_spawn_points(names);
+			    size_t missing = 0;
+			    for (size_t i = 0; i < out["points"].size(); ++i) {
+				    for (auto const& [k, v] : resolved[i].items()) if (k != "point") out["points"][i][k] = v;
+				    if (!resolved[i]["found"].get<bool>()) ++missing;
+			    }
+			    out["points_missing_in_world"] = missing;
+		    }
+		    return out;
 	    });
 
 	add("script_instance_to_daedalus", "Generuje tekst instancji Daedalus (.d) z pól instancji odczytanych z VM, z opcjonalnymi nadpisaniami (overrides) — do edycji PFX/przedmiotów/NPC poza grą.",
@@ -1701,6 +1728,43 @@ json CommandApi::run_script_instance(const std::string& name, const std::string&
 	if (out.contains("error")) {
 		throw OfflineError(out["error"].value("code", "script_vm_error"), out["error"].value("message", "błąd"), out["error"].value("details", json::object()));
 	}
+	return out;
+}
+
+json CommandApi::run_script_spawns(const std::vector<std::string>& functions, const std::string& dat) {
+	// Wybór pliku .DAT: wskazany albo pierwszy zawierający wszystkie funkcje (Wld_InsertNpc leży w GOTHIC.DAT).
+	const ScriptCatalog* chosen = nullptr;
+	for (auto const& c : scripts_) {
+		if (!dat.empty()) {
+			if (c.path().filename().string() == std::filesystem::path(dat).filename().string()) { chosen = &c; break; }
+		} else if (std::all_of(functions.begin(), functions.end(), [&](const std::string& f) { return c.has_function(f); })) { chosen = &c; break; }
+	}
+	if (!chosen) throw OfflineError("script_function_not_found", "żaden wczytany plik .DAT nie zawiera wszystkich wskazanych funkcji", {{"functions", functions}, {"dat", dat}});
+	std::error_code ec;
+	if (verifier_.empty() || !std::filesystem::exists(verifier_, ec)) {
+		throw OfflineError("verifier_unavailable", "uruchomienie VM wymaga procesu potomnego (zenbridge-offline)", {{"verifier", verifier_.string()}});
+	}
+	std::string joined;
+	for (auto const& f : functions) joined += (joined.empty() ? "" : ",") + f;
+	auto tmp = std::filesystem::temp_directory_path(ec) / ("zenbridge_spawns_" + epoch_ + "_" + std::to_string(next_session_++) + ".json");
+	auto proc = run_process(verifier_, {"--script-spawns", chosen->path().string(), joined}, tmp, open_timeout_ms_, std::uint64_t(child_memory_mb_) << 20);
+	json out;
+	{
+		std::ifstream in(tmp);
+		std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		out = json::parse(text, nullptr, false);
+	}
+	std::filesystem::remove(tmp, ec);
+	if (!proc.started) throw OfflineError("verifier_unavailable", "nie udało się uruchomić procesu potomnego");
+	if (proc.timed_out || proc.crashed) {
+		throw OfflineError("script_vm_error", proc.timed_out ? "VM skryptów przekroczyła limit czasu (pętla w funkcji?)" : "VM skryptów zakończyła się awarią (plik .DAT uszkodzony?)",
+		                   {{"functions", functions}, {"timed_out", proc.timed_out}, {"crashed", proc.crashed}});
+	}
+	if (out.is_discarded() || !out.is_object()) throw OfflineError("script_vm_error", "nieczytelna odpowiedź procesu potomnego", {{"exit_code", proc.exit_code}});
+	if (out.contains("error")) {
+		throw OfflineError(out["error"].value("code", "script_vm_error"), out["error"].value("message", "błąd"), out["error"].value("details", json::object()));
+	}
+	out["dat"] = chosen->path().filename().string();
 	return out;
 }
 

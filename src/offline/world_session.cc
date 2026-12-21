@@ -1348,7 +1348,7 @@ json WorldSession::bsp_summary() const {
 		sectors.push_back({{"index", i}, {"name", sc.name}, {"nodes", sc.node_indices.size()},
 		                   {"portals", sc.portal_polygon_indices.size()}});
 	}
-	return {{"nodes", b.nodes.size()}, {"leaves", b.leaf_node_indices.size()},
+	return {{"mode", b.mode == zenkit::BspTreeType::INDOOR ? "indoor" : "outdoor"}, {"nodes", b.nodes.size()}, {"leaves", b.leaf_node_indices.size()},
 	        {"polygon_indices", b.polygon_indices.size()}, {"sector_count", sectors.size()}, {"sectors", sectors}};
 }
 
@@ -1747,6 +1747,12 @@ json WorldSession::script_references() const {
 				if (cp->name != r.prop || cp->kind != PropKind::String) continue;
 				auto v = cp->get(o);
 				if (v.is_string() && !v.get<std::string>().empty()) {
+					// zCPFXController zapisuje pusty efekt jako ".PFX" (pusta nazwa z rozszerzeniem): to nie odwołanie do skryptu
+					if (cp->name == "pfx_name") {
+						auto n = v.get<std::string>();
+						for (auto& c : n) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+						if (n == ".PFX") continue;
+					}
 					out.push_back({{"id", id}, {"property", cp->name}, {"value", v}, {"expect", r.expect}});
 				}
 			}
@@ -3691,7 +3697,7 @@ bool fnv1a64_file(const std::filesystem::path& path, std::uint64_t& out, std::ui
 
 
 json WorldSession::save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir, bool ascii, bool keep_failed, bool binsafe,
-                                     bool allow_mesh_reserialization) {
+                                     bool allow_mesh_reserialization, bool uncompiled) {
 	if (edit_active_) {
 		throw OfflineError("edit_active", "zapis wymaga zatwierdzenia lub wycofania sesji edycji (commit_edit / rollback_edit)");
 	}
@@ -3767,15 +3773,39 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	//  - "modified":     siatka lub BSP zmienione w sesji. Ponowna serializacja nie jest zgodna z silnikiem
 	//                    (asercja sSize w BIN_SAFE), więc wymagana jest świadoma zgoda.
 	//  - "reserialized": siatka obecna, niezmieniona, bez bajtów oryginału. Wymaga zgody.
+	// A05 (SAVE_ZEN_UC): zapis „samych VObów” ze świata skompilowanego. Siatka, BSP i surowy blok są na czas zapisu
+	// (i porównania z odciskiem) odkładane na bok, więc ZenKit (łatka 0012) nie zapisuje bloku MeshAndBsp, a odcisk
+	// stanu w pamięci liczy się bez siatki, tak jak odcisk odczytanego pliku. Stan sesji wraca po wyjściu z funkcji
+	// (także przy błędzie). Obiekty zCVobLevelCompo zostają w drzewie VObów, jak w nieskompilowanym ZEN Spacera.
+	struct MeshStash {
+		zenkit::World& world;
+		zenkit::Mesh mesh;
+		zenkit::BspTree bsp;
+		std::vector<std::byte> raw;
+		bool active;
+		MeshStash(zenkit::World& w, bool on) : world(w), active(on) {
+			if (!active) return;
+			std::swap(mesh, world.world_mesh);
+			std::swap(bsp, world.world_bsp_tree);
+			std::swap(raw, world.raw_mesh_and_bsp);
+		}
+		~MeshStash() {
+			if (!active) return;
+			std::swap(mesh, world.world_mesh);
+			std::swap(bsp, world.world_bsp_tree);
+			std::swap(raw, world.raw_mesh_and_bsp);
+		}
+	} mesh_stash(*world_, uncompiled);
 	const bool raw_available = !world_->raw_mesh_and_bsp.empty();
 	const bool mesh_present = raw_available || !world_->world_mesh.geometry.empty();
-	if (mesh_changed()) mesh_state_ = "modified";
+	if (uncompiled) mesh_state_ = "uncompiled";
+	else if (mesh_changed()) mesh_state_ = "modified";
 	else if (!mesh_present) mesh_state_ = "absent";
 	else if (raw_available && mesh_replaced()) mesh_state_ = "replaced";
 	else if (raw_available && !source_.empty()) mesh_state_ = "preserved";
 	else mesh_state_ = "reserialized";
 	mesh_preserved_ = mesh_state_ == "preserved" || mesh_state_ == "replaced";
-	const bool needs_consent = mesh_state_ == "modified" || mesh_state_ == "reserialized";
+	const bool needs_consent = !uncompiled && (mesh_state_ == "modified" || mesh_state_ == "reserialized");
 	if (needs_consent && !allow_mesh_reserialization) {
 		throw OfflineError("mesh_reserialization_blocked",
 		                   "siatka lub BSP zostałyby zserializowane ponownie (niezgodne z silnikiem); zapis zablokowany domyślnie",
@@ -4590,6 +4620,12 @@ json WorldSession::scatter_objects(const ScatterParams& sp) {
 	if (!sp.dry_run) require_edit("scatter_objects");
 	if (sp.count == 0 || sp.count > 20000) throw OfflineError("invalid_params", "count: 1..20000");
 	if (sp.name_prefix.empty() || sp.name_prefix.size() > 100) throw OfflineError("invalid_params", "name_prefix: 1..100 znaków");
+	{
+		// klasa jest sprawdzana także przy dry_run: plan dla nieistniejącej klasy nie powinien udawać, że da się go wykonać
+		auto vtype = vob_type_from_name(sp.type);
+		if (!vtype) throw OfflineError("invalid_params", "nieznany typ VOb", {{"type", sp.type}});
+		if (!vob_type_is_creatable(*vtype)) throw OfflineError("unsupported_type", "tego typu nie można jeszcze utworzyć w interfejsie", {{"type", sp.type}, {"creatable", creatable_types()}});
+	}
 	for (float f : {sp.min_spacing, sp.max_slope_deg, sp.offset_y, sp.area_a[0], sp.area_a[1], sp.area_b[0], sp.area_b[1]}) {
 		if (!std::isfinite(f)) throw OfflineError("invalid_params", "wartości liczbowe muszą być skończone");
 	}
@@ -4924,6 +4960,39 @@ const zenkit::WayNet& require_net(const zenkit::World& w) {
 } // namespace
 
 json WorldSession::waynet_analysis(size_t limit) const { return analyze_waynet(require_net(*world_), limit); }
+json WorldSession::resolve_spawn_points(const std::vector<std::string>& names) const {
+	auto up = [](std::string s) {
+		for (auto& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+		return s;
+	};
+	std::map<std::string, json> found;
+	std::set<std::string> wanted;
+	for (auto const& n : names) wanted.insert(up(n));
+	if (world_->way_net) {
+		for (auto const& p : world_->way_net->points) {
+			if (!p) continue;
+			auto key = up(p->name);
+			if (wanted.count(key) && !found.count(key)) {
+				found[key] = {{"kind", "waypoint"}, {"position", {p->position.x, p->position.y, p->position.z}}, {"free_point", p->free_point}};
+			}
+		}
+	}
+	visit([&](const VirtualObject& o, const VirtualObject*, int) {
+		auto key = up(o.vob_name);
+		if (key.empty() || !wanted.count(key) || found.count(key)) return;
+		auto j = vob_json(o, false);
+		found[key] = {{"kind", "vob"}, {"id", j["id"]}, {"type", j["type"]}, {"position", j["position"]}};
+	});
+	json out = json::array();
+	for (auto const& n : names) {
+		auto key = up(n);
+		json e = {{"point", n}, {"found", found.count(key) > 0}};
+		if (found.count(key)) for (auto const& [k, v] : found[key].items()) e[k] = v;
+		out.push_back(e);
+	}
+	return out;
+}
+
 json WorldSession::nearest_waypoints(const std::array<float, 3>& pos, size_t k, float max_distance) const {
 	return zenbridge::offline::nearest_waypoints(require_net(*world_), pos, k, max_distance);
 }
@@ -4940,6 +5009,9 @@ json WorldSession::waynet_import(const json& data, bool skip_existing) {
 	if (!data.is_object() || !data.contains("nodes") || !data["nodes"].is_array() || !data.contains("edges") ||
 	    !data["edges"].is_array()) {
 		throw OfflineError("invalid_params", "data musi mieć format zenbridge-waynet-1 (nodes, edges)");
+	}
+	if (data.contains("format") && (!data["format"].is_string() || data["format"].get<std::string>() != "zenbridge-waynet-1")) {
+		throw OfflineError("invalid_params", "nieobsługiwany format danych WayNet (oczekiwano zenbridge-waynet-1)", {{"format", data["format"]}});
 	}
 	return atomically([&]() {
 		size_t added = 0, skipped = 0, edges = 0, edges_skipped = 0;

@@ -520,7 +520,7 @@ Odświeża preset z parametrów wskazanego światła.
 
 ## `light_preset_apply` [E]
 
-Stosuje preset do wskazanych świateł (ids) lub do wszystkich świateł używających nazwy presetu; z undo.
+Stosuje preset do wskazanych świateł (ids) albo, bez ids, do wszystkich świateł, których właściwość klasy preset ma nazwę tego presetu (to nie to samo co pole obiektu preset_name); zapisuje tę nazwę w świetle; z undo.
 
 - `session`* (string): Identyfikator sesji
 - `name`* (string): Nazwa presetu
@@ -1058,6 +1058,7 @@ EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osob
 - `format` (string): binsafe (domyślnie; BIN_SAFE jak oryginalne światy; wartości zastane zachowane), binary (format BINARY ZenKit; bez nagłówka BIN_SAFE) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)
 - `allow_class_loss` (boolean): Zezwól na zapis bez obiektów nieznanych klas, których nie da się zachować bajt w bajt (zmieniona struktura świata, format inny niż BIN_SAFE); obiekty nieznanych klas z pliku BIN_SAFE są zachowywane bez tej zgody. Domyślnie false
 - `keep_failed` (boolean): Przy niezgodnym odczycie zachowaj plik jako <output>.verification_failed do diagnozy (domyślnie false; błąd zawiera differences_by_field i listę różnic z typem/nazwą obiektu)
+- `uncompiled` (boolean): Zapisz sam świat VObów bez siatki i BSP (jak SAVE_ZEN_UC w Spacerze; plik wczytywany dalej przez geometry_open i compile_geometry). Domyślnie false
 - `allow_mesh_reserialization` (boolean): Zgoda na ponowną serializację zmienionej albo ponownie serializowanej siatki/BSP (niezgodne z silnikiem). Świat bez MeshAndBsp (np. zapis nieskompilowany przez silnik) i świat z niezmienioną siatką zapisują się bez zgody; domyślnie false
 
 ## `script_load`
@@ -1100,6 +1101,14 @@ Wartości pól instancji skryptu (przedmiot, NPC, efekt PFX itd.) z konstruktora
 
 - `name`* (string): Nazwa instancji, np. ITMW_1H_SWORD_01 albo FIREPFX
 - `dat` (string): Nazwa lub ścieżka pliku .DAT, gdy instancja występuje w kilku
+
+## `script_collect_spawns`
+
+Zakładka Spawn (I04): uruchamia wskazane funkcje skryptu (np. STARTUP_NEWWORLD, INIT_*) w VM i zbiera wywołania Wld_InsertNpc/Wld_InsertItem zamiast je wykonywać, jak hak SpacerNET. Wynik: punkty (waypointy i freepointy) z listą NPC i przedmiotów. Tylko odczyt; w procesie potomnym.
+
+- `functions`* (any): Nazwy funkcji do uruchomienia (np. ["STARTUP_NEWWORLD"])
+- `session` (string): Sesja świata: punkty dostają pozycje (waypoint albo VOb o tej nazwie)
+- `dat` (string): Nazwa lub ścieżka pliku .DAT (domyślnie pierwszy zawierający wszystkie funkcje)
 
 ## `script_instance_to_daedalus`
 

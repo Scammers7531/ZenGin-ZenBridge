@@ -75,6 +75,25 @@ int main(int argc, char** argv) {
 			return 2;
 		}
 	}
+	// Tryb potomny (I04): funkcje startowe skryptu w VM z przechwytywaniem Wld_InsertNpc/Wld_InsertItem.
+	if (argc >= 4 && std::string(argv[1]) == "--script-spawns") {
+		try {
+			std::vector<std::string> funcs;
+			std::string list = argv[3], item;
+			for (char ch : list) {
+				if (ch == ',') { if (!item.empty()) funcs.push_back(item); item.clear(); } else item += ch;
+			}
+			if (!item.empty()) funcs.push_back(item);
+			std::cout << dump_utf8(zenbridge::offline::script_collect_spawns(argv[2], funcs)) << '\n';
+			return 0;
+		} catch (zenbridge::offline::OfflineError const& e) {
+			std::cout << dump_utf8(nlohmann::json {{"error", {{"code", e.code()}, {"message", e.what()}, {"details", e.details()}}}}) << '\n';
+			return 3;
+		} catch (std::exception const& e) {
+			std::cerr << e.what() << '\n';
+			return 2;
+		}
+	}
 	// Hak testowy: odcisk z celowo zmienioną pozycją pierwszego VObu (test raportu różnic przy niezgodnej weryfikacji).
 	if (argc >= 3 && std::string(argv[1]) == "--fingerprint-corrupt-for-test") {
 		auto fp = zenbridge::offline::WorldSession::fingerprint_file(argv[2]);

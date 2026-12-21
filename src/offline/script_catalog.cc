@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <functional>
+#include <map>
 
 namespace zenbridge::offline {
 
@@ -178,6 +180,72 @@ json script_instance_fields(const std::filesystem::path& dat, const std::string&
 		throw;
 	} catch (std::exception const& e) {
 		throw OfflineError("script_vm_error", "wykonanie konstruktora instancji nie powiodło się", {{"name", instance_name}, {"error", e.what()}});
+	}
+}
+
+json script_collect_spawns(const std::filesystem::path& dat, const std::vector<std::string>& functions) {
+	(void) ScriptCatalog::load(dat);
+	if (functions.empty()) throw OfflineError("invalid_params", "podaj co najmniej jedną funkcję do uruchomienia");
+	try {
+		auto r = zenkit::Read::from(dat);
+		zenkit::DaedalusScript script;
+		script.load(r.get());
+		zenkit::DaedalusVm vm(std::move(script));
+		struct Point {
+			std::vector<std::string> npcs, items;
+		};
+		std::map<std::string, Point> points; // klucz: nazwa punktu wielkimi literami (Spacer też używa Upper())
+		std::vector<std::string> order;
+		size_t npcs = 0, items = 0;
+		std::string current;
+		std::map<std::string, size_t> per_function;
+		auto record = [&](bool npc, int instance, std::string point) {
+			auto* sym = vm.find_symbol_by_index(static_cast<std::uint32_t>(instance));
+			if (sym == nullptr) return; // jak w Spacerze: nieznana instancja jest pomijana
+			std::string key = upper(point);
+			auto it = points.find(key);
+			if (it == points.end()) { it = points.emplace(key, Point {}).first; order.push_back(key); }
+			(npc ? it->second.npcs : it->second.items).push_back(sym->name());
+			(npc ? npcs : items)++;
+			per_function[current]++;
+		};
+		try {
+			vm.register_external("Wld_InsertNpc", std::function<void(int, std::string_view)>([&](int i, std::string_view p) { record(true, i, std::string(p)); }));
+		} catch (std::exception const&) { /* inna sygnatura w tym skrypcie: funkcja zostanie no-op */ }
+		try {
+			vm.register_external("Wld_InsertItem", std::function<void(int, std::string_view)>([&](int i, std::string_view p) { record(false, i, std::string(p)); }));
+		} catch (std::exception const&) {}
+		vm.register_default_external([](zenkit::DaedalusSymbol const&) {});
+		json fn = json::array();
+		for (auto const& name : functions) {
+			json entry = {{"name", name}};
+			auto* sym = vm.find_symbol_by_name(name);
+			if (sym == nullptr || sym->type() != zenkit::DaedalusDataType::FUNCTION) {
+				entry["ok"] = false;
+				entry["error"] = "brak funkcji o tej nazwie w skrypcie";
+			} else {
+				current = name;
+				try {
+					vm.call_function(sym);
+					entry["ok"] = true;
+				} catch (std::exception const& e) {
+					entry["ok"] = false;
+					entry["error"] = e.what();
+				}
+				entry["calls"] = per_function[name];
+			}
+			fn.push_back(entry);
+		}
+		json out_points = json::array();
+		for (auto const& key : order) {
+			auto const& p = points[key];
+			out_points.push_back({{"point", key}, {"npcs", p.npcs}, {"items", p.items}});
+		}
+		return json {{"functions", fn}, {"points", out_points}, {"total_npcs", npcs}, {"total_items", items}};
+	} catch (OfflineError const&) {
+		throw;
+	} catch (std::exception const& e) {
+		throw OfflineError("script_vm_error", "uruchomienie funkcji w VM nie powiodło się", {{"error", e.what()}});
 	}
 }
 
