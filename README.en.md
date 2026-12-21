@@ -2,6 +2,8 @@
 
 [Polski](README.md) · **English** (translation; the Polish version is authoritative)
 
+[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 **A world editor for Gothic II: Night of the Raven, designed first and foremost for AI agents.**
 
 An agent opens a world, looks around it, rearranges objects, checks the result in the original game engine and saves it — through a single JSON command interface, with no clicking and no simulated mouse. A human can watch the agent work in an optional GUI.
@@ -214,7 +216,13 @@ An agent only talks to the program; it does not need to know the other two compo
 
 ## License
 
-**No project license has been selected yet.** The code is publicly visible, but public visibility grants no right to use, modify or redistribute it. Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The project's code is open source under the permissive [MIT license](LICENSE).
+
+Anyone may use the code free of charge, copy, modify and extend it, create forks, completely repurpose the project, combine it with other software, and publish, redistribute or sell their own versions — including for commercial and closed-source use. No additional permission from the author or publication of your own modifications is required. When distributing the code or substantial portions of it, retain the copyright notice and the full MIT license text.
+
+You are not limited to the project's original vision. We encourage experimentation and using this technology for your own purposes.
+
+The MIT license does not cover third-party components, logos or Gothic II assets; their own terms apply. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Language
 
