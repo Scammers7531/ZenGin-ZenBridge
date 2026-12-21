@@ -1,5 +1,7 @@
 # Znane ograniczenia
 
+[English version](KNOWN_LIMITATIONS.en.md)
+
 Stan: 2026-12-16, Public Beta (rewizja `1f65fc1`). Obszary funkcjonalne porównane ze Spacerem II: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Starsze ustalenia: [CHANGELOG.md](../CHANGELOG.md) i historia Git.
 
 ## Zapis światów
@@ -40,4 +42,4 @@ Stan: 2026-12-16, Public Beta (rewizja `1f65fc1`). Obszary funkcjonalne porówna
 - Scenariusze w grze nie działają w CI (wymagają Gothic II); uruchamia się je lokalnie.
 - Instrukcja podglądu 3D nie przeszła jeszcze niezależnego testu na czystym komputerze.
 - Opisy poleceń w `describe` i komunikaty błędów są po polsku.
-- Licencja projektu nie jest wybrana; publiczna widoczność repozytorium nie daje prawa do użycia kodu.
+- Kod własny projektu jest objęty MIT; komponenty i zasoby stron trzecich zachowują własne licencje i ograniczenia (zob. [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).

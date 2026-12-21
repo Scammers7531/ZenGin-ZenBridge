@@ -1,6 +1,8 @@
-# Quickstart
+# Szybki start
 
-Większość użytkowników i agentów powinna zacząć od programu ZenBridge: [README.md](../README.md#jak-zacząć) i [APP.md](APP.md).
+[English version](QUICKSTART.en.md)
+
+Większość użytkowników i agentów powinna zacząć od programu ZenBridge: [README.md](../README.md#jak-zacząć) i [APP.md](APP.md) i [instrukcji dla AI](AI_USAGE.md).
 
 ## Sam backend offline
 
@@ -12,4 +14,4 @@ zenbridge-offline '{"command":"open_world","params":{"path":"kopia/NEWWORLD.ZEN"
 zenbridge-offline '{"command":"world_summary","params":{"session":"<id>"}}'
 ```
 
-Procesy trwałe: JSON Lines na stdin (sesje żyją w procesie). Pełny przebieg (zapytania → `begin_edit` → edycje → `validate_world` → `commit_edit` → `save_experimental` do NOWEGO pliku → `compare_worlds`) i przykłady: [AI_USAGE.md](AI_USAGE.md), `examples/agent/`. Lista poleceń: [COMMANDS_OFFLINE.md](COMMANDS_OFFLINE.md). Zapis jest eksperymentalny i wymaga `enabled=true`; pracuj tylko na kopiach.
+Procesy trwałe: JSON Lines na stdin (sesje żyją w procesie). Przykłady bezpośredniego backendu: [examples/agent](../examples/agent/README.md) (w tym transakcje i eksperymentalny zapis). Lista poleceń: [COMMANDS_OFFLINE.md](COMMANDS_OFFLINE.md). Zapis jest eksperymentalny i wymaga `enabled=true`; pracuj tylko na kopiach.

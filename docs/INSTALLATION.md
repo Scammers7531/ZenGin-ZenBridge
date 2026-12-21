@@ -1,5 +1,7 @@
 # Instalacja
 
+[English version](INSTALLATION.en.md)
+
 ZenBridge jest w publicznej becie. Nie ma instalatora ani wydania; program uruchamia się ze sklonowanego repozytorium.
 
 - **Instrukcja krok po kroku** (edycja bez gry oraz podgląd 3D w Gothic II): [README.md, „Jak zacząć”](../README.md#jak-zacząć).

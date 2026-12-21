@@ -1,8 +1,8 @@
-# ZenGin ZenBridge — Public Beta
+# ZenGin ZenBridge — edytor światów ZEN Gothic II dla AI (Public Beta)
 
 **Polski** · [English version](README.en.md)
 
-[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![CI](https://github.com/Scammers7531/ZenGin-ZenBridge/actions/workflows/offline-ci.yml/badge.svg?branch=main)](https://github.com/Scammers7531/ZenGin-ZenBridge/actions/workflows/offline-ci.yml)
 
 **Edytor światów Gothic II Noc Kruka, zaprojektowany przede wszystkim dla agentów AI.**
 
@@ -11,6 +11,8 @@ Agent otwiera świat, rozgląda się po nim, przestawia obiekty, sprawdza efekt 
 > **To jest publiczna beta: działająca wersja rozwojowa, którą można wypróbować.** Wydanie 1.0 nie zostało ogłoszone, zapis światów jest eksperymentalny, a interfejs może się jeszcze zmienić. Pracuj wyłącznie na kopiach. Zobacz [ograniczenia bety](#ograniczenia-bety).
 
 ![GUI ZenBridge: drzewo obiektów Khorinis, podgląd 3D z oryginalnego silnika Gothic II i trzy beczki dodane przez API](docs/images/zenbridge-gui.jpg)
+
+ZenBridge rozwijamy jako programistyczną alternatywę dla Spacera II w modowaniu Gothica; beta nie zastępuje jeszcze wszystkich jego funkcji. [Jak zacząć](#jak-zacząć) · [Użycie przez AI](docs/AI_USAGE.md) · [API](docs/APP.md) · [Zgodność](docs/COMPATIBILITY.md)
 
 ## Co potrafi
 
@@ -114,7 +116,7 @@ Ten etap jest jeszcze ręczny i przeznaczony dla osób obeznanych z moddingiem G
 3. Wskaż kopię gry w pliku `config\local.zenbridge.json`:
 
    ```json
-   { "game_dir": "D:/Gry/Gothic2-ZenBridge" }
+   { "game_dir": "C:/Games/Gothic2-Test" }
    ```
 
 4. Uruchom `.\zenbridge.cmd`, otwórz świat i kliknij „Odśwież podgląd”. Program sam wgra wtyczkę do kopii gry i uruchomi ją w oknie. Pierwszy podgląd trwa około 45 sekund.
@@ -206,8 +208,21 @@ Celem jest wersja 1.0 o możliwościach Spacera II, obsługiwana programowo ([GO
 
 Agent rozmawia tylko z programem; pozostałych dwóch składników nie musi znać.
 
+## Powiązany projekt
+
+[ZenGin DevBridge](https://github.com/Scammers7531/ZenGin-DevBridge) steruje rozgrywką i automatyzuje testy modów w Gothic II. ZenBridge edytuje światy ZEN; DevBridge testuje rozgrywkę w osobno przygotowanej grze. Narzędzia są niezależne i nie wymagają siebie nawzajem. Razem mogą wspierać proces edycja → test → ocena przez agenta; nie jest to gotowy automatyczny system tworzenia całych modów.
+
+## FAQ
+
+**Czy AI może edytować świat Gothic II?** Tak: użyj jednolitego API JSON (`stdio` lub lokalne HTTP), zacznij od `describe` i otwórz kopię pliku ZEN.
+
+**Czy ZenBridge zastępuje Spacera II?** Jeszcze nie: kompilacja geometrii i inne obszary pozostają nieukończone. Zobacz [macierz zgodności](docs/SPACER_PARITY_MATRIX.md).
+
+**Czy potrzebuję Gothic II lub Union?** Nie do edycji offline; oba są potrzebne do natywnego podglądu (zobacz zgodność). Nie ma jeszcze instalatora ani pierwszego wydania.
+
 ## Dokumentacja
 
+- [Użycie przez AI](docs/AI_USAGE.md) · [zgodność](docs/COMPATIBILITY.md) · [współtworzenie](CONTRIBUTING.md) · [bezpieczeństwo](SECURITY.md)
 - [Program ZenBridge i jego API](docs/APP.md)
 - [Stan projektu](docs/PROJECT_STATUS.md) · [znane ograniczenia](docs/KNOWN_LIMITATIONS.md) · [historia zmian](CHANGELOG.md)
 - [Macierz zgodności ze Spacerem II](docs/SPACER_PARITY_MATRIX.md)
