@@ -9,7 +9,7 @@
 | Agent/provider independence | Requirement | Do not require DevBridge, a particular agent, model provider, API key, or author account. |
 | Initial architecture | Zastąpione 2026-12-11 | ~~Offline, native plugin, or hybrid remains undecided pending audit.~~ Właściciel wskazał kierunek hybrydowy — zob. wpis „Fundamentalna wizja projektu” poniżej; szczegóły nadal otwarte. |
 | Language/build system | Open | No implementation language or build system is selected. |
-| Project license | Open | Do not add a license declaration until reference-code license audit and maintainer decision. Public visibility grants no reuse license. |
+| Project license | Set (2026-12-21) | Maintainer chose [MIT](../LICENSE) for ZenBridge's own code following review of documented dependencies (MIT, BSD-3-Clause, zlib). Third-party code and assets retain their respective licenses; see [notices](../THIRD_PARTY_NOTICES.md). |
 | GUI priority | Zastąpione 2026-12-11 | ~~A classic graphical interface is not an early priority; a usable automation interface is the goal.~~ Podgląd 3D (renderowany przez ZenGin, sterowany programowo) jest wymaganiem fundamentalnym; odtworzenie pełnego GUI Spacera nie jest wymagane. Zob. poniżej. |
 
 ## Program integrujący – decyzja techniczna (2026-12-16)
