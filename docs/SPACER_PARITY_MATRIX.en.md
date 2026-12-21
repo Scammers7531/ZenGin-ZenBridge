@@ -19,7 +19,7 @@ A status describes the whole area compared with Spacer. ✅ does not mean that e
 |---|---|---|---|
 | 1 | Open, save, merge worlds | 🟡 | `open_world`, verified `save_world`; edit–save–reopen in the game on three worlds. Copying objects from another world: `copy_from_world`. No level-mesh merging |
 | 2 | World (BSP, portals) and light compilation | ✅ | `compile_geometry` and `compile_lighting` on the original engine. In the game: modifying OLDWORLD (38/38 sectors), NEWWORLD (154/154) and ADDONWORLD (74/74), a house with portals from scratch, an uncompiled world (`scripts/app/scenario_geometry.py`). Regional compilation (G-10) confirmed in the game (2026-12-20): outside the region the difference is 0.0 (maps and colours, in memory and after save and reopen), the inside matches the full compile within engine noise, 30 repetitions without a map leak; **it is not faster than a full compile** (the engine relights the whole world; the region only limits the lights used and protects the result outside the box). |
-| 3 | Create and remove VObs, classes | 🟡 | Adding and removing many classes offline. No mod classes unknown to ZenKit; `oCNpc` only in minimal form |
+| 3 | Create and remove VObs, classes | 🟡 | Adding and removing many classes offline. No mod classes unknown to ZenKit; `oCNpc` in the form the engine writes (script instance), loaded in the game (`scenario_npc_zen.py`) |
 | 4 | Property editing | 🟡 | `list_properties`, `set_property` for supported classes. Not every field of every class; not every one checked in the game |
 | 5 | Selection | 🟡 | Selection sets (`select`) and picking an object from the image (`pick`, `observe`). Fewer filters than in Spacer |
 | 6 | Move, rotate, undo/redo | ✅ | In the game: move and rotate with live sync, undo/redo, save and reopen |
@@ -35,7 +35,7 @@ A status describes the whole area compared with Spacer. ✅ does not mean that e
 | 16 | Cameras and camera paths | 🟡 | Full control of the preview camera; `zCCSCamera` data and starting a cutscene. No full spline editor |
 | 17 | 3D view, render modes, screenshots | 🟡 | Preview in the original engine, screenshots, perception, model preview. Spacer's render modes (wireframe etc.) are not exposed. The model preview frames the model on the surface in front of the camera (2026-12-20, `scripts/app/scenario_agent.py`, 68/68). |
 | 18 | Triggers | 🟡 | References, firing in the game (`engine_trigger_fire`). No full trigger-collision tooling |
-| 19 | Spawn and NPCs | 🟡 | Spawning an NPC in the running game (`engine_npc_spawn`), read access to Daedalus scripts. Spawn tab: a set of spawn places from the start scripts (`spawn_collect`, `spawn_groups`) and writing `spawnlist_spacernet.txt` in the Spacer format (I04, offline tests); `script_patch_dat` writes the changed fields of a PFX effect to a new `.DAT` (confirmed in the game: the engine reads the new values). `oCNpc` and NPC saving: open |
+| 19 | Spawn and NPCs | 🟡 | Spawning an NPC in the running game (`engine_npc_spawn`), read access to Daedalus scripts. Spawn tab: a set of spawn places from the start scripts (`spawn_collect`, `spawn_groups`) and writing `spawnlist_spacernet.txt` in the Spacer format (I04, offline tests); `script_patch_dat` writes the changed fields of a PFX effect to a new `.DAT` (confirmed in the game: the engine reads the new values). an `oCNpc` stored in ZEN works in the game (21/21) |
 | 20 | UV and mesh polygons | 🟡 | `geometry_set_uv`, `geometry_move_vertices` and compilation; offline UV analysis. No Spacer-level UV fitting tools |
 | 21 | Sound, music, time, rain, grass | 🟡 | Sound zones and sources in the data, sound state in the game. Intermediate rain (`engine_rain_hold`) and the fade in real seconds are confirmed in the game (G-14, 2026-12-19 and 2026-12-20). No grass controls. |
 | 22 | Settings and macros | 🟡 | An agent's own script and compound single-revision operations take the place of macros. No equivalent of every Spacer option |
@@ -63,7 +63,7 @@ What separates this from 1.0 is mainly preserving unknown classes and fields (3,
 | Gap | State |
 |---|---|
 | G-01 default values of new objects | [test] and [game]: lights with default values only light rooms (the "house" scenario, 32/32); a new trigger and mover survive a save and the mover moves when fired (`scenario_modder`) |
-| G-02 loading classes in the engine | [game]: the engine loads 43 of the 44 classes created by `add_object` and finds them by name (`scenario_modder --only classes`); `oCNpc` is out of scope (a minimal NPC in ZEN makes the engine exit, ROADMAP B6) |
+| G-02 loading classes in the engine | [game]: the engine loads 43 of the 44 classes created by `add_object` and finds them by name (`scenario_modder --only classes`); `oCNpc` has its own scenario (`scenario_npc_zen.py`, 21/21) |
 | G-04 Spacer error report rules | `check_spacer_rules`, about 40 rules [test]; no material or sector rules |
 | G-05 new world from scratch | `new_world` [test] |
 | G-06 saving with unknown classes | BIN_SAFE: objects of unknown classes kept byte for byte (see G-07) [test]; `allow_class_loss` needed only for a structural change, for ASCII/BINARY and without a source file [test] |

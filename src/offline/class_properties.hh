@@ -27,6 +27,10 @@ struct ClassProperty {
 
 [[nodiscard]] const char* prop_kind_name(PropKind kind);
 
+/// oCNpc w świecie: silnik zapisuje tylko npcInstance, resztę pól ustawia skrypt. Rzuca OfflineError dla pól, które przepadłyby przy zapisie,
+/// oraz dla pustej instancji.
+void require_world_npc_field(const zenkit::VirtualObject& obj, std::string_view field, const nlohmann::json& value);
+
 /// Właściwości dostępne dla klasy dynamicznej obiektu (wraz z klasami bazowymi).
 [[nodiscard]] std::vector<const ClassProperty*> class_properties_for(const zenkit::VirtualObject& obj);
 

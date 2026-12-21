@@ -68,7 +68,7 @@ using zenkit::VirtualObjectType;
 constexpr std::array kNames = {ZB_VOB_TYPES(ZB_NAME)};
 #undef ZB_NAME
 
-// Typy zweryfikowane testem zapisu i odczytu (tests/offline). oCNpc: tylko minimalny, syntetyczny NPC (eksperyment).
+// Typy zweryfikowane testem zapisu i odczytu (tests/offline). oCNpc: instancja skryptu, jak zapisuje silnik (scenario_npc_zen.py).
 constexpr bool is_creatable(VirtualObjectType t) {
 	return t != VirtualObjectType::UNKNOWN;
 }
@@ -77,8 +77,12 @@ constexpr bool is_creatable(VirtualObjectType t) {
 template <class T>
 std::shared_ptr<zenkit::VirtualObject> clone_as(const zenkit::VirtualObject& src) {
 	if constexpr (std::is_same_v<T, zenkit::VNpc>) {
-		(void) src;
-		return nullptr;
+		// W świecie (poza zapisem gry) NPC to pola VOba i instancja skryptu; tylko one są kopiowane.
+		auto copy = std::make_shared<zenkit::VNpc>();
+		copy_vob_base(src, *copy);
+		copy->type = src.type;
+		copy->npc_instance = static_cast<const zenkit::VNpc&>(src).npc_instance;
+		return copy;
 	} else {
 		return std::make_shared<T>(static_cast<const T&>(src));
 	}

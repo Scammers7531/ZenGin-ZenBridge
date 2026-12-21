@@ -19,7 +19,7 @@ Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że s
 |---|---|---|---|
 | 1 | Otwieranie, zapis, scalanie świata | 🟡 | `open_world`, `save_world` z weryfikacją; cykl edycja–zapis–ponowne otwarcie w grze na trzech światach. Kopiowanie obiektów z innego świata: `copy_from_world`. Brak scalania siatek poziomu |
 | 2 | Kompilacja świata (BSP, portale) i światła | ✅ | `compile_geometry` i `compile_lighting` na oryginalnym silniku. W grze: modyfikacja OLDWORLD (38/38 sektorów), NEWWORLD (154/154) i ADDONWORLD (74/74), dom z portalami od zera, świat nieskompilowany (`scripts/app/scenario_geometry.py`). Kompilacja regionalna (G-10) potwierdzona w grze (2026-12-20): poza regionem różnica 0,0 (mapy i kolory, w pamięci i po zapisie i ponownym otwarciu), wnętrze zgodne z pełną kompilacją w granicach szumu silnika, 30 powtórzeń bez wycieku map; **nie jest szybsza od pełnej** (silnik przelicza cały świat, region ogranicza tylko użyte światła i chroni wynik poza pudłem). |
-| 3 | Tworzenie i usuwanie VObów, klasy | 🟡 | Dodawanie i usuwanie wielu klas offline. Brak klas z modów nieznanych ZenKit; `oCNpc` tylko w postaci minimalnej |
+| 3 | Tworzenie i usuwanie VObów, klasy | 🟡 | Dodawanie i usuwanie wielu klas offline. Brak klas z modów nieznanych ZenKit; `oCNpc` w postaci, którą zapisuje silnik (instancja skryptu), wczytany w grze (`scenario_npc_zen.py`) |
 | 4 | Edycja właściwości | 🟡 | `list_properties`, `set_property` dla obsługiwanych klas. Nie każde pole każdej klasy; nie każde sprawdzone w grze |
 | 5 | Zaznaczanie | 🟡 | Zbiory zaznaczeń (`select`) i wskazanie obiektu z obrazu (`pick`, `observe`). Filtry węższe niż w Spacerze |
 | 6 | Przesuwanie, obrót, undo/redo | ✅ | W grze: przesunięcie i obrót z synchronizacją na żywo, undo/redo, zapis i ponowne otwarcie |
@@ -35,7 +35,7 @@ Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że s
 | 16 | Kamery i ścieżki kamer | 🟡 | Pełne sterowanie kamerą podglądu; dane `zCCSCamera` i uruchomienie przerywnika. Brak pełnego edytora splajnów |
 | 17 | Podgląd 3D, tryby renderowania, zrzuty | 🟡 | Podgląd w oryginalnym silniku, zrzuty, percepcja, podgląd modelu. Tryby renderowania Spacera (siatka itp.) nie są udostępnione. Podgląd modelu kadruje model na powierzchni przed kamerą (2026-12-20, `scripts/app/scenario_agent.py`, 68/68). |
 | 18 | Triggery | 🟡 | Referencje, wyzwalanie w grze (`engine_trigger_fire`). Brak pełnego zestawu narzędzi kolizji triggerów |
-| 19 | Spawn i NPC | 🟡 | Postawienie NPC w działającej grze (`engine_npc_spawn`), skrypty Daedalus do odczytu. Zakładka Spawn: zbiór miejsc spawnu ze skryptów startowych (`spawn_collect`, `spawn_groups`) i zapis `spawnlist_spacernet.txt` w formacie Spacera (I04, testy offline); `script_patch_dat` zapisuje zmienione pola efektu PFX do nowego `.DAT` (potwierdzone w grze: silnik czyta nowe wartości). `oCNpc` i zapis NPC: otwarte |
+| 19 | Spawn i NPC | 🟡 | Postawienie NPC w działającej grze (`engine_npc_spawn`), skrypty Daedalus do odczytu. Zakładka Spawn: zbiór miejsc spawnu ze skryptów startowych (`spawn_collect`, `spawn_groups`) i zapis `spawnlist_spacernet.txt` w formacie Spacera (I04, testy offline); `script_patch_dat` zapisuje zmienione pola efektu PFX do nowego `.DAT` (potwierdzone w grze: silnik czyta nowe wartości). `oCNpc` zapisany w ZEN działa w grze (21/21) |
 | 20 | UV i poligony siatki | 🟡 | `geometry_set_uv`, `geometry_move_vertices` i kompilacja; analiza UV offline. Brak narzędzi dopasowywania UV na poziomie Spacera |
 | 21 | Dźwięk, muzyka, czas, deszcz, trawa | 🟡 | Strefy i źródła dźwięku w danych, stan dźwięku w grze. Deszcz pośredni (`engine_rain_hold`) i zanik w sekundach rzeczywistych potwierdzone w grze (G-14, 2026-12-19 i 2026-12-20). Sterowania trawą brak. |
 | 22 | Ustawienia i makra | 🟡 | Rolę makr pełni skrypt agenta oraz operacje złożone jako jedna rewizja. Brak odpowiednika wszystkich opcji Spacera |
@@ -63,7 +63,7 @@ Do wersji 1.0 brakuje przede wszystkim zachowania nieznanych klas i pól (3, 25)
 | Luka | Stan |
 |---|---|
 | G-01 domyślne wartości nowych obiektów | [test] i [gra]: światła z samymi wartościami domyślnymi oświetlają pokoje (scenariusz „dom”, 32/32); nowy trigger i mover przeżywają zapis, a mover rusza po wyzwoleniu (`scenario_modder`) |
-| G-02 wczytanie klas w silniku | [gra]: 43 z 44 klas tworzonych przez `add_object` wczytuje silnik i widzi je po nazwie (`scenario_modder --only classes`); `oCNpc` poza zakresem (minimalny NPC w ZEN kończy działanie silnika, ROADMAP B6) |
+| G-02 wczytanie klas w silniku | [gra]: 43 z 44 klas tworzonych przez `add_object` wczytuje silnik i widzi je po nazwie (`scenario_modder --only classes`); `oCNpc` ma osobny scenariusz (`scenario_npc_zen.py`, 21/21) |
 | G-04 reguły raportu błędów Spacera | `check_spacer_rules`, ok. 40 reguł [test]; bez reguł materiałów i sektorów |
 | G-05 nowy świat od zera | `new_world` [test] |
 | G-06 zapis z nieznanymi klasami | BIN_SAFE: obiekty nieznanych klas zachowane bajt w bajt (patrz G-07) [test]; `allow_class_loss` wymagany tylko przy zmianie struktury, w ASCII/BINARY i bez pliku źródłowego [test] |

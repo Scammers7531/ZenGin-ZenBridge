@@ -776,6 +776,19 @@ std::vector<const ClassProperty*> class_properties_for(const VirtualObject& obj)
 	return applicable_for(obj);
 }
 
+void require_world_npc_field(const VirtualObject& obj, std::string_view field, const json& value) {
+	if (dynamic_cast<const zenkit::VNpc*>(&obj) == nullptr) return;
+	const auto* prop = find_class_property(obj, field);
+	if (!prop || prop->owner_class != "VNpc") return;
+	if (field != "npc_instance") {
+		throw OfflineError("field_not_saved_in_world", "pole oCNpc istnieje tylko w zapisie gry; w świecie ZEN silnik zapisuje samą instancję (npc_instance), a resztę ustawia skrypt NPC",
+		                   {{"property", std::string(field)}});
+	}
+	if (!value.is_string() || value.get<std::string>().empty()) {
+		throw OfflineError("invalid_params", "npc_instance musi być nazwą instancji C_NPC ze skryptów gry", {{"property", "npc_instance"}});
+	}
+}
+
 std::string property_persistence_note(const zenkit::VirtualObject& obj, std::string_view name) {
 	// ZenKit zapisuje moveSpeed/speedType/lerpType wyłącznie, gdy mover ma klatki kluczowe (Trigger.cc, VMover::save).
 	if (auto const* mover = dynamic_cast<const zenkit::VMover*>(&obj)) {

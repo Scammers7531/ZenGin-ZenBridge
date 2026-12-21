@@ -38,7 +38,7 @@ CLASS_EXTRA = {
     "oCMobDoor": {"visual": "DOOR_WOODEN.MDS"},
     "oCMobBed": {"visual": "BEDHIGH_2_OC.ASC"},
 }
-SKIP_CLASSES = {"oCNpc": "minimalny oCNpc zapisany w ZEN kończy działanie silnika przy wczytaniu (ROADMAP B6); NPC wstawia skrypt (Wld_InsertNpc)"}
+SKIP_CLASSES = {"oCNpc": "osobny scenariusz: scenario_npc_zen.py (po wczytaniu silnik zmienia nazwę NPC na nazwę instancji, więc ogólny test po nazwie nie pasuje)"}
 
 
 class Site:

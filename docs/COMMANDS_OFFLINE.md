@@ -640,7 +640,7 @@ Obraca obiekt wokół osi świata o kąt w stopniach.
 
 ## `add_object` [E]
 
-Dodaje obiekt VOb dowolnej obsługiwanej klasy (w tym eksperymentalny oCNpc), z opcjonalnymi właściwościami klasy.
+Dodaje obiekt VOb dowolnej obsługiwanej klasy (oCNpc wymaga npc_instance), z opcjonalnymi właściwościami klasy.
 
 - `session`* (string): Identyfikator sesji
 - `type`* (string): Nazwa typu VOb

@@ -70,7 +70,9 @@ def main():
                 run.measurements["npc_blocks"] = len(blocks)
                 if blocks:
                     (out_dir / "npc_first_block.txt").write_text(blocks[0][:20000], encoding="utf-8")
-            probe = zb.call("open_world", path=str(saved), discard=True)
+            offline_copy = out_dir / "engine_saved_npc_world.ZEN"
+            shutil.move(str(saved), offline_copy)  # świat probe nie zostaje w katalogu światów kopii testowej
+            probe = zb.call("open_world", path=str(offline_copy), discard=True)
             run.measurements["offline_open"] = probe
             summary = zb.call("world_summary")
             run.measurements["unknown_classes"] = summary["unknown_classes"]

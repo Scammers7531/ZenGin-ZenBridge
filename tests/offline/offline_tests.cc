@@ -15,6 +15,7 @@
 #include <zenkit/Vfs.hh>
 #include <zenkit/World.hh>
 #include <zenkit/world/WayNet.hh>
+#include <zenkit/vobs/Camera.hh>
 #include <zenkit/vobs/Light.hh>
 #include <zenkit/vobs/Misc.hh>
 #include <zenkit/vobs/MovableObject.hh>
@@ -374,7 +375,8 @@ TEST_CASE("every creatable VOb class survives save and reload") {
 		auto t = static_cast<zenkit::VirtualObjectType>(i);
 		if (!vob_type_is_creatable(t)) continue;
 		types.emplace_back(vob_type_name(t));
-		s->add_object(types.back(), "T_" + types.back(), {float(i), 2.0f, 3.0f}, std::nullopt, std::nullopt, std::nullopt);
+		s->add_object(types.back(), "T_" + types.back(), {float(i), 2.0f, 3.0f}, std::nullopt, std::nullopt, std::nullopt,
+		              t == zenkit::VirtualObjectType::oCNpc ? json {{"npc_instance", "PC_HERO"}} : json::object());
 	}
 	CHECK(types.size() == 44);
 	s->commit_edit();
@@ -1200,14 +1202,25 @@ TEST_CASE("oCNpc: minimal synthetic NPC survives save and reload (experiment)") 
 	CHECK(n->position.y == 2.0f);
 }
 
-TEST_CASE("oCNpc can be created with its instance, warns, and is not duplicable") {
+TEST_CASE("oCNpc in a world stores only the instance, as the engine does: other fields are refused, the NPC can be duplicated") {
 	auto s = WorldSession::open("t", make_fixture("npc_add.zen"));
 	s->begin_edit();
 	auto r = s->add_object("oCNpc", "NPC_A", {1, 2, 3}, std::nullopt, std::nullopt, std::nullopt, json {{"npc_instance", "PC_HERO"}});
 	CHECK(r["warnings"].size() == 1);
 	auto id = r["id"].get<std::string>();
 	CHECK(s->get_object(id)["type"] == "oCNpc");
-	CHECK_THROWS_AS(s->duplicate_object(id, {1, 0, 0}), OfflineError);
+	auto code = [](auto&& fn) { try { fn(); } catch (OfflineError const& e) { return e.code(); } return std::string("brak błędu"); };
+	CHECK(code([&] { s->set_property(id, "level", 7); }) == "field_not_saved_in_world");
+	CHECK(code([&] { s->set_property(id, "npc_instance", ""); }) == "invalid_params");
+	CHECK(code([&] { s->add_object("oCNpc", "NPC_B", {1, 2, 3}, std::nullopt, std::nullopt, std::nullopt, json::object()); }) == "npc_instance_required");
+	CHECK(code([&] { s->add_object("oCNpc", "NPC_B", {1, 2, 3}, std::nullopt, std::nullopt, std::nullopt, json {{"npc_instance", "PC_HERO"}, {"guild", 3}}); }) ==
+	      "field_not_saved_in_world");
+	CHECK(s->find_vobs(std::string("NPC_B"), std::nullopt, std::nullopt, 5)["total_matches"] == 0); // odmowa nie zostawia obiektu
+	s->duplicate_object(id, {1, 0, 0});
+	auto both = s->find_vobs(std::nullopt, std::string("oCNpc"), std::nullopt, 5);
+	REQUIRE(both["total_matches"] == 2);
+	for (auto const& o : both["objects"]) CHECK(s->get_object(o["id"].get<std::string>())["properties"]["npc_instance"] == "PC_HERO");
+	s->set_property(id, "npc_instance", "BDT_1000_BANDIT_L");
 	CHECK(s->validate()["ok"] == true);
 	s->commit_edit();
 	auto out = temp_dir() / "npc_saved.zen";
@@ -1217,8 +1230,49 @@ TEST_CASE("oCNpc can be created with its instance, warns, and is not duplicable"
 	auto re = WorldSession::open("t2", out);
 	bool found = false;
 	auto f = re->find_vobs(std::string("NPC_A"), std::string("oCNpc"), std::nullopt, 5);
-	found = f["total_matches"] == 1;
+	found = f["total_matches"].get<int>() >= 1;
 	CHECK(found);
+	auto all = re->find_vobs(std::nullopt, std::string("oCNpc"), std::nullopt, 5);
+	CHECK(all["total_matches"] == 2);
+	std::set<std::string> instances;
+	for (auto const& o : all["objects"]) instances.insert(re->get_object(o["id"].get<std::string>())["properties"]["npc_instance"].get<std::string>());
+	CHECK(instances == std::set<std::string> {"PC_HERO", "BDT_1000_BANDIT_L"});
+}
+
+TEST_CASE("oCNpc: world file layout matches the engine (instance only, empty oCAIHuman), objects after it stay readable") {
+	zenkit::World w;
+	w.way_net = std::make_shared<zenkit::WayNet>();
+	auto npc = std::make_shared<zenkit::VNpc>();
+	npc->vob_name = "BDT_1000_BANDIT_L";
+	npc->npc_instance = "BDT_1000_BANDIT_L";
+	npc->level = 9; // pole spoza świata: nie może trafić do pliku
+	npc->ai = std::make_shared<zenkit::AiHuman>();
+	auto after = std::make_shared<zenkit::VirtualObject>();
+	after->vob_name = "AFTER_NPC";
+	w.world_vobs = {npc, after};
+	auto path = temp_dir() / "npc_layout.zen";
+	fs::remove(path);
+	{
+		std::shared_ptr<zenkit::Object> root(&w, [](zenkit::Object*) {});
+		auto out = zenkit::Write::to(path);
+		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::ASCII);
+		ar->write_object(root, zenkit::GameVersion::GOTHIC_2);
+	}
+	std::ifstream file(path, std::ios::binary);
+	std::string text((std::istreambuf_iterator<char>(file)), {});
+	CHECK(text.find("[% oCNpc:zCVob 29697 ") != std::string::npos);
+	CHECK(text.find("npcInstance=string:BDT_1000_BANDIT_L") != std::string::npos);
+	CHECK(text.find("modelScale") == std::string::npos);
+	CHECK(text.find("waterLevel") == std::string::npos);
+	zenkit::World loaded;
+	auto rd = zenkit::Read::from(path);
+	loaded.load(rd.get());
+	REQUIRE(loaded.world_vobs.size() == 2);
+	auto* n = dynamic_cast<zenkit::VNpc*>(loaded.world_vobs[0].get());
+	REQUIRE(n != nullptr);
+	CHECK(n->npc_instance == "BDT_1000_BANDIT_L");
+	CHECK(n->level == 0);
+	CHECK(loaded.world_vobs[1]->vob_name == "AFTER_NPC");
 }
 
 TEST_CASE("material group takes an engine name or number 0..6 and rejects the rest") {
@@ -3138,7 +3192,7 @@ TEST_CASE("extended class properties: filters, code masters, earthquake, fog, NP
 	auto eq = mk("zCEarthquake", "EQ_1", json {{"amplitude", {1.5, 2.5, 3.5}}});
 	auto fog = mk("zCZoneVobFarPlane", "FP_1", json::object());
 	auto zf = mk("zCZoneZFog", "ZF_1", json {{"color", {10, 20, 30, 255}}});
-	auto npc = mk("oCNpc", "NPC_T", json {{"level", 7}, {"guild", 3}, {"start_ai_state", "ZS_Talk"}, {"overlays", json::array({"HUMANS_RELAXED.MDS"})}});
+	auto npc = mk("oCNpc", "NPC_T", json {{"npc_instance", "PC_HERO"}});
 	(void)fog;
 	CHECK_THROWS_AS(s->set_property(f, "on_trigger", 9), OfflineError);
 	CHECK_THROWS_AS(s->set_property(cm, "slaves", "x"), OfflineError);
@@ -3157,8 +3211,7 @@ TEST_CASE("extended class properties: filters, code masters, earthquake, fog, NP
 	CHECK(re->get_object(find("EQ_1"))["properties"]["amplitude"][1] == 2.5);
 	CHECK(re->get_object(find("ZF_1"))["properties"]["color"][2] == 30);
 	auto np = re->get_object(find("NPC_T"))["properties"];
-	CHECK(np["level"] == 7);
-	CHECK(np["start_ai_state"] == "ZS_Talk");
+	CHECK(np["npc_instance"] == "PC_HERO");
 }
 
 TEST_CASE("stage 8: batch cannot close the session it runs on, cross-session and disk commands are refused in atomic batches") {
@@ -3215,16 +3268,18 @@ TEST_CASE("stage 8: open_world refuses to read when the verifier cannot run") {
 }
 
 TEST_CASE("stage 8: fingerprint detects changes outside the property registry, in BSP indices and in geometry") {
-	auto make = [](int talent_value, int bsp_poly, int geom_vertex_index) {
+	auto make = [](int frame_far_clip, int bsp_poly, int geom_vertex_index) {
 		zenkit::World w;
 		w.way_net = std::make_shared<zenkit::WayNet>();
-		auto npc = std::static_pointer_cast<zenkit::VNpc>(create_vob(zenkit::VirtualObjectType::oCNpc));
-		npc->vob_name = "N";
-		auto t = std::make_unique<zenkit::VNpc::Talent>();
-		t->talent = 1;
-		t->value = talent_value;
-		npc->talents.push_back(std::move(t));
-		w.world_vobs = {npc};
+		// Pole VOba klatki kamery (far_clip_scale) trafia do pliku, ale rejestr właściwości go nie wystawia.
+		auto camera = std::static_pointer_cast<zenkit::VCutsceneCamera>(create_vob(zenkit::VirtualObjectType::zCCSCamera));
+		camera->vob_name = "N";
+		auto frame = std::make_shared<zenkit::VCameraTrajectoryFrame>();
+		frame->type = zenkit::VirtualObjectType::zCCamTrj_KeyFrame;
+		frame->far_clip_scale = static_cast<float>(frame_far_clip);
+		camera->trajectory_frames.push_back(frame);
+		camera->position_count = 1;
+		w.world_vobs = {camera};
 		zenkit::BspNode n {};
 		n.polygon_index = static_cast<uint32_t>(bsp_poly);
 		w.world_bsp_tree.mode = zenkit::BspTreeType::OUTDOOR;

@@ -1,0 +1,74 @@
+From 00c919a60400368813b2f2c9f94ab62b414e72c0 Mon Sep 17 00:00:00 2001
+From: zenbridge <zenbridge@localhost>
+Date: Tue, 22 Dec 2026 00:29:24 +0100
+Subject: [PATCH] fix(vobs): oCNpc and oCAIHuman store only the instance
+ outside of saved games
+
+The engine writes npcInstance and no other field for an oCNpc in a world,
+and an empty oCAIHuman. It exits when a world contains the savegame layout,
+and ZenKit failed to read worlds written by the engine.
+---
+ src/vobs/Misc.cc          | 12 ++++++++++--
+ src/vobs/VirtualObject.cc |  5 +++++
+ 2 files changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/src/vobs/Misc.cc b/src/vobs/Misc.cc
+index c711191..1503042 100644
+--- a/src/vobs/Misc.cc
++++ b/src/vobs/Misc.cc
+@@ -273,6 +273,10 @@ namespace zenkit {
+ 		VirtualObject::load(r, version);
+ 
+ 		this->npc_instance = r.read_string(); // npcInstance
++
++		// Outside of saved games the engine only stores the instance; the NPC is then set up from its script.
++		if (!r.is_save_game()) return;
++
+ 		this->model_scale = r.read_vec3();    // modelScale
+ 		this->model_fatness = r.read_float(); // modelFatness
+ 
+@@ -432,6 +436,10 @@ namespace zenkit {
+ 		VirtualObject::save(w, version);
+ 
+ 		w.write_string("npcInstance", this->npc_instance);
++
++		// Outside of saved games the engine only stores the instance; it cannot load a world with more fields.
++		if (!w.is_save_game()) return;
++
+ 		w.write_vec3("modelScale", this->model_scale);
+ 		w.write_float("modelFatness", this->model_fatness);
+ 
+@@ -594,8 +602,8 @@ namespace zenkit {
+ 		}
+ 	}
+ 
+-	uint16_t VNpc::get_version_identifier(GameVersion) const {
+-		return 52224;
++	uint16_t VNpc::get_version_identifier(GameVersion game) const {
++		return game == GameVersion::GOTHIC_2 ? 29697 : 52224;
+ 	}
+ 
+ 	void VScreenEffect::load(ReadArchive& r, GameVersion version) {
+diff --git a/src/vobs/VirtualObject.cc b/src/vobs/VirtualObject.cc
+index 6889695..c4155f1 100644
+--- a/src/vobs/VirtualObject.cc
++++ b/src/vobs/VirtualObject.cc
+@@ -356,6 +356,9 @@ namespace zenkit {
+ 	}
+ 
+ 	void AiHuman::load(ReadArchive& r, GameVersion version) {
++		// Outside of saved games the engine writes this object without any fields.
++		if (!r.is_save_game()) return;
++
+ 		water_level = r.read_int();    // waterLevel
+ 		floor_y = r.read_float();      // floorY
+ 		water_y = r.read_float();      // waterY
+@@ -376,6 +379,8 @@ namespace zenkit {
+ 	}
+ 
+ 	void AiHuman::save(WriteArchive& w, GameVersion version) const {
++		if (!w.is_save_game()) return;
++
+ 		w.write_int("waterLevel", this->water_level);
+ 		w.write_float("floorY", this->floor_y);
+ 		w.write_float("waterY", this->water_y);

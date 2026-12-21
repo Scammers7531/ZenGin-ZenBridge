@@ -18,6 +18,7 @@
 #include <zenkit/Material.hh>
 #include <zenkit/Stream.hh>
 #include <zenkit/vobs/Camera.hh>
+#include <zenkit/vobs/Misc.hh>
 #include <zenkit/world/WayNet.hh>
 
 #include "zenkit/vobs/Camera.hh"
@@ -2406,6 +2407,7 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 		obj->bbox.min = lo;
 		obj->bbox.max = hi;
 	} else if (const auto* prop = find_class_property(*obj, field)) {
+		require_world_npc_field(*obj, field, value);
 		json old = prop->get(*obj);
 		prop->set(*obj, value);
 		json now = prop->get(*obj);
@@ -2618,10 +2620,14 @@ json WorldSession::add_object(const std::string& type,
 			throw OfflineError("unknown_property", "właściwość nie istnieje dla tej klasy",
 			                   {{"property", key}, {"type", type}});
 		}
+		require_world_npc_field(*obj, key, value);
 		prop->set(*obj, value);
 		if (auto note = property_persistence_note(*obj, key); !note.empty()) {
 			property_warnings.push_back(key + ": " + note);
 		}
+	}
+	if (auto const* npc = dynamic_cast<const zenkit::VNpc*>(obj.get()); npc && npc->npc_instance.empty()) {
+		throw OfflineError("npc_instance_required", "oCNpc wymaga właściwości npc_instance (nazwa instancji C_NPC ze skryptów gry)", {{"type", type}});
 	}
 	if (visual) {
 		if (visual->empty()) throw OfflineError("invalid_params", "visual nie może być pusty");
@@ -2648,7 +2654,7 @@ json WorldSession::add_object(const std::string& type,
 	if (!property_warnings.empty()) result["warnings"] = property_warnings;
 	if (*vtype == zenkit::VirtualObjectType::oCNpc) {
 		if (!result.contains("warnings")) result["warnings"] = json::array();
-		result["warnings"].push_back(std::string("oCNpc: minimalny NPC (pola zerowe poza instancją i nazwą); round-trip potwierdzony tylko syntetycznie, zachowanie w grze niezweryfikowane. duplicate_object nie obsługuje NPC."));
+		result["warnings"].push_back(std::string("oCNpc: w świecie zapisywana jest tylko instancja (npc_instance), jak w silniku; wygląd, statystyki, rutynę i nazwę obiektu w grze ustawia skrypt (nazwą staje się instancja). Instancja musi istnieć w GOTHIC.DAT."));
 	}
 	return result;
 }

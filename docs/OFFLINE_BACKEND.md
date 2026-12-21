@@ -77,7 +77,7 @@ Ustalenia z testów, dlaczego zapis jest ograniczony:
 ## 6. Czego nie ma
 
 - Backend natywny, podgląd 3D, kamera, zaznaczanie i zrzuty ekranu (wymagania fundamentalne wizji; wymagają backendu natywnego lub ZenGin).
-- `oCNpc`: tworzony tylko jako minimalny NPC (instancja, nazwa, pozycja; reszta pól zerowa); round-trip potwierdzony wyłącznie syntetycznie, zachowanie w grze nieznane; brak duplikacji NPC. Edycja danych AI, animacji i wizualizacji innych niż mesh.
+- `oCNpc`: w świecie zapisywana jest instancja, nazwa i pozycja, jak w silniku (resztę ustawia skrypt); wczytanie w grze potwierdzone (`scenario_npc_zen.py`). Edycja danych AI, animacji i wizualizacji innych niż mesh.
 - Pola specyficzne dla klas poza zarejestrowanymi w `class_properties.cc`; edycja geometrii i materiałów.
 - Informacje o modelach/teksturach z `asset_info` (TEX/MRM/MDL) przez ZenKit — niezweryfikowane na prawdziwych zasobach; ZenKit odczytuje je w tym samym procesie.
 - Trwały zapis (poza eksperymentem).
