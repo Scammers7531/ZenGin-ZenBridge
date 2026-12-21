@@ -23,4 +23,4 @@ Dokumentację przygotowuj najpierw po polsku. Angielskie tłumaczenia są opcjon
 
 ## Licensing status
 
-The project has not selected a license. Do not assume contributions or project files may be redistributed under a particular open-source license until the maintainer publishes that decision.
+ZenBridge's own code is published under the [MIT license](LICENSE). Contributions to the project must be compatible with MIT; preserve third-party copyright and license notices. Contributors may freely develop independent forks, including commercial or repurposed versions, subject to the applicable licenses.
