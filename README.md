@@ -2,6 +2,8 @@
 
 **Polski** · [English version](README.en.md)
 
+[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 **Edytor światów Gothic II Noc Kruka, zaprojektowany przede wszystkim dla agentów AI.**
 
 Agent otwiera świat, rozgląda się po nim, przestawia obiekty, sprawdza efekt w oryginalnym silniku gry i zapisuje wynik — przez jeden interfejs poleceń JSON, bez klikania i bez symulowania myszy. Człowiek może w tym czasie patrzeć, co agent robi, w opcjonalnym GUI.
@@ -214,7 +216,13 @@ Agent rozmawia tylko z programem; pozostałych dwóch składników nie musi zna�
 
 ## Licencja
 
-**Licencja projektu nie została jeszcze wybrana.** Kod jest publicznie widoczny, ale publiczna widoczność nie daje prawa do jego używania, modyfikowania ani redystrybucji. Informacje o komponentach stron trzecich: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Kod projektu jest otwartym oprogramowaniem (open source) na liberalnej licencji [MIT](LICENSE).
+
+Każdy może bezpłatnie korzystać z kodu, kopiować go, modyfikować, rozwijać, tworzyć forki, całkowicie zmieniać przeznaczenie projektu, łączyć go z innym oprogramowaniem oraz publikować, redystrybuować i sprzedawać własne wersje — także w zastosowaniach komercyjnych i zamkniętym oprogramowaniu. Nie trzeba uzyskiwać dodatkowej zgody autora ani publikować własnych zmian. Przy rozpowszechnianiu kodu lub jego istotnych fragmentów należy zachować notę o prawach autorskich i pełną treść licencji MIT.
+
+Nie musisz trzymać się pierwotnej wizji projektu. Zachęcamy do eksperymentów i wykorzystywania tej technologii do własnych celów.
+
+Licencja MIT nie obejmuje cudzych komponentów, znaków graficznych ani zasobów Gothic II; obowiązują ich własne warunki. Szczegóły: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Język
 
