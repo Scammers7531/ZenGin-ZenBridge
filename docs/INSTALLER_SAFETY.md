@@ -54,7 +54,13 @@ Kod programu (`src/`) usuwa tylko pojedyncze pliki o ustalonych nazwach; nie ma 
 
 `tests/app/test_installer_safety.py` uruchamia prawdziwy instalator na sztucznej grze z plikami-wartownikami w katalogu tymczasowym. Po każdej odmowie porównuje sumy wszystkich plików przed i po. Prawdziwe katalogi systemowe sprawdza wyłącznie funkcja walidująca, która niczego nie zmienia. Test działa w CI (`offline-ci`, Windows) w PowerShell 5.1 i 7.
 
-Wyniki końcowe: w toku (uzupełniane po przebiegu lokalnym i CI).
+| Przebieg (2026-12-22) | Wynik |
+|---|---|
+| CI `offline-ci`, Windows, PowerShell 5.1 i 7 (commit `cb37c60`) | 48/48 w obu wersjach, bez pominiętych |
+| Komputer deweloperski, PowerShell 5.1 (commit `1b136d3`) | 47 zaliczonych, 1 pominięty (brak uprawnień do symlinków; CI go wykonuje) |
+| Kontrola negatywna: 19 z tych testów na instalatorze sprzed naprawy (`bfbaac5`) | 18 przypadków utraty lub zmiany sztucznych danych, w tym katalogu nadrzędnego gry i katalogu udającego inną instalację |
+
+Testy znalazły też błąd w pierwszej wersji naprawy: moduł blokował sobie odczyt manifestu i `-Recreate` odmawiał zawsze (bez utraty danych). Pierwszy przebieg CI w PowerShell 7 padł w jednym teście: instalator poprawnie odmówił, a test uznał za zmianę danych plik w sztucznym profilu, najprawdopodobniej plik podręczny PowerShella 7.
 
 ## Ograniczenia
 

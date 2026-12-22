@@ -54,7 +54,13 @@ The program code (`src/`) removes only single files with fixed names; it contain
 
 `tests/app/test_installer_safety.py` runs the real installer on a fake game with sentinel files in a temporary directory. After every refusal it compares the checksums of all files before and after. Real system directories are checked only by the validation function, which changes nothing. The test runs in CI (`offline-ci`, Windows) under PowerShell 5.1 and 7.
 
-Final results: in progress (filled in after the local and CI runs).
+| Run (2026-12-22) | Result |
+|---|---|
+| CI `offline-ci`, Windows, PowerShell 5.1 and 7 (commit `cb37c60`) | 48/48 in both versions, none skipped |
+| Development machine, PowerShell 5.1 (commit `1b136d3`) | 47 passed, 1 skipped (no right to create symlinks; CI runs it) |
+| Negative control: 19 of these tests on the installer before the fix (`bfbaac5`) | 18 cases of lost or changed fake data, including the game's parent directory and a directory posing as another installation |
+
+The tests also found a bug in the first version of the fix: the module blocked its own reading of the manifest, so `-Recreate` always refused (no data loss). The first CI run under PowerShell 7 failed in one test: the installer refused correctly, but the test counted a file in the fake profile, most likely PowerShell 7's own cache file, as a data change.
 
 ## Limitations
 
