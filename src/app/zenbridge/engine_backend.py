@@ -173,6 +173,12 @@ class EngineBackend:
             raise ZbError("engine_refused", "silnika nie wolno uruchamiać z oryginalnej instalacji; wskaż kopię testową", {"game_dir": str(resolved)})
         if not (self.system / "Gothic2.exe").is_file():
             raise ZbError("engine_missing", "nie znaleziono System/Gothic2.exe w kopii testowej; ustaw ZENBRIDGE_GAME_DIR", {"game_dir": str(resolved)})
+        # Union pokazuje "Union Fatal" i gra kończy działanie, gdy ścieżka gry ma znaki spoza ASCII albo tyldę (zmierzone 2026-12-22).
+        bad = sorted({c for c in str(resolved) if ord(c) > 126 or c == "~"})
+        if bad:
+            raise ZbError("game_path_unsupported", "Union nie uruchomi gry z tej ścieżki przez znaki: " + " ".join(bad) +
+                          "; przenieś kopię gry do katalogu z samymi literami łacińskimi (instalator: -Recreate -Target \"C:\\ZenBridge-gra\")",
+                          {"game_dir": str(resolved), "characters": bad})
 
     def _install_plugin(self):
         target = self.system / "Autorun" / "ZenBridgeNative.dll"

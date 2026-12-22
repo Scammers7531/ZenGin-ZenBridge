@@ -9,12 +9,13 @@ import argparse, hashlib, json, os, shutil, subprocess, sys, time, urllib.error,
 from pathlib import Path
 
 parser = argparse.ArgumentParser()
-parser.add_argument("zip"); parser.add_argument("--game", required=True); parser.add_argument("--union", required=True); parser.add_argument("--keep", action="store_true")
+parser.add_argument("zip"); parser.add_argument("--game", required=True); parser.add_argument("--union", required=True); parser.add_argument("--keep", action="store_true"); parser.add_argument("--dir-name", default="zb inst ąę", help="nazwa katalogu instalacji (domyślnie ze spacją i polskimi znakami)")
 args = parser.parse_args()
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 game = Path(args.game).resolve()
-base = Path(os.environ["LOCALAPPDATA"]) / "Temp" / ("zb inst ąę " + time.strftime("%H%M%S"))
+base = Path(os.environ["LOCALAPPDATA"]) / "Temp" / (args.dir_name + " " + time.strftime("%H%M%S"))
 base.mkdir(parents=True)
+target = base.parent / ("zbgame-" + time.strftime("%H%M%S"))  # kopia gry: tylko ASCII
 results = []
 
 
@@ -40,10 +41,18 @@ try:
     with zipfile.ZipFile(args.zip) as z:
         z.extractall(base)
     root = next(p for p in base.iterdir() if (p / "zenbridge.cmd").exists())
-    install = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(root / "Install-ZenBridge.ps1"), "-GamePath", str(game), "-UnionFrom", str(Path(args.union).resolve())],
-                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1500)
+    def run_installer(*extra):
+        return subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(root / "Install-ZenBridge.ps1"), "-GamePath", str(game), "-UnionFrom", str(Path(args.union).resolve()), *extra],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1500)
+
+    # Union nie startuje z takiej sciezki: domyslna lokalizacja musi zostac odrzucona przed kopiowaniem, a -Target w ASCII przyjety.
+    refused = run_installer()
+    check("default_target_with_polish_characters_refused_before_copying", refused.returncode != 0 and "-Target" in (refused.stderr + refused.stdout) and not (root / "game-copy").exists(), refused.returncode)
+    install = run_installer("-Target", str(target))
     check("installer_exit_0", install.returncode == 0, (install.stderr or install.stdout)[-300:])
-    for rel in ("game-copy/System/Gothic2.exe", "game-copy/System/Union.patch", "game-copy/System/Autorun/ZenBridgeNative.dll", "worlds/OLDWORLD.ZEN", "worlds/NEWWORLD.ZEN", "config/local.zenbridge.json"):
+    for rel in ("System/Gothic2.exe", "System/Union.patch", "System/Autorun/ZenBridgeNative.dll"):
+        check("game_copy_" + rel, (target / rel).is_file())
+    for rel in ("worlds/OLDWORLD.ZEN", "worlds/NEWWORLD.ZEN", "config/local.zenbridge.json"):
         check("installed_" + rel, (root / rel).is_file())
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")}
     server = subprocess.Popen(["cmd.exe", "/c", str(root / "zenbridge.cmd"), "serve"], cwd=base, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
@@ -63,10 +72,10 @@ try:
 
     call("open_world", path=str(root / "worlds" / "OLDWORLD.ZEN"))
     status = call("status")
-    check("engine_uses_installed_copy", str(root).lower() in str(status.get("game_dir", "")).replace("/", "\\").lower(), status.get("game_dir"))
+    check("engine_uses_installed_copy", str(target).lower() == str(status.get("game_dir", "")).replace("/", "\\").lower(), status.get("game_dir"))
     preview = call("refresh_preview")
     check("preview_current_in_real_engine", preview["preview"]["current"] is True and preview["preview"]["binding"]["matched"] > 1000, json.dumps(preview["preview"])[:250])
-    start = call("find_objects", type="zCVobStartpoint", limit=1)["objects"][0]["position"]
+    start = call("find_objects", type="zCVob", limit=1)["objects"][0]["position"]
     added = call("add_object", type="zCVob", name="ZB_INSTALL_TEST", position=start, visual="NW_HARBOUR_BARREL_01.3DS")["id"]
     call("refresh_preview")
     seen = call("engine_object", id=added)
@@ -90,6 +99,7 @@ check("original_game_unchanged", before == after, [k for k in set(before) | set(
 if not args.keep:
     time.sleep(3)
     shutil.rmtree(base, ignore_errors=True)
+    shutil.rmtree(target, ignore_errors=True)
 failed = [n for n, ok in results if not ok]
 print(f"{'PASSED' if not failed else 'FAILED'}: {len(results) - len(failed)}/{len(results)}")
 sys.exit(1 if failed else 0)

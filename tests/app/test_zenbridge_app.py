@@ -2277,6 +2277,23 @@ class PackageGameData(unittest.TestCase):
 class EngineLeftoverIni(unittest.TestCase):
     """Gothic.ini kopii testowej zostawiony przez zabity serwer wraca już przy tworzeniu backendu (scenario_stability)."""
 
+    @unittest.skipUnless(os.name == "nt", "silnik działa tylko w Windows")
+    def test_game_copy_in_a_path_union_rejects_is_reported_before_start(self):
+        from zenbridge.engine_backend import EngineBackend
+        with tempfile.TemporaryDirectory() as tmp:
+            for folder, refused in (("gra ąę", ["ą", "ę"]), ("gra~1", ["~"]), ("gra-kopia 1", None)):
+                system = Path(tmp) / folder / "System"
+                system.mkdir(parents=True)
+                (system / "Gothic2.exe").write_bytes(b"x")
+                backend = EngineBackend(Path(tmp) / folder, Path(tmp) / "plugin.dll", Path(tmp) / "orig")
+                if refused is None:
+                    backend._check_installation()
+                    continue
+                with self.assertRaises(ZbError) as caught:
+                    backend._check_installation()
+                self.assertEqual(caught.exception.code, "game_path_unsupported")
+                self.assertEqual(caught.exception.details["characters"], refused)
+
     def test_leftover_gothic_ini_restored_on_backend_creation(self):
         from zenbridge.engine_backend import EngineBackend
         with tempfile.TemporaryDirectory() as tmp:

@@ -20,6 +20,7 @@ ZenBridge to edytor światów Gothic II: Noc Kruka dla agentów AI (zamiennik Sp
    - dodaje Union (jeśli trzeba) i wtyczkę ZenBridge do kopii;
    - wypakowuje oryginalne światy (`OLDWORLD`, `NEWWORLD`, `ADDONWORLD`) do `worlds\` z sumami SHA-256;
    - zapisuje `config\local.zenbridge.json`.
+   Jeśli folder ZenBridge ma w ścieżce polskie znaki (np. profil `C:\Users\Paweł`), podaj miejsce na kopię gry z samymi literami łacińskimi: `-Target "C:\ZenBridge-gra"`. Union nie uruchamia gry ze ścieżki z takimi znakami; sam ZenBridge może w niej zostać.
 3. `Install-ZenBridge.ps1 -Check` sprawdza stan instalacji; `-Recreate` odtwarza kopię gry.
 
 ## Uruchamianie

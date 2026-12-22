@@ -5,7 +5,7 @@
 # Bez tego kroku dziala edycja offline (WayNet, obiekty, zapis, geometria bez kompilacji), ale nie podglad 3D ani kompilacja.
 #
 # Uzycie:
-#   .\Install-ZenBridge.ps1 [-GamePath "D:\Gry\Gothic II"] [-UnionFrom "D:\Pobrane\Union"] [-Recreate] [-SkipWorlds] [-Check]
+#   .\Install-ZenBridge.ps1 [-GamePath "D:\Gry\Gothic II"] [-UnionFrom "D:\Pobrane\Union"] [-Target "C:\ZenBridge-gra"] [-Recreate] [-SkipWorlds] [-Check]
 #
 # Wymagania: Gothic II Noc Kruka (wersja 2.6 z dodatkiem) oraz Union 1.0m. Union to osobny program, ktorego ZenBridge nie dolacza:
 # jesli Twoja gra go nie ma, podaj -UnionFrom z plikami Union (Data\Union.vdf, System\Union.patch, System\shw32.dll,
@@ -65,6 +65,11 @@ $GamePath = (Resolve-Path -LiteralPath $GamePath).Path
 $full = [IO.Path]::GetFullPath($Target)
 if ($full.TrimEnd('\').StartsWith($GamePath.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or $full.TrimEnd('\') -ieq $GamePath.TrimEnd('\')) {
     throw 'Kopia gry nie moze lezec wewnatrz oryginalnej instalacji ani byc nia.'
+}
+# Union odmawia startu gry, gdy sciezka kopii ma znaki spoza ASCII albo tylde; sprawdzamy to przed kopiowaniem 1,2 GB.
+$badChars = @($full.ToCharArray() | Where-Object { [int]$_ -gt 126 -or $_ -eq '~' } | Select-Object -Unique)
+if ($badChars.Count -gt 0) {
+    throw ("Sciezka kopii gry ($full) zawiera znaki, z ktorymi Union nie uruchomi gry: " + ($badChars -join ' ') + ". Sam ZenBridge moze zostac w tym folderze; podaj miejsce na kopie gry z samymi literami lacinskimi, np.: .\Install-ZenBridge.ps1 -Target 'C:\ZenBridge-gra'. Nic nie skopiowano.")
 }
 Write-Step "Gra: $GamePath (tylko odczyt)"
 

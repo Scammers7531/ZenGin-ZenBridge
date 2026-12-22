@@ -20,6 +20,7 @@ ZenBridge is a world editor for Gothic II: Night of the Raven built for AI agent
    - adds Union (if needed) and the ZenBridge plugin to the copy;
    - extracts the original worlds (`OLDWORLD`, `NEWWORLD`, `ADDONWORLD`) into `worlds\` with SHA-256 sums;
    - writes `config\local.zenbridge.json`.
+   If the ZenBridge folder path has non-Latin characters (such as a `C:\Users\Paweł` profile), give a Latin-only place for the game copy: `-Target "C:\ZenBridge-game"`. Union does not start the game from a path with such characters; ZenBridge itself can stay there.
 3. `Install-ZenBridge.ps1 -Check` checks the installation; `-Recreate` rebuilds the game copy.
 
 ## Running
