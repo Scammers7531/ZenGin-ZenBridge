@@ -7,6 +7,7 @@ import copy
 import http.client
 import io
 import json
+import os
 import math
 import re
 import shutil
@@ -2281,7 +2282,7 @@ class EngineLeftoverIni(unittest.TestCase):
     def test_game_copy_in_a_path_union_rejects_is_reported_before_start(self):
         from zenbridge.engine_backend import EngineBackend
         with tempfile.TemporaryDirectory() as tmp:
-            for folder, refused in (("gra ąę", ["ą", "ę"]), ("gra~1", ["~"]), ("gra-kopia 1", None)):
+            for folder, refused in (("gra ąę", ["ą", "ę"]), ("kopia~gry", ["~"]), ("gra-kopia 1", None)):
                 system = Path(tmp) / folder / "System"
                 system.mkdir(parents=True)
                 (system / "Gothic2.exe").write_bytes(b"x")

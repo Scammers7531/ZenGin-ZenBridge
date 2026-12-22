@@ -99,7 +99,7 @@ check("original_game_unchanged", before == after, [k for k in set(before) | set(
 if not args.keep:
     time.sleep(3)
     shutil.rmtree(base, ignore_errors=True)
-    shutil.rmtree(target, ignore_errors=True)
+    subprocess.run(["cmd.exe", "/c", "rmdir", "/s", "/q", str(target)], capture_output=True)  # pliki tylko do odczytu z gry
 failed = [n for n, ok in results if not ok]
 print(f"{'PASSED' if not failed else 'FAILED'}: {len(results) - len(failed)}/{len(results)}")
 sys.exit(1 if failed else 0)

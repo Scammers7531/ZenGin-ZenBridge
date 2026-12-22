@@ -24,9 +24,27 @@ Kandydat jest gotowy do niezależnego audytu kodu i do testu praktycznego na kop
 | Skutki poleceń API w silniku | potwierdzone | `scenario_api_engine.py` 40/40 i 15/15 **[gra]** |
 | GUI | audyt wszystkich zakładek, trzy znalezione błędy naprawione | [GUI_AUDIT.md](GUI_AUDIT.md) |
 
+Wyniki w tej tabeli, poza wierszem `oCNpc`, pochodzą sprzed łatki ZenKit 0017 i poprawek GUI. Obszary, których te zmiany mogły dotknąć, sprawdza regresja w sekcji 3.
+
 ## 3. Regresja na kodzie kandydata
 
-@@REGRESJA@@
+Każdy wiersz to przebieg z 2026-12-21/22. Wtyczka i backend offline nie zmieniły się po tych przebiegach. Po regresji geometrii zmieniono tylko program w Pythonie (kontrola ścieżki kopii gry), instalator i testy; te zmiany sprawdzają testy jednostkowe i test instalacji z sekcji 5.
+
+| Test | Wynik |
+|---|---|
+| `scenario_geometry.py`: OLDWORLD, dom, edycje, materiały, occluder | 98/98 **[gra]** |
+| `scenario_geometry.py --only newworld,addonworld` (kompilacja, zapis, kolizja, sektory, WayNet) | 34/34 **[gra]** |
+| `scenario_region_light.py` (oświetlenie regionu) | 10/10 **[gra]** |
+| `scenario_agent.py` (praca agenta na NEWWORLD, undo/redo, zapis) | 68/68 **[gra]** |
+| `scenario_stability.py --cycles 5` (awarie gry i serwera, `Gothic.ini`) | 26/26 **[gra]** |
+| `scenario_modder.py` (praca modera, wczytanie klas) | 13/13 **[gra]** |
+| `scenario_convert_object.py`, `scenario_material_group.py` | 15/15, 6/6 **[gra]** |
+| Sześć pakietów API | 113, 243, 84, 94, 78, 100: wszystkie zaliczone **[pakiet]** |
+| `acceptance-real-worlds.py` (OLDWORLD, NEWWORLD, ADDONWORLD: odczyt, zapis, weryfikacja) | 3/3 **[pakiet]** |
+| `ctest` (backend offline, klasy nieznane, zapis transakcyjny; program) | 2/2 **[test]** |
+| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, pakiet Windows | zielone dla commita `9d75373` (ostatnia zmiana w C++) |
+
+**Nie powtórzono na końcowym kodzie:** długiego testu pamięci G-10 (163/163 w poprzednim etapie, kod kompilacji regionu bez zmian) i pełnych diagnostyk G-10 na domu i siatce płytek (216/216 i 291/291 z 2026-12-21, zmieniły się od tego czasu tylko polecenia diagnostyczne wtyczki).
 
 ## 4. Otwarte ograniczenia
 
@@ -43,7 +61,11 @@ Kandydat jest gotowy do niezależnego audytu kodu i do testu praktycznego na kop
 
 ## 5. Pakiet
 
-@@PAKIET@@
+`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (ok. 12 MB, 99 plików, `SHA256SUMS.txt` w środku). Pakiet jest tylko lokalny, nieopublikowany.
+
+- `check-portable-isolated.py`: 19/19. Ścieżka ze spacją i „ąę”, sumy, brak plików gry i danych prywatnych, stdio, HTTP z tokenem i bez, GUI.
+- `check-portable-install.py`: 16/16 **[gra]**. Prawdziwa instalacja z oryginalnej gry (tylko odczyt, sprawdzone sumami), uruchomienie Gothica z kopii instalatora, dodanie obiektu, zrzut, zapis i ponowne otwarcie.
+- **Znalezione przez ten test:** Union odmawia startu gry ze ścieżki z polskimi znakami albo tyldą. Instalator odrzuca teraz takie miejsce przed kopiowaniem i podpowiada `-Target`, a program zwraca `game_path_unsupported`. Pakiet ZenBridge może leżeć w ścieżce z polskimi znakami, kopia gry nie.
 
 ## 6. Instrukcja dla niezależnego audytora
 

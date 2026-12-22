@@ -24,9 +24,27 @@ The candidate is ready for an independent code audit and for a practical test on
 | Effects of API commands in the engine | confirmed | `scenario_api_engine.py` 40/40 and 15/15 **[game]** |
 | GUI | audit of all tabs, three bugs found and fixed | [GUI_AUDIT.en.md](GUI_AUDIT.en.md) |
 
+The results in this table, except the `oCNpc` row, are from before ZenKit patch 0017 and the GUI fixes. The regression in section 3 covers the areas those changes could affect.
+
 ## 3. Regression on the candidate code
 
-@@REGRESJA@@
+Each row is a run from 2026-12-21/22. The plugin and the offline backend did not change after these runs. After the geometry regression only the Python program (check of the game copy path), the installer and tests changed; unit tests and the installation test in section 5 cover those changes.
+
+| Test | Result |
+|---|---|
+| `scenario_geometry.py`: OLDWORLD, house, edits, materials, occluder | 98/98 **[game]** |
+| `scenario_geometry.py --only newworld,addonworld` (compile, save, collision, sectors, WayNet) | 34/34 **[game]** |
+| `scenario_region_light.py` (regional lighting) | 10/10 **[game]** |
+| `scenario_agent.py` (agent work on NEWWORLD, undo/redo, save) | 68/68 **[game]** |
+| `scenario_stability.py --cycles 5` (game and server crashes, `Gothic.ini`) | 26/26 **[game]** |
+| `scenario_modder.py` (modder workflow, class loading) | 13/13 **[game]** |
+| `scenario_convert_object.py`, `scenario_material_group.py` | 15/15, 6/6 **[game]** |
+| Six API suites | 113, 243, 84, 94, 78, 100: all passed **[suite]** |
+| `acceptance-real-worlds.py` (OLDWORLD, NEWWORLD, ADDONWORLD: read, save, verify) | 3/3 **[suite]** |
+| `ctest` (offline backend, unknown classes, transactional save; program) | 2/2 **[test]** |
+| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, Windows package | green for commit `9d75373` (the last C++ change) |
+
+**Not repeated on the final code:** the long G-10 memory test (163/163 in the previous stage, region compile code unchanged) and the full G-10 diagnostics on the house and the tile grid (216/216 and 291/291 from 2026-12-21; since then only the plugin's diagnostic commands changed).
 
 ## 4. Open limitations
 
@@ -43,7 +61,11 @@ The candidate is ready for an independent code audit and for a practical test on
 
 ## 5. Package
 
-@@PAKIET@@
+`python scripts/package-portable-app.py --out build/dist-rc --zip` builds `zenbridge-portable.zip` (about 12 MB, 99 files, `SHA256SUMS.txt` inside). The package is local only and not published.
+
+- `check-portable-isolated.py`: 19/19. A path with a space and "ąę", checksums, no game files or private data, stdio, HTTP with and without the token, GUI.
+- `check-portable-install.py`: 16/16 **[game]**. A real installation from the original game (read only, verified), Gothic started from the installer's copy, object added, screenshot, save and reopen.
+- **Found by this test:** Union refuses to start the game from a path with Polish characters or a tilde. The installer now refuses such a place before copying and suggests `-Target`, and the program returns `game_path_unsupported`. The ZenBridge package can be in a path with Polish characters; the game copy cannot.
 
 ## 6. Instructions for an independent auditor
 
