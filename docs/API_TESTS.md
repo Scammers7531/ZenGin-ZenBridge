@@ -21,7 +21,7 @@ Uruchomienie z korzenia repozytorium (`build\tools-python\python.exe -I scripts\
 | `suite_queries.py` | odczyty obiektów, zapytania przestrzenne, WayNet (analiza, ścieżki, osiągalność), siatka (wielokąty, promienie, UV, BSP), walidacja, diagnoza, zmiany, porównanie światów, `find_overlaps`, `history_log` | 113 |
 | `suite_editing.py` | dodawanie, zmiana, przesuwanie, usuwanie, konwersja klas, kontenery, klucze moverów, edycja WayNetu, operacje masowe, grupy, zaznaczenia, zestawy zmian | 243 |
 | `suite_assets.py` | montowanie archiwów, listy, metadane, duplikaty, zależności, rozwiązywanie nazw, miniatury, tworzenie archiwów | 84 |
-| `suite_world.py` | materiały, UV wielokątów, rozsypywanie, tablice, populacja, naprawa świata, klatki kamery, presety świateł, kopiowanie ze świata | 94 |
+| `suite_world.py` | materiały, UV wielokątów, rozsypywanie, tablice, populacja, naprawa świata, klatki kamery, presety świateł, kamery dialogowe, kopiowanie ze świata | 109 |
 | `suite_scripts.py` | wczytywanie `.DAT`, wyszukiwanie symboli, instancje, generator Daedalus, `check_world_scripts`, reguły Spacera, zakładka Spawn, `script_patch_dat` | 78 |
 | `suite_geometry.py` | warsztat geometrii offline: import 3DS i OBJ, eksport, portale, walidacja, odrzucanie | 100 |
 
@@ -48,6 +48,7 @@ Scenariusze w `scripts/app/scenario_*.py` i `diag_*.py` uruchamiają prawdziwy G
 |---|---|---|
 | `scenario_api_engine.py` (części `edit`, `persist`, `simulation`) | każde polecenie edycji (add/rename/duplicate/bulk_*/group/rotate/convert/container/waypoint/place_on_ground) odczytane z silnika (`engine_object`, `engine_find`, `measure_object`, `engine_waypoint`), `undo` przywraca stan silnika; zapis i ponowne otwarcie z dysku; symulacja: trigger, mover, dźwięk, cząsteczki, kamera fabularna, mob | części `edit` i `persist` razem 40/40, `simulation` 15/15 (z kontrolami końcowymi: `Gothic.ini`, świat źródłowy), po poprawkach testu (zob. niżej) **[gra]** |
 | `scenario_npc_zen.py` | I06: dwa `oCNpc` zapisane w ZEN przez ZenBridge wczytuje silnik (lista NPC +2, ciało ze skryptu, pozycja, obiekt po NPC nienaruszony), zapis i ponowne otwarcie, odmowy, kontrola negatywna | 21/21 **[gra]** |
+| `scenario_cameras.py` | H11, H13, B07: kamera fabularna staje w miejscu widoku, oś obiektu równa normalnej podłoża, silnik wczytuje wyeksportowany plik kamer dialogowych ze zmianą | 15/15 **[gra]** |
 | `scenario_pfx_dat.py` | `script_patch_dat`: silnik czyta nowe pola efektu FIRE z podmienionego `PARTICLEFX.DAT`, a pozostałe pola FIRE i SNOW są równe oryginałowi | 12/12 **[gra]** |
 | `scenario_uncompiled_indoor.py` | A05 (`save_world uncompiled`), A13 (`mode=indoor`: otwarcie w grze, zapis, ponowne otwarcie, równość VObów i WayNetu ze światem skompilowanym), F05 na domu outdoor | 25/25 **[gra]** |
 | `diag_light_sectors.py` | F05: reguła `STATIC_LIGHT_NO_PORTAL` kontra `zCVob::GetSectorNameVobIsIn` dla każdego światła statycznego domu outdoor, domu indoor i NEWWORLD | 19/19 **[gra]** |

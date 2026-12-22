@@ -21,7 +21,7 @@ Run from the repository root (`build\tools-python\python.exe -I scripts\app\suit
 | `suite_queries.py` | object reads, spatial queries, WayNet (analysis, paths, reachability), mesh (polygons, rays, UV, BSP), validation, diagnosis, changes, world comparison, `find_overlaps`, `history_log` | 113 |
 | `suite_editing.py` | add, change, move, delete, class conversion, containers, mover keys, WayNet editing, bulk operations, groups, selections, changesets | 243 |
 | `suite_assets.py` | archive mounting, lists, metadata, duplicates, dependencies, name resolution, thumbnails, archive creation | 84 |
-| `suite_world.py` | materials, polygon UV, scatter, arrays, populate, world repair, camera frames, light presets, copy from world | 94 |
+| `suite_world.py` | materials, polygon UV, scatter, arrays, populate, world repair, camera frames, light presets, copy from world | 109 |
 | `suite_scripts.py` | `.DAT` loading, symbol search, instances, Daedalus generator, `check_world_scripts`, Spacer rules, Spawn tab, `script_patch_dat` | 78 |
 | `suite_geometry.py` | offline geometry workshop: 3DS and OBJ import, export, portals, validation, refusals | 100 |
 
@@ -46,6 +46,7 @@ Scenarios in `scripts/app/scenario_*.py` and `diag_*.py` run the real Gothic II 
 |---|---|---|
 | `scenario_api_engine.py` (parts `edit`, `persist`, `simulation`) | every editing command (add/rename/duplicate/bulk_*/group/rotate/convert/container/waypoint/place_on_ground) read back from the engine (`engine_object`, `engine_find`, `measure_object`, `engine_waypoint`), `undo` restores the engine state; save and reopen from disk; simulation: trigger, mover, sound, particles, cutscene camera, mob | parts `edit` and `persist` together 40/40, `simulation` 15/15 (including the closing checks: source world, `Gothic.ini`), after the test fixes (see below) **[game]** |
 | `scenario_npc_zen.py` | I06: two `oCNpc` stored in ZEN by ZenBridge are loaded by the engine (NPC list +2, body from the script, position, object after the NPCs intact), save and reopen, refusals, negative control | 21/21 **[game]** |
+| `scenario_cameras.py` | H11, H13, B07: the cutscene camera stands where the view was, the object's axis equals the ground normal, the engine loads the exported dialogue camera file with the change | 15/15 **[game]** |
 | `scenario_pfx_dat.py` | `script_patch_dat`: the engine reads the new FIRE fields from the replaced `PARTICLEFX.DAT`, and the other FIRE and SNOW fields equal the original | 12/12 **[game]** |
 | `scenario_uncompiled_indoor.py` | A05 (`save_world uncompiled`), A13 (`mode=indoor`: opens in the game, save, reopen, VObs and WayNet equal to the compiled world), F05 on the outdoor house | 25/25 **[game]** |
 | `diag_light_sectors.py` | F05: the `STATIC_LIGHT_NO_PORTAL` rule against `zCVob::GetSectorNameVobIsIn` for every static light of the outdoor house, the indoor house and NEWWORLD | 19/19 **[game]** |

@@ -1476,8 +1476,34 @@ json WorldSession::camera_add_frame(const std::string& id, bool target, const js
 	const char* field = target ? "target_frames" : "position_frames";
 	json list = find_class_property(*obj, field)->get(*obj);
 	if (index && *index > list.size()) throw OfflineError("invalid_params", "index poza zakresem", {{"index", *index}, {"count", list.size()}});
-	list.insert(list.begin() + static_cast<std::ptrdiff_t>(index.value_or(list.size())), frame);
-	set_property(id, field, list);
+	const size_t at = index.value_or(list.size());
+	list.insert(list.begin() + static_cast<std::ptrdiff_t>(at), frame);
+	const auto& camera = static_cast<const zenkit::VCutsceneCamera&>(*obj);
+	const auto reference = target ? camera.target_trajectory_for : camera.trajectory_for;
+	const bool relative = reference == zenkit::CameraCoordinateReference::OBJECT;
+	if (relative && frame.is_object() && !frame.contains("original_pose")) {
+		// originalPose w układzie kamery (trajectory_for = 1), bezwzględnie w układzie świata (0). Zgodne z danymi gry:
+		// 16/16 klatek DialogCams.zen (obiekt) i 25/25 klatek kamer NEWWORLD i ADDONWORLD (świat).
+		atomically([&]() -> json {
+			set_property(id, field, list);
+			json full = find_class_property(*obj, field)->get(*obj);
+			auto const& f = target ? camera.target_frames[at] : camera.trajectory_frames[at];
+			const float d[3] = {f->position.x - obj->position.x, f->position.y - obj->position.y, f->position.z - obj->position.z};
+			json pose = json::array();
+			for (int c = 0; c < 4; ++c) {
+				for (int r = 0; r < 3; ++r) {
+					float sum = 0;
+					for (int k = 0; k < 3; ++k) sum += obj->rotation.columns[r][static_cast<unsigned>(k)] * (c < 3 ? f->rotation.columns[c][static_cast<unsigned>(k)] : d[k]);
+					pose.push_back(sum);
+				}
+				pose.push_back(c < 3 ? 0.0f : 1.0f);
+			}
+			full[at]["original_pose"] = pose;
+			return set_property(id, field, full);
+		});
+	} else {
+		set_property(id, field, list);
+	}
 	return json {{"id", id}, {"frames", list.size()}, {"target", target}};
 }
 
@@ -5005,7 +5031,7 @@ json WorldSession::diagnose(bool check_ground, float waypoint_tolerance, size_t 
 	return json {{"total", total}, {"findings", findings}, {"truncated", total > findings.size()}};
 }
 
-json WorldSession::place_on_ground(const std::string& id, float offset_y, bool with_children) {
+json WorldSession::place_on_ground(const std::string& id, float offset_y, bool with_children, bool align_to_normal) {
 	require_edit("place_on_ground");
 	auto obj = shared_object(id);
 	if (!std::isfinite(offset_y)) throw OfflineError("invalid_params", "offset_y musi być skończone");
@@ -5013,9 +5039,32 @@ json WorldSession::place_on_ground(const std::string& id, float offset_y, bool w
 	auto hit = raycast({obj->position.x, obj->position.y + 50.0f, obj->position.z}, {0, -1, 0}, 1.0e6f);
 	if (!hit["hit"].get<bool>()) throw OfflineError("no_ground", "pod obiektem nie ma geometrii", {{"id", id}});
 	float y = static_cast<float>(hit["point"][1].get<double>()) + offset_y;
-	auto res = move_object(id, {obj->position.x, y, obj->position.z}, false, with_children);
-	res["ground"] = hit;
-	return res;
+	if (align_to_normal && with_children) {
+		throw OfflineError("invalid_params", "align_to_normal obraca tylko sam obiekt; nie łącz go z with_children", {{"id", id}});
+	}
+	return atomically([&]() -> json {
+		auto res = move_object(id, {obj->position.x, y, obj->position.z}, false, with_children);
+		res["ground"] = hit;
+		if (align_to_normal) {
+			// Oś góry obiektu na normalną podłoża najkrótszym obrotem: kierunek, w który obiekt patrzy, zostaje zachowany.
+			double n[3] = {hit["normal"][0].get<double>(), hit["normal"][1].get<double>(), hit["normal"][2].get<double>()};
+			const double length = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+			if (!(length > 1e-9)) throw OfflineError("no_ground", "podłoże nie ma normalnej", {{"id", id}});
+			const double sign = (n[1] < 0 ? -1.0 : 1.0) / length; // siatka bywa jednostronna: normalna podłoża ma patrzeć w górę
+			for (auto& v : n) v *= sign;
+			const auto up = obj->rotation.columns[1];
+			const double u[3] = {up.x, up.y, up.z};
+			std::array<float, 3> axis {static_cast<float>(u[1] * n[2] - u[2] * n[1]), static_cast<float>(u[2] * n[0] - u[0] * n[2]),
+			                           static_cast<float>(u[0] * n[1] - u[1] * n[0])};
+			const double sine = std::sqrt(double(axis[0]) * axis[0] + double(axis[1]) * axis[1] + double(axis[2]) * axis[2]);
+			const double cosine = u[0] * n[0] + u[1] * n[1] + u[2] * n[2];
+			const double degrees = std::atan2(sine, cosine) * 180.0 / 3.14159265358979323846;
+			if (sine < 1e-6 && cosine < 0) axis = {1, 0, 0}; // dokładnie do góry nogami: dowolna oś pozioma
+			if (degrees > 1e-3) rotate_object(id, axis, degrees);
+			res["aligned_degrees"] = degrees;
+		}
+		return res;
+	});
 }
 
 // ---------------------------------------------------------------------------

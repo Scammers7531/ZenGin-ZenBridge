@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import catalog, datpatch, lightpresets, livesync, spatial
+from . import catalog, datpatch, dialogcams, lightpresets, livesync, spatial
 from . import defaults as engine_defaults
 from .binding import Binding, EngineVob
 from .errors import BackendLost, EngineLost, ZbError
@@ -774,6 +774,107 @@ class Core(GeometryCommands, Perception):
             return {"path": str(target), "presets": len(library),
                     "note": "ZenBridge nie zmienia plików gry; skopiuj plik do _work/Data/Presets kopii testowej, jeśli silnik ma użyć tych presetów"}
 
+    def camera_presets_import(self, path=None):
+        """Kamery dialogowe silnika (DialogCams.zen) jako obiekty bieżącego świata. Jedna rewizja."""
+        with self._lock:
+            self._require_world()
+            source = Path(path) if path else Path(self.config.game_dir) / "_work" / "Data" / "Presets" / dialogcams.FILE_NAME
+            if not source.is_file():
+                raise ZbError("file_not_found", "nie ma pliku kamer dialogowych", {"path": str(source)})
+            text, count = dialogcams.wrap(source.read_text(encoding="latin-1"))
+            # plik zostaje w katalogu sesji: po awarii backendu dziennik poleceń wczytuje go ponownie
+            wrapped = self._session_dir / f"dialogcams-{self._next_revision}.ZEN"
+            wrapped.write_text(text, encoding="latin-1", newline="\n")
+            before = {o["id"] for o in self._cameras()}
+            self._mutate("import_prefab", path=str(wrapped))
+            added = [o for o in self._cameras() if o["id"] not in before]
+            return {"source": str(source), "cameras": [{"id": o["id"], "name": o["name"]} for o in added], "count": count, "revision": self.revision}
+
+    def _cameras(self):
+        found, offset = [], 0
+        while True:
+            page = self._read("find_vobs", type="zCCSCamera", limit=1000, offset=offset)
+            found += page["objects"]
+            offset += len(page["objects"])
+            if not page.get("has_more") or not page["objects"]:
+                return found
+
+    def camera_presets_export(self, ids=None, name=dialogcams.FILE_NAME):
+        """Kamery świata w formacie DialogCams.zen (exports). Wynik jest czytany ponownie i porównywany ze światem."""
+        with self._lock:
+            self._require_world()
+            if ids is None:
+                chosen = [o for o in self._cameras() if o["name"].upper().startswith("DIALOGCAM")]
+            else:
+                known = {o["id"]: o for o in self._cameras()}
+                wrong = [i for i in ids if i not in known]
+                if wrong:
+                    raise ZbError("not_a_camera", "to nie są kamery zCCSCamera tego świata", {"ids": wrong[:10]})
+                chosen = [known[i] for i in dict.fromkeys(ids)]
+            if not chosen:
+                raise ZbError("no_cameras", "brak kamer do zapisania; camera_presets_import albo podaj ids")
+            chosen.sort(key=lambda o: o["name"])
+            target = self._export_path(name)
+            if target.exists():
+                raise ZbError("output_exists", "plik wyjściowy już istnieje; nie nadpisujemy", {"output": str(target)})
+            expected = [self._camera_fields(self._session, o["id"]) for o in chosen]
+            empty, saved, check = (self._session_dir / f"dialogcams-{part}.ZEN" for part in ("empty", "saved", "check"))
+            for temporary in (empty, saved, check):
+                _remove(temporary)
+            session = None
+            try:
+                empty.write_text(self.EMPTY_WORLD, encoding="ascii", newline="\n")
+                session = self.offline.call("open_world", path=str(empty))["session"]
+                self.offline.call("begin_edit", session=session)
+                self.offline.call("copy_objects", session=session, source_session=self._session, ids=[o["id"] for o in chosen])
+                self.offline.call("commit_edit", session=session)
+                self.offline.call("save_experimental", session=session, output=str(saved), enabled=True, format="ascii", backup_dir=str(self._session_dir / "dialogcams-backup"))
+                self.offline.call("close_world", session=session)
+                session = None
+                text, count = dialogcams.unwrap(saved.read_text(encoding="latin-1"))
+                check.write_text(dialogcams.wrap(text)[0], encoding="latin-1", newline="\n")
+                session = self.offline.call("open_world", path=str(check))["session"]
+                back = self.offline.call("find_vobs", session=session, type="zCCSCamera", limit=1000)["objects"]
+                actual = [self._camera_fields(session, o["id"]) for o in back]
+                key = lambda fields: fields["name"]  # noqa: E731
+                if len(actual) != len(expected) or not all(_same_fields(a, b) for a, b in zip(sorted(expected, key=key), sorted(actual, key=key))):
+                    raise ZbError("verification_failed", "kamery odczytane z zapisanego pliku różnią się od świata; plik nie został utworzony")
+                target.write_text(text, encoding="latin-1", newline="\n")
+            finally:
+                if session is not None:
+                    self.offline.call("close_world", session=session)
+                for temporary in (empty, saved, check):
+                    _remove(temporary)
+            return {"path": str(target), "cameras": [o["name"] for o in chosen], "count": count, "verified": True,
+                    "note": "ZenBridge nie zmienia plików gry; skopiuj plik do _work/Data/Presets kopii testowej jako DialogCams.zen"}
+
+    def _camera_fields(self, session, vob_id):
+        obj = self.offline.call("get_object", session=session, id=vob_id)
+        return {"name": obj["name"], "position": obj["position"], "rotation": obj["rotation"], "properties": obj["properties"]}
+
+    def camera_frame_from_view(self, id, target=False, time=None, index=None):
+        """Klatka kamery fabularnej z bieżącego widoku (Spacer: nowy klucz z położenia kamery)."""
+        with self._lock:
+            self._require_preview()
+            obj = self._read("get_object", id=id)
+            if obj.get("type") != "zCCSCamera":
+                raise ZbError("not_a_camera", "obiekt nie jest kamerą fabularną (zCCSCamera)", {"id": id})
+            view = self._engine(self.engine.camera)
+            frames = obj["properties"]["target_frames" if target else "position_frames"]
+            if time is None:
+                earlier = frames if index is None else frames[:int(index)]
+                time = earlier[-1]["time"] + 1.0 if earlier else 0.0
+            position = list(self._camera["target"]) if target else list(view.position)
+            # obrót klatki kolumnami (prawo, góra, przód), jak zwraca get_object; klatka celu nie ma obrotu
+            rotation = [1, 0, 0, 0, 1, 0, 0, 0, 1] if target else [*view.right, *view.up, *view.forward]
+            frame = {"position": [float(v) for v in position], "rotation": [float(v) for v in rotation], "time": float(time),
+                     **{field: 1 for field in ("motion_type", "motion_type_fov", "motion_type_roll", "motion_type_time_scale")}}
+            params = {"id": id, "frame": frame, "target": bool(target)}
+            if index is not None:
+                params["index"] = int(index)
+            result = self._mutate("camera_add_frame", **params)
+            return {"id": id, "target": bool(target), "frames": result["frames"], "frame": frame, "revision": self.revision}
+
     def check_world_textures(self, limit=100):
         """Czy tekstury materiałów skompilowanej siatki świata (i detale) istnieją w zamontowanym katalogu zasobów (-C.TEX)."""
         with self._lock:
@@ -1309,6 +1410,17 @@ class Core(GeometryCommands, Perception):
 
 def _close(a, b, tolerance):
     return all(abs(x - y) <= tolerance for x, y in zip(a, b))
+
+
+def _same_fields(a, b):
+    """Równość drzewa JSON z tolerancją zapisu ASCII (liczby mają tam ok. 6 cyfr znaczących)."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same_fields(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_same_fields(x, y) for x, y in zip(a, b))
+    if isinstance(a, bool) or isinstance(b, bool) or not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+        return a == b
+    return math.isclose(a, b, rel_tol=1e-5, abs_tol=1e-3)
 
 
 def _remove(path):

@@ -906,12 +906,13 @@ std::vector<CommandSpec> build_commands() {
 		                 {"note", "bbox AABB z obróconego pudełka (przybliżenie); kolizje i wielokąty jak w placement_check"}};
 	    });
 
-	add("place_on_ground", "Opuszcza obiekt na geometrię pod nim.",
+	add("place_on_ground", "Opuszcza obiekt na geometrię pod nim, opcjonalnie wyrównując go do nachylenia podłoża.",
 	    {req("session", S, "Identyfikator sesji"), req("id", S, "Identyfikator obiektu"), opt("offset_y", N, "Wysokość nad podłożem"),
-	     opt("with_children", B, "Przesuń też potomków")},
+	     opt("with_children", B, "Przesuń też potomków"),
+	     opt("align_to_normal", B, "Obróć obiekt tak, by jego oś góry była normalną podłoża; kierunek patrzenia zostaje (domyślnie false; nie łączyć z with_children)")},
 	    true, false, [](CommandApi& api, const Params& p) {
 		    return api.session(p).place_on_ground(p.str("id"), static_cast<float>(p.has("offset_y") ? p.number("offset_y") : 0.0),
-		                                          p.boolean("with_children", false));
+		                                          p.boolean("with_children", false), p.boolean("align_to_normal", false));
 	    });
 
 	add("export_prefab", "EKSPERYMENTALNY eksport poddrzewa VOb do nowego pliku ZEN (prefab); wymaga enabled=true.",

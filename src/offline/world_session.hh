@@ -115,7 +115,7 @@ public:
 	[[nodiscard]] nlohmann::json placement_check(const std::array<float, 3>& center,
 	                                             const std::array<float, 3>& half_extents) const;
 	/// Opuszcza obiekt na podłoże (promień w dół); wymaga sesji edycji.
-	nlohmann::json place_on_ground(const std::string& id, float offset_y, bool with_children);
+	nlohmann::json place_on_ground(const std::string& id, float offset_y, bool with_children, bool align_to_normal = false);
 	/// Rozmieszcza obiekty na powierzchni siatki w obszarze (koło lub prostokąt XZ): promień w dół, ograniczenie nachylenia,
 	/// minimalny odstęp, brak kolizji bbox z istniejącymi VObami, opcjonalne ustawienie wzdłuż normalnej i losowy obrót wokół osi Y.
 	/// Deterministyczne dla danego ziarna. Atomowe (wymaga sesji edycji). dry_run=true tylko planuje pozycje.

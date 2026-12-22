@@ -12,13 +12,13 @@ Full readiness report with results and auditor instructions: [RC_REPORT.en.md](R
 
 - **Closed since 2026-12-21 [game]:** A05 and A13 (`scenario_uncompiled_indoor.py` 25/25), F05 (`diag_light_sectors.py` 19/19), I06 (`oCNpc` in ZEN, `scenario_npc_zen.py` 21/21), saving PFX to `.DAT` (`scenario_pfx_dat.py` 12/12), effects of API commands in the engine (`scenario_api_engine.py` 40/40 and 15/15), G-14 and G-18 repeated (15, 14, 13, 9 and 22 checks).
 - **GUI:** audit of all tabs completed ([GUI_AUDIT.en.md](GUI_AUDIT.en.md)), progress of long operations, NEWWORLD workshop opens in 46 s.
-- **Coverage:** 210 API commands, each with evidence in the game or in a test suite (`scripts/app/command_coverage.py`).
-- **Left before the 1.0 release:** an independent code audit, a practical test on a GO3 copy, owner decisions (F09 sky controller, H13 dialogue camera presets, project licence).
+- **Coverage:** 214 API commands, each with evidence in the game or in a test suite (`scripts/app/command_coverage.py`).
+- **Left before the 1.0 release:** an independent code audit, a practical test on a GO3 copy, the owner's decision on the project licence.
 
 ## State as of 2026-12-21 (1.0 candidate in preparation; release not declared)
 
 - **P2 from the audit of commit `230afe7` closed [game]:** persistence of the regional compile result alone (save without a full compile and reopen from disk) confirmed on the house (216/216) and on a tile grid with feature boundaries (291/291), with proof of order in the calls and in the plugin log and a negative control of the proof. Details: [CHANGELOG.en.md](../CHANGELOG.en.md) 2026-12-21.
-- **API test suites [suite]:** six offline suites (queries 113, editing 243, assets 84, world 94, scripts 78, geometry 100 checks) with independent oracles; description and limits: [API_TESTS.en.md](API_TESTS.en.md). Command coverage: `scripts/app/command_coverage.py`. Engine simulation commands (`engine_*`) without coverage in the game: see the list in [ROADMAP.en.md](ROADMAP.en.md) (open).
+- **API test suites [suite]:** six offline suites (queries 113, editing 243, assets 84, world 109, scripts 78, geometry 100 checks) with independent oracles; description and limits: [API_TESTS.en.md](API_TESTS.en.md). Command coverage: `scripts/app/command_coverage.py`. Engine simulation commands (`engine_*`) without coverage in the game: see the list in [ROADMAP.en.md](ROADMAP.en.md) (open).
 - **New 1.0 features:** A05 (`save_world uncompiled`), I04 (Spawn tab, `spawnlist_spacernet.txt`), F05 (`STATIC_LIGHT_NO_PORTAL`), A13 (`bsp_summary.mode`), `script_patch_dat` (PFX/instances without a compiler; in-game compatibility unconfirmed), operation progress in the GUI, 3DS/OBJ import in the GUI. A05, A13 and F05 still need a game scenario (`scenario_uncompiled_indoor.py` written, not run).
 - **NEWWORLD and ADDONWORLD regression on the new plugin [game]:** 34/34.
 - **Static check:** `tests/app` (including `test_datpatch` 19, `test_region_persistence` 28, `test_region_compare` 67), `ctest` 2/2.

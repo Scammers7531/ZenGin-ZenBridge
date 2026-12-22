@@ -130,6 +130,7 @@ ENGINE = {
                                 "visible": {"type": "boolean", "required": True, "description": "true = widoczne"}}, False),
     "engine_pfx_emitter": ("pfx_emitter", "Wartości pól presetu emitera PFX, których faktycznie używa silnik.",
                            {"name": {"type": "string", "required": True, "description": "nazwa instancji PFX z PARTICLEFX.DAT (bez spacji)"}}, False),
+    "engine_dialog_cameras": ("dialog_cams", "Kamery dialogowe wczytane przez silnik z DialogCams.zen: nazwa, liczba kluczy, pierwsza pozycja i cel. Edycja pliku: camera_presets_import i camera_presets_export.", {}, False),
     "engine_cutscene_state": ("cscam_state", "Stan odtwarzania kamery fabularnej w silniku.", _name(), False),
     "engine_cutscene_trigger": ("cscam_trigger", "Uruchamia kamerę fabularną w silniku.", _name(), True),
     "engine_mob_state": ("mob_state_at", "Stan obiektu interaktywnego (oCMobInter) najbliższego pozycji (do 150 jednostek).", _xyz(), False),

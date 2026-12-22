@@ -10,6 +10,7 @@ populate_region, suggest_waypoints, place_on_ground, repair_world, camera_add_fr
 import hashlib
 import json
 import math
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -160,6 +161,13 @@ def run():
         s.check("place_on_ground_lands_on_raycast_hit", abs(y - want) < 1e-2 and abs(y - 300.0) < 1e-2, f"{y} vs {want}")
         s.call("place_on_ground", id=v, offset_y=12.0)
         s.check("place_on_ground_offset", abs(s.call("get_object", id=v)["position"][1] - 312.0) < 1e-2)
+        flat = s.call("place_on_ground", id=v, align_to_normal=True)
+        s.check("place_on_ground_align_on_flat_ground_keeps_rotation", abs(flat["aligned_degrees"]) < 1e-2 and s.call("get_object", id=v)["rotation"] == [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], str(flat["aligned_degrees"]))
+        s.call("rotate_object", id=v, axis=[1, 0, 0], degrees=30.0)
+        tilted = s.call("place_on_ground", id=v, align_to_normal=True)
+        rot = s.call("get_object", id=v)["rotation"]
+        s.check("place_on_ground_align_straightens_a_tilted_object", abs(tilted["aligned_degrees"] - 30.0) < 1e-2 and max(abs(a - b) for a, b in zip(rot, [1, 0, 0, 0, 1, 0, 0, 0, 1])) < 1e-4, str(rot))
+        s.check("place_on_ground_align_with_children_refused", s.fails("place_on_ground", id=v, align_to_normal=True, with_children=True) == "invalid_params")
         far = s.call("add_object", type="zCVob", name="ZB_NOGRD", position=[9000.0, 500.0, 9000.0])["id"]
         before = s.call("get_object", id=far)["position"]
         s.fails("place_on_ground", id=far)
@@ -219,6 +227,49 @@ def run():
         s.check("camera_remove_frame_target", s.call("get_object", id=cam)["properties"]["target_frames"] == [])
         s.check("camera_remove_frame_bad_index_refused", s.fails("camera_remove_frame", id=cam, index=99) is not None)
         s.check("camera_add_frame_wrong_class_refused", s.fails("camera_add_frame", id=s.call("add_object", type="zCVob", name="ZB_NC", position=[0, 0, 0])["id"], frame={"position": [0, 0, 0], "time": 0}) is not None)
+
+        # kamery dialogowe silnika: import, edycja, eksport, ponowny import wyniku
+        presets = asu.ROOT / "sandbox/native-regression/game/_work/Data/Presets/DialogCams.zen"
+        original = presets.read_bytes()
+        world_before = world_hash()
+        imported = s.call("camera_presets_import")
+        names = sorted(c["name"] for c in imported["cameras"])
+        in_file = sorted(re.findall(rb"vobName=string:(DIALOGCAM_\w+)", original))
+        s.check("camera_presets_import_adds_every_camera_of_the_file", imported["count"] == 8 and [n.encode() for n in names] == in_file, str(names))
+        fields = {c["name"]: s.call("get_object", id=c["id"]) for c in imported["cameras"]}
+        s.check("camera_presets_import_frames_present", all(len(o["properties"]["position_frames"]) == 1 and len(o["properties"]["target_frames"]) == 1 for o in fields.values()))
+        poses = []
+        for o in fields.values():
+            for f in o["properties"]["position_frames"] + o["properties"]["target_frames"]:
+                offset, r = [a - b for a, b in zip(f["position"], o["position"])], o["rotation"]
+                local = [sum(r[3 * k + axis] * offset[k] for k in range(3)) for axis in range(3)]  # osie kamery to kolumny macierzy; DIALOGCAM_ML jest obrócona
+                poses.append(max(abs(p - q) for p, q in zip(f["original_pose"][12:15], local)))
+        s.check("engine_file_original_pose_is_relative_to_the_camera", len(poses) == 16 and max(poses) < 0.01, f"{len(poses)} klatek, maks. {max(poses):.4f}")
+        s.call("undo")
+        s.check("camera_presets_import_one_undo_step", world_hash() == world_before)
+        s.check("camera_presets_export_without_cameras_refused", s.fails("camera_presets_export") == "no_cameras")
+        s.call("redo")
+        edited = next(o for o in s.call("find_objects", type="zCCSCamera", limit=50)["objects"] if o["name"] == "DIALOGCAM_AL")["id"]
+        s.call("set_property", id=edited, field="total_duration", value=7.5)
+        s.call("camera_add_frame", id=edited, frame={"position": [1150.0, 130.0, 320.0], "time": 1.0})
+        out = s.call("camera_presets_export", name="DialogCams_test.zen")
+        s.check("camera_presets_export_verified", out["verified"] is True and out["count"] == 8 and out["cameras"] == names, jshort(out)[:200])
+        s.check("camera_presets_export_refuses_overwrite", s.fails("camera_presets_export", name="DialogCams_test.zen") == "output_exists")
+        light = s.call("add_object", type="zCVobLight", name="ZB_NOT_CAM", position=[0, 0, 0])["id"]
+        s.check("camera_presets_export_refuses_other_classes", s.fails("camera_presets_export", ids=[light], name="x.zen") == "not_a_camera")
+        s.call("undo")
+        s.check("camera_presets_game_file_untouched", presets.read_bytes() == original)
+        for _ in range(3):
+            s.call("undo")
+        again = s.call("camera_presets_import", path=out["path"])
+        back = {c["name"]: s.call("get_object", id=c["id"])["properties"] for c in again["cameras"]}
+        s.check("exported_file_has_the_edit_and_only_the_edit", back["DIALOGCAM_AL"]["total_duration"] == 7.5 and [f["position"] for f in back["DIALOGCAM_AL"]["position_frames"]][1] == [1150.0, 130.0, 320.0] and
+                all(back[n]["total_duration"] == fields[n]["properties"]["total_duration"] and len(back[n]["position_frames"]) == 1 for n in names if n != "DIALOGCAM_AL"), jshort(back["DIALOGCAM_AL"])[:200])
+        s.call("undo")
+        bad = s.exports / "nie_kamery.zen"
+        bad.write_text("ZenGin Archive\nver 1\nzCArchiverGeneric\nASCII\nsaveGame 0\nEND\nobjects 1\nEND\n\n[% zCVob 0 0]\n[]\n", encoding="latin-1")
+        s.check("camera_presets_import_refuses_other_files", s.fails("camera_presets_import", path=str(bad)) == "invalid_file" and world_hash() == world_before)
+        s.check("camera_frame_from_view_needs_preview", s.fails("camera_frame_from_view", id=cam) == "no_preview")
 
         # presety świateł (helpers)
         l1 = s.call("add_object", type="zCVobLight", name="ZB_L1", position=[0, 0, 0])["id"]

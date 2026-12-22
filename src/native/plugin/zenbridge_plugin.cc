@@ -2829,6 +2829,23 @@ void ProcessCommandOnEngineThread() {
                       best->inUseVob ? 1 : 0, best->timerEnd);
       }
     }
+  } else if (cmd == "dialog_cams") {
+    // dialog_cams: tylko odczyt. Kamery dialogowe wczytane przez silnik z _work/Data/Presets/DialogCams.zen (zCAICamera::dialogCamList).
+    std::string list;
+    const int count = zCAICamera::dialogCamList.GetNumInList();
+    for (int i = 0; i < count; ++i) {
+      zCCSCamera* cam = zCAICamera::dialogCamList[i];
+      if (!cam) continue;
+      float kx = 0, ky = 0, kz = 0, tx = 0, ty = 0, tz = 0;
+      if (cam->posKeys.GetNumInList() > 0 && cam->posKeys[0]) cam->posKeys[0]->GetPositionWorld(kx, ky, kz);
+      if (cam->targetKeys.GetNumInList() > 0 && cam->targetKeys[0]) cam->targetKeys[0]->GetPositionWorld(tx, ty, tz);
+      char row[360];
+      std::snprintf(row, sizeof(row), "%s{\"name\":\"%s\",\"pos_keys\":%d,\"target_keys\":%d,\"total_time\":%.3f,\"first_pos\":[%.3f,%.3f,%.3f],\"first_target\":[%.3f,%.3f,%.3f]}",
+                    list.empty() ? "" : ",", cam->GetObjectName().ToChar(), cam->posKeys.GetNumInList(), cam->targetKeys.GetNumInList(), cam->totalTime, kx, ky, kz, tx, ty, tz);
+      if (list.size() + std::strlen(row) > 3600) break;
+      list += row;
+    }
+    std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"dialog_cams\",\"count\":%d,\"cameras\":[%s]}", count, list.c_str());
   } else if (cmd.rfind("cscam_state ", 0) == 0) {
     // cscam_state <name>: read-only. Playback state of a zCCSCamera (cutscene camera) as the engine holds it.
     const std::string want = cmd.substr(12);

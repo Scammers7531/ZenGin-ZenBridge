@@ -591,12 +591,13 @@ Podgląd modelu PRZED umieszczeniem (tylko odczyt, nic nie zapisuje): bbox zasob
 
 ## `place_on_ground` [E]
 
-Opuszcza obiekt na geometrię pod nim.
+Opuszcza obiekt na geometrię pod nim, opcjonalnie wyrównując go do nachylenia podłoża.
 
 - `session`* (string): Identyfikator sesji
 - `id`* (string): Identyfikator obiektu
 - `offset_y` (number): Wysokość nad podłożem
 - `with_children` (boolean): Przesuń też potomków
+- `align_to_normal` (boolean): Obróć obiekt tak, by jego oś góry była normalną podłoża; kierunek patrzenia zostaje (domyślnie false; nie łączyć z with_children)
 
 ## `export_prefab` [X]
 

@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""H11 i H13 w prawdziwym Gothic II (kopia testowa): klatka kamery z widoku, wyrównanie do podłoża i plik kamer dialogowych.
+
+1. camera_frame_from_view: klatka powstaje z widoku A, widok przechodzi do B, a po uruchomieniu kamery fabularnej silnik (cscam_state,
+   pozycja kamery gry) ma stać w A. Widok B jest kontrolą: przed uruchomieniem kamera gry stoi daleko od A.
+2. place_on_ground(align_to_normal): oś góry obiektu odczytana z silnika równa normalnej podłoża z raycast na pochyłym terenie.
+3. camera_presets_export: wyeksportowany plik (jedna kamera zmieniona) trafia do kopii gry, gra jest uruchamiana od nowa, a lista kamer
+   dialogowych silnika (engine_dialog_cameras) pokazuje zmianę i tylko ją względem listy z oryginalnego pliku.
+
+  python scripts/app/scenario_cameras.py
+"""
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import scenario_agent as sa  # noqa: E402
+import scenario_npc as sn  # noqa: E402
+
+ROOT = sa.ROOT
+PRESETS = ROOT / "sandbox/native-regression/game/_work/Data/Presets/DialogCams.zen"
+
+
+def main():
+    if os.name != "nt":
+        sys.exit("scenariusz wymaga Windows i kopii testowej Gothic II")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    out_dir = ROOT / "build" / "app-camera-scenario" / time.strftime("%Y%m%d-%H%M%S")
+    out_dir.mkdir(parents=True)
+    run = sa.Run(out_dir)
+    dll_hash, preset_hash, ini_hash = sa.sha256(sn.GAME_DLL), sa.sha256(PRESETS), sa.ini_baseline()
+    shutil.copy2(sn.GAME_DLL, out_dir / "ZenBridgeNative.dll.previous")
+    shutil.copy2(PRESETS, out_dir / "DialogCams.original.zen")
+    shutil.copy2(sn.NEW_DLL, sn.GAME_DLL)
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
+    program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    zb = None
+    try:
+        hello = json.loads(program.stdout.readline())
+        zb = sa.Client(hello["url"], hello["token"])
+        zb.call("open_world", path=str(sa.WORLD), discard=True)
+        zb.call("refresh_preview")
+
+        run.step("lista kamer dialogowych z oryginalnego pliku")
+        before = zb.call("engine_dialog_cameras")
+        run.measurements["engine_dialog_cameras_original"] = before
+        run.check("engine_loaded_dialog_cameras", before["count"] == 8, json.dumps(before)[:300])
+
+        run.step("klatka kamery z widoku")
+        site = sa.Site(zb)
+        a = [site.x, site.ground + 700.0, site.z]
+        zb.call("set_camera", position=a, target=[a[0] + 300.0, a[1] - 200.0, a[2] + 500.0])
+        time.sleep(1)
+        camera = zb.call("add_object", type="zCCSCamera", name="ZB_VIEW_CAM", position=[a[0] + 2000.0, a[1], a[2]], properties={"total_duration": 30.0})["id"]
+        frame = zb.call("camera_frame_from_view", id=camera)
+        run.check("frame_position_is_the_view", math.dist(frame["frame"]["position"], a) < 1.0, json.dumps(frame["frame"]["position"]))
+        zb.call("camera_frame_from_view", id=camera, target=True)
+        stored = zb.call("get_object", id=camera)["properties"]
+        run.check("one_position_and_one_target_frame", len(stored["position_frames"]) == 1 and len(stored["target_frames"]) == 1)
+        b = [a[0] - 3000.0, a[1] + 800.0, a[2] - 3000.0]
+        zb.call("refresh_preview", full=True)
+        zb.call("set_camera", position=b, target=a)
+        time.sleep(1)
+        idle = zb.call("engine_cutscene_state", name="ZB_VIEW_CAM")
+        run.check("control_camera_is_away_before_playback", math.dist(idle["cam_pos"], a) > 1000.0, json.dumps(idle)[:300])
+        zb.call("engine_world_time", frozen=False)
+        zb.call("engine_cutscene_trigger", name="ZB_VIEW_CAM")
+        time.sleep(3)
+        playing = zb.call("engine_cutscene_state", name="ZB_VIEW_CAM")
+        run.measurements["cutscene_playing"] = playing
+        run.check("engine_loaded_the_keys", playing["pos_keys"] == 1 and playing["target_keys"] == 1, json.dumps(playing)[:300])
+        run.check("engine_camera_stands_where_the_view_was", math.dist(playing["cam_pos"], a) < 60.0, f"{playing['cam_pos']} vs {a}")
+
+        run.step("wyrównanie do podłoża")
+        slope = None
+        for ring in range(1, 40):
+            x, z = site.x + 150.0 * ring, site.z
+            hit = zb.call("raycast", origin=[x, site.ground + 1500.0, z], direction=[0, -1, 0])
+            if hit.get("hit") and 15.0 < math.degrees(math.acos(min(1.0, abs(hit["normal"][1])))) < 50.0:
+                slope = (x, z, hit)
+                break
+        run.check("sloped_ground_found", slope is not None)
+        if slope:
+            x, z, hit = slope
+            normal = [c * (1 if hit["normal"][1] > 0 else -1) for c in hit["normal"]]
+            barrel = zb.call("add_object", type="zCVob", name="ZB_ALIGN", position=[x, hit["point"][1] + 60.0, z], visual=sa.BARREL)["id"]
+            placed = zb.call("place_on_ground", id=barrel, align_to_normal=True)
+            zb.call("refresh_preview")
+            up = zb.call("engine_object", id=barrel)["engine"]["up"]
+            run.check("engine_up_axis_equals_ground_normal", max(abs(p - q) for p, q in zip(up, normal)) < 0.01 and placed["aligned_degrees"] > 10.0,
+                      f"{up} vs {normal}, obrót {placed['aligned_degrees']:.1f}")
+
+        run.step("zmieniony plik kamer dialogowych w silniku")
+        name = f"dialogcams_{os.getpid()}.zen"
+        imported = {c["name"]: c["id"] for c in zb.call("camera_presets_import")["cameras"]}
+        changed = imported["DIALOGCAM_AL"]
+        frames = zb.call("get_object", id=changed)["properties"]["position_frames"]
+        frames[0]["position"][1] += 25.0
+        frames[0]["original_pose"][13] += 25.0
+        zb.call("set_property", id=changed, field="position_frames", value=frames)
+        exported = zb.call("camera_presets_export", name=name)
+        run.check("export_verified", exported["verified"] is True and exported["count"] == 8)
+        zb.call("shutdown")
+        program.wait(timeout=90)
+        shutil.copy2(exported["path"], PRESETS)
+        program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        hello = json.loads(program.stdout.readline())
+        zb = sa.Client(hello["url"], hello["token"])
+        zb.call("open_world", path=str(sa.WORLD), discard=True)
+        zb.call("refresh_preview")
+        after = zb.call("engine_dialog_cameras")
+        run.measurements["engine_dialog_cameras_exported"] = after
+        old, new = ({c["name"]: c for c in listing["cameras"]} for listing in (before, after))
+        run.check("engine_reads_all_cameras_of_the_exported_file", sorted(old) == sorted(new) and len(new) == 8, json.dumps(sorted(new)))
+        moved = new["DIALOGCAM_AL"]["first_pos"][1] - old["DIALOGCAM_AL"]["first_pos"][1]
+        run.check("engine_sees_the_edited_key", abs(moved - 25.0) < 0.1, f"różnica {moved}")
+        others = [n for n in old if n != "DIALOGCAM_AL" and any(math.dist(old[n][k], new[n][k]) > 0.05 for k in ("first_pos", "first_target"))]
+        run.check("other_cameras_unchanged_in_engine", not others and math.dist(old["DIALOGCAM_AL"]["first_target"], new["DIALOGCAM_AL"]["first_target"]) < 0.05, str(others))
+    except Exception as e:  # zapis wyniku nawet przy błędzie
+        run.check("scenario_completed", False, f"{type(e).__name__}: {e}"[:600])
+    finally:
+        try:
+            if zb:
+                zb.call("shutdown")
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            program.wait(timeout=90)
+        except subprocess.TimeoutExpired:
+            program.kill()
+        time.sleep(1)
+        shutil.copy2(out_dir / "ZenBridgeNative.dll.previous", sn.GAME_DLL)
+        shutil.copy2(out_dir / "DialogCams.original.zen", PRESETS)
+        run.check("previous_dll_restored", sa.sha256(sn.GAME_DLL) == dll_hash)
+        run.check("dialog_cameras_file_restored", sa.sha256(PRESETS) == preset_hash)
+        run.check("gothic_ini_restored", sa.sha256(sa.INI) == ini_hash)
+    failed = [c for c in run.checks if not c["passed"]]
+    result = {"passed": not failed, "seconds": round(time.time() - run.started, 1), "measurements": run.measurements, "checks": run.checks}
+    (out_dir / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"{'PASSED' if not failed else 'FAILED'}: {len(run.checks) - len(failed)}/{len(run.checks)} -> {out_dir}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

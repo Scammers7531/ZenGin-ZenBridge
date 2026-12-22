@@ -5964,3 +5964,48 @@ TEST_CASE("replace_world_geometry: only MeshAndBsp changes, with undo, redo and 
 	CHECK(reopened->summary()["vob_count"] == 5);
 	CHECK(reopened->summary()["waypoints"] == 3);
 }
+
+TEST_CASE("camera_add_frame: originalPose is relative to the camera in object space and absolute in world space") {
+	auto s = WorldSession::open("t", make_fixture("camera_pose.zen"));
+	s->begin_edit();
+	auto id = s->add_object("zCCSCamera", "CAM", {100, 10, 20}, std::array<float, 9> {0, 0, 1, 0, 1, 0, -1, 0, 0}, std::nullopt, std::nullopt)["id"].get<std::string>();
+	auto pose = [&](const char* field, size_t i) { return s->get_object(id)["properties"][field][i]["original_pose"]; };
+	s->camera_add_frame(id, false, json {{"position", {110, 10, 20}}}, std::nullopt);
+	CHECK(pose("position_frames", 0)[12] == 110.0f); // układ świata
+	s->set_property(id, "trajectory_for", 1);
+	s->camera_add_frame(id, false, json {{"position", {110, 13, 20}}}, std::nullopt);
+	// Kamera obrócona o 90 stopni: jej oś przodu to +X świata, więc klatka 10 jednostek w +X leży 10 jednostek przed nią.
+	auto p = pose("position_frames", 1);
+	CHECK(p[12].get<float>() == doctest::Approx(0.0f));
+	CHECK(p[13].get<float>() == doctest::Approx(3.0f));
+	CHECK(p[14].get<float>() == doctest::Approx(10.0f));
+	CHECK(p[15] == 1.0f);
+	CHECK(pose("position_frames", 0)[12] == 110.0f); // wcześniejsza klatka nietknięta
+	s->undo();
+	CHECK(s->get_object(id)["properties"]["position_frames"].size() == 1); // jeden krok cofnięcia
+}
+
+TEST_CASE("place_on_ground align_to_normal: the object's up axis becomes the ground normal in one undo step") {
+	auto world = make_floor_world();
+	for (auto& v : world->world_mesh.vertices) v.y += v.x; // podłoga pochylona o 45 stopni wzdłuż X
+	auto s = WorldSession::from_world("slope", std::move(world));
+	s->begin_edit();
+	auto id = s->add_object("zCVob", "TILT", {4, 30, 4}, std::nullopt, std::nullopt, std::nullopt)["id"].get<std::string>();
+	auto before = s->get_object(id);
+	auto r = s->place_on_ground(id, 0.0f, false, true);
+	CHECK(r["aligned_degrees"].get<double>() == doctest::Approx(45.0));
+	auto after = s->get_object(id);
+	CHECK(after["position"][1].get<double>() == doctest::Approx(4.0));
+	const double h = std::sqrt(0.5);
+	CHECK(after["rotation"][1].get<double>() == doctest::Approx(-h)); // oś góry = (-1, 1, 0)/sqrt(2)
+	CHECK(after["rotation"][4].get<double>() == doctest::Approx(h));
+	CHECK(after["rotation"][7].get<double>() == doctest::Approx(0.0));
+	CHECK(after["rotation"][8].get<double>() == doctest::Approx(1.0)); // kierunek patrzenia (+Z) zachowany
+	CHECK(s->place_on_ground(id, 0.0f, false, true)["aligned_degrees"].get<double>() == doctest::Approx(0.0)); // drugi raz bez zmian
+	s->undo(1);
+	s->undo(1);
+	CHECK(s->get_object(id)["position"] == before["position"]);
+	CHECK(s->get_object(id)["rotation"] == before["rotation"]);
+	CHECK_THROWS_AS(s->place_on_ground(id, 0.0f, true, true), OfflineError);
+	CHECK(s->get_object(id)["position"] == before["position"]);
+}
