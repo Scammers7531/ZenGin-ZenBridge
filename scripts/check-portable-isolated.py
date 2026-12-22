@@ -8,7 +8,7 @@ profil) i bez dostepu do src/, build/ i narzedzi kompilacji repozytorium. Sprawd
 danych prywatnych (nazwa uzytkownika i sciezka repozytorium), polecenie describe, nowy swiat, dodanie obiektow, zapis z
 weryfikacja i brak zaleznosci od repozytorium. Zmierzone 2026-12-20: katalog z "ąę" ujawnil blad, ktory naprawia manifest
 UTF-8 programu zenbridge-offline (src/offline/zenbridge-utf8.manifest)."""
-import hashlib, json, os, re, subprocess, sys, time, zipfile
+import hashlib, json, os, re, subprocess, sys, time, urllib.error, urllib.request, zipfile
 from pathlib import Path
 
 ZIP = Path(sys.argv[1])
@@ -63,6 +63,10 @@ print("INFO binaries mentioning private strings (PDB paths etc.):", binhits)
 sysroot = os.environ.get("SystemRoot", r"C:\Windows")
 env = {"SystemRoot": sysroot, "ComSpec": sysroot + r"\System32\cmd.exe", "PATH": sysroot + r"\System32",
        "USERPROFILE": str(home), "HOME": str(home), "TEMP": str(tmp), "TMP": str(tmp), "LOCALAPPDATA": str(home), "APPDATA": str(home)}
+# liczba polecen, ktorej oczekuje biezacy kod repozytorium (pakiet ze starszego kodu nie przejdzie)
+reference = subprocess.run([sys.executable, "-m", "zenbridge", "stdio"], cwd=repo, env=dict(os.environ, PYTHONPATH=str(repo / "src/app"), PYTHONIOENCODING="utf-8"),
+                           input='{"command": "describe"}\n{"command": "shutdown"}\n', capture_output=True, text=True, encoding="utf-8", timeout=60)
+repo_count = json.loads(reference.stdout.splitlines()[0])["result"]["command_count"]
 proc = subprocess.Popen([sysroot + r"\System32\cmd.exe", "/c", str(root / "zenbridge.cmd"), "stdio"], cwd=work, env=env,
                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
 def call(command, **params):
@@ -70,7 +74,8 @@ def call(command, **params):
     return json.loads(proc.stdout.readline())
 try:
     d = call("describe")
-    check("describe_203", d.get("result", {}).get("command_count") == 203, d.get("result", {}).get("command_count"))
+    count = d.get("result", {}).get("command_count")
+    check("describe_count_equals_repository", count == repo_count and count > 200, f"pakiet {count}, repozytorium {repo_count}")
     r = call("new_world", name="ISO_TEST"); check("new_world", r.get("ok"), r)
     r = call("add_object", type="zCVobStartpoint", name="START", position=[0, 100, 0]); check("add_object", r.get("ok"), r)
     r = call("add_object", type="zCVobLight", name="LIGHT_ISO", position=[0, 300, 0]); check("add_light", r.get("ok"), r)
@@ -84,6 +89,37 @@ finally:
     except Exception:
         proc.kill()
 err = proc.stderr.read()
+
+# 4. HTTP i GUI z tego samego pakietu: strona, odmowa bez tokena, polecenia z tokenem, zapisany swiat otwarty ponownie, zakonczenie
+server = subprocess.Popen([sysroot + r"\System32\cmd.exe", "/c", str(root / "zenbridge.cmd"), "serve"], cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+try:
+    hello = json.loads(server.stdout.readline())
+    def http(path, body=None, token=None):
+        request = urllib.request.Request(hello["url"].rstrip("/") + path, data=None if body is None else json.dumps(body).encode(), headers={"Content-Type": "application/json", **({"X-ZenBridge-Token": token} if token else {})})
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return response.status, response.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode("utf-8", "replace")
+    status, page = http("/")
+    check("gui_page_served_with_all_tabs", status == 200 and all(f'data-tab="{t}"' in page for t in ("changes", "assets", "geometry", "commands", "effects", "spawn")), status)
+    status, body = http("/api", {"command": "status", "params": {}})
+    check("http_without_token_refused", status == 401, status)
+    status, body = http("/api", {"command": "describe", "params": {}}, hello["token"])
+    check("http_describe", status == 200 and json.loads(body)["result"]["command_count"] == repo_count, status)
+    saved_world = next(p for p in base.rglob("iso_saved.ZEN"))
+    status, body = http("/api", {"command": "open_world", "params": {"path": str(saved_world)}}, hello["token"])
+    check("http_open_saved_world_non_ascii_path", status == 200 and json.loads(body).get("ok") is True, body)
+    status, body = http("/api", {"command": "find_objects", "params": {"name_contains": "LIGHT_ISO"}}, hello["token"])
+    check("http_saved_world_has_the_light", json.loads(body)["result"]["total_matches"] == 1, body)
+    http("/api", {"command": "shutdown", "params": {}}, hello["token"])
+    server.wait(timeout=30)
+    check("http_server_exits_after_shutdown", server.returncode == 0, server.returncode)
+except Exception as e:  # noqa: BLE001
+    check("http_part_completed", False, f"{type(e).__name__}: {e}")
+finally:
+    if server.poll() is None:
+        subprocess.run([sysroot + r"\System32\taskkill.exe", "/PID", str(server.pid), "/T", "/F"], capture_output=True)
 check("stderr_has_no_traceback", "Traceback" not in err, err[:300])
 # gdzie powstaly pliki robocze (nie w repozytorium)
 created = [str(p) for p in base.rglob("*") if p.is_file() and p.suffix.lower() == ".zen"]
