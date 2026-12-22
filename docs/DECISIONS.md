@@ -77,6 +77,10 @@ Zastępuje w zakresie zatrzymywania prac między etapami wcześniejsze zapisy z 
 
 **Status: obowiązuje od zmiany kodu z tego dnia.** Domyślnym formatem `save_experimental` jest **BIN_SAFE** (`format = "binsafe"`), zgodnie z oryginalnymi światami. Wcześniej domyślnym był BINARY ZenKit (zgodnie z opisem w [COMMANDS_OFFLINE.md](COMMANDS_OFFLINE.md) — ta sama wartość była zapisana w dokumentacji, więc nie była to rozbieżność kodu z dokumentacją, lecz wybór domyślny, który właściciel zakwestionował po niezależnej kontroli GitHuba). Format `binary` i `ascii` pozostają dostępne jawnie. Zmiana dotyczy wartości domyślnej w warstwie poleceń (`src/offline/command_api.cc`) oraz w sesji (`src/offline/world_session.hh`); test wymagający BINARY przekazuje format jawnie. Weryfikacja zmiany: kompilacja i testy offline (wynik w [CHANGELOG.md](../CHANGELOG.md)).
 
+## Licencja projektu: MIT – decyzja właściciela (potwierdzona 2026-12-22)
+
+**Status: obowiązuje.** Kod ZenBridge jest na licencji MIT ([LICENSE](../LICENSE)). Wcześniejsze dokumenty podawały „licencja nie wybrana”; ten wpis je zastępuje. Audyt 2026-12-22: wszystkie komponenty dołączane do paczki są na licencjach MIT, BSD-3-Clause, zlib albo PSF, zgodnych z MIT; ich teksty są w `third_party/licenses` i w paczce ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
+
 ## Evidence policy
 
 Record future decisions with date, alternatives, evidence, consequences, and any license/compatibility assumptions. Distinguish requirements from hypotheses and implemented facts.

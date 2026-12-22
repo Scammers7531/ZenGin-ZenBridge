@@ -33,7 +33,7 @@ ZenBridge jest **niezależnym, publicznym edytorem światów Gothica, zaprojekto
 
 ## Założenia technologiczne
 
-Stan na 2026-12-11. **Preferowany kierunek: architektura hybrydowa** (decyzja właściciela). Szczegóły architektury, język, system budowania i licencja nie są wybrane — wymagają badań i decyzji właściciela.
+Stan na 2026-12-11. **Preferowany kierunek: architektura hybrydowa** (decyzja właściciela). Szczegóły architektury, język, system budowania i licencja nie były wtedy wybrane. Licencja to obecnie MIT ([LICENSE](LICENSE)).
 
 - Platforma docelowa użytkownika: Windows; pierwszy cel gry: Gothic II: Noc Kruka 2.6 z G2MDK 2.6/2.6a.
 - Hybryda: własny program główny i jednolity interfejs poleceń; backend offline (zweryfikowany ZenKit); backend natywny (ZenGin + Union); zaadaptowane mechanizmy Spacer.NET; podgląd 3D renderowany przez silnik Gothica; warstwa bezpieczeństwa. Agent nie wybiera backendów. Podział odpowiedzialności i sposób uruchamiania środowiska natywnego — do ustalenia w badaniach. Zob. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

@@ -34,6 +34,12 @@ for line in (root / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines():
     if not f.exists() or hashlib.sha256(f.read_bytes()).hexdigest() != m.group(1).lower():
         bad.append(m.group(2))
 check("sha256sums_match", not bad, bad[:5])
+# 1b. licencje: MIT projektu i tekst kazdego komponentu wymienionego w THIRD_PARTY_NOTICES.md
+notices = (root / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+named = sorted(set(re.findall(r"`([A-Za-z0-9-]+\.txt)`", notices)))
+absent = [n for n in named if not (root / "third_party/licenses" / n).is_file() or (root / "third_party/licenses" / n).stat().st_size < 300]
+check("license_mit_present", (root / "LICENSE").read_text(encoding="utf-8").startswith("MIT License"))
+check("third_party_license_texts_present", len(named) >= 11 and not absent and (root / "runtime/python/LICENSE.txt").is_file(), absent or len(named))
 # 2. brak plikow gry i danych prywatnych
 forbidden_ext = {".zen", ".vdf", ".mod", ".mds", ".mdl", ".mrm", ".tga", ".wav", ".mp3", ".bik", ".dat"}
 files = [p for p in root.rglob("*") if p.is_file()]

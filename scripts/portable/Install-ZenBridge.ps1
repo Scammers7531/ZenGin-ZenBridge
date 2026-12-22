@@ -56,6 +56,16 @@ $required = @('bin\zenbridge-offline.exe', 'bin\ZenBridgeNative.dll', 'src\app\z
 foreach ($rel in $required) { if (-not (Test-Path -LiteralPath (Join-Path $root $rel))) { $problems += "brak pliku pakietu: $rel" } }
 if ($problems.Count -gt 0) { $problems | ForEach-Object { Write-Warning $_ }; throw 'Pakiet jest niekompletny. Rozpakuj go ponownie w calosci.' }
 
+# 1b. Biblioteki Visual C++ 2015-2022: program jest 64-bitowy, wtyczka w grze 32-bitowa. Bez nich nie startuja, a Windows nie mowi dlaczego.
+$runtimes = @(@{ Name = 'x64'; Dir = 'System32'; Files = 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll' }, @{ Name = 'x86'; Dir = 'SysWOW64'; Files = 'msvcp140.dll', 'vcruntime140.dll' })
+foreach ($rt in $runtimes) {
+    $absent = @($rt.Files | Where-Object { -not (Test-Path -LiteralPath (Join-Path (Join-Path $env:SystemRoot $rt.Dir) $_)) })
+    if ($absent.Count -gt 0) {
+        $problems += "Brak bibliotek Microsoft Visual C++ $($rt.Name) ($($absent -join ', ')). Zainstaluj je od Microsoftu: https://aka.ms/vs/17/release/vc_redist.$($rt.Name).exe"
+        Write-Warning $problems[-1]
+    }
+}
+
 # 2. Gra.
 if (-not $GamePath) { $GamePath = Find-Game }
 if (-not (Test-GameDir $GamePath)) {

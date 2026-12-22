@@ -1,25 +1,30 @@
 # Third-party notices / Informacje o komponentach stron trzecich
 
-**PL:** Publiczne drzewo źródeł ZenBridge nie zawiera bibliotek stron trzecich; jedynym materiałem pochodnym są łatki do ZenKit w `patches/` i `research/` (MIT). Lokalne kopie źródeł w ignorowanym katalogu `reference/` służą wyłącznie do badań i nie są częścią repozytorium. Wykaz narzędzi, materiałów referencyjnych i wstępnie zidentyfikowanych licencji: [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md). Informacje o zatwierdzonej zależności muszą zostać dodane tutaj, zanim zostanie ona dołączona do ZenBridge. Licencja ZenBridge nie została wybrana.
+**PL:** Kod ZenBridge jest na licencji MIT ([LICENSE](LICENSE)). Komponenty z tabeli zachowują własne licencje. Ich pełne teksty są w [third_party/licenses](third_party/licenses), a paczka przenośna zawiera je w tym samym miejscu. Wszystkie te licencje pozwalają na dystrybucję razem z kodem MIT pod warunkiem dołączenia not; żaden dołączany komponent nie jest na licencji typu copyleft (GPL, LGPL).
 
-**EN:** No third-party library is incorporated into ZenBridge's public source tree; the only derivative material is the set of ZenKit patches in `patches/` and `research/` (MIT). Locally downloaded source checkouts are kept under the ignored `reference/` directory for research only. See [docs/DEPENDENCIES.en.md](docs/DEPENDENCIES.en.md) for tools, reference material and preliminary license identification. Notices for an approved dependency must be added here before it is included. ZenBridge's own license has not been selected.
+**EN:** ZenBridge code is under the MIT licence ([LICENSE](LICENSE)). The components in the table keep their own licences. The full texts are in [third_party/licenses](third_party/licenses), and the portable package has them in the same place. All of them allow distribution together with MIT code as long as the notices are included; no bundled component is under a copyleft licence (GPL, LGPL).
 
-## Komponenty używane przez `src/offline/` (dodano 2026-12-11)
+| Komponent / Component | Licencja / Licence | Gdzie / Where | Tekst / Text |
+|---|---|---|---|
+| ZenKit, rev. `b2fb9e19` + `patches/zenkit` | MIT, © GothicKit Contributors | `bin/zenbridge-offline.exe` | `ZenKit-MIT.txt` |
+| libsquish (via ZenKit) | MIT, © 2006 Simon Brown | `bin/zenbridge-offline.exe` | `libsquish-MIT.txt` |
+| nlohmann/json 3.11.3 | MIT, © Niels Lohmann | `bin/zenbridge-offline.exe` | `nlohmann-json-MIT.txt` |
+| Union API, rev. `167c5573` | BSD-3-Clause, © 2025 Gratt & Union Team | `bin/ZenBridgeNative.dll` | `Union-API-BSD-3-Clause.txt` |
+| Gothic API, rev. `6e554b0a` | BSD-3-Clause, © 2025 Gratt & Union Team | `bin/ZenBridgeNative.dll` | `Gothic-API-BSD-3-Clause.txt` |
+| Microsoft Detours (via Union API) | MIT, © Microsoft | `bin/ZenBridgeNative.dll` | `Microsoft-Detours-MIT.txt` |
+| zlib (via Union API) | zlib | `bin/ZenBridgeNative.dll` | `zlib.txt` |
+| libogg, libvorbis (via Union API) | BSD-3-Clause, © Xiph.Org Foundation | `bin/ZenBridgeNative.dll` | `libogg-BSD-3-Clause.txt`, `libvorbis-BSD-3-Clause.txt` |
+| SpacerNET_Union, SpacerNET_Interface | MIT, © 2023 Liker | wtyczka odtwarza kolejność wywołań silnika, a program format `spawnlist_spacernet.txt`; plików nie skopiowano / the plugin follows its order of engine calls and the program its `spawnlist_spacernet.txt` format; no files were copied | `SpacerNET-MIT.txt` |
+| Python 3.12 (embedded) | PSF-2.0; w pliku także / also OpenSSL, SQLite, libffi, bzip2, xz | `runtime/python` | `runtime/python/LICENSE.txt` |
+| doctest | MIT, © Viktor Kirilov | tylko testy, poza paczką / tests only, not in the package | `doctest-MIT.txt` |
 
-- **ZenKit** — MIT, © GothicKit Contributors; rewizja `b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89`, pobierana przez `scripts/fetch-zenkit.sh` do `reference/ZenKit` (nie jest kopiowana do repozytorium). Łatki `patches/zenkit/` są pochodnymi pracami ZenKit; licencja: `patches/zenkit/LICENSE-ZenKit.md`.
-- **nlohmann/json** — v3.11.3, commit `9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03`, MIT; pobierany przez CMake FetchContent.
-- **doctest** — MIT; używany z podmodułu ZenKit `vendor/doctest` (tylko do testów).
+## Poza licencją MIT / Not covered by the MIT licence
 
-Źródło: pliki licencji w tych repozytoriach. Brak kodu z projektów bez licencji.
-- **Phoenix Studio** — MIT, © 2022 Luis Michaelis; rewizja `016bef00bcb1717eee8882b5990efce9129cd186` (pobrana tymczasowo poza repozytorium do analizy). **Nie skopiowano z niego kodu.** Przeanalizowano narzędzia `ztex` (tekstura → TGA), `zmodel`, `zdump`, `zvdfs`; zasoby ZenBridge (`asset_export`, `asset_info`) zaimplementowano samodzielnie na ZenKit. Jeśli w przyszłości kod zostanie przeniesiony, trzeba dołączyć jego licencję MIT.
+- **Gothic II:** ZenBridge nie zawiera plików gry. Grafika widoczna na zrzutach w `docs/images/` należy do właścicieli praw i tylko ilustruje działanie narzędzia. / ZenBridge contains no game files. The art visible in the `docs/images/` screenshots belongs to its rights holders and only illustrates how the tool works.
+- **Union 1.0m:** osobny program, nie jest dołączany; instalator kopiuje go z plików użytkownika. / A separate program, not bundled; the installer copies it from the user's own files.
+- **Microsoft Visual C++ Runtime:** nie jest dołączany; użytkownik instaluje go od Microsoftu. / Not bundled; the user installs it from Microsoft.
+- **`patches/zenkit`, `research/zenkit-probe/*.patch`:** prace pochodne ZenKit na jego licencji MIT (`patches/zenkit/LICENSE-ZenKit.md`). / Derivative works of ZenKit under its MIT licence.
 
-## Komponenty używane przez `src/native/` (dodano 2026-12-16)
+## Przeanalizowane, bez użycia kodu / Reviewed, no code used
 
-Potrzebne tylko do zbudowania wtyczki. Nie są częścią repozytorium: użytkownik pobiera je sam w przypiętych rewizjach (README, „Jak zacząć”, etap B), a zbudowana wtyczka jest z nimi zlinkowana. ZenBridge nie publikuje zbudowanej wtyczki; kto ją rozpowszechnia, musi dołączyć noty licencyjne tych projektów.
-
-- **Union API** — BSD-3-Clause, `gitlab.com/union-framework/union-api`, rewizja `167c5573653a8d89c1fee01865b1ac4502935e3f`; jej podmoduły mają własne licencje (m.in. Microsoft Detours — MIT, zlib — zlib, libogg — BSD-3-Clause).
-- **Gothic API** — BSD-3-Clause, `gitlab.com/union-framework/gothic-api`, rewizja `6e554b0acb199c9544037fb7136e07fad44a2fc4`.
-
-## Zrzuty ekranu w `docs/images/`
-
-Zrzuty przedstawiają działający ZenBridge. Widoczna w nich grafika Gothic II należy do jej właścicieli praw i jest pokazana wyłącznie w celu ilustracji działania narzędzia.
+Phoenix Studio (MIT). AST World Editor i UnionProject nie mają licencji i nie zostały użyte. / Phoenix Studio (MIT). AST World Editor and UnionProject have no licence and were not used.

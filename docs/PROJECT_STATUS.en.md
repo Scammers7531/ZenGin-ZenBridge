@@ -13,7 +13,7 @@ Full readiness report with results and auditor instructions: [RC_REPORT.en.md](R
 - **Closed since 2026-12-21 [game]:** A05 and A13 (`scenario_uncompiled_indoor.py` 25/25), F05 (`diag_light_sectors.py` 19/19), I06 (`oCNpc` in ZEN, `scenario_npc_zen.py` 21/21), saving PFX to `.DAT` (`scenario_pfx_dat.py` 12/12), effects of API commands in the engine (`scenario_api_engine.py` 40/40 and 15/15), G-14 and G-18 repeated (15, 14, 13, 9 and 22 checks).
 - **GUI:** audit of all tabs completed ([GUI_AUDIT.en.md](GUI_AUDIT.en.md)), progress of long operations, NEWWORLD workshop opens in 46 s.
 - **Coverage:** 214 API commands, each with evidence in the game or in a test suite (`scripts/app/command_coverage.py`).
-- **Left before the 1.0 release:** an independent code audit, a practical test on a GO3 copy, the owner's decision on the project licence.
+- **Left before the 1.0 release:** an independent code audit, a practical test on a GO3 copy, no open owner decisions.
 
 ## State as of 2026-12-21 (1.0 candidate in preparation; release not declared)
 

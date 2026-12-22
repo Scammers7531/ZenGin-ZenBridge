@@ -33,6 +33,7 @@ Stan: 2026-12-16, gałąź robocza po etapie geometrii i kompilacji (Public Beta
 ## Podgląd 3D i percepcja
 
 - Wymaga Windows, osobnej kopii Gothic II Noc Kruka z Union i samodzielnie zbudowanej wtyczki. Instalator pakietu (`Install-ZenBridge.ps1`) tworzy kopię gry do podglądu i konfigurację; nie dołącza gry ani Union.
+- Podgląd nie ma przełącznika mgły, który miał Spacer II (menu Renderer, Fogging). Nie wpływa to na zapisany świat ([SPACER2_MENU.md](SPACER2_MENU.md)).
 - Kopia gry musi leżeć w ścieżce z samymi znakami ASCII i bez tyldy: Union odmawia startu gry („Union Fatal”). Instalator sprawdza to przed kopiowaniem, a program zwraca `game_path_unsupported`. Sam pakiet ZenBridge może leżeć w ścieżce z polskimi znakami.
 - Silnik musi mieć zwykłe, niezminimalizowane okno; program uruchamia go z `-zwindow`.
 - Bez przeładowania świata synchronizują się tylko przesunięcia, obroty, usunięcia i dodanie prostego `zCVob` (poleceniami z grupy `objects`). WayNet, właściwości, operacje złożone i symulacja wymagają pełnego wczytania (Khorinis: ok. 22 s).
@@ -56,4 +57,4 @@ Stan: 2026-12-16, gałąź robocza po etapie geometrii i kompilacji (Public Beta
 - Scenariusze w grze nie działają w CI (wymagają Gothic II); uruchamia się je lokalnie.
 - Instrukcja podglądu 3D nie przeszła jeszcze niezależnego testu na czystym komputerze.
 - Opisy poleceń w `describe` i komunikaty błędów są po polsku.
-- Licencja projektu nie jest wybrana; publiczna widoczność repozytorium nie daje prawa do użycia kodu.
+- Program i wtyczka wymagają bibliotek Microsoft Visual C++ 2015-2022 w wersjach x64 i x86. Paczka ich nie zawiera; instalator i `zenbridge.cmd` sprawdzają ich obecność.

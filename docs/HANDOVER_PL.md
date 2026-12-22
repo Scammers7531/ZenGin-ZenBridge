@@ -91,7 +91,7 @@ Wersja ASan: osobny katalog (np. `/tmp/zb_asan_build`) z `-fsanitize=address,und
 | Samokrawędź WayNetu = ostrzeżenie, nie błąd | Występuje w oryginalnym OLDWORLD; nie usuwamy danych automatycznie. |
 | Identyfikacja obiektów w zestawie zmian: typ+nazwa | Niezależność od indeksów i od zapisu ZEN; obiekty bez nazwy: typ+wizualizacja+pozycja ([CHANGESET.md](CHANGESET.md)). |
 | Brak ZenGin w tej gałęzi | `src/native/` i komponenty agenta lokalnego są poza zakresem. |
-| Licencja ZenBridge niewybrana | Decyzja właściciela; nie dodawaj pliku licencji. |
+| Licencja ZenBridge | MIT ([LICENSE](../LICENSE)), decyzja właściciela. |
 
 ## 7. Zależności, rewizje, licencje, własne poprawki
 
@@ -158,7 +158,7 @@ Pełna: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md) (25 obszarów; lista 
 7. Nieznane klasy VOb (zachowanie przy zapisie), mody.
 8. Spawn/NPC (Daedalus + funkcje zewnętrzne silnika).
 9. Testy długiej sesji i pamięci; optymalizacja serializacji JSON dla bardzo dużych światów.
-10. Wybór licencji, instalator/wydanie (decyzje właściciela), pełne `*.en.md`.
+10. Instalator/wydanie (decyzje właściciela), pełne `*.en.md`.
 
 ## 12. Instrukcja przejęcia przez kolejnego agenta (bez dostępu do rozmów)
 

@@ -91,7 +91,7 @@ ASan: a separate build dir with `-fsanitize=address,undefined`; run with `ASAN_O
 | WayNet self-edge = warning | Present in the original OLDWORLD; originals are not deleted automatically. |
 | Change-set identity = type+name | Independent of indices and ZEN saving. |
 | No ZenGin code in this branch | `src/native/` and local-agent components are out of scope. |
-| ZenBridge licence not chosen | Owner decision; do not add a licence file. |
+| ZenBridge licence | MIT ([LICENSE](../LICENSE)), owner decision. |
 
 ## 7. Dependencies, revisions, licences, own patches
 
@@ -139,7 +139,7 @@ Full: [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md) (25 areas; the fu
 7. Unknown VOb classes on save; mods.
 8. Spawn/NPC (Daedalus + engine externals).
 9. Long-session and memory tests; faster JSON serialisation for very large worlds.
-10. Licence choice, installer/release (owner decisions), full English docs.
+10. Installer/release (owner decisions), full English docs.
 
 ## 12. Taking over without access to earlier conversations
 

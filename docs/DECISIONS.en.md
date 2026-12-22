@@ -22,3 +22,7 @@ This replaces the earlier instruction to stop between stages in [AGENTS.en.md](.
 ## Default format of experimental saves — BIN_SAFE (2026-12-13)
 
 **Status: in force from the code change of this date.** The default format of `save_experimental` is **BIN_SAFE** (`format = "binsafe"`), matching the original worlds. Until now the default was ZenKit BINARY, which the command documentation also listed as the default ([COMMANDS_OFFLINE.md](COMMANDS_OFFLINE.md)). The `binary` and `ascii` formats remain available when requested explicitly. The change covers the default in the command layer (`src/offline/command_api.cc`) and in the session (`src/offline/world_session.hh`); the test that needs BINARY passes the format explicitly. Verification of the change: build and offline tests (result in [CHANGELOG.en.md](../CHANGELOG.en.md)).
+
+## Project licence: MIT – owner decision (confirmed 2026-12-22)
+
+**Status: in force.** ZenBridge code is under the MIT licence ([LICENSE](../LICENSE)). Earlier documents said "licence not selected"; this entry replaces them. Audit of 2026-12-22: every component bundled in the package is under MIT, BSD-3-Clause, zlib or PSF, all compatible with MIT; their texts are in `third_party/licenses` and in the package ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).

@@ -214,7 +214,7 @@ An agent only talks to the program; it does not need to know the other two compo
 
 ## License
 
-**No project license has been selected yet.** The code is publicly visible, but public visibility grants no right to use, modify or redistribute it. Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE). The licence covers ZenBridge code; it does not cover Gothic II, Union or the game art in the screenshots. Third-party components and their licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Language
 

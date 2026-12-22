@@ -1,5 +1,7 @@
 # Dependencies, reference material and licenses
 
+> **As of 2026-12-22:** ZenBridge is under the MIT licence. The audit of the components bundled in the package is complete: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Microsoft Detours is under MIT. The text below is historical.
+
 [Wersja polska](DEPENDENCIES.md) — the Polish version is authoritative.
 
 As of 2026-12-11. **ZenBridge currently has no approved product dependency** and bundles no third-party code. ZenBridge's own license is not selected. License identification below is preliminary (root license file, header); a full audit — history, assets, distribution terms — belongs to the audit stage.

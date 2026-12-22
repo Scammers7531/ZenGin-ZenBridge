@@ -11,7 +11,8 @@ import argparse, hashlib, json, os, shutil, subprocess, sys, zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = ["docs/OFFLINE_BACKEND.md", "docs/OFFLINE_BACKEND.en.md", "docs/COMMANDS_OFFLINE.md", "docs/SAFETY.md", "docs/SAFETY.en.md",
         "docs/SPACER_PARITY_MATRIX.md", "docs/SPACER_PARITY_MATRIX.en.md", "docs/HANDOVER_OFFLINE_PL.md", "docs/HANDOVER_OFFLINE_EN.md",
-        "docs/AI_USAGE.md", "docs/NATIVE_INTEGRATION.md", "docs/NATIVE_INTEGRATION.en.md", "THIRD_PARTY_NOTICES.md", "CHANGELOG.md", "CHANGELOG.en.md"]
+        "docs/AI_USAGE.md", "docs/NATIVE_INTEGRATION.md", "docs/NATIVE_INTEGRATION.en.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "CHANGELOG.md", "CHANGELOG.en.md",
+        *("third_party/licenses/" + name for name in ("ZenKit-MIT.txt", "libsquish-MIT.txt", "nlohmann-json-MIT.txt"))]
 
 README = """ZenBridge offline (wersja przenosna) / ZenBridge offline (portable)
 

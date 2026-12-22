@@ -31,7 +31,7 @@ ZenBridge is meant to be an independent tool that lets AI agents **inspect, edit
 
 ## Technology assumptions
 
-As of 2026-12-11. **Architecture, language, build system and license are not selected**; they require an audit and an owner decision.
+As of 2026-12-11. Historical entry: at that time architecture, language, build system and license were not selected. The license is now MIT ([LICENSE](LICENSE)).
 
 - User platform: Windows; first game target: Gothic II: Night of the Raven 2.6 with G2MDK 2.6/2.6a.
 - Options under consideration: an offline tool reading/writing formats directly; a native ZenGin/Union plugin; a hybrid with a stable agent interface and one or more back ends. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

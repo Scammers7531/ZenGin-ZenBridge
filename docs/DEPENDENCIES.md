@@ -1,5 +1,7 @@
 # Zależności, materiały referencyjne i licencje
 
+> **Stan 2026-12-22:** licencja ZenBridge to MIT. Audyt komponentów dołączanych do paczki jest zakończony: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Microsoft Detours jest na licencji MIT. Tekst poniżej jest historyczny.
+
 [English version](DEPENDENCIES.en.md)
 
 Stan 2026-12-12: backend offline używa ZenKit (MIT, rewizja `b2fb9e19` + 12 łatek `patches/zenkit/`) i nlohmann/json 3.11.3 (MIT) — pełny wykaz rewizji i licencji: [HANDOVER_PL.md](HANDOVER_PL.md) §7; pakiet Windows dołącza ich źródła. Poniższy tekst z 2026-12-11: **ZenBridge nie miał wówczas żadnej zatwierdzonej zależności produktu** i nie dołączał kodu stron trzecich. Licencja samego ZenBridge nie została wybrana. Identyfikacja licencji poniżej jest wstępna (plik licencji w katalogu głównym, nagłówek); pełny audyt — łącznie z historią, zasobami i warunkami dystrybucji — należy do etapu audytu.

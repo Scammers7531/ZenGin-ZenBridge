@@ -214,7 +214,7 @@ Agent rozmawia tylko z programem; pozostałych dwóch składników nie musi zna�
 
 ## Licencja
 
-**Licencja projektu nie została jeszcze wybrana.** Kod jest publicznie widoczny, ale publiczna widoczność nie daje prawa do jego używania, modyfikowania ani redystrybucji. Informacje o komponentach stron trzecich: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE). Licencja obejmuje kod ZenBridge; nie obejmuje Gothica II, Union ani grafiki z gry na zrzutach. Komponenty stron trzecich i ich licencje: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Język
 

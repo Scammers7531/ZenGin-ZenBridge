@@ -88,4 +88,4 @@ Ustalenia z testów, dlaczego zapis jest ograniczony:
 - ZenKit (MIT, © GothicKit Contributors). Łatki w `patches/zenkit/` są pochodnymi pracami ZenKit i zachowują licencję (`LICENSE-ZenKit.md`). Kod ZenBridge w `src/offline/` i `tests/offline/` nie kopiuje kodu ZenKit.
 - nlohmann/json (MIT). Doctest (MIT, przez ZenKit).
 - Nie użyto kodu z projektów bez licencji (AST-World-Editor, UnionProject) ani z SpacerNET. Wykaz: [REFERENCE_SOURCES.lock.json](REFERENCE_SOURCES.lock.json), [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
-- Licencja ZenBridge nie została wybrana.
+- ZenBridge: MIT ([LICENSE](../LICENSE)).

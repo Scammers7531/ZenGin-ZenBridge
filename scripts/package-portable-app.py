@@ -99,6 +99,10 @@ def main():
     shutil.copy2(ROOT / "scripts/portable/Install-ZenBridge.ps1", out / "Install-ZenBridge.ps1")
     shutil.copy2(ROOT / "scripts/portable/Install-ZenBridge.cmd", out / "Install-ZenBridge.cmd")
     shutil.copy2(ROOT / "zenbridge.cmd", out / "zenbridge.cmd")
+    shutil.copy2(ROOT / "LICENSE", out / "LICENSE")
+    copy_tree(ROOT / "third_party/licenses", out / "third_party/licenses")
+    if not (out / "runtime/python/LICENSE.txt").is_file():
+        sys.exit("brak licencji Pythona w runtime/python")
     for rel in DOCS:
         src = ROOT / rel
         if not src.is_file():
