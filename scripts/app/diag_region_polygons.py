@@ -529,6 +529,12 @@ def main():
             ctrl = names[0]
             if args.quality == "vertex":
                 ctrl = next((e["region"] for e in vertex_evidence if e["engine_changed_outside_corners"] > 0), names[0])
+            else:
+                # Kontrola ma sens tylko tam, gdzie silnik w tym przebiegu naprawde zmienil cos poza pudlem. Dla "room1" w ukladzie
+                # "house" zmienia 0 rogow, wiec wylaczenie ochrony niczego tam nie psuje i nie ma czego wykryc.
+                disturbed = [s["region"] for s in steps if s["engine"].get("changed_outside_corners", 0) > 0]
+                run.check("negative_control_has_stimulus", bool(disturbed), json.dumps(disturbed))
+                ctrl = disturbed[0] if disturbed else names[0]
             region = REGIONS[ctrl]
             for light_id in light_ids.values():
                 zb.call("set_property", id=light_id, field="color", value=COLOURS[(len(names) + 1) % len(COLOURS)])

@@ -68,6 +68,17 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1
         run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure
 
+      # Bezpieczenstwo instalatora: -Recreate i skrypty czyszczace nie moga skasowac gry ani cudzych danych (sztuczne katalogi).
+      # Obie wersje PowerShella, bo uzytkownik moze miec dowolna z nich. Bramka: porazka zatrzymuje caly przebieg.
+      - name: Installer safety (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        run: python tests/app/test_installer_safety.py -v
+      - name: Installer safety (PowerShell 7)
+        if: runner.os == 'Windows'
+        env:
+          ZB_TEST_SHELL: pwsh.exe
+        run: python tests/app/test_installer_safety.py -v
+
       # Diagnostyka: nazwy nieudanych testów i początek ich komunikatów jako adnotacje przebiegu (dostępne bez logowania).
       - name: Report failed tests
         if: failure()

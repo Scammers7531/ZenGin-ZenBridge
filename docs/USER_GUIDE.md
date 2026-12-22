@@ -21,7 +21,8 @@ ZenBridge to edytor światów Gothic II: Noc Kruka dla agentów AI (zamiennik Sp
    - wypakowuje oryginalne światy (`OLDWORLD`, `NEWWORLD`, `ADDONWORLD`) do `worlds\` z sumami SHA-256;
    - zapisuje `config\local.zenbridge.json`.
    Jeśli folder ZenBridge ma w ścieżce polskie znaki (np. profil `C:\Users\Paweł`), podaj miejsce na kopię gry z samymi literami łacińskimi: `-Target "C:\ZenBridge-gra"`. Union nie uruchamia gry ze ścieżki z takimi znakami; sam ZenBridge może w niej zostać.
-3. `Install-ZenBridge.ps1 -Check` sprawdza stan instalacji; `-Recreate` odtwarza kopię gry.
+3. `Install-ZenBridge.ps1 -Check` sprawdza stan instalacji.
+4. `-Recreate` odtwarza kopię gry, ale **tylko** taką, którą utworzył ten sam ZenBridge i w której od instalacji nic się nie zmieniło. Po pierwszym użyciu podglądu w kopii są już nowe pliki, więc instalator zwykle odmówi i niczego nie skasuje. Utwórz wtedy kopię w nowym katalogu, np. `-Target "C:\ZenBridge-gra-2"`; ZenBridge od razu zacznie jej używać. Starą usuń sam, gdy sprawdzisz, że nie ma w niej Twoich światów ani zapisów. Szczegóły: [INSTALLER_SAFETY.md](INSTALLER_SAFETY.md).
 
 ## Uruchamianie
 
@@ -47,7 +48,8 @@ Okno pokazuje obraz świata z silnika Gothic II, drzewo obiektów (hierarchia), 
 | Objaw | Co zrobić |
 |---|---|
 | Instalator: „Nie znaleziono Gothic II” | podaj `-GamePath` z katalogiem zawierającym `System\Gothic2.exe` i `Data\Worlds_Addon.vdf` |
-| „Brak Union” | podaj `-UnionFrom` albo umieść pliki Union w `union\`, potem `-Recreate` |
+| „Brak Union” | podaj `-UnionFrom` albo umieść pliki Union w `union\`, potem `-Recreate`; jeśli instalator odmówi, podaj nowy katalog `-Target` |
+| Komunikat `[ZB-SAFE:…]` | instalator odmówił, bo mógłby skasować lub nadpisać cudze dane; nic nie usunięto. Znaczenie kodów: [INSTALLER_SAFETY.md](INSTALLER_SAFETY.md) |
 | Podgląd `engine_down` | `refresh_preview` uruchomi grę ponownie; jeśli się nie udaje, uruchom `Install-ZenBridge.ps1 -Check` |
 | Za mało miejsca | instalacja potrzebuje ok. 2 GB; zrzuty i zapisy w `work\` można usunąć |
 | Kompilacja dużego świata trwa długo | NEWWORLD ok. godziny na dwurdzeniowym komputerze; to czas obliczeń, nie awaria |

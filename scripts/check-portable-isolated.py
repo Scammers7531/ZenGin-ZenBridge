@@ -40,6 +40,9 @@ named = sorted(set(re.findall(r"`([A-Za-z0-9-]+\.txt)`", notices)))
 absent = [n for n in named if not (root / "third_party/licenses" / n).is_file() or (root / "third_party/licenses" / n).stat().st_size < 300]
 check("license_mit_present", (root / "LICENSE").read_text(encoding="utf-8").startswith("MIT License"))
 check("third_party_license_texts_present", len(named) >= 11 and not absent and (root / "runtime/python/LICENSE.txt").is_file(), absent or len(named))
+# 1c. instalator ma modul ochrony przed skasowaniem danych i nie zawiera rekurencyjnego kasowania
+installer = (root / "Install-ZenBridge.ps1").read_text(encoding="utf-8")
+check("installer_path_guard_present", (root / "ZenBridge-PathGuard.ps1").is_file() and "Assert-ZbTargetAllowed" in installer and not re.search(r"Remove-Item[^\n]*-Recurse", installer))
 # 2. brak plikow gry i danych prywatnych
 forbidden_ext = {".zen", ".vdf", ".mod", ".mds", ".mdl", ".mrm", ".tga", ".wav", ".mp3", ".bik", ".dat"}
 files = [p for p in root.rglob("*") if p.is_file()]

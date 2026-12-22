@@ -33,6 +33,7 @@ Stan: 2026-12-16, gałąź robocza po etapie geometrii i kompilacji (Public Beta
 ## Podgląd 3D i percepcja
 
 - Wymaga Windows, osobnej kopii Gothic II Noc Kruka z Union i samodzielnie zbudowanej wtyczki. Instalator pakietu (`Install-ZenBridge.ps1`) tworzy kopię gry do podglądu i konfigurację; nie dołącza gry ani Union.
+- `-Recreate` instalatora odtwarza tylko kopię gry niezmienioną od instalacji; po użyciu podglądu odmawia i trzeba podać nowy katalog. To celowe zabezpieczenie danych ([INSTALLER_SAFETY.md](INSTALLER_SAFETY.md)).
 - Podgląd nie ma przełącznika mgły, który miał Spacer II (menu Renderer, Fogging). Nie wpływa to na zapisany świat ([SPACER2_MENU.md](SPACER2_MENU.md)).
 - Kopia gry musi leżeć w ścieżce z samymi znakami ASCII i bez tyldy: Union odmawia startu gry („Union Fatal”). Instalator sprawdza to przed kopiowaniem, a program zwraca `game_path_unsupported`. Sam pakiet ZenBridge może leżeć w ścieżce z polskimi znakami.
 - Silnik musi mieć zwykłe, niezminimalizowane okno; program uruchamia go z `-zwindow`.

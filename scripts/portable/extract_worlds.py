@@ -10,9 +10,23 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 WORLDS = ("OLDWORLD", "NEWWORLD", "ADDONWORLD")  # z dodatku: Worlds_Addon.vdf ma wyższy priorytet niż Worlds.vdf
+
+
+def place(source, target):
+    """Przenosi source na target. Istniejacy plik o innej tresci (np. swiat zmieniony przez uzytkownika) zostaje obok pod nowa nazwa."""
+    if target.exists():
+        if hashlib.sha256(target.read_bytes()).digest() == hashlib.sha256(source.read_bytes()).digest():
+            source.unlink()
+            return
+        kept = target.with_name(f"{target.stem}.zachowany-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}{target.suffix}")
+        os.rename(target, kept)
+        print(f"uwaga: istniejacy {target.name} mial inna tresc; zachowany jako {kept.name}", file=sys.stderr)
+    shutil.move(str(source), str(target))
 
 
 def main():
@@ -28,13 +42,13 @@ def main():
         sys.exit("brak zenbridge-offline.exe")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    extracted = Path(tempfile.mkdtemp(prefix="zb-extract-", dir=out))  # wlasny, nowy katalog: usuwamy potem tylko jego
     requests = [{"command": "asset_mount_game", "params": {"game_dir": str(Path(args.game))}}]
-    requests += [{"command": "asset_extract", "params": {"directory": "extracted", "contains": name, "extension": "ZEN", "max_files": 10}} for name in WORLDS]
+    requests += [{"command": "asset_extract", "params": {"directory": extracted.name, "contains": name, "extension": "ZEN", "max_files": 10}} for name in WORLDS]
     proc = subprocess.run([str(exe)], input="\n".join(json.dumps(r) for r in requests) + "\n", capture_output=True, text=True, encoding="utf-8", cwd=str(out))
     replies = [json.loads(line) for line in proc.stdout.splitlines() if line.strip().startswith("{")]
     if len(replies) != len(requests) or not all(r.get("ok") for r in replies):
         sys.exit("wypakowanie nie powiodło się: " + json.dumps([r for r in replies if not r.get("ok")])[:400])
-    extracted = out / "extracted"
     lines = ["# Światy wypakowane z archiwów gry (tylko odczyt gry); sumy SHA-256"]
     for name in WORLDS:
         source = extracted / f"{name}.ZEN"
@@ -42,7 +56,7 @@ def main():
             print(f"uwaga: brak {name}.ZEN w archiwach gry", file=sys.stderr)
             continue
         target = out / source.name
-        shutil.move(str(source), str(target))
+        place(source, target)
         lines.append(f"{hashlib.sha256(target.read_bytes()).hexdigest()}  {target.name}")
         if args.copy_to:
             Path(args.copy_to).mkdir(parents=True, exist_ok=True)

@@ -8,6 +8,9 @@ Nie dołącza danych gry, tajnych danych ani plików spoza repozytorium. Zapisuj
 """
 import argparse, hashlib, json, os, shutil, subprocess, sys, zipfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import package_output
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCS = ["docs/OFFLINE_BACKEND.md", "docs/OFFLINE_BACKEND.en.md", "docs/COMMANDS_OFFLINE.md", "docs/SAFETY.md", "docs/SAFETY.en.md",
         "docs/SPACER_PARITY_MATRIX.md", "docs/SPACER_PARITY_MATRIX.en.md", "docs/HANDOVER_OFFLINE_PL.md", "docs/HANDOVER_OFFLINE_EN.md",
@@ -120,9 +123,7 @@ def main():
     if smoke.returncode != 0 or not json.loads(smoke.stdout)["commands"]:
         print("test dymny nie powiodl sie", smoke.stderr, file=sys.stderr)
         return 3
-    stage = os.path.join(args.out, args.name)
-    shutil.rmtree(stage, ignore_errors=True)
-    os.makedirs(stage)
+    stage = str(package_output.prepare(args.out, args.name, "SHA256SUMS"))
     shutil.copy(args.exe, stage)
     for rel in DOCS:
         src = os.path.join(ROOT, rel)

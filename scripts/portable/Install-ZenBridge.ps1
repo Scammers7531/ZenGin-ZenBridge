@@ -11,6 +11,10 @@
 # jesli Twoja gra go nie ma, podaj -UnionFrom z plikami Union (Data\Union.vdf, System\Union.patch, System\shw32.dll,
 # System\vdfs32g.dll, System\VDFS.CFG, System\msvcp100.dll, System\msvcr100.dll) albo umiesc je w folderze union\ obok tego skryptu.
 # Zasoby gry (Speech, filmy, launcher) nie sa kopiowane; wystarczy ok. 1,2 GB wolnego miejsca.
+#
+# Bezpieczenstwo: -Recreate odtwarza tylko kopie, ktora utworzyl ten instalator i ktorej od tamtej pory nikt nie zmienil (manifest
+# ZENBRIDGE_GAME_COPY.txt w kopii + zapis w config\local.game-copies.json). W kazdym innym przypadku odmawia i niczego nie kasuje;
+# wtedy podaj nowy katalog: -Target. Zasady: ZenBridge-PathGuard.ps1.
 
 [CmdletBinding()]
 param(
@@ -24,6 +28,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path $PSScriptRoot).Path
+$guard = Join-Path $root 'ZenBridge-PathGuard.ps1'
+if (-not (Test-Path -LiteralPath $guard)) { throw 'Pakiet jest niekompletny (brak ZenBridge-PathGuard.ps1). Rozpakuj go ponownie w calosci.' }
+. $guard
 if (-not $Target) { $Target = Join-Path $root 'game-copy' }
 if (-not $UnionFrom) { $UnionFrom = Join-Path $root 'union' }
 
@@ -71,11 +78,10 @@ if (-not $GamePath) { $GamePath = Find-Game }
 if (-not (Test-GameDir $GamePath)) {
     throw "Nie znaleziono Gothic II Noc Kruka. Podaj katalog gry: .\Install-ZenBridge.ps1 -GamePath 'D:\Gry\Gothic II' (musi zawierac System\Gothic2.exe i Data\Worlds_Addon.vdf)."
 }
-$GamePath = (Resolve-Path -LiteralPath $GamePath).Path
-$full = [IO.Path]::GetFullPath($Target)
-if ($full.TrimEnd('\').StartsWith($GamePath.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or $full.TrimEnd('\') -ieq $GamePath.TrimEnd('\')) {
-    throw 'Kopia gry nie moze lezec wewnatrz oryginalnej instalacji ani byc nia.'
-}
+$GamePath = Resolve-ZbPath $GamePath 'Gra' -AllowNetwork
+# Od tego miejsca uzywamy wylacznie rzeczywistej, sprawdzonej sciezki celu.
+$Target = Assert-ZbTargetAllowed -Target $Target -GamePath $GamePath -PackageRoot $root -Sources @($UnionFrom)
+$full = $Target
 # Union odmawia startu gry, gdy sciezka kopii ma znaki spoza ASCII albo tylde; sprawdzamy to przed kopiowaniem 1,2 GB.
 $badChars = @($full.ToCharArray() | Where-Object { [int]$_ -gt 126 -or $_ -eq '~' } | Select-Object -Unique)
 if ($badChars.Count -gt 0) {
@@ -91,7 +97,7 @@ if ($Check) {
     return
 }
 
-# 2b. Pliki Union sprawdzamy PRZED kopiowaniem gry: brak pliku nie moze zostawic polowicznej kopii, ktora wymaga potem -Recreate.
+# 2b. Pliki Union sprawdzamy PRZED kopiowaniem gry: brak pliku nie moze zostawic polowicznej kopii.
 $unionFilesRequired = @('Data\Union.vdf', 'System\Union.patch', 'System\shw32.dll', 'System\vdfs32g.dll', 'System\VDFS.CFG', 'System\msvcp100.dll', 'System\msvcr100.dll')
 if (-not (Test-Path -LiteralPath (Join-Path $GamePath 'System\Union.patch')) -and (Test-Path -LiteralPath $UnionFrom)) {
     $missingEarly = $unionFilesRequired | Where-Object { -not (Test-Path -LiteralPath (Join-Path $UnionFrom $_)) }
@@ -99,13 +105,30 @@ if (-not (Test-Path -LiteralPath (Join-Path $GamePath 'System\Union.patch')) -an
 }
 
 # 3. Kopia gry bez zapisow, launchera, nagran dialogow i filmow.
-if (Test-Path -LiteralPath $Target) {
-    if (-not $Recreate) { throw "Kopia juz istnieje: $Target (uzyj -Recreate, aby odtworzyc)." }
-    Remove-Item -LiteralPath $Target -Recurse -Force
-}
-New-Item -ItemType Directory -Force -Path $Target | Out-Null
-$drive = (Get-Item -LiteralPath $Target).PSDrive
-if ($drive -and $drive.Free -lt 2GB) { throw "Za malo miejsca na dysku $($drive.Name): (wolne $([math]::Round($drive.Free/1GB,2)) GB, potrzeba ok. 2 GB)." }
+$receiptFile = Join-Path $root 'config\local.game-copies.json'
+$saferWay = "Niczego nie usunieto. Bezpieczny sposob: utworz kopie w nowym katalogu, np. .\Install-ZenBridge.ps1 -Target '$Target-2' (stary usun sam, gdy sprawdzisz, ze nie ma w nim nic potrzebnego)."
+$exists = [ZenBridge.SafeFsV1]::Exists($Target)
+$occupied = $exists -and [ZenBridge.SafeFsV1]::List($Target).Count -gt 0
+if ($occupied -and -not $Recreate) { throw "Kopia juz istnieje: $Target. -Recreate odtworzy ja tylko wtedy, gdy utworzyl ja ten instalator i nic sie w niej nie zmienilo. $saferWay" }
+$freeNeeded = 2GB
+if ($occupied) { $freeNeeded = 1GB }  # odtwarzana kopia zwolni ok. 1,2 GB
+$volume = New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Target))
+if ($volume.AvailableFreeSpace -lt $freeNeeded) { throw "Za malo miejsca na dysku $($volume.Name) (wolne $([math]::Round($volume.AvailableFreeSpace/1GB,2)) GB, potrzeba ok. $($freeNeeded/1GB) GB). Nic nie zmieniono." }
+if (-not $exists) { [void][IO.Directory]::CreateDirectory($Target) }
+$targetLock = Lock-ZbDirectory $Target  # do konca instalacji katalogu ani jego przodkow nie da sie podmienic
+$finished = $false
+try {
+# Ponowna kontrola po utworzeniu i zablokowaniu: to musi byc ten sam katalog, ktory przeszedl walidacje.
+if (-not (Test-ZbSame (Assert-ZbTargetAllowed -Target $Target -GamePath $GamePath -PackageRoot $root -Sources @($UnionFrom)) $Target)) { throw "[ZB-SAFE:target_changed] Katalog $Target zmienil sie w trakcie sprawdzania. Nic nie zmieniono." }
+if ($occupied) {
+    Write-Step "Sprawdzam, czy kopie $Target mozna bezpiecznie odtworzyc (porownanie wszystkich plikow z manifestem)..."
+    try { Clear-ZbGameCopy -RealPath $Target -ReceiptFile $receiptFile }
+    catch {
+        $finished = $true
+        if ("$_" -match 'appeared_during_removal') { throw "$_ Instalacja przerwana; podaj nowy katalog: -Target '$Target-2'." }
+        throw "$_ $saferWay"
+    }
+} elseif ([ZenBridge.SafeFsV1]::List($Target).Count -gt 0) { $finished = $true; throw "[ZB-SAFE:target_changed] W $Target pojawily sie pliki w trakcie sprawdzania. Nic nie zmieniono." }
 Write-Step "Kopiuje gre do $Target (ok. 1,2 GB, kilka minut)..."
 $excludeDirs = @('Saves', (Join-Path $GamePath 'launcher'), (Join-Path $GamePath '_work\Data\video'))
 & robocopy.exe $GamePath $Target /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP /XD @excludeDirs /XF 'Speech*.vdf' | Out-Null
@@ -125,7 +148,7 @@ if (Test-Path -LiteralPath (Join-Path $Target 'System\Union.patch')) {
     }
     Write-Step "Union skopiowany z $UnionFrom do kopii (oryginalna gra nietknieta)."
 } else {
-    $problems += 'Brak Union: podglad 3D i kompilacja nie beda dzialac. Uruchom ponownie z -UnionFrom <folder z plikami Union> (instalator Union 1.0m: strona Gothic Modding Community, dzial Union).'
+    $problems += 'Brak Union: podglad 3D i kompilacja nie beda dzialac. Uruchom ponownie z -Recreate -UnionFrom <folder z plikami Union> (instalator Union 1.0m: strona Gothic Modding Community, dzial Union).'
     Write-Warning $problems[-1]
 }
 
@@ -150,7 +173,7 @@ if (Test-Path -LiteralPath $ini) {
 $configDir = Join-Path $root 'config'
 New-Item -ItemType Directory -Force -Path $configDir | Out-Null
 $config = [ordered]@{ offline_exe = 'bin/zenbridge-offline.exe'; plugin_dll = 'bin/ZenBridgeNative.dll'; game_dir = 'game-copy'; work_dir = 'work' }
-if ($Target -ne (Join-Path $root 'game-copy')) { $config['game_dir'] = $Target }
+if (-not (Test-ZbSame $Target (Resolve-ZbPath (Join-Path $root 'game-copy') 'Domyslna kopia'))) { $config['game_dir'] = $Target }
 [IO.File]::WriteAllText((Join-Path $configDir 'local.zenbridge.json'), ($config | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
 New-Item -ItemType Directory -Force -Path (Join-Path $root 'work') | Out-Null
 
@@ -161,6 +184,15 @@ if (-not $SkipWorlds) {
     $env:PYTHONPATH = Join-Path $root 'src\app'
     & $py (Join-Path $root 'tools\extract_worlds.py') --game $GamePath --out (Join-Path $root 'worlds') --copy-to (Join-Path $Target '_work\Data\Worlds')
     if ($LASTEXITCODE -ne 0) { $problems += 'Nie udalo sie wypakowac swiatow (patrz komunikat wyzej).'; Write-Warning $problems[-1] }
+}
+
+# 9. Manifest kopii: tylko z nim -Recreate bedzie mogl ja kiedys odtworzyc.
+Write-Step 'Zapisuje manifest kopii (sumy SHA-256)...'
+Write-ZbManifest -RealPath $Target -GamePath $GamePath -ReceiptFile $receiptFile
+$finished = $true
+} finally {
+    $targetLock.Dispose()
+    if (-not $finished) { Write-Warning "Instalacja przerwana. W $Target moze byc niedokonczona kopia gry. Instalator jej nie usunie; usun ja sam albo podaj nowy katalog: -Target '$Target-2'." }
 }
 
 if ($problems.Count -eq 0) { Write-Step 'Gotowe. Uruchom: .\zenbridge.cmd (GUI) albo .\zenbridge.cmd stdio (agent AI).' }

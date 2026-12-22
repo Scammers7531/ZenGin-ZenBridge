@@ -16,6 +16,9 @@ import sys
 import zipfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import package_output
+
 ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "build/integration-x64/src/offline/Release/zenbridge-offline.exe"
 PLUGIN = ROOT / "build/integration-native-x86/Release/ZenBridgeNative.dll"
@@ -25,7 +28,7 @@ DOCS = [
     "docs/USER_GUIDE.md", "docs/USER_GUIDE.en.md", "docs/AGENT_GUIDE.md", "docs/AGENT_GUIDE.en.md",
     "docs/APP.md", "docs/APP.en.md", "docs/SAFETY.md", "docs/SAFETY.en.md", "docs/KNOWN_LIMITATIONS.md",
     "docs/SPACER_PARITY_MATRIX.md", "docs/SPACER_PARITY_MATRIX.en.md", "docs/COMMANDS_OFFLINE.md", "docs/OFFLINE_BACKEND.md", "docs/OFFLINE_BACKEND.en.md",
-    "docs/NATIVE_INTEGRATION.md", "docs/NATIVE_INTEGRATION.en.md", "docs/INSTALLATION.md", "docs/QUICKSTART.md",
+    "docs/NATIVE_INTEGRATION.md", "docs/NATIVE_INTEGRATION.en.md", "docs/INSTALLATION.md", "docs/QUICKSTART.md", "docs/INSTALLER_SAFETY.md", "docs/INSTALLER_SAFETY.en.md",
 ]
 OPTIONAL_DOCS = {"docs/USER_GUIDE.md", "docs/USER_GUIDE.en.md", "docs/AGENT_GUIDE.md", "docs/AGENT_GUIDE.en.md"}  # do czasu napisania
 
@@ -85,9 +88,7 @@ def main():
     for needed in (EXE, PLUGIN, PYTHON / "python.exe"):
         if not needed.exists():
             sys.exit(f"brak {needed}: zbuduj najpierw projekt")
-    out = Path(args.out).resolve() / args.name
-    if out.exists():
-        shutil.rmtree(out)
+    out = package_output.prepare(args.out, args.name, "SHA256SUMS.txt")
     (out / "bin").mkdir(parents=True)
     shutil.copy2(EXE, out / "bin/zenbridge-offline.exe")
     shutil.copy2(PLUGIN, out / "bin/ZenBridgeNative.dll")
@@ -97,6 +98,7 @@ def main():
     (out / "tools").mkdir()
     shutil.copy2(ROOT / "scripts/portable/extract_worlds.py", out / "tools/extract_worlds.py")
     shutil.copy2(ROOT / "scripts/portable/Install-ZenBridge.ps1", out / "Install-ZenBridge.ps1")
+    shutil.copy2(ROOT / "scripts/portable/ZenBridge-PathGuard.ps1", out / "ZenBridge-PathGuard.ps1")
     shutil.copy2(ROOT / "scripts/portable/Install-ZenBridge.cmd", out / "Install-ZenBridge.cmd")
     shutil.copy2(ROOT / "zenbridge.cmd", out / "zenbridge.cmd")
     shutil.copy2(ROOT / "LICENSE", out / "LICENSE")

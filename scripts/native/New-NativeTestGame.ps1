@@ -32,10 +32,16 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
+. (Join-Path $root 'scripts\portable\ZenBridge-PathGuard.ps1')
 $source = Join-Path $root 'game'
 $overlay = Join-Path $root 'sandbox\union-overlay'
 $plugin = Join-Path $root 'build\integration-native-x86\Release\ZenBridgeNative.dll'
 $target = if ($Target) { $Target } else { Join-Path $root 'sandbox\native-regression\game' }
+
+# Kopia testowa moze lezec tylko w sandbox\ (po rozwiazaniu linkow) i nie moze byc linkiem.
+$sandboxReal = Resolve-ZbPath (Join-Path $root 'sandbox') 'sandbox'
+$target = Resolve-ZbPath $target 'Kopia testowa'
+if (-not (Test-ZbInside $target $sandboxReal) -or (Get-ZbRelation $target (Resolve-ZbPath $source 'Gra' -AllowNetwork))) { Stop-Zb 'outside' "Kopia testowa musi lezec wewnatrz sandbox\ i poza game\: $target" }
 
 # Zasoby pomijane w minimalnej kopii: katalog (Dir) albo wzorzec plikow (Files) wzgledem korzenia gry.
 $optional = @{
@@ -75,7 +81,10 @@ foreach ($p in @($source, $overlay, $plugin) + @($worlds | ForEach-Object { $_.S
 
 if (Test-Path -LiteralPath $target) {
     if (-not $Recreate) { throw "Kopia juz istnieje: $target (uzyj -Recreate, aby odtworzyc)." }
-    Remove-Item -LiteralPath $target -Recurse -Force
+    # Niczego nie kasujemy: w kopii moga byc swiaty i dowody. Stara odsuwamy obok; usuniecie to osobna decyzja (AGENTS.md, DO_USUNIECIA).
+    $aside = $target.TrimEnd('\') + '.old-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+    [IO.Directory]::Move($target, $aside)
+    Write-Output "Poprzednia kopia odsunieta: $aside"
 }
 New-Item -ItemType Directory -Force -Path $target | Out-Null
 

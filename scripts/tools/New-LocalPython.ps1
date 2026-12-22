@@ -25,7 +25,8 @@ if (-not $Archive) { $Archive = Join-Path $root 'sandbox\tools-python\python-emb
 if (-not (Test-Path -LiteralPath $Archive)) { throw "Brak archiwum Pythona: $Archive" }
 
 $target = Join-Path $root 'build\tools\python'
-if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+. (Join-Path $root 'scripts\portable\ZenBridge-PathGuard.ps1')
+Remove-ZbWorkDirectory -Path $target -Within (Join-Path $root 'build')
 New-Item -ItemType Directory -Force -Path $target | Out-Null
 Expand-Archive -LiteralPath $Archive -DestinationPath $target -Force
 

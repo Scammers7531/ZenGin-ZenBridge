@@ -6,6 +6,14 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-22 — P1: instalator mógł skasować oryginalną grę
+
+- **Naprawiony błąd krytyczny:** `Install-ZenBridge.ps1 -Recreate` z `-Target` wskazującym katalog nadrzędny gry kasował go w całości. Wcześniejszych paczek nie wolno używać z `-Recreate`. Teraz cel jest porównywany z grą w obie strony po rzeczywistych ścieżkach, a odtworzyć można tylko niezmienioną kopię z manifestem instalatora; nie ma już rekurencyjnego kasowania. Zasady, kody odmowy i wyniki: [INSTALLER_SAFETY.md](docs/INSTALLER_SAFETY.md).
+- **Zmiana zachowania:** `-Recreate` odmawia, gdy w kopii jest cokolwiek nowego (także po użyciu podglądu). Podaj wtedy nowy katalog `-Target`.
+- Ten sam rodzaj błędu usunięty z `New-NativeTestGame.ps1`, obu skryptów pakujących i skryptów czyszczących; `extract_worlds.py` zachowuje zmienione światy zamiast je nadpisywać.
+- Nowa bramka CI: `tests/app/test_installer_safety.py` (PowerShell 5.1 i 7).
+- `diag_region_polygons.py`: kontrola negatywna wybiera region, w którym silnik naprawdę zmienił otoczenie. W układzie „dom” brała `room1`, gdzie nie ma czego wykryć (218/219).
+
 ### 2026-12-21 — RC: P2 (trwałość samej kompilacji regionalnej), pakiet testów API, A05/I04/F05/A13, `script_patch_dat`
 
 - **P2 z audytu commita `230afe7` zamknięte dowodem [gra]:** `scripts/app/diag_region_polygons.py` ma nową fazę „P2”: (1) świat zapisany i otwarty z dysku jako stan wyjściowy, (2) zmiana koloru świateł, (3) **wyłącznie** `compile_lighting` z `region`, zrzut w procesie gry tuż przed zapisem, (4) `save_world` bez żadnej pełnej kompilacji, (5) `open_world` z dysku i odświeżenie podglądu, (6) zrzut i porównanie stanu sprzed zapisu ze stanem po otwarciu: struktura, kolory rogów, atrybuty rogów (normalne, UV), zawartość map światła, wnętrze i zewnętrze regionu, współdzielenie cech. Poprzedni test „zapis → otwarcie” porównywał ze stanem po **pełnej** kompilacji, więc nie dowodził trwałości wyniku samego regionu.

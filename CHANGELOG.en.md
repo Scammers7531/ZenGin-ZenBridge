@@ -6,6 +6,14 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-22 — P1: the installer could delete the original game
+
+- **Critical bug fixed:** `Install-ZenBridge.ps1 -Recreate` with a `-Target` pointing to the game's parent directory deleted that directory entirely. Earlier packages must not be used with `-Recreate`. The target is now compared with the game both ways using real paths, and only an unchanged copy with an installer manifest can be recreated; recursive deletion is gone. Rules, refusal codes and results: [INSTALLER_SAFETY.en.md](docs/INSTALLER_SAFETY.en.md).
+- **Behaviour change:** `-Recreate` refuses when the copy contains anything new (also after using the preview). Give a new `-Target` directory then.
+- The same kind of bug removed from `New-NativeTestGame.ps1`, both packaging scripts and the cleanup scripts; `extract_worlds.py` keeps changed worlds instead of overwriting them.
+- New CI gate: `tests/app/test_installer_safety.py` (PowerShell 5.1 and 7).
+- `diag_region_polygons.py`: the negative control picks a region where the engine really changed the surroundings. In the "house" layout it used `room1`, where there is nothing to detect (218/219).
+
 ### 2026-12-21 — RC: P2 (persistence of the regional compile alone), API test suites, A05/I04/F05/A13, `script_patch_dat`
 
 - **P2 from the audit of commit `230afe7` closed with evidence [game]:** `scripts/app/diag_region_polygons.py` has a new "P2" phase: (1) the world saved and reopened from disk as the baseline, (2) a light colour change, (3) **only** `compile_lighting` with `region`, a dump in the game process right before saving, (4) `save_world` with no full compile, (5) `open_world` from disk and a preview refresh, (6) a dump and a comparison of the pre-save state with the reopened state: structure, corner colours, corner attributes (normals, UV), lightmap content, inside and outside of the region, feature sharing. The previous "save → open" test compared against the state after a **full** compile, so it did not prove persistence of the region result itself.

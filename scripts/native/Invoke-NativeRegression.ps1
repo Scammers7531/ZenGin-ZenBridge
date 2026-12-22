@@ -191,7 +191,8 @@ foreach ($world in $Worlds) {
 
     # Czysta sesja: stare pliki wyniku i polecen wyrzucamy z kopii testowej.
     foreach ($f in @($cmdFile, $cmdTmp, $respFile, $vobsFile)) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force } }
-    if (Test-Path -LiteralPath $shotDir) { Remove-Item -LiteralPath $shotDir -Recurse -Force }
+    . (Join-Path $root 'scripts\portable\ZenBridge-PathGuard.ps1')
+    Remove-ZbWorkDirectory -Path $shotDir -Within $system
 
     $gameProc = Start-Process -FilePath $exe -WorkingDirectory $system -PassThru
     Write-Log ("Gra uruchomiona, PID={0}" -f $gameProc.Id)

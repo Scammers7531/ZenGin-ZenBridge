@@ -62,7 +62,10 @@ Write-Check 'CMake' $true ((& $cmake.Source --version | Select-Object -First 1) 
 Write-Check 'Ninja' $true ((& $ninja.Source --version) + " ($($ninja.Source))")
 
 # 4. Tymczasowy projekt testowy w ignorowanym build/
-if ($Clean -and (Test-Path $work)) { Remove-Item -LiteralPath $work -Recurse -Force }
+if ($Clean) {
+    . (Join-Path $root 'scripts/portable/ZenBridge-PathGuard.ps1')
+    Remove-ZbWorkDirectory -Path $work -Within (Join-Path $root 'build')
+}
 $src = Join-Path $work 'src'
 $out = Join-Path $work 'out'
 New-Item -ItemType Directory -Force -Path $src | Out-Null

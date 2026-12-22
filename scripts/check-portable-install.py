@@ -16,6 +16,8 @@ game = Path(args.game).resolve()
 base = Path(os.environ["LOCALAPPDATA"]) / "Temp" / (args.dir_name + " " + time.strftime("%H%M%S"))
 base.mkdir(parents=True)
 target = base.parent / ("zbgame-" + time.strftime("%H%M%S"))  # kopia gry: tylko ASCII
+if target.exists():
+    sys.exit(f"{target} juz istnieje; uruchom ponownie")  # na koncu usuwamy tylko katalog, ktory powstal w tym przebiegu
 results = []
 
 

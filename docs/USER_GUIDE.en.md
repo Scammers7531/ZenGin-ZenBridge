@@ -21,7 +21,8 @@ ZenBridge is a world editor for Gothic II: Night of the Raven built for AI agent
    - extracts the original worlds (`OLDWORLD`, `NEWWORLD`, `ADDONWORLD`) into `worlds\` with SHA-256 sums;
    - writes `config\local.zenbridge.json`.
    If the ZenBridge folder path has non-Latin characters (such as a `C:\Users\Paweł` profile), give a Latin-only place for the game copy: `-Target "C:\ZenBridge-game"`. Union does not start the game from a path with such characters; ZenBridge itself can stay there.
-3. `Install-ZenBridge.ps1 -Check` checks the installation; `-Recreate` rebuilds the game copy.
+3. `Install-ZenBridge.ps1 -Check` checks the installation.
+4. `-Recreate` rebuilds the game copy, but **only** one created by this same ZenBridge in which nothing has changed since installation. Once you have used the preview, the copy contains new files, so the installer will usually refuse and delete nothing. In that case create the copy in a new directory, e.g. `-Target "C:\ZenBridge-game-2"`; ZenBridge starts using it at once. Delete the old one yourself after checking that it holds none of your worlds or saves. Details: [INSTALLER_SAFETY.en.md](INSTALLER_SAFETY.en.md).
 
 ## Running
 
@@ -47,7 +48,8 @@ The window shows the world as rendered by the Gothic II engine, the object tree 
 | Symptom | What to do |
 |---|---|
 | Installer: "Nie znaleziono Gothic II" (game not found) | give `-GamePath` with a folder containing `System\Gothic2.exe` and `Data\Worlds_Addon.vdf` |
-| "Brak Union" (no Union) | give `-UnionFrom` or put the Union files in `union\`, then `-Recreate` |
+| "Brak Union" (no Union) | give `-UnionFrom` or put the Union files in `union\`, then `-Recreate`; if the installer refuses, give a new `-Target` directory |
+| Message `[ZB-SAFE:…]` | the installer refused because it could have deleted or overwritten someone's data; nothing was removed. Codes: [INSTALLER_SAFETY.en.md](INSTALLER_SAFETY.en.md) |
 | Preview `engine_down` | `refresh_preview` starts the game again; if that fails, run `Install-ZenBridge.ps1 -Check` |
 | Not enough space | the installation needs about 2 GB; screenshots and saves in `work\` can be deleted |
 | Compiling a large world takes long | NEWWORLD about an hour on a dual-core computer; that is compute time, not a failure |

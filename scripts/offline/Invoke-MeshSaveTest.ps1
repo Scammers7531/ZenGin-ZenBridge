@@ -56,6 +56,6 @@ if (-not $res.error) {
 }
 $res.checks.save_differences_zero = [bool]($res.Contains('save') -and $res.save.differences -eq 0)
 # Sprzatanie: zapis testowy usuwany, wynik zostaje.
-if (-not $KeepOutput) { Remove-Item -LiteralPath $saveDir -Recurse -Force -ErrorAction SilentlyContinue } else { $res.kept_output = $dst }
+if (-not $KeepOutput) { . (Join-Path $root 'scripts\portable\ZenBridge-PathGuard.ps1'); Remove-ZbWorkDirectory -Path $saveDir -Within (Join-Path $root 'sandbox\save-test') } else { $res.kept_output = $dst }
 $res | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outRoot 'result.json') -Encoding UTF8
 Write-Host "Wynik: $(Join-Path $outRoot 'result.json')"

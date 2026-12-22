@@ -78,6 +78,7 @@ foreach ($k in @($res.checks.Keys)) { if (-not $res.checks[$k].match) { $allMatc
 $res.checks.all_match = $allMatch
 
 # Sprzatanie: kopie testowe tego uruchomienia (wynik zostaje).
-Remove-Item -LiteralPath $saveDir -Recurse -Force -ErrorAction SilentlyContinue
+. (Join-Path $root 'scripts\portable\ZenBridge-PathGuard.ps1')
+Remove-ZbWorkDirectory -Path $saveDir -Within (Join-Path $root 'sandbox\save-test')
 $res | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $outRoot 'result.json') -Encoding UTF8
 Write-Host "Zapisano: $(Join-Path $outRoot 'result.json')"
