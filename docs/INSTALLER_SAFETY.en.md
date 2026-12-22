@@ -58,6 +58,7 @@ The program code (`src/`) removes only single files with fixed names; it contain
 |---|---|
 | CI `offline-ci`, Windows, PowerShell 5.1 and 7 (commit `cb37c60`) | 48/48 in both versions, none skipped; the profile test was too lenient then (below) |
 | Development machine, PowerShell 5.1 (commit `1b136d3`) | 47 passed, 1 skipped (no right to create symlinks; CI runs it) |
+| **CI `offline-ci` after the profile fix, PowerShell 5.1 and 7 (commit `4ed4fd6`)** | **49/49 in both versions, none skipped; the whole CI green** |
 | Development machine after the profile fix, PowerShell 5.1 and 7.7.1 | 49 tests in each version: 48 passed, 1 skipped (symlinks) |
 | Negative control of the profile fix: the previous installer under PowerShell 7 | the test detects the created `ModuleAnalysisCache-…` |
 | Negative control: 19 of these tests on the installer before the fix (`bfbaac5`) | 18 cases of lost or changed fake data, including the game's parent directory and a directory posing as another installation |

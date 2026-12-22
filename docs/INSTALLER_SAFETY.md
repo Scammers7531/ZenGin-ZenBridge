@@ -58,6 +58,7 @@ Kod programu (`src/`) usuwa tylko pojedyncze pliki o ustalonych nazwach; nie ma 
 |---|---|
 | CI `offline-ci`, Windows, PowerShell 5.1 i 7 (commit `cb37c60`) | 48/48 w obu wersjach, bez pominiętych; test profilu był wtedy zbyt łagodny (niżej) |
 | Komputer deweloperski, PowerShell 5.1 (commit `1b136d3`) | 47 zaliczonych, 1 pominięty (brak uprawnień do symlinków; CI go wykonuje) |
+| **CI `offline-ci` po poprawce profilu, PowerShell 5.1 i 7 (commit `4ed4fd6`)** | **49/49 w obu wersjach, bez pominiętych; całe CI zielone** |
 | Komputer deweloperski po poprawce profilu, PowerShell 5.1 i 7.7.1 | 49 testów w każdej wersji: 48 zaliczonych, 1 pominięty (symlinki) |
 | Kontrola negatywna poprawki profilu: poprzedni instalator w PowerShell 7 | test wykrywa utworzony `ModuleAnalysisCache-…` |
 | Kontrola negatywna: 19 z tych testów na instalatorze sprzed naprawy (`bfbaac5`) | 18 przypadków utraty lub zmiany sztucznych danych, w tym katalogu nadrzędnego gry i katalogu udającego inną instalację |
