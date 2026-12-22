@@ -12,6 +12,7 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - **Zmiana zachowania:** `-Recreate` odmawia, gdy w kopii jest cokolwiek nowego (także po użyciu podglądu). Podaj wtedy nowy katalog `-Target`.
 - Ten sam rodzaj błędu usunięty z `New-NativeTestGame.ps1`, obu skryptów pakujących i skryptów czyszczących; `extract_worlds.py` zachowuje zmienione światy zamiast je nadpisywać.
 - Nowa bramka CI: `tests/app/test_installer_safety.py` (PowerShell 5.1 i 7).
+- **G-10, pomiar granicy regionu na OLDWORLD [gra]:** na granicy może powstać widoczna krawędź (kontrast do 65 poziomów tam, gdzie oryginał i pełne przeliczenie mają 0). Region służy do prób, świat do wydania trzeba przeliczyć w całości. Liczby: [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 - `diag_region_polygons.py`: kontrola negatywna wybiera region, w którym silnik naprawdę zmienił otoczenie. W układzie „dom” brała `room1`, gdzie nie ma czego wykryć (218/219).
 
 ### 2026-12-21 — RC: P2 (trwałość samej kompilacji regionalnej), pakiet testów API, A05/I04/F05/A13, `script_patch_dat`
