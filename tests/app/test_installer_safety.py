@@ -109,12 +109,13 @@ class Base(unittest.TestCase):
         done = subprocess.run([*command, *args], cwd=cwd or self.box, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
         return done.returncode, Output(done.stdout + done.stderr)
 
-    def refused(self, code, *args, **kwargs):
-        """Instalator odmawia z podanym kodem i w calym katalogu testowym nie zmienia sie ani jeden plik."""
+    def refused(self, code, *args, ignore=None, **kwargs):
+        """Instalator odmawia z podanym kodem i w calym katalogu testowym nie zmienia sie ani jeden plik (poza wzorcem ignore)."""
         before = snapshot(self.box)
         rc, out = self.install(*args, **kwargs)
         after = snapshot(self.box)
-        self.assertEqual(before, after, f"dane zmienione mimo odmowy: {out[-600:]}")
+        changed = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k) and not (ignore and re.search(ignore, k)))
+        self.assertEqual(changed, [], f"dane zmienione mimo odmowy: {out[-600:]}")
         self.assertNotEqual(rc, 0, out[-600:])
         self.assertIn(f"[ZB-SAFE:{code}]", out, out[-900:])
         return out
@@ -228,10 +229,13 @@ class ProtectedPlaces(Base):
         profile = self.box / "Users/Ktos"
         write(profile / "Desktop/praca.txt")
         env = dict(os.environ, USERPROFILE=str(profile))
-        ps("exit", env=env)  # PowerShell przy pierwszym starcie sam tworzy w profilu AppData; to nie jest zmiana zrobiona przez instalator
+        write(profile / "AppData/Local/praca.txt", "nie wolno skasowac")
+        ps("exit", env=env)  # PowerShell przy pierwszym starcie sam tworzy katalogi w profilu
+        # PowerShell 7 przy KAZDYM starcie zapisuje tam wlasny plik StartupProfileData; tylko pliki podreczne PowerShella sa pomijane.
+        cache = r"\\AppData\\Local\\Microsoft\\(Windows\\)?PowerShell\\"
         for target in (profile, profile / "Desktop", profile.parent):
             with self.subTest(str(target)):
-                self.refused("protected", "-Recreate", target=target, env=env)
+                self.refused("protected", "-Recreate", target=target, env=env, ignore=cache)
 
     def test_real_system_locations_validation_only(self):
         # Tylko walidacja: funkcja nie zapisuje i nie kasuje niczego.
@@ -540,6 +544,11 @@ class Result(unittest.TextTestResult):
     def addError(self, test, err):
         super().addError(test, err)
         self._annotate(test, err)
+
+    def addSkip(self, test, reason):
+        super().addSkip(test, reason)
+        if os.environ.get("GITHUB_ACTIONS"):
+            print(f"\n::notice title={SHELL} {str(test).split()[0]}::pominiety: {reason}", flush=True)
 
     def addSubTest(self, test, subtest, err):
         super().addSubTest(test, subtest, err)
