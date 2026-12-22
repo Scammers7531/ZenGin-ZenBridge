@@ -3642,6 +3642,62 @@ TEST_CASE("stage 9: scatter_objects places on the surface deterministically, res
 	s->rollback_edit();
 }
 
+TEST_CASE("placement: only objects that take space block it, not the level object, sounds or lights") {
+	auto box = [](float x0, float y0, float z0, float x1, float y1, float z1) {
+		zenkit::AxisAlignedBoundingBox b;
+		b.min = {x0, y0, z0};
+		b.max = {x1, y1, z1};
+		return b;
+	};
+	auto world_with = [&](zenkit::VirtualObjectType type, zenkit::AxisAlignedBoundingBox b, bool collides) {
+		auto w = make_floor_world();
+		auto v = create_vob(type);
+		v->vob_name = "X";
+		v->bbox = b;
+		v->cd_static = v->cd_dynamic = collides;
+		w->world_vobs = {v};
+		return WorldSession::from_world("p", std::move(w));
+	};
+	WorldSession::ScatterParams sp;
+	sp.type = "zCVob";
+	sp.name_prefix = "T";
+	sp.circle = false;
+	sp.area_a = {1, 1};
+	sp.area_b = {9, 9};
+	sp.count = 4;
+	sp.seed = 7;
+	sp.offset_y = 1.0f;
+	sp.half_extents = {0.5f, 0.5f, 0.5f};
+	sp.dry_run = true;
+	auto whole = box(-100, -100, -100, 100, 100, 100);
+	// bbox całej mapy: obiekt poziomu nie blokuje nawet z cd_static (tak jest zapisany w OLDWORLD), dźwięk i światło bez kolizji też nie
+	auto level = world_with(zenkit::VirtualObjectType::zCVobLevelCompo, whole, true);
+	auto sound = world_with(zenkit::VirtualObjectType::zCVobSound, whole, false);
+	for (auto* s : {level.get(), sound.get()}) {
+		CHECK(s->scatter_objects(sp)["stats"]["placed"] == 4);
+		auto spot = s->placement_check({8, 1, 8}, {0.5f, 0.5f, 0.5f});
+		CHECK(spot["free"] == true);
+		CHECK(spot["colliding_vobs"] == 0);
+		CHECK(spot["overlapping_vobs"] == 1); // nadal wymieniony
+	}
+	// zwykły obiekt z kolizją i przedmiot blokują
+	CHECK(world_with(zenkit::VirtualObjectType::zCVob, whole, true)->scatter_objects(sp)["stats"]["placed"] == 0);
+	CHECK(world_with(zenkit::VirtualObjectType::zCVob, whole, true)->placement_check({8, 1, 8}, {0.5f, 0.5f, 0.5f})["free"] == false);
+	CHECK(world_with(zenkit::VirtualObjectType::oCItem, whole, false)->scatter_objects(sp)["stats"]["placed"] == 0);
+	// świat bez obiektów: kandydaci nie nachodzą na siebie (bryła 6 w obszarze 8x8 mieści się raz)
+	auto w = make_floor_world();
+	w->world_vobs.clear();
+	sp.half_extents = {3, 0.5f, 3};
+	auto alone = WorldSession::from_world("e", std::move(w))->scatter_objects(sp)["planned"];
+	REQUIRE(alone.size() >= 1);
+	for (size_t i = 0; i < alone.size(); ++i)
+		for (size_t j = i + 1; j < alone.size(); ++j) {
+			double dx = std::fabs(alone[i]["position"][0].get<double>() - alone[j]["position"][0].get<double>());
+			double dz = std::fabs(alone[i]["position"][2].get<double>() - alone[j]["position"][2].get<double>());
+			CHECK((dx > 6.0 || dz > 6.0));
+		}
+}
+
 TEST_CASE("stage 9: diagnose_world proposes fixes and repair_world applies them atomically") {
 	zenkit::World w;
 	w.way_net = std::make_shared<zenkit::WayNet>();
@@ -3872,6 +3928,41 @@ TEST_CASE("stage 10: navigation_analysis finds islands and steep slopes; suggest
 	s->undo();
 	CHECK(s->fingerprint() == before); // jedno cofnięcie wycofuje całą propozycję
 	CHECK_THROWS_AS(s->suggest_waypoints({0, 0}, {1000, 1000}, 100.0f, 45.0f, 50.0f, 180.0f, 1, 300.0f, 480.0f, 4, 6, "", 100, false), OfflineError);
+}
+
+TEST_CASE("suggest_waypoints with levels > 1 covers the floor below, not only the top surface") {
+	auto w = std::make_unique<zenkit::World>();
+	w->way_net = std::make_shared<zenkit::WayNet>();
+	auto& m = w->world_mesh;
+	m.vertices = {{0, 0, 0}, {1000, 0, 0}, {1000, 0, 1000}, {0, 0, 1000}, {0, 400, 0}, {1000, 400, 0}, {1000, 400, 1000}, {0, 400, 1000}};
+	zenkit::Material mat;
+	mat.name = "GROUND";
+	m.materials = {mat};
+	m.features.emplace_back();
+	for (uint32_t i = 0; i < 8; ++i) {
+		m.polygon_vertex_indices.push_back(i);
+		m.polygon_feature_indices.push_back(0);
+	}
+	for (size_t k = 0; k < 2; ++k) {
+		zenkit::Polygon p {};
+		p.material = 0;
+		p.index_offset = k * 4;
+		p.index_count = 4;
+		m.geometry.push_back(p);
+	}
+	auto s = WorldSession::from_world("floors", std::move(w));
+	auto count = [&](size_t levels, float clearance, double y) {
+		auto r = s->suggest_waypoints({0, 0}, {1000, 1000}, 100.0f, 45.0f, 50.0f, clearance, levels, 300.0f, 480.0f, 4, 6, "AUTO", 100, false);
+		size_t n = 0;
+		for (auto const& p : r["proposed_waypoints"]) n += std::fabs(p["position"][1].get<double>() - y) < 1.0 ? 1 : 0;
+		return n;
+	};
+	auto top = count(1, 180.0f, 400.0);
+	CHECK(top >= 4);
+	CHECK(count(1, 180.0f, 0.0) == 0);
+	CHECK(count(2, 180.0f, 400.0) == top); // górne piętro bez zmian
+	CHECK(count(2, 180.0f, 0.0) == top);   // dolne tak samo gęste
+	CHECK(count(2, 450.0f, 0.0) == 0);     // za nisko
 }
 
 TEST_CASE("stage 10: populate_region builds layered, weighted, rule-based placements; deterministic; one undo") {

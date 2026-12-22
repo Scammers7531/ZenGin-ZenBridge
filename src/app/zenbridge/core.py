@@ -491,16 +491,19 @@ class Core(GeometryCommands, Perception):
         self._require_preview()
         camera = self._camera_model()
         origin = [float(v) for v in camera.position]
+
+        def number(value):
+            return isinstance(value, (int, float)) and not isinstance(value, bool)
         if "pixel" in at:
             pixel = at["pixel"]
-            if not (isinstance(pixel, (list, tuple)) and len(pixel) == 2 and 0 <= pixel[0] < camera.width and 0 <= pixel[1] < camera.height):
+            if not (isinstance(pixel, (list, tuple)) and len(pixel) == 2 and all(map(number, pixel)) and 0 <= pixel[0] < camera.width and 0 <= pixel[1] < camera.height):
                 raise ZbError("invalid_params", "pixel: [x, y] wewnątrz klatki", {"width": camera.width, "height": camera.height})
             hit = self._read("raycast", origin=origin, direction=camera.ray(pixel[0] + 0.5, pixel[1] + 0.5))
             if not hit.get("hit"):
                 raise ZbError("no_surface", "pod tym pikselem nie ma powierzchni świata (niebo albo poza siatką)", {"pixel": pixel})
             return [round(float(v), 2) for v in hit["point"]]
-        distance = float(at["camera_distance"])
-        if not 1.0 <= distance <= 100000.0:
+        distance = at["camera_distance"]
+        if not (number(distance) and 1.0 <= distance <= 100000.0):
             raise ZbError("invalid_params", "camera_distance: 1..100000")
         ray = camera.ray(camera.width / 2, camera.height / 2)
         return [round(origin[i] + ray[i] * distance, 2) for i in range(3)]

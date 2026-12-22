@@ -852,7 +852,7 @@ std::vector<CommandSpec> build_commands() {
 			    return api.session(p).find_overlaps(p.opt_str("type"), static_cast<float>(p.has("margin") ? p.number("margin") : 0.0), limit, area_min, area_max);
 	    });
 
-	add("placement_check", "Czy w prostopadłościanie jest miejsce: podłoże, kolidujące VOby i wielokąty.",
+	add("placement_check", "Czy w prostopadłościanie jest miejsce: podłoże, kolidujące VOby i wielokąty. free: brak wielokątów i VObów z włączoną kolizją (obiekt poziomu, dźwięki, światła i strefy nie blokują).",
 	    {req("session", S, "Identyfikator sesji"), req("center", V, "Środek"), req("half_extents", V, "Połowy rozmiarów")},
 	    false, false, [](CommandApi& api, const Params& p) {
 		    return api.session(p).placement_check(p.vec3("center", {}), p.vec3("half_extents", {}));
@@ -1026,7 +1026,7 @@ std::vector<CommandSpec> build_commands() {
 	     req("count", I, "Liczba obiektów (1..20000)"), req("area", O, "{center:[x,z], radius} albo {min:[x,z], max:[x,z]}"),
 	     opt("seed", I, "Ziarno losowania (domyślnie 1)"), opt("min_spacing", N, "Minimalny odstęp w XZ"),
 	     opt("max_slope_deg", N, "Maksymalne nachylenie terenu w stopniach (domyślnie 35)"), opt("offset_y", N, "Wysokość nad powierzchnią"),
-	     opt("half_extents", V, "Połowy bboxa kandydata do testu kolizji z VObami (domyślnie bez testu)"),
+	     opt("half_extents", V, "Połowy bboxa kandydata do testu kolizji z VObami z włączoną kolizją i z przedmiotami (domyślnie bez testu)"),
 	     opt("align_to_normal", B, "Oś góry = normalna powierzchni (domyślnie false)"), opt("random_yaw", B, "Losowy obrót wokół osi góry (domyślnie true)"),
 	     opt("visual", S, "Wizualizacja"), opt("parent_id", S, "Rodzic"), opt("properties", O, "Właściwości klasy"), opt("dry_run", B, "Tylko plan, bez zmian")},
 	    true, false, [](CommandApi& api, const Params& p) {

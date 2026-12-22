@@ -713,6 +713,61 @@ class Preview(CoreTestCase):
     def test_move_camera_needs_a_preview(self):
         self.assertCode("no_preview", self.core.move_camera, forward=1)
 
+    # ---- add_object(at): miejsce wskazane w widoku. Kamera (0, 100, 0) patrzy 45 stopni w dół, wzdłuż +Z; podłoga y=0.
+    def view_over_floor(self):
+        self.core.refresh_preview()
+        self.core.set_camera([0, 100, 0], [0, 0, 100])
+        original = self.offline.call
+
+        def call(command, **p):
+            if command != "raycast":
+                return original(command, **p)
+            origin, direction = p["origin"], p["direction"]
+            if direction[1] >= 0:
+                return {"hit": False}
+            t = -origin[1] / direction[1]
+            return {"hit": True, "point": [o + t * d for o, d in zip(origin, direction)]}
+        self.offline.call = call
+
+    def test_add_object_at_pixel_lands_under_that_pixel(self):
+        self.view_over_floor()
+        placed = self.core.add_object("zCVob", at={"pixel": [100, 200]})["object"]["position"]
+        # rachunek niezależny od spatial: pole widzenia 90 x 60 stopni, klatka 400 x 300, środek piksela
+        x, y = (100.5 - 200) / 200, -(200.5 - 150) / 150 * math.tan(math.radians(30))
+        down, ahead = (-1 + y) / math.sqrt(2), (1 + y) / math.sqrt(2)
+        t = -100 / down
+        for got, want in zip(placed, [x * t, 0.0, ahead * t]):
+            self.assertAlmostEqual(got, want, delta=0.02)
+        self.assertLess(placed[0], 0)  # piksel z lewej strony kadru
+
+    def test_add_object_at_camera_distance_is_in_the_middle_of_the_view(self):
+        self.view_over_floor()
+        placed = self.core.add_object("zCVob", at={"camera_distance": 50})["object"]["position"]
+        side = 50 / math.sqrt(2)
+        for got, want in zip(placed, [0.0, 100 - side, side]):
+            self.assertAlmostEqual(got, want, delta=0.02)
+
+    def test_add_object_at_refuses_bad_input_and_adds_nothing(self):
+        self.view_over_floor()
+        before = len(self.offline.doc["objects"])
+        for at in ({}, {"pixel": [1, 2], "camera_distance": 5}, {"inne": 1}, {"pixel": [400, 10]}, {"pixel": [10, -1]}, {"pixel": [1]}, {"pixel": ["a", "b"]},
+                   {"camera_distance": 0}, {"camera_distance": 1e9}, {"camera_distance": "x"}, {"camera_distance": None}, {"camera_distance": float("nan")}):
+            self.assertCode("invalid_params", self.core.add_object, "zCVob", at=at)
+        self.assertCode("invalid_params", self.core.add_object, "zCVob", position=[0, 0, 0], at={"camera_distance": 50})
+        self.core.set_camera([0, 100, 0], [0, 200, 100])  # patrzy w niebo
+        self.assertCode("no_surface", self.core.add_object, "zCVob", at={"pixel": [200, 100]})
+        self.assertEqual(len(self.offline.doc["objects"]), before)
+
+    def test_add_object_at_needs_a_preview(self):
+        self.assertCode("no_preview", self.core.add_object, "zCVob", at={"camera_distance": 50})
+
+    def test_focus_object_azimuth_and_elevation(self):
+        self.core.refresh_preview()
+        self.core.focus_object("vob:1", distance=500, azimuth=90, elevation=30)
+        position = self.engine.last_camera[0]
+        for got, want in zip(position, [10 + 500 * math.cos(math.radians(30)), 250.0, 10.0]):
+            self.assertAlmostEqual(got, want, delta=0.01)
+
     def test_focus_object_points_the_camera_at_it(self):
         self.core.refresh_preview()
         self.core.focus_object("vob:1", distance=500)

@@ -6,6 +6,8 @@
 2. place_on_ground(align_to_normal): oś góry obiektu odczytana z silnika równa normalnej podłoża z raycast na pochyłym terenie.
 3. camera_presets_export: wyeksportowany plik (jedna kamera zmieniona) trafia do kopii gry, gra jest uruchamiana od nowa, a lista kamer
    dialogowych silnika (engine_dialog_cameras) pokazuje zmianę i tylko ją względem listy z oryginalnego pliku.
+4. add_object(at): obiekt wskazany pikselem ląduje tam, gdzie promień silnika (pick) trafia w teren; camera_distance: w środku kadru.
+   Do tego parametry time/index klatki, azimuth/elevation, max_objects i snap_to_ground, mierzone kamerą i bryłami z silnika.
 
   python scripts/app/scenario_cameras.py
 """
@@ -62,6 +64,60 @@ def main():
         zb.call("camera_frame_from_view", id=camera, target=True)
         stored = zb.call("get_object", id=camera)["properties"]
         run.check("one_position_and_one_target_frame", len(stored["position_frames"]) == 1 and len(stored["target_frames"]) == 1)
+
+        # przed uruchomieniem kamery fabularnej: grająca kamera przejmuje widok
+        run.step("obiekt wskazany w widoku")
+        site.look(zb)
+        lens = zb.call("project_points", points=[site.target])["camera"]
+        eye, hits = lens["position"], []
+        run.check("view_is_where_it_was_set", math.dist(eye, site.eye) < 1.0, f"{eye} vs {site.eye}")
+        for fx in (0.2, 0.35, 0.5, 0.65, 0.8):
+            for fy in (0.55, 0.7, 0.85):
+                x, y = int(lens["width"] * fx), int(lens["height"] * fy)
+                seen = zb.call("pick", x=x, y=y)
+                if seen["kind"] == "world":
+                    hits.append((x, y, seen["point"]))
+        errors, rows = [], run.measurements.setdefault("at_pixel", [])
+        for x, y, point in hits:
+            made = zb.call("add_object", type="zCVob", name="ZB_AT", at={"pixel": [x, y]})
+            errors.append(math.dist(made["object"]["position"], point))
+            back = zb.call("project_points", points=[made["object"]["position"]])["points"][0]["pixel"]
+            rows.append({"pixel": [x, y], "engine": point, "placed": made["object"]["position"], "back": back})
+            errors[-1] = max(errors[-1], math.dist(back, [x + 0.5, y + 0.5]))
+            zb.call("undo")
+        run.check("object_at_pixel_is_where_the_engine_ray_hits", len(hits) >= 3 and max(errors) < 2.0, f"{len(hits)} pikseli, maks. różnica {max(errors or [0]):.3f}")
+        ahead = zb.call("add_object", type="zCVob", name="ZB_AHEAD", at={"camera_distance": 250})["object"]["position"]
+        centre = zb.call("project_points", points=[ahead])["points"][0]["pixel"]
+        run.check("object_at_camera_distance_is_in_the_centre", abs(math.dist(ahead, eye) - 250.0) < 0.1 and math.dist(centre, [lens["width"] / 2, lens["height"] / 2]) < 1.0, f"{math.dist(ahead, eye):.2f} {centre}")
+        zb.call("undo")
+
+        run.step("parametry time/index, azimuth/elevation, max_objects, snap_to_ground")
+        first = zb.call("camera_frame_from_view", id=camera, time=0.25, index=0)
+        keys = zb.call("get_object", id=camera)["properties"]["position_frames"]
+        run.check("frame_time_and_index_respected", len(keys) == 2 and keys[0]["time"] == 0.25 and math.dist(keys[0]["position"], eye) < 1.0 and math.dist(keys[1]["position"], a) < 1.0 and first["frame"]["time"] == 0.25,
+                  json.dumps([[k["time"], k["position"]] for k in keys]))
+        zb.call("undo")
+        crate = zb.call("add_object", type="zCVob", name="ZB_FOCUS", position=[site.x, site.ground + 60.0, site.z], visual=sa.BARREL)["id"]
+        zb.call("refresh_preview")
+        box = zb.call("get_object", id=crate)["bbox"]
+        # bez zamontowanych zasobów obiekt nie ma bryły w pliku i focus_object celuje w jego pozycję
+        middle = [(p + q) / 2 for p, q in zip(box["min"], box["max"])] if math.dist(box["min"], box["max"]) > 1.0 else [site.x, site.ground + 60.0, site.z]
+        angles = []
+        for azimuth, elevation in ((90.0, 30.0), (200.0, 60.0)):
+            zb.call("focus_object", id=crate, distance=400.0, azimuth=azimuth, elevation=elevation)
+            time.sleep(1)
+            view = zb.call("project_points", points=[middle])["camera"]["position"]
+            d = [p - q for p, q in zip(view, middle)]
+            angles.append(max(abs(math.degrees(math.atan2(d[0], d[2])) % 360 - azimuth), abs(math.degrees(math.asin(d[1] / math.hypot(*d))) - elevation), abs(math.hypot(*d) - 400.0)))
+        run.check("focus_azimuth_and_elevation_match_engine_camera", max(angles) < 0.5, str(angles))
+        site.look(zb)
+        many, one = zb.call("observe", name="many"), zb.call("observe", name="one", max_objects=1)
+        run.check("observe_max_objects_cuts_list_not_count", many["objects_total"] > 1 and len(many["objects"]) > 1 and len(one["objects"]) == 1 and one["objects_total"] == many["objects_total"], f"{many['objects_total']}")
+        high = [site.x, site.ground + 500.0, site.z]
+        loose, snapped = (zb.call("evaluate_placement", visual=sa.BARREL, position=high, snap_to_ground=flag, ignore_ids=[crate]) for flag in (False, True))
+        run.check("snap_to_ground_false_keeps_height", math.dist(loose["position"], high) < 0.02 and abs(snapped["world_bounds"]["min"][1] - site.ground) < 1.0, f"{loose['position']} {snapped['world_bounds']['min']} podłoże {site.ground:.2f}")
+
+        run.step("uruchomienie kamery fabularnej")
         b = [a[0] - 3000.0, a[1] + 800.0, a[2] - 3000.0]
         zb.call("refresh_preview", full=True)
         zb.call("set_camera", position=b, target=a)

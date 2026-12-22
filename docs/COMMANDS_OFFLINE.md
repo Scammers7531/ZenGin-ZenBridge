@@ -574,7 +574,7 @@ Pary VObów o nakładających się bboxach (bez par przodek-potomek).
 
 ## `placement_check`
 
-Czy w prostopadłościanie jest miejsce: podłoże, kolidujące VOby i wielokąty.
+Czy w prostopadłościanie jest miejsce: podłoże, kolidujące VOby i wielokąty. free: brak wielokątów i VObów z włączoną kolizją (obiekt poziomu, dźwięki, światła i strefy nie blokują).
 
 - `session`* (string): Identyfikator sesji
 - `center`* (vec3 [x,y,z]): Środek
@@ -696,7 +696,7 @@ Rozmieszcza obiekty na powierzchni siatki w obszarze: nachylenie, odstęp, koliz
 - `min_spacing` (number): Minimalny odstęp w XZ
 - `max_slope_deg` (number): Maksymalne nachylenie terenu w stopniach (domyślnie 35)
 - `offset_y` (number): Wysokość nad powierzchnią
-- `half_extents` (vec3 [x,y,z]): Połowy bboxa kandydata do testu kolizji z VObami (domyślnie bez testu)
+- `half_extents` (vec3 [x,y,z]): Połowy bboxa kandydata do testu kolizji z VObami z włączoną kolizją i z przedmiotami (domyślnie bez testu)
 - `align_to_normal` (boolean): Oś góry = normalna powierzchni (domyślnie false)
 - `random_yaw` (boolean): Losowy obrót wokół osi góry (domyślnie true)
 - `visual` (string): Wizualizacja

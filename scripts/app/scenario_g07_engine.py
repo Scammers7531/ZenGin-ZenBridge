@@ -32,6 +32,21 @@ STRUCTURAL = "--structure" in sys.argv  # zmiana struktury znanych VOb-ów przed
 # Klasyczny NEWWORLD (nie Addon): z niego powstała kopia testowa, więc nazwy i punkt odniesienia muszą być stąd.
 CLASSIC_WORLD = ROOT / "sandbox/worlds/extracted-gothicvdfs/Worlds/_WORK/DATA/WORLDS/NEWWORLD/NEWWORLD.ZEN"
 CLASS_NAME = "zCTouchAnimate"
+ORIGINAL_CLASS = "zCPFXControler"  # pisownia z pliku; ta sama długość co CLASS_NAME, więc układ pliku się nie zmienia
+
+
+def ensure_engine_source():
+    """Odtwarza kopię wejściową z klasycznego NEWWORLD, gdy jej nie ma. Oryginalny świat jest tylko czytany."""
+    if ENGINE_SRC.exists():
+        return "istniała"
+    old, new = ORIGINAL_CLASS.encode("ascii"), CLASS_NAME.encode("ascii")
+    data = CLASSIC_WORLD.read_bytes()
+    hits = data.count(old)
+    if len(old) != len(new) or hits != 8 or new in data:
+        raise RuntimeError(f"nieoczekiwany świat źródłowy: {hits} wystąpień {ORIGINAL_CLASS}")
+    ENGINE_SRC.parent.mkdir(parents=True, exist_ok=True)
+    ENGINE_SRC.write_bytes(data.replace(old, new))
+    return f"utworzona, {hits} zamian"
 
 
 class Offline:
@@ -191,6 +206,7 @@ def main():
     world_hash = sa.sha256(CLASSIC_WORLD)
     ini_hash = sa.ini_baseline()
     try:
+        run.measurements["engine_source"] = ensure_engine_source()
         names, out_path, removed_name = offline_part(run, out_dir)
         engine_part(run, names, out_path, removed_name)
     except Exception as e:

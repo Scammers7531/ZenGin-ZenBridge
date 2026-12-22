@@ -288,10 +288,15 @@ json WorldSession::suggest_waypoints(const std::array<float, 2>& amin, const std
 	// Rozmiary składowych: pomijamy zbyt małe wysepki.
 	std::map<int, size_t> sizes;
 	for (auto const& c : g.cells) if (c.walkable && !c.blocked && c.comp >= 0) ++sizes[c.comp];
-	auto near_any = [&](float x, float z) {
+	// Punkt na innym piętrze nie zajmuje miejsca: przy levels > 1 pomijamy węzły, których różnica wysokości nie może być pochyłością
+	// (większa niż wolna wysokość i niż wzniesienie dopuszczalnego stoku na tym odcinku).
+	const float slope_rise = std::tan(max_slope_deg * 3.14159265f / 180.0f);
+	auto near_any = [&](float x, float y, float z) {
 		for (auto const& n : nodes) {
 			float dx = n.pos[0] - x, dz = n.pos[2] - z;
-			if (dx * dx + dz * dz < spacing * spacing) return true;
+			if (dx * dx + dz * dz >= spacing * spacing) continue;
+			if (levels > 1 && std::fabs(n.pos[1] - y) > std::max({clearance, max_step, std::hypot(dx, dz) * slope_rise})) continue;
+			return true;
 		}
 		return false;
 	};
@@ -319,7 +324,7 @@ json WorldSession::suggest_waypoints(const std::array<float, 2>& amin, const std
 					auto const& c = g.at(ix, iz, l);
 					if (sizes[c.comp] < min_component_cells) { if (pass == 0) ++skipped_small; continue; }
 					if (pass == 0 && !interior(ix, iz, l)) continue;
-					if (near_any(c.x, c.z)) continue;
+					if (near_any(c.x, c.y, c.z)) continue;
 					if (nodes.size() - existing >= max_points) { capped = true; break; }
 					char buf[32];
 					size_t idx = nodes.size() - existing + 1;

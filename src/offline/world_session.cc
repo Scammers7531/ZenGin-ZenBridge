@@ -4679,6 +4679,12 @@ bool tri_box_overlap(const zenkit::Vec3& A, const zenkit::Vec3& B, const zenkit:
 	return !separated(n);
 }
 
+// Czy VOb fizycznie zajmuje miejsce. Obiekt poziomu (zCVobLevelCompo) ma bbox całej mapy i bywa zapisany z cd_static (OLDWORLD),
+// a jego geometrią jest siatka świata sprawdzana osobno; dźwięki, światła i strefy mają bbox zasięgu, bez kolizji.
+static bool vob_takes_space(const VirtualObject& o) {
+	return vob_type_of(o) != zenkit::VirtualObjectType::zCVobLevelCompo && (o.cd_static || o.cd_dynamic);
+}
+
 json WorldSession::placement_check(const std::array<float, 3>& c, const std::array<float, 3>& h) const {
 	zenkit::Vec3 cv = to_vec3(c);
 	require_finite(cv, "center");
@@ -4694,7 +4700,7 @@ json WorldSession::placement_check(const std::array<float, 3>& c, const std::arr
 	visit([&](const VirtualObject& o, const VirtualObject*, int) {
 		if (!bbox_valid(o.bbox) || !aabb_overlap(o.bbox, box, 0)) return;
 		++vob_hits;
-		bool collides = o.cd_static || o.cd_dynamic;
+		bool collides = vob_takes_space(o);
 		if (collides) ++colliding_hits;
 		if (vobs.size() < 50) vobs.push_back(json {{"id", id_of(&o)}, {"name", o.vob_name}, {"collides", collides}});
 	});
@@ -4708,7 +4714,7 @@ json WorldSession::placement_check(const std::array<float, 3>& c, const std::arr
 	auto ground = raycast({c[0], c[1], c[2]}, {0, -1, 0}, 1.0e6f);
 	json out {{"overlapping_vobs", vob_hits}, {"colliding_vobs", colliding_hits}, {"vobs", vobs}, {"overlapping_polygons", polys.size()}, {"ground", ground},
 	          {"note", "wielokąty: dokładny test trójkąt-prostopadłościan (osie rozdzielające)"}};
-	out["free"] = vob_hits == 0 && polys.empty();
+	out["free"] = colliding_hits == 0 && polys.empty();
 	return out;
 }
 
@@ -4741,8 +4747,12 @@ json WorldSession::scatter_objects(const ScatterParams& sp) {
 	struct Placed { std::array<float, 3> pos; std::array<float, 9> rot; float slope; };
 	std::vector<Placed> plan;
 	std::vector<zenkit::AxisAlignedBoundingBox> boxes; // istniejące oraz planowane (kolizje)
-	if (sp.half_extents[0] > 0 || sp.half_extents[1] > 0 || sp.half_extents[2] > 0) {
-		visit([&](const VirtualObject& o, const VirtualObject*, int) { if (bbox_valid(o.bbox)) boxes.push_back(o.bbox); });
+	const bool test_boxes = sp.half_extents[0] > 0 || sp.half_extents[1] > 0 || sp.half_extents[2] > 0;
+	if (test_boxes) {
+		// Przedmioty (oCItem) nie kolidują fizycznie, ale nie wolno ich przykryć.
+		visit([&](const VirtualObject& o, const VirtualObject*, int) {
+			if (bbox_valid(o.bbox) && (vob_takes_space(o) || vob_type_of(o) == zenkit::VirtualObjectType::oCItem)) boxes.push_back(o.bbox);
+		});
 	}
 	const float max_slope_cos = std::cos(sp.max_slope_deg * 3.14159265f / 180.0f);
 	size_t attempts = 0, rejected_slope = 0, rejected_spacing = 0, rejected_collision = 0, no_ground = 0;
@@ -4778,7 +4788,7 @@ json WorldSession::scatter_objects(const ScatterParams& sp) {
 			if (dx * dx + dz * dz < d[2] * d[2]) { spaced = false; break; }
 		}
 		if (!spaced) { ++rejected_spacing; continue; }
-		if (!boxes.empty()) {
+		if (test_boxes) {
 			zenkit::AxisAlignedBoundingBox cand;
 			cand.min = zenkit::Vec3(x - sp.half_extents[0], y - sp.half_extents[1], z - sp.half_extents[2]);
 			cand.max = zenkit::Vec3(x + sp.half_extents[0], y + sp.half_extents[1], z + sp.half_extents[2]);
@@ -4800,7 +4810,6 @@ json WorldSession::scatter_objects(const ScatterParams& sp) {
 		// Macierz wierszami: kolumny to osie (right, up, at) — konwencja ZenGin (hipoteza, zgodna z odczytem rotation w ZenKit).
 		std::array<float, 9> rot {right[0], up[0], at[0], right[1], up[1], at[1], right[2], up[2], at[2]};
 		plan.push_back({{x, y, z}, rot, static_cast<float>(std::acos(std::min(1.0f, n[1])) * 180.0f / 3.14159265f)});
-		if (boxes.empty() && false) break;
 	}
 	json items = json::array();
 	for (auto const& p : plan) items.push_back({{"position", p.pos}, {"rotation", p.rot}, {"slope_deg", p.slope}});
