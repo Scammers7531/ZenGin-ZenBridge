@@ -32,7 +32,7 @@ Stan: 2026-12-16, gałąź robocza po etapie geometrii i kompilacji (Public Beta
 
 ## Podgląd 3D i percepcja
 
-- Wymaga Windows, osobnej kopii Gothic II Noc Kruka z Union i samodzielnie zbudowanej wtyczki. Nie ma instalatora.
+- Wymaga Windows, osobnej kopii Gothic II Noc Kruka z Union i samodzielnie zbudowanej wtyczki. Instalator pakietu (`Install-ZenBridge.ps1`) tworzy kopię gry do podglądu i konfigurację; nie dołącza gry ani Union.
 - Silnik musi mieć zwykłe, niezminimalizowane okno; program uruchamia go z `-zwindow`.
 - Bez przeładowania świata synchronizują się tylko przesunięcia, obroty, usunięcia i dodanie prostego `zCVob` (poleceniami z grupy `objects`). WayNet, właściwości, operacje złożone i symulacja wymagają pełnego wczytania (Khorinis: ok. 22 s).
 - Identyfikatory wiążą się z obiektami w silniku przez dopasowanie klasy, nazwy i pozycji. Na Khorinis 59 z 23 288 obiektów nie ma jednoznacznego odpowiednika (3 niejednoznaczne, 56 bez dopasowania); `pick` nie zwraca dla nich identyfikatora.

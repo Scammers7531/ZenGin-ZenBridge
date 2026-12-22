@@ -22,7 +22,7 @@ Uruchomienie z korzenia repozytorium (`build\tools-python\python.exe -I scripts\
 | `suite_editing.py` | dodawanie, zmiana, przesuwanie, usuwanie, konwersja klas, kontenery, klucze moverów, edycja WayNetu, operacje masowe, grupy, zaznaczenia, zestawy zmian | 243 |
 | `suite_assets.py` | montowanie archiwów, listy, metadane, duplikaty, zależności, rozwiązywanie nazw, miniatury, tworzenie archiwów | 84 |
 | `suite_world.py` | materiały, UV wielokątów, rozsypywanie, tablice, populacja, naprawa świata, klatki kamery, presety świateł, kopiowanie ze świata | 94 |
-| `suite_scripts.py` | wczytywanie `.DAT`, wyszukiwanie symboli, instancje, generator Daedalus, `check_world_scripts`, reguły Spacera, zakładka Spawn, `script_patch_dat` | 76 |
+| `suite_scripts.py` | wczytywanie `.DAT`, wyszukiwanie symboli, instancje, generator Daedalus, `check_world_scripts`, reguły Spacera, zakładka Spawn, `script_patch_dat` | 78 |
 | `suite_geometry.py` | warsztat geometrii offline: import 3DS i OBJ, eksport, portale, walidacja, odrzucanie | 100 |
 
 Wynik ostatniego przebiegu (2026-12-21, kod z commita po d0e4481): wszystkie pakiety zielone **[pakiet]**. Pokrycie poleceń: `scripts/app/command_coverage.py` (tabela grup; pokazuje, które polecenia mają dowód w grze, które w pakiecie, które tylko w testach statycznych).

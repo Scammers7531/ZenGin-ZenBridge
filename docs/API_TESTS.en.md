@@ -22,7 +22,7 @@ Run from the repository root (`build\tools-python\python.exe -I scripts\app\suit
 | `suite_editing.py` | add, change, move, delete, class conversion, containers, mover keys, WayNet editing, bulk operations, groups, selections, changesets | 243 |
 | `suite_assets.py` | archive mounting, lists, metadata, duplicates, dependencies, name resolution, thumbnails, archive creation | 84 |
 | `suite_world.py` | materials, polygon UV, scatter, arrays, populate, world repair, camera frames, light presets, copy from world | 94 |
-| `suite_scripts.py` | `.DAT` loading, symbol search, instances, Daedalus generator, `check_world_scripts`, Spacer rules, Spawn tab, `script_patch_dat` | 76 |
+| `suite_scripts.py` | `.DAT` loading, symbol search, instances, Daedalus generator, `check_world_scripts`, Spacer rules, Spawn tab, `script_patch_dat` | 78 |
 | `suite_geometry.py` | offline geometry workshop: 3DS and OBJ import, export, portals, validation, refusals | 100 |
 
 Result of the last run (2026-12-21, code of the commit after d0e4481): all suites green **[suite]**. Command coverage: `scripts/app/command_coverage.py` (a table per group; shows which commands have proof in the game, which in a suite, which only in static tests).

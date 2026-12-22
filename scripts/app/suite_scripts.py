@@ -153,6 +153,9 @@ def run():
         inst = {i["name"] for i in s.call("script_find", class_name="C_NPC", limit=100000)["items"]}
         s.check("spawn_collect_npc_names_are_script_instances", names and all(n.upper() in inst or n.upper() in {x.upper() for x in inst} for n in names), jshort(sorted(names)[:3]))
         again = s.call("spawn_collect", functions=[func])
+        raw = s.call("script_collect_spawns", functions=[func])
+        s.check("script_collect_spawns_equals_spawn_collect", len(raw["points"]) > 0 and raw["points"] == one["points"] and raw["total_npcs"] == one["total_npcs"] and raw["total_items"] == one["total_items"])
+        s.check("script_collect_spawns_refuses_bad_functions", s.fails("script_collect_spawns", functions=[]) is not None and s.fails("script_collect_spawns", functions=[1]) == "invalid_params")
         s.check("spawn_collect_deterministic", again["points"] == one["points"] and again["total_npcs"] == one["total_npcs"])
         s.call("spawn_group_set", group="WYSPA", functions=[func])
         grouped = s.call("spawn_collect", group="WYSPA")
