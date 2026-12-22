@@ -50,7 +50,7 @@ Scenarios in `scripts/app/scenario_*.py` and `diag_*.py` run the real Gothic II 
 | `scenario_pfx_dat.py` | `script_patch_dat`: the engine reads the new FIRE fields from the replaced `PARTICLEFX.DAT`, and the other FIRE and SNOW fields equal the original | 12/12 **[game]** |
 | `scenario_uncompiled_indoor.py` | A05 (`save_world uncompiled`), A13 (`mode=indoor`: opens in the game, save, reopen, VObs and WayNet equal to the compiled world), F05 on the outdoor house | 25/25 **[game]** |
 | `diag_light_sectors.py` | F05: the `STATIC_LIGHT_NO_PORTAL` rule against `zCVob::GetSectorNameVobIsIn` for every static light of the outdoor house, the indoor house and NEWWORLD | 19/19 **[game]** |
-| `diag_region_polygons.py` | G-10 and P2 (persistence of the regional compile after save and reopen) | 216/216 (house), 291/291 (tile grid) **[game]** |
+| `diag_region_polygons.py` | G-10 and P2 (persistence of the regional compile after save and reopen) | 220/220 (house), 291/291 (tile grid) **[game]** |
 | `scenario_time_rain.py`, `scenario_rain_hold.py`, `scenario_render_view.py`, `scenario_view_range.py`, `scenario_pfx_preview.py` | G-14 (time, rain, render mode, class visibility, view range) and G-18 (PFX preview) | see the "G-14 and G-18" section below **[game]** |
 
 Test bugs found in the first `scenario_api_engine.py` run (not product bugs): the object class is in `engine.class` of the `engine_object` reply; a loop undoing "everything" erased objects needed by the save part; a trigger with unlimited activations changes no field when fired, so the test picks a trigger whose state the firing changes (otherwise there would be no proof).

@@ -52,7 +52,7 @@ Scenariusze w `scripts/app/scenario_*.py` i `diag_*.py` uruchamiają prawdziwy G
 | `scenario_pfx_dat.py` | `script_patch_dat`: silnik czyta nowe pola efektu FIRE z podmienionego `PARTICLEFX.DAT`, a pozostałe pola FIRE i SNOW są równe oryginałowi | 12/12 **[gra]** |
 | `scenario_uncompiled_indoor.py` | A05 (`save_world uncompiled`), A13 (`mode=indoor`: otwarcie w grze, zapis, ponowne otwarcie, równość VObów i WayNetu ze światem skompilowanym), F05 na domu outdoor | 25/25 **[gra]** |
 | `diag_light_sectors.py` | F05: reguła `STATIC_LIGHT_NO_PORTAL` kontra `zCVob::GetSectorNameVobIsIn` dla każdego światła statycznego domu outdoor, domu indoor i NEWWORLD | 19/19 **[gra]** |
-| `diag_region_polygons.py` | G-10 i P2 (trwałość kompilacji regionalnej po zapisie i otwarciu) | 216/216 (dom), 291/291 (siatka płytek) **[gra]** |
+| `diag_region_polygons.py` | G-10 i P2 (trwałość kompilacji regionalnej po zapisie i otwarciu) | 220/220 (dom), 291/291 (siatka płytek) **[gra]** |
 | `scenario_time_rain.py`, `scenario_rain_hold.py`, `scenario_render_view.py`, `scenario_view_range.py`, `scenario_pfx_preview.py` | G-14 (czas, deszcz, tryb renderowania, widoczność klas, zasięg widoku) i G-18 (podgląd PFX) | zob. sekcja „G-14 i G-18” poniżej **[gra]** |
 
 Błędy testów znalezione przy pierwszym przebiegu `scenario_api_engine.py` (to nie były błędy produktu): klasa obiektu leży w `engine.class` odpowiedzi `engine_object`; pętla cofająca „wszystko” kasowała obiekty potrzebne do części zapisu; wyzwalacz o nieskończonej liczbie aktywacji nie zmienia żadnego pola przy wyzwoleniu, więc test wybiera wyzwalacz o stanie, który wyzwolenie zmienia (inaczej brak dowodu).

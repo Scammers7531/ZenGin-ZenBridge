@@ -3,6 +3,7 @@
 Uzycie: build\\tools-python\\python.exe -I scripts\\check-portable-install.py <zenbridge-portable.zip> --game <katalog Gothic II> --union <katalog z plikami Union> [--keep]
 
 Rozpakowuje pakiet do "...\\zb inst ąę <czas>", uruchamia Install-ZenBridge.ps1 (gra jest tylko czytana), potem z zainstalowanego pakietu:
+-Recreate na kopii utworzonej przez ten test (nietknieta: odtworzona, w PowerShell 7, jesli jest; po uzyciu podgladu: odmowa bez zmian),
 otwarcie wypakowanego OLDWORLD, podglad w prawdziwym Gothic II z kopii instalatora, dodanie obiektu i odczyt z silnika, zapis, ponowne otwarcie.
 Sprawdza tez, ze oryginalna gra sie nie zmienila (sciezki, rozmiary, czasy modyfikacji wszystkich plikow i SHA-256 plikow System)."""
 import argparse, hashlib, json, os, shutil, subprocess, sys, time, urllib.error, urllib.request, zipfile
@@ -26,13 +27,13 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name, str(detail)[:300], flush=True)
 
 
-def snapshot(folder):
+def snapshot(folder, everything=False):
     out = {}
     for p in sorted(folder.rglob("*")):
         if p.is_file():
             st = p.stat()
             rel = p.relative_to(folder).as_posix()
-            digest = hashlib.sha256(p.read_bytes()).hexdigest() if rel.lower().startswith("system/") else ""
+            digest = hashlib.sha256(p.read_bytes()).hexdigest() if everything or rel.lower().startswith("system/") else ""
             out[rel] = (st.st_size, st.st_mtime_ns, digest)
     return out
 
@@ -43,8 +44,9 @@ try:
     with zipfile.ZipFile(args.zip) as z:
         z.extractall(base)
     root = next(p for p in base.iterdir() if (p / "zenbridge.cmd").exists())
-    def run_installer(*extra):
-        return subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(root / "Install-ZenBridge.ps1"), "-GamePath", str(game), "-UnionFrom", str(Path(args.union).resolve()), *extra],
+    pwsh = shutil.which("pwsh.exe") or next((str(p) for p in [Path(os.environ["ProgramFiles"]) / "PowerShell/7/pwsh.exe"] if p.is_file()), None)
+    def run_installer(*extra, shell="powershell.exe"):
+        return subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(root / "Install-ZenBridge.ps1"), "-GamePath", str(game), "-UnionFrom", str(Path(args.union).resolve()), *extra],
                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1500)
 
     # Union nie startuje z takiej sciezki: domyslna lokalizacja musi zostac odrzucona przed kopiowaniem, a -Target w ASCII przyjety.
@@ -56,6 +58,12 @@ try:
         check("game_copy_" + rel, (target / rel).is_file())
     for rel in ("worlds/OLDWORLD.ZEN", "worlds/NEWWORLD.ZEN", "config/local.zenbridge.json"):
         check("installed_" + rel, (root / rel).is_file())
+    MANIFEST = "ZENBRIDGE_GAME_COPY.txt"
+    content = lambda files: {k: (v[0], v[2]) for k, v in files.items() if k != MANIFEST}
+    first = snapshot(target, everything=True)
+    check("manifest_written", MANIFEST in first and (root / "config/local.game-copies.json").is_file())
+    again = run_installer("-Target", str(target), "-Recreate", shell=pwsh or "powershell.exe")
+    check("recreate_untouched_copy" + ("_powershell7" if pwsh else ""), again.returncode == 0 and content(snapshot(target, everything=True)) == content(first), (again.stderr or again.stdout)[-300:])
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")}
     server = subprocess.Popen(["cmd.exe", "/c", str(root / "zenbridge.cmd"), "serve"], cwd=base, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
     hello = json.loads(server.stdout.readline())
@@ -91,6 +99,11 @@ try:
     call("shutdown")
     server.wait(timeout=120)
     check("server_exits", server.returncode == 0, server.returncode)
+    used = snapshot(target, everything=True)
+    for shell in filter(None, ("powershell.exe", pwsh)):
+        refused = run_installer("-Target", str(target), "-Recreate", shell=shell)
+        text = "".join((refused.stderr + refused.stdout).split())
+        check("recreate_after_preview_refused_nothing_changed_" + Path(shell).stem, refused.returncode != 0 and "[ZB-SAFE:" in text and snapshot(target, everything=True) == used, text[text.find("[ZB-SAFE:"):][:120])
 except Exception as e:  # noqa: BLE001
     check("completed", False, f"{type(e).__name__}: {e}")
 finally:
