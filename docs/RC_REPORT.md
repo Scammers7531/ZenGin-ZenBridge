@@ -79,7 +79,7 @@ Diagnostyka „dom” za pierwszym razem dała 218/219. Kontrola negatywna wybie
 
 ## 5. Pakiet
 
-`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (12 791 649 B, 115 plików, `SHA256SUMS.txt` w środku). Pakiet jest tylko lokalny, nieopublikowany. Zbudowany z commita `d6d87a5` po zielonym CI. SHA-256 (także w `zenbridge-portable.zip.sha256`):
+`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (12 791 649 B, 116 plików razem z `SHA256SUMS.txt`). Pakiet jest tylko lokalny, nieopublikowany. Zbudowany z commita `d6d87a5` po zielonym CI. SHA-256 (także w `zenbridge-portable.zip.sha256`):
 
 `cf544fc800f562d1022ce92b0266aee8a1f1989faef415829590c8c4bb6b4c39`
 

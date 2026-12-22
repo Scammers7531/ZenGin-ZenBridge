@@ -79,7 +79,7 @@ The "house" diagnostic first gave 218/219. The negative control picked a region 
 
 ## 5. Package
 
-`python scripts/package-portable-app.py --out build/dist-rc --zip` builds `zenbridge-portable.zip` (12,791,649 B, 115 files, `SHA256SUMS.txt` inside). The package is local only and not published. Built from commit `d6d87a5` after a green CI. SHA-256 (also in `zenbridge-portable.zip.sha256`):
+`python scripts/package-portable-app.py --out build/dist-rc --zip` builds `zenbridge-portable.zip` (12,791,649 B, 116 files including `SHA256SUMS.txt`). The package is local only and not published. Built from commit `d6d87a5` after a green CI. SHA-256 (also in `zenbridge-portable.zip.sha256`):
 
 `cf544fc800f562d1022ce92b0266aee8a1f1989faef415829590c8c4bb6b4c39`
 
