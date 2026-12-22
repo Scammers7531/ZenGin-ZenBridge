@@ -525,5 +525,27 @@ class OtherScripts(Base):
         self.assertEqual(len(list(target.parent.iterdir())), 2)
 
 
+class Result(unittest.TextTestResult):
+    """W GitHub Actions kazda porazka jest tez adnotacja przebiegu (widoczna bez logowania)."""
+
+    def _annotate(self, test, err):
+        if os.environ.get("GITHUB_ACTIONS"):
+            text = re.sub(r"\x1b\[[0-9;]*m|\s+", " ", str(err[1]))
+            print(f"\n::error title={SHELL} {str(test).split()[0]}::{text[:350]} [...] {text[-900:]}".replace("%", "%25"), flush=True)
+
+    def addFailure(self, test, err):
+        super().addFailure(test, err)
+        self._annotate(test, err)
+
+    def addError(self, test, err):
+        super().addError(test, err)
+        self._annotate(test, err)
+
+    def addSubTest(self, test, subtest, err):
+        super().addSubTest(test, subtest, err)
+        if err is not None:
+            self._annotate(subtest, err)
+
+
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(testRunner=unittest.TextTestRunner(resultclass=Result))
