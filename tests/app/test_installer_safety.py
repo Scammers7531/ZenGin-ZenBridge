@@ -35,8 +35,8 @@ def write(path, text="x"):
     return path
 
 
-def snapshot(folder):
-    """Sciezka -> skrot tresci; linki tylko jako nazwy (bez wchodzenia)."""
+def snapshot(folder, meta=False):
+    """Sciezka -> skrot tresci (meta: takze czas zapisu i atrybuty pliku); linki tylko jako nazwy (bez wchodzenia)."""
     out = {}
     for base, dirs, files in os.walk(folder):
         for name in list(dirs):
@@ -47,7 +47,14 @@ def snapshot(folder):
         for name in files:
             p = Path(base) / name
             out[str(p.relative_to(folder))] = hashlib.sha256(p.read_bytes()).hexdigest()
+            if meta:
+                info = p.stat()
+                out[str(p.relative_to(folder))] += f" {info.st_mtime_ns} {info.st_file_attributes}"
     return out
+
+
+def differences(before, after):
+    return sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
 
 
 def force_rmtree(path):
@@ -93,6 +100,12 @@ class Base(unittest.TestCase):
         write(self.box / "Dokumenty/praca.txt", "nie wolno skasowac")
         self.pkg = self.make_package("ZenBridge")
         self.target = self.box / "kopia"
+        (self.box / "Tymczasowe").mkdir()
+
+    def environment(self, **extra):
+        """TEMP w katalogu testowym (pozostawione pliki tez sa wykrywane); runner GitHuba przenosi plik podreczny PowerShella gdzie indziej, my nie."""
+        env = dict(os.environ, TEMP=str(self.box / "Tymczasowe"), TMP=str(self.box / "Tymczasowe"), **extra)
+        return {k: v for k, v in env.items() if k.upper() != "PSMODULEANALYSISCACHEPATH"}
 
     def make_package(self, name):
         pkg = self.box / name
@@ -106,15 +119,15 @@ class Base(unittest.TestCase):
         command = [SHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str((pkg or self.pkg) / "Install-ZenBridge.ps1"), "-GamePath", str(game or self.game), "-SkipWorlds"]
         if target is not False:
             command += ["-Target", str(target or self.target)]
-        done = subprocess.run([*command, *args], cwd=cwd or self.box, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+        done = subprocess.run([*command, *args], cwd=cwd or self.box, env=env or self.environment(), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
         return done.returncode, Output(done.stdout + done.stderr)
 
-    def refused(self, code, *args, ignore=None, **kwargs):
-        """Instalator odmawia z podanym kodem i w calym katalogu testowym nie zmienia sie ani jeden plik (poza wzorcem ignore)."""
-        before = snapshot(self.box)
+    def refused(self, code, *args, host_file=None, **kwargs):
+        """Instalator odmawia z podanym kodem i w calym katalogu testowym nie zmienia sie nic: tresc, czas zapisu ani atrybuty zadnego pliku.
+        host_file: jedyny, podany z nazwy plik, ktory moze zapisac sam proces PowerShella (patrz test_only_host_file_changes_in_real_profile)."""
+        before = snapshot(self.box, meta=True)
         rc, out = self.install(*args, **kwargs)
-        after = snapshot(self.box)
-        changed = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k) and not (ignore and re.search(ignore, k)))
+        changed = [k for k in differences(before, snapshot(self.box, meta=True)) if k != host_file]
         self.assertEqual(changed, [], f"dane zmienione mimo odmowy: {out[-600:]}")
         self.assertNotEqual(rc, 0, out[-600:])
         self.assertIn(f"[ZB-SAFE:{code}]", out, out[-900:])
@@ -225,17 +238,35 @@ class ProtectedPlaces(Base):
             with self.subTest(str(target)):
                 self.refused("overlaps_source", "-Recreate", "-UnionFrom", str(union), target=target)
 
-    def test_user_profile(self):
+    def fake_profile(self):
+        """Sztuczny profil z AppData jak u prawdziwego uzytkownika (bez niego PowerShell 5.1 nie ma gdzie pisac i test niczego by nie sprawdzal)."""
         profile = self.box / "Users/Ktos"
         write(profile / "Desktop/praca.txt")
-        env = dict(os.environ, USERPROFILE=str(profile))
         write(profile / "AppData/Local/praca.txt", "nie wolno skasowac")
-        ps("exit", env=env)  # PowerShell przy pierwszym starcie sam tworzy katalogi w profilu
-        # PowerShell 7 przy KAZDYM starcie zapisuje tam wlasny plik StartupProfileData; tylko pliki podreczne PowerShella sa pomijane.
-        cache = r"\\AppData\\Local\\Microsoft\\(Windows\\)?PowerShell\\"
+        edition = "PowerShell" if "pwsh" in Path(SHELL).name.lower() else "Windows/PowerShell"
+        return profile, profile / "AppData/Local/Microsoft" / edition / "StartupProfileData-NonInteractive"
+
+    def test_user_profile(self):
+        # Bez wyjatkow. Wlasny plik procesu PowerShella nie powstaje, bo jego nazwe zajmuje katalog; kazda inna zmiana jest bledem instalatora.
+        profile, host_file = self.fake_profile()
+        host_file.mkdir(parents=True)
+        env = self.environment(USERPROFILE=str(profile))
+        ps("exit", env=env)  # pierwszy start PowerShella tworzy w profilu puste katalogi
         for target in (profile, profile / "Desktop", profile.parent):
             with self.subTest(str(target)):
-                self.refused("protected", "-Recreate", target=target, env=env, ignore=cache)
+                self.refused("protected", "-Recreate", target=target, env=env)
+
+    def test_only_host_file_changes_in_real_profile(self):
+        # Jak u uzytkownika: plik procesu PowerShella nie jest zablokowany. Zapisuje go takze pusty skrypt, bez udzialu instalatora.
+        profile, host_file = self.fake_profile()
+        env = self.environment(USERPROFILE=str(profile))
+        self.assertFalse(host_file.exists())
+        ps("exit", env=env)
+        self.assertTrue(host_file.is_file(), "kontrola: pusty skrypt powinien zapisac plik procesu PowerShella")
+        first = host_file.stat().st_mtime_ns
+        ps("exit", env=env)
+        self.assertNotEqual(first, host_file.stat().st_mtime_ns, "kontrola: PowerShell zapisuje swoj plik przy kazdym starcie")
+        self.refused("protected", "-Recreate", target=profile, env=env, host_file=str(host_file.relative_to(self.box)))
 
     def test_real_system_locations_validation_only(self):
         # Tylko walidacja: funkcja nie zapisuje i nie kasuje niczego.

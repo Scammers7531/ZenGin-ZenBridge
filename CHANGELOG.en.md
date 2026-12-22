@@ -12,6 +12,7 @@ No release has been published yet.
 - **Behaviour change:** `-Recreate` refuses when the copy contains anything new (also after using the preview). Give a new `-Target` directory then.
 - The same kind of bug removed from `New-NativeTestGame.ps1`, both packaging scripts and the cleanup scripts; `extract_worlds.py` keeps changed worlds instead of overwriting them.
 - New CI gate: `tests/app/test_installer_safety.py` (PowerShell 5.1 and 7).
+- **A refusal no longer adds anything to the user profile:** under PowerShell 7 the installer caused `ModuleAnalysisCache-…` to be created. The test now detects any change of a file's content, write time and attributes. PowerShell's own startup file still appears, without ZenBridge too.
 - **G-10, region boundary measured on OLDWORLD [game]:** a visible edge can appear on the boundary (contrast up to 65 levels where the original and the full compile have 0). A region is for trials; a world for release needs a full compile. Numbers (Polish): [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 - `diag_region_polygons.py`: the negative control picks a region where the engine really changed the surroundings. In the "house" layout it used `room1`, where there is nothing to detect (218/219).
 

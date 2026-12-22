@@ -6,10 +6,12 @@
 
 Pełny raport gotowości z wynikami i instrukcją dla audytora: [RC_REPORT.md](RC_REPORT.md).
 
-- **Zamknięte od 2026-12-21 [gra]:** A05 i A13 (`scenario_uncompiled_indoor.py` 25/25), F05 (`diag_light_sectors.py` 19/19), I06 (`oCNpc` w ZEN, `scenario_npc_zen.py` 21/21), zapis PFX do `.DAT` (`scenario_pfx_dat.py` 12/12), skutki poleceń API w silniku (`scenario_api_engine.py` 40/40 i 15/15), G-14 i G-18 powtórzone (15, 14, 13, 9 i 22 sprawdzenia).
+- **Zamknięte od 2026-12-21 [gra]:** A05 i A13 (`scenario_uncompiled_indoor.py` 25/25), F05 (`diag_light_sectors.py` 19/19), I06 (`oCNpc` w ZEN, `scenario_npc_zen.py` 21/21), zapis PFX do `.DAT` (`scenario_pfx_dat.py` 12/12), skutki poleceń API w silniku (`scenario_api_engine.py` 52/52), G-14 i G-18 powtórzone (15, 14, 13, 9 i 22 sprawdzenia).
 - **GUI:** audyt wszystkich zakładek dokończony ([GUI_AUDIT.md](GUI_AUDIT.md)), postęp długich operacji, otwarcie warsztatu NEWWORLD 46 s.
 - **Pokrycie:** 214 poleceń API, każde ma dowód w grze albo w pakiecie testów (`scripts/app/command_coverage.py`).
-- **Pozostaje przed wydaniem 1.0:** niezależny audyt kodu, test praktyczny na kopii GO3, brak otwartych decyzji właściciela.
+- **P1 naprawione:** instalator nie może już skasować gry ani cudzych danych ([INSTALLER_SAFETY.md](INSTALLER_SAFETY.md)), bramka w CI dla PowerShella 5.1 i 7.
+- **G-10:** na granicy regionu może powstać widoczna krawędź; świat do wydania przeliczaj w całości ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)).
+- **Pozostaje przed wydaniem 1.0:** niezależny audyt kodu, test praktyczny na kopii GO3, poprawki po nich i decyzja właściciela o wydaniu.
 
 ## Stan na 2026-12-21 (kandydat 1.0 w przygotowaniu; wydanie nie ogłoszone)
 

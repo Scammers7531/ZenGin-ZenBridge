@@ -52,15 +52,31 @@ Kod programu (`src/`) usuwa tylko pojedyncze pliki o ustalonych nazwach; nie ma 
 
 ## Weryfikacja
 
-`tests/app/test_installer_safety.py` uruchamia prawdziwy instalator na sztucznej grze z plikami-wartownikami w katalogu tymczasowym. Po każdej odmowie porównuje sumy wszystkich plików przed i po. Prawdziwe katalogi systemowe sprawdza wyłącznie funkcja walidująca, która niczego nie zmienia. Test działa w CI (`offline-ci`, Windows) w PowerShell 5.1 i 7.
+`tests/app/test_installer_safety.py` uruchamia prawdziwy instalator na sztucznej grze z plikami-wartownikami w katalogu tymczasowym. Po każdej odmowie porównuje treść, czas zapisu i atrybuty wszystkich plików przed i po, także w katalogu TEMP. Prawdziwe katalogi systemowe sprawdza wyłącznie funkcja walidująca, która niczego nie zmienia. Test działa w CI (`offline-ci`, Windows) w PowerShell 5.1 i 7.
 
 | Przebieg (2026-12-22) | Wynik |
 |---|---|
-| CI `offline-ci`, Windows, PowerShell 5.1 i 7 (commit `cb37c60`) | 48/48 w obu wersjach, bez pominiętych |
+| CI `offline-ci`, Windows, PowerShell 5.1 i 7 (commit `cb37c60`) | 48/48 w obu wersjach, bez pominiętych; test profilu był wtedy zbyt łagodny (niżej) |
 | Komputer deweloperski, PowerShell 5.1 (commit `1b136d3`) | 47 zaliczonych, 1 pominięty (brak uprawnień do symlinków; CI go wykonuje) |
+| Komputer deweloperski po poprawce profilu, PowerShell 5.1 i 7.7.1 | 49 testów w każdej wersji: 48 zaliczonych, 1 pominięty (symlinki) |
+| Kontrola negatywna poprawki profilu: poprzedni instalator w PowerShell 7 | test wykrywa utworzony `ModuleAnalysisCache-…` |
 | Kontrola negatywna: 19 z tych testów na instalatorze sprzed naprawy (`bfbaac5`) | 18 przypadków utraty lub zmiany sztucznych danych, w tym katalogu nadrzędnego gry i katalogu udającego inną instalację |
 
-Testy znalazły też błąd w pierwszej wersji naprawy: moduł blokował sobie odczyt manifestu i `-Recreate` odmawiał zawsze (bez utraty danych). Pierwszy przebieg CI w PowerShell 7 padł w jednym teście: instalator poprawnie odmówił, a test uznał za zmianę danych plik w sztucznym profilu, najprawdopodobniej plik podręczny PowerShella 7.
+Testy znalazły też błąd w pierwszej wersji naprawy: moduł blokował sobie odczyt manifestu i `-Recreate` odmawiał zawsze (bez utraty danych).
+
+## Zmiana pliku w profilu mimo odmowy (CI #51073384029)
+
+W PowerShell 7 `test_user_profile` nie przeszedł trzech podprób: instalator odmówił (`protected`), ale w sztucznym profilu zmienił się plik. Pierwsza poprawka (`cb37c60`) tylko pomijała w teście katalogi podręczne PowerShella. To było za szerokie: ukrywało także zmianę powodowaną przez instalator. Zdarzenia na dysku, procesy i czas zmierzono osobno (PowerShell 5.1 i 7.7.1):
+
+| Plik w `AppData\Local\Microsoft\…` | Kto i kiedy zapisuje | Wniosek |
+|---|---|---|
+| `StartupProfileData-NonInteractive` (ten zmienił się w CI) | Sam proces PowerShella (środowisko .NET), przy każdym starcie, także dla pustego skryptu. W 5.1 tuż przed zamknięciem procesu, już po odmowie. W 7 kilkanaście sekund po starcie albo przy zamknięciu. | Nie zależy od instalatora. W 7 zapis znika po wyłączeniu go w .NET (`DOTNET_MultiCoreJitNoProfileGather=1`), co potwierdza źródło. |
+| `ModuleAnalysisCache-…` (tylko PowerShell 7) | Proces PowerShella, ale dopiero gdy skrypt użyje poleceń. Pusty skrypt go nie tworzy, instalator tworzył. | **Udział instalatora. Naprawione:** instalator wyłącza ten plik na czas swojego pierwszego polecenia i przywraca ustawienie. |
+
+- **Dlaczego 5.1 przechodził:** przypadkiem. Sztuczny profil nie miał `AppData`, więc PowerShell 5.1 nie miał gdzie pisać. Z `AppData`, jak u prawdziwego użytkownika, 5.1 też zmienia swój plik.
+- **Czy test sam zmienia dane:** nie. Bez uruchamiania PowerShella nic się nie zmienia.
+- **Test po zmianie nie pomija żadnego katalogu.** W `test_user_profile` nazwę pliku procesu zajmuje katalog, więc PowerShell go nie zapisze, a każda inna zmiana jest błędem. Drugi test (`test_only_host_file_changes_in_real_profile`) sprawdza zwykły profil: pusty skrypt zapisuje ten plik, a odmowa instalatora nie zmienia niczego poza nim.
+- **Co zostaje:** PowerShell nadal zapisuje własny `StartupProfileData-…` przy każdym uruchomieniu. Skrypt nie może temu zapobiec, bo robi to program, który go wykonuje. Ten plik nie zawiera danych użytkownika i powstaje także bez ZenBridge.
 
 ## Ograniczenia
 

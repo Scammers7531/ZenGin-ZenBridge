@@ -26,6 +26,12 @@ param(
     [switch]$Check
 )
 
+# PowerShell 7 przy pierwszym poleceniu skryptu tworzy w profilu uzytkownika ModuleAnalysisCache-*. Instalator nie moze nic dopisywac do
+# profilu, takze gdy odmawia: na czas pierwszego polecenia (wtedy PowerShell ustala miejsce tego pliku) wylaczamy go, potem przywracamy zmienna.
+$previousCachePath = $env:PSModuleAnalysisCachePath
+$env:PSModuleAnalysisCachePath = 'NUL'
+try { [void](Get-Command Test-Path) } finally { $env:PSModuleAnalysisCachePath = $previousCachePath }
+
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path $PSScriptRoot).Path
 $guard = Join-Path $root 'ZenBridge-PathGuard.ps1'
