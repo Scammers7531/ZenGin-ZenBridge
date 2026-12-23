@@ -6,6 +6,14 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-23 — Effects of edits checked field by field in the game; two bugs the regression missed
+
+- **Fixed, fields `anim_mode`, `bias` and `ambient`:** they were read and written one bit too low. The program showed wrong values, and changed ones reached the game as different values (`bias=3` as 17). Worlds where nobody changed these fields were saved correctly. The bug was in ZenKit (patch 0018); save-and-read tests did not see it because both sides were wrong in the same way.
+- **Fixed, ground:** `suggest_waypoints`, `navigation_analysis`, `scatter_objects`, `populate_region`, `place_on_ground`, `placement_check` and the `check_ground` diagnosis treated leaves and grass without collision as ground. Waypoints ended up in tree crowns.
+- **Changed behaviour, `suggest_waypoints`:** points are placed at ground + 50, as the game does. The game could drop a point lying exactly on the ground to a lower surface.
+- New `scenario_engine_fields.py`: 386 fields in 40 object classes, each set and read back from the game's memory; 374 match, 12 are described in [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (Polish).
+- New `scenario_api_world_edits.py`: editing commands that only had evidence without the game (arrays, hierarchy, cameras, light presets, placement, copying, changesets, repair, WayNet), read from the engine after the edit, undo, redo, and after saving and reopening.
+
 ### 2026-12-23 — Full regression of the candidate
 
 - 38 of 38 tests passed on commit `0265081` (results: [docs/RC_REPORT.en.md](docs/RC_REPORT.en.md)). The report also lists the failed runs of 22 December with their causes and shows where Undo/Redo, WayNet, portals, collisions, unknown classes, saving and memory are checked.

@@ -4494,7 +4494,7 @@ std::shared_ptr<WorldSession::TriGrid> WorldSession::build_grid() const {
 }
 
 json WorldSession::raycast(const std::array<float, 3>& origin, const std::array<float, 3>& direction,
-                           float max_distance) const {
+                           float max_distance, bool solid_only) const {
 	require_finite(to_vec3(origin), "origin");
 	double len = std::sqrt(double(direction[0]) * direction[0] + double(direction[1]) * direction[1] +
 	                       double(direction[2]) * direction[2]);
@@ -4507,6 +4507,10 @@ json WorldSession::raycast(const std::array<float, 3>& origin, const std::array<
 	RayHit best;
 	best.t = max_distance;
 	auto consider = [&](size_t pi, const zenkit::Vec3& a, const zenkit::Vec3& b, const zenkit::Vec3& c) {
+		if (solid_only) {
+			auto m = mesh.geometry[pi].material;
+			if (m < mesh.materials.size() && mesh.materials[m].disable_collision) return;
+		}
 		double t;
 		std::array<double, 3> n;
 		if (ray_triangle(o, d, a, b, c, t, n) && t <= best.t) {
@@ -4711,7 +4715,7 @@ json WorldSession::placement_check(const std::array<float, 3>& c, const std::arr
 		t.max = zenkit::Vec3(std::max({a.x, b.x, cc.x}), std::max({a.y, b.y, cc.y}), std::max({a.z, b.z, cc.z}));
 		if (aabb_overlap(t, box, 0) && tri_box_overlap(a, b, cc, box)) polys.insert(pi);
 	});
-	auto ground = raycast({c[0], c[1], c[2]}, {0, -1, 0}, 1.0e6f);
+	auto ground = raycast({c[0], c[1], c[2]}, {0, -1, 0}, 1.0e6f, true);
 	json out {{"overlapping_vobs", vob_hits}, {"colliding_vobs", colliding_hits}, {"vobs", vobs}, {"overlapping_polygons", polys.size()}, {"ground", ground},
 	          {"note", "wielokąty: dokładny test trójkąt-prostopadłościan (osie rozdzielające)"}};
 	out["free"] = colliding_hits == 0 && polys.empty();
@@ -4768,7 +4772,7 @@ json WorldSession::scatter_objects(const ScatterParams& sp) {
 			x = uni(sp.area_a[0], sp.area_b[0]);
 			z = uni(sp.area_a[1], sp.area_b[1]);
 		}
-		auto hit = raycast({x, top, z}, {0, -1, 0}, 1.0e7f);
+		auto hit = raycast({x, top, z}, {0, -1, 0}, 1.0e7f, true);
 		if (!hit["hit"].get<bool>()) { ++no_ground; continue; }
 		std::array<float, 3> n {static_cast<float>(hit["normal"][0].get<double>()), static_cast<float>(hit["normal"][1].get<double>()),
 		                        static_cast<float>(hit["normal"][2].get<double>())};
@@ -5017,7 +5021,7 @@ json WorldSession::diagnose(bool check_ground, float waypoint_tolerance, size_t 
 	if (check_ground && !world_->world_mesh.vertices.empty()) {
 		visit([&](const VirtualObject& o, const VirtualObject*, int) {
 			if (!o.show_visual && o.children.empty() && o.vob_name.empty()) return;
-			auto hit = raycast({o.position.x, o.position.y + 50.0f, o.position.z}, {0, -1, 0}, 1.0e6f);
+			auto hit = raycast({o.position.x, o.position.y + 50.0f, o.position.z}, {0, -1, 0}, 1.0e6f, true);
 			if (!hit["hit"].get<bool>()) add("info", "no_ground", id_of(&o), "pod obiektem nie ma geometrii (obiekt poza światem lub w powietrzu)");
 		});
 	}
@@ -5045,7 +5049,7 @@ json WorldSession::place_on_ground(const std::string& id, float offset_y, bool w
 	auto obj = shared_object(id);
 	if (!std::isfinite(offset_y)) throw OfflineError("invalid_params", "offset_y musi być skończone");
 	// Start nieco ponad obiektem, aby nie przebić się przez podłogę, gdy obiekt już leży na niej.
-	auto hit = raycast({obj->position.x, obj->position.y + 50.0f, obj->position.z}, {0, -1, 0}, 1.0e6f);
+	auto hit = raycast({obj->position.x, obj->position.y + 50.0f, obj->position.z}, {0, -1, 0}, 1.0e6f, true);
 	if (!hit["hit"].get<bool>()) throw OfflineError("no_ground", "pod obiektem nie ma geometrii", {{"id", id}});
 	float y = static_cast<float>(hit["point"][1].get<double>()) + offset_y;
 	if (align_to_normal && with_children) {

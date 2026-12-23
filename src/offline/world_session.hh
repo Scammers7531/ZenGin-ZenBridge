@@ -105,8 +105,9 @@ public:
 	/// Analiza współrzędnych tekstur: wartości nieskończone/NaN, skrajne, wielokąty o jednakowych UV (tylko odczyt).
 	[[nodiscard]] nlohmann::json uv_analysis(float extreme_limit, size_t limit) const;
 	/// Promień względem trójkątów siatki świata (pełne przeszukanie; bez struktury przyspieszającej).
+	/// solid_only: pomija materiały z wyłączoną kolizją (liście, trawa) — tak wyznaczamy podłoże.
 	[[nodiscard]] nlohmann::json raycast(const std::array<float, 3>& origin, const std::array<float, 3>& direction,
-	                                     float max_distance) const;
+	                                     float max_distance, bool solid_only = false) const;
 	/// Pary VObów o nakładających się bboxach (z marginesem), bez par przodek-potomek.
 	[[nodiscard]] nlohmann::json find_overlaps(std::optional<std::string> type, float margin, size_t limit,
 										  std::optional<std::array<float, 3>> area_min = std::nullopt,

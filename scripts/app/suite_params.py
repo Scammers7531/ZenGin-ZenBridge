@@ -213,7 +213,7 @@ def run():
             return s.call("suggest_waypoints", area=roofs, spacing=100.0, cell=50.0, name_prefix="ZB_Q", **p)
 
         def on_floor(result):
-            return [p for p in result["proposed_waypoints"] if abs(p["position"][1]) < 1.0]
+            return [p for p in result["proposed_waypoints"] if abs(p["position"][1] - 50.0) < 1.0]  # podłoga y=0, punkt jak w grze: podłoże + 50
         plain, near = suggest(), suggest(link_distance=120.0)
         s.check("suggest_link_distance_limits_edge_length", max(e["length"] for e in plain["proposed_edges"]) > 120.0 >= max(e["length"] for e in near["proposed_edges"]))
         single = suggest(max_links=1)["proposed_edges"]

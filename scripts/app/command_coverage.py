@@ -3,8 +3,8 @@
 
 Źródło poleceń: ten sam rejestr co `describe` (api.Registry z katalogiem zenbridge-offline --catalog). Źródło pokrycia: wywołania po
 nazwie w tekstach scenariuszy w grze (scripts/app/scenario*.py, diag_*.py), w testach (tests/app, tests/offline) i w przykładach.
-Dopasowanie po NAZWIE jako cały token ("name" albo call("name"), nie podciąg), więc to dolne oszacowanie dowodu: samo wywołanie nie
-znaczy, że efekt jest sprawdzony (to wymaga przeglądu scenariusza). Trzecie źródło: pakiety testów API z wyrocznią (scripts/app/suite_*.py; bez gry), liczone tylko dla pakietów zaliczonych w ostatnim
+W scenariuszach w grze liczą się tylko wywołania call("name"), w testach statycznych nazwa jako cały token. Samo wywołanie nie znaczy,
+że efekt jest sprawdzony (to wymaga przeglądu scenariusza). Trzecie źródło: pakiety testów API z wyrocznią (scripts/app/suite_*.py; bez gry), liczone tylko dla pakietów zaliczonych w ostatnim
 przebiegu. Wynik: tabela grup i lista poleceń bez pokrycia w grze ani w pakiecie.
 
   python scripts/app/command_coverage.py [--json plik] [--missing]
@@ -27,14 +27,17 @@ def commands():
     return {name: entry["group"] for name, entry in registry.commands().items()}
 
 
-def scan(paths, calls_only=()):
-    """Nazwa wystąpiła w pliku jako token; dla plików z calls_only liczą się tylko wywołania call("nazwa" (scenario_agent.py zawiera też
-    listę wszystkich poleceń do sprawdzenia describe, więc token nie dowodzi wywołania)."""
+CALL = re.compile(r"(?:call|refused|fails)\(\s*(?:zb\s*,\s*)?\"([a-z_0-9]+)\"")
+
+
+def scan(paths, calls_only=False):
+    """Nazwa wystąpiła w pliku jako token; z calls_only liczą się tylko wywołania call("nazwa" (nazwa w komentarzu, na liście albo w
+    zmiennej nie dowodzi wywołania). Scenariusze w grze są liczone zawsze z calls_only."""
     found = {}
     for path in paths:
         text = path.read_text(encoding="utf-8", errors="replace")
-        if path.name in calls_only:
-            tokens = set(re.findall(r"call\(\s*\"([a-z_0-9]+)\"", text))
+        if calls_only:
+            tokens = set(CALL.findall(text))
         else:
             tokens = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", text))
         for token in tokens:
@@ -47,7 +50,8 @@ def suite_results():
     latest = {}
     for path in sorted((ROOT / "build" / "api-suite").glob("*/result.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
-        latest[data["suite"]] = data
+        if data["checks"]:  # przebieg bez ani jednego sprawdzenia (np. sonda) niczego nie dowodzi
+            latest[data["suite"]] = data
     called = {}
     for suite, data in latest.items():
         for name in data["commands_called"]:
@@ -64,7 +68,7 @@ def main():
     game = [p for p in (ROOT / "scripts" / "app").glob("*.py") if p.name.startswith(("scenario", "diag_"))]
     game += list((ROOT / "scripts" / "native").glob("*.py")) if (ROOT / "scripts" / "native").is_dir() else []
     static = list((ROOT / "tests").rglob("*.py")) + list((ROOT / "tests").rglob("*.cc")) + list((ROOT / "examples").rglob("*.py"))
-    in_game, in_static = scan(game, calls_only=("scenario_agent.py",)), scan(static)
+    in_game, in_static = scan(game, calls_only=True), scan(static)
     in_suite, suites = suite_results()
     rows, summary = {}, {}
     for name, group in sorted(names.items()):

@@ -183,7 +183,7 @@ def run():
         plan = s.call("suggest_waypoints", area=area, spacing=100.0, cell=50.0, name_prefix="ZB_SW")
         s.check("suggest_waypoints_proposal_changes_nothing", world_hash() == base_world and plan["applied"] is None)
         pts = plan["proposed_waypoints"]
-        s.check("suggest_waypoints_on_roof_inside_area", pts and all(0 <= p["position"][0] <= 300 and 0 <= p["position"][2] <= 300 and abs(p["position"][1] - 300.0) < 1e-3 for p in pts), jshort(pts)[:200])
+        s.check("suggest_waypoints_on_roof_inside_area", pts and all(0 <= p["position"][0] <= 300 and 0 <= p["position"][2] <= 300 and abs(p["position"][1] - 350.0) < 1e-3 for p in pts), jshort(pts)[:200])
         s.check("suggest_waypoints_spacing", all(asu.dist(a["position"], b["position"]) >= 100.0 - 1e-3 for i, a in enumerate(pts) for b in pts[i + 1:]))
         applied = s.call("suggest_waypoints", area=area, spacing=100.0, cell=50.0, name_prefix="ZB_SW", apply=True)
         names = {n["name"] for n in s.call("waynet_export")["nodes"]}

@@ -1,0 +1,50 @@
+From d9dda28d3e94378583781c5fef49140db8154638 Mon Sep 17 00:00:00 2001
+From: zenbridge <zenbridge@localhost>
+Date: Wed, 23 Dec 2026 16:21:38 +0100
+Subject: [PATCH] fix(vobs): packed zCVob of Gothic 2 has a padding bit before
+ visualAniMode
+
+The engine's compiler does not split a bit-field across two bytes. After the
+seven flags of the second byte one bit is unused, and visualAniMode (8-9),
+zbias (10-14) and isAmbient (15) are in the third byte. ZenKit read and wrote
+them one bit too low.
+---
+ src/vobs/VirtualObject.cc | 15 ++++++++-------
+ 1 file changed, 8 insertions(+), 7 deletions(-)
+
+diff --git a/src/vobs/VirtualObject.cc b/src/vobs/VirtualObject.cc
+index c4155f1..d08308f 100644
+--- a/src/vobs/VirtualObject.cc
++++ b/src/vobs/VirtualObject.cc
+@@ -107,9 +107,10 @@ namespace zenkit {
+ 			this->physics_enabled = static_cast<bool>((bit1 & 0b000000001000000u) >> 6u);
+ 
+ 			if (version == GameVersion::GOTHIC_2) {
+-				this->anim_mode = static_cast<AnimationType>((bit1 & 0b000000110000000u) >> 7u);
+-				this->bias = static_cast<std::int32_t>((bit1 & 0b011111000000000u) >> 9u);
+-				this->ambient = static_cast<bool>((bit1 & 0b100000000000000u) >> 14u);
++				// The engine does not split a bit-field across bytes: bit 7 is padding, the 2-bit animation mode starts a new byte.
++				this->anim_mode = static_cast<AnimationType>((bit1 & 0b0000001100000000u) >> 8u);
++				this->bias = static_cast<std::int32_t>((bit1 & 0b0111110000000000u) >> 10u);
++				this->ambient = static_cast<bool>((bit1 & 0b1000000000000000u) >> 15u);
+ 
+ 				this->anim_strength = bin->read_float();
+ 				this->far_clip_scale = bin->read_float();
+@@ -240,10 +241,10 @@ namespace zenkit {
+ 			}
+ 
+ 			if (version == GameVersion::GOTHIC_2) {
+-				bit1 |= (static_cast<uint8_t>(this->anim_mode) & 3) << 7u;
+-				bit1 |= this->source_flags & 0x8000u;  // ZB-27: bit 15 nieinterpretowany
+-				bit1 |= (static_cast<uint8_t>(this->bias) & 0b11111) << 9u;
+-				bit1 |= this->ambient << 14u;
++				bit1 |= this->source_flags & 0x80u;  // ZB-27: bit 7 is padding; keep what the file had
++				bit1 |= (static_cast<uint8_t>(this->anim_mode) & 3) << 8u;
++				bit1 |= (static_cast<uint8_t>(this->bias) & 0b11111) << 10u;
++				bit1 |= this->ambient << 15u;
+ 
+ 				pw->write_ushort(bit1);
+ 				pw->write_float(this->anim_strength);
+-- 
+2.56.1.windows.2
+

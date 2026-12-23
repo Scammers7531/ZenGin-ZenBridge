@@ -27,6 +27,8 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -3917,7 +3919,7 @@ TEST_CASE("stage 10: navigation_analysis finds islands and steep slopes; suggest
 	for (auto const& p : plan["proposed_waypoints"]) {
 		CHECK(p["position"][0].get<double>() >= 0.0);
 		CHECK(p["position"][0].get<double>() <= 1000.0);
-		CHECK(p["position"][1].get<double>() == doctest::Approx(0.0));
+		CHECK(p["position"][1].get<double>() == doctest::Approx(50.0)); // jak w grze: podłoże + 50
 	}
 	CHECK(s->fingerprint() == before); // dry run nic nie zmienia
 	auto plan2 = s->suggest_waypoints({0, 0}, {1000, 1000}, 100.0f, 45.0f, 50.0f, 180.0f, 1, 300.0f, 480.0f, 4, 6, "AUTO", 100, false);
@@ -3928,6 +3930,55 @@ TEST_CASE("stage 10: navigation_analysis finds islands and steep slopes; suggest
 	s->undo();
 	CHECK(s->fingerprint() == before); // jedno cofnięcie wycofuje całą propozycję
 	CHECK_THROWS_AS(s->suggest_waypoints({0, 0}, {1000, 1000}, 100.0f, 45.0f, 50.0f, 180.0f, 1, 300.0f, 480.0f, 4, 6, "", 100, false), OfflineError);
+}
+
+TEST_CASE("ground lookups skip materials without collision (foliage), the public raycast still reports them") {
+	auto make = [](bool foliage) {
+		auto w = std::make_unique<zenkit::World>();
+		w->way_net = std::make_shared<zenkit::WayNet>();
+		auto& m = w->world_mesh;
+		m.vertices = {{0, 0, 0}, {1000, 0, 0}, {1000, 0, 1000}, {0, 0, 1000}, {0, 400, 0}, {1000, 400, 0}, {1000, 400, 1000}, {0, 400, 1000}};
+		zenkit::Material ground, upper;
+		ground.name = "GROUND";
+		upper.name = "LEAVES";
+		upper.disable_collision = foliage;
+		m.materials = {ground, upper};
+		m.features.emplace_back();
+		for (uint32_t i = 0; i < 8; ++i) {
+			m.polygon_vertex_indices.push_back(i);
+			m.polygon_feature_indices.push_back(0);
+		}
+		for (size_t k = 0; k < 2; ++k) {
+			zenkit::Polygon p {};
+			p.material = static_cast<uint32_t>(k);
+			p.index_offset = k * 4;
+			p.index_count = 4;
+			m.geometry.push_back(p);
+		}
+		auto o = std::make_shared<VirtualObject>();
+		o->type = zenkit::VirtualObjectType::zCVob;
+		o->vob_name = "TOP";
+		o->position = {500, 700, 500};
+		w->world_vobs = {o};
+		return WorldSession::from_world("foliage", std::move(w));
+	};
+	for (bool foliage : {true, false}) {
+		CAPTURE(foliage);
+		const double surface = foliage ? 0.0 : 400.0;
+		auto s = make(foliage);
+		CHECK(s->raycast({500, 600, 500}, {0, -1, 0}, 1000.0f)["material"] == "LEAVES");
+		CHECK(s->raycast({500, 600, 500}, {0, -1, 0}, 1000.0f, true)["point"][1].get<double>() == doctest::Approx(surface));
+		CHECK(s->placement_check({500, 600, 500}, {1, 1, 1})["ground"]["point"][1].get<double>() == doctest::Approx(surface));
+		// max_step 10: punkty stoją 50 nad podłożem i odcinki między nimi nadal muszą być przechodnie.
+		auto r = s->suggest_waypoints({0, 0}, {1000, 1000}, 100.0f, 45.0f, 10.0f, 180.0f, 1, 300.0f, 480.0f, 4, 6, "AUTO", 100, false);
+		REQUIRE(r["proposed_waypoints"].size() >= 4);
+		for (auto const& p : r["proposed_waypoints"]) CHECK(p["position"][1].get<double>() == doctest::Approx(surface + 50.0));
+		s->begin_edit();
+		s->suggest_waypoints({0, 0}, {1000, 1000}, 100.0f, 45.0f, 10.0f, 180.0f, 1, 300.0f, 480.0f, 4, 6, "AUTO", 100, true);
+		CHECK(s->navigation_analysis({0, 0}, {1000, 1000}, 100.0f, 45.0f, 10.0f, 180.0f, 1, 100)["edges_not_walkable"].empty());
+		auto id = s->find_vobs(std::string("TOP"), std::nullopt, std::nullopt, 5, 0)["objects"][0]["id"].get<std::string>();
+		CHECK(s->place_on_ground(id, 0.0f, false)["ground"]["point"][1].get<double>() == doctest::Approx(surface));
+	}
 }
 
 TEST_CASE("suggest_waypoints with levels > 1 covers the floor below, not only the top surface") {
@@ -3954,7 +4005,7 @@ TEST_CASE("suggest_waypoints with levels > 1 covers the floor below, not only th
 	auto count = [&](size_t levels, float clearance, double y) {
 		auto r = s->suggest_waypoints({0, 0}, {1000, 1000}, 100.0f, 45.0f, 50.0f, clearance, levels, 300.0f, 480.0f, 4, 6, "AUTO", 100, false);
 		size_t n = 0;
-		for (auto const& p : r["proposed_waypoints"]) n += std::fabs(p["position"][1].get<double>() - y) < 1.0 ? 1 : 0;
+		for (auto const& p : r["proposed_waypoints"]) n += std::fabs(p["position"][1].get<double>() - (y + 50.0)) < 1.0 ? 1 : 0; // podłoże + 50
 		return n;
 	};
 	auto top = count(1, 180.0f, 400.0);
@@ -5650,7 +5701,7 @@ TEST_CASE("ZB-27: an object keeps the version identifier it was read with, and t
 	zenkit::VirtualObject vob;
 	vob.vob_name = "ZB27";
 	vob.source_version_identifier = 1234;
-	vob.source_flags = 0x8000;
+	vob.source_flags = 0x0080;
 	std::vector<std::byte> buf;
 	{
 		auto w = zenkit::Write::to(&buf);
@@ -5664,10 +5715,53 @@ TEST_CASE("ZB-27: an object keeps the version identifier it was read with, and t
 	auto back = std::dynamic_pointer_cast<zenkit::VirtualObject>(obj);
 	REQUIRE(back != nullptr);
 	CHECK(back->source_version_identifier == 1234);
-	// Bit 15 przetrwal. Pozostale bity sa wyliczane z pol (np. bit 1 = niepusta nazwa VOb), wiec ich nie porownujemy.
-	CHECK((back->source_flags & 0x8000) == 0x8000);
+	// Bit 7 (wyrownanie w ukladzie silnika) przetrwal. Pozostale bity sa wyliczane z pol (np. bit 1 = niepusta nazwa VOb), wiec ich nie porownujemy.
+	CHECK((back->source_flags & 0x0080) == 0x0080);
 	CHECK(back->vob_name == "ZB27");
 	zenkit::VirtualObject::enable_packed_save(true);  // domyslna wartosc ZenKit
+}
+
+TEST_CASE("dataRaw of Gothic 2 objects uses the engine's bit layout for anim_mode, bias and ambient") {
+	// Oczekiwane bajty pochodza z silnika, nie z czytnika ZenKit: visualAniMode 8-9, zbias 10-14, isAmbient 15, bit 7 to wyrownanie.
+	// Potwierdzone archiwizatorem gry (scenario_api_world_edits.py) i rozkladem bitow w trzech oryginalnych swiatach.
+	struct PackDefaultRestore {
+		~PackDefaultRestore() { zenkit::VirtualObject::enable_packed_save(true); }
+	} pack_default_restore;
+	zenkit::VirtualObject::enable_packed_save(true);
+	zenkit::VirtualObject vob;
+	vob.vob_name = "BITS";
+	vob.anim_mode = zenkit::AnimationType::WIND;
+	vob.bias = 3;
+	vob.ambient = true;
+	std::vector<std::byte> buf;
+	{
+		auto w = zenkit::Write::to(&buf);
+		auto arc = zenkit::WriteArchive::to(w.get(), zenkit::ArchiveFormat::ASCII);
+		arc->write_header();
+		arc->write_object("vob", &vob, zenkit::GameVersion::GOTHIC_2);
+	}
+	std::string text(reinterpret_cast<char const*>(buf.data()), buf.size());
+	const std::string key = "dataRaw=raw:";
+	const auto at = text.find(key);
+	REQUIRE(at != std::string::npos);
+	const auto digits = at + key.size() + 73 * 2;  // bryla 24 + pozycja 12 + obrot 36 + pierwszy bajt flag
+	auto byte_at = [&](std::size_t n) { return std::stoi(text.substr(digits + n * 2, 2), nullptr, 16); };
+	CHECK((byte_at(0) | byte_at(1) << 8) == (1 << 1 | 1 << 8 | 3 << 10 | 1 << 15));  // bit 1: niepusta nazwa
+
+	// Odczyt bajtow ulozonych tak, jak pisze je silnik: WIND2, zbias 1, nie ambient, bit wyrownania ustawiony.
+	const int engine_bits = 1 << 1 | 1 << 7 | 2 << 8 | 1 << 10;
+	char hex[5];
+	std::snprintf(hex, sizeof(hex), "%02x%02x", engine_bits & 0xFF, engine_bits >> 8);
+	text.replace(digits, 4, hex);
+	std::vector<std::byte> edited(text.size());
+	std::memcpy(edited.data(), text.data(), text.size());
+	auto r = zenkit::Read::from(&edited);
+	auto ar = zenkit::ReadArchive::from(r.get());
+	auto back = std::dynamic_pointer_cast<zenkit::VirtualObject>(ar->read_object(zenkit::GameVersion::GOTHIC_2));
+	REQUIRE(back != nullptr);
+	CHECK(static_cast<int>(back->anim_mode) == 2);
+	CHECK(back->bias == 1);
+	CHECK_FALSE(back->ambient);
 }
 
 TEST_CASE("ZB-30: backend_info lists exactly the commands the registry marks as experimental") {

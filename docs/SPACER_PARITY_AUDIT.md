@@ -314,7 +314,7 @@ Wszystkie 44 klasy VOb tworzy `add_object` (`vob_types.cc`, makro `ZB_VOB_TYPES`
 1. `ReadArchive::read_object` szuka **pełnego łańcucha klasy** (np. `oCMobInter:oCMOB:zCVob`) w statycznej mapie `OBJECTS` (około 90 wpisów, w tym 44 klasy VOb). Klasa spoza mapy: `default:` loguje `ERROR "Unknown object type: <klasa>"`, nie tworzy obiektu, następnie `read_object_end()` zawodzi → `WARNING "Object not fully loaded: <klasa>"` i `skip_object(true)` pomija **cały zagnieżdżony blok obiektu**.
 2. `parse_vob_tree` dla pustego wyniku wywołuje własne `skip` na wszystkich dzieciach: **znika cały podrzewo** nieznanego VOb (nie tylko on sam). Odwołania `§` do pominiętego obiektu stają się „Unresolved reference" (docs/research/2026-12-12-daedalus-i-nieznane-klasy.md).
 3. Klasa **znana, ale z dodatkowymi polami na końcu** (np. mod rozszerzający archiwum): ZenKit czyta znane pola, `read_object_end()` zawodzi → ostrzeżenie „Object not fully loaded", reszta bloku pomijana: dodatkowe pola **giną** przy zapisie. Klasa o **innej kolejności/liczbie pól w środku**: odczyt pozycyjny rozjeżdża się bez diagnozy (nie wykryte przez ZenKit; KL: „Nieznane pole wewnątrz obiektu, którego ZenKit nie zgłasza, nie jest wykrywane").
-4. Przy zapisie ZenKit zapisuje tylko to, co wczytał; nie ma „surowego" zachowania nieznanych bloków. Łatki ZenKit 0001–0016 (`patches/zenkit`) nie dodają takiego mechanizmu (żadna nie dotyczy nieznanych klas).
+4. Przy zapisie ZenKit zapisuje tylko to, co wczytał; nie ma „surowego" zachowania nieznanych bloków. Łatki ZenKit 0001–0018 (`patches/zenkit`) nie dodają takiego mechanizmu (żadna nie dotyczy nieznanych klas).
 
 ### 3.2 Co robi ZenBridge — kod i testy
 

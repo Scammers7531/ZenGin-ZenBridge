@@ -6,7 +6,9 @@ State: 2026-12-23, branch `claude/project-thread-yuynq2`. This is a **candidate*
 
 ## 1. Assessment
 
-The candidate is ready for an independent code audit and for a practical test on a GO3 copy. It is not ready to be released as 1.0: the audit, the GO3 test and the owner's decision come first. Open limitations are in section 4.
+**The candidate is not ready for the audit yet.** On 2026-12-23, after the full regression, checking object fields in the game found two program bugs ([CHANGELOG.en.md](../CHANGELOG.en.md)). They are fixed, but the regression in section 3 and the package in section 5 are from the code before the fix. They have to be repeated.
+
+After that the candidate goes to an independent code audit and a practical test on a GO3 copy. It is not ready to be released as 1.0: the audit, the GO3 test and the owner's decision come first. Open limitations are in section 4.
 
 **Do not use earlier packages with `-Recreate`:** their installer could delete the original game (bug P1, fixed 2026-12-22, [INSTALLER_SAFETY.en.md](INSTALLER_SAFETY.en.md)).
 
@@ -138,7 +140,7 @@ A rebuild gives a different ZIP checksum (file dates); compare the contents thro
 
 ## 6. Instructions for an independent auditor
 
-1. **Code and build.** `scripts/fetch-zenkit.sh` fetches ZenKit at a pinned revision, applies 17 patches and checks the tree hash. Then `cmake -S . -B build` and `ctest` (details: [ENVIRONMENT.en.md](ENVIRONMENT.en.md)).
+1. **Code and build.** `scripts/fetch-zenkit.sh` fetches ZenKit at a pinned revision, applies 18 patches and checks the tree hash. Then `cmake -S . -B build` and `ctest` (details: [ENVIRONMENT.en.md](ENVIRONMENT.en.md)).
 2. **Where to start reviewing.** Saving: `src/offline/world_session.cc` (verification and world fingerprint). Program: `src/app/zenbridge/core.py`, `geometry_ops.py`, `datpatch.py`. Plugin: `src/native/plugin/zenbridge_plugin.cc`. Format patches: `patches/zenkit/`.
 3. **Tests without the game.** `build\tools-python\python.exe -I scripts\app\suite_<name>.py` for `queries`, `editing`, `assets`, `world`, `scripts`, `geometry`, `params`. Rules and oracles: [API_TESTS.en.md](API_TESTS.en.md).
 4. **Tests in the game.** They need a test copy (`scripts/native/New-NativeTestGame.ps1`). Run one scenario at a time. Each writes `result.json` and restores the plugin and `Gothic.ini`.

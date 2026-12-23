@@ -89,7 +89,7 @@ WorldSession::NavGrid WorldSession::build_nav_grid(const std::array<float, 2>& a
 			float y0 = top;
 			bool any = false;
 			for (size_t l = 0; l < levels; ++l) {
-				auto hit = raycast({x, y0, z}, {0, -1, 0}, 1.0e7f);
+				auto hit = raycast({x, y0, z}, {0, -1, 0}, 1.0e7f, true);
 				if (!hit["hit"].get<bool>()) break;
 				any = true;
 				auto& c = g.at(ix, iz, l);
@@ -100,7 +100,7 @@ WorldSession::NavGrid WorldSession::build_nav_grid(const std::array<float, 2>& a
 				double ny = hit["normal"][1].get<double>();
 				if (ny < 0) ny = -ny; // normalna zwrócona ku promieniowi (z góry)
 				c.ny = static_cast<float>(ny);
-				auto up = raycast({x, c.y + 1.0f, z}, {0, 1, 0}, 1.0e5f);
+				auto up = raycast({x, c.y + 1.0f, z}, {0, 1, 0}, 1.0e5f, true);
 				c.clearance = up["hit"].get<bool>() ? static_cast<float>(up["distance"].get<double>()) + 1.0f : 1.0e5f;
 				bool slope_ok = c.ny >= cos_slope, clear_ok = c.clearance >= clearance;
 				for (auto const& b : blockers) {
@@ -181,9 +181,10 @@ bool segment_walkable(const WorldSession::NavGrid& g, const std::array<float, 3>
 	for (size_t i = 0; i <= n; ++i) {
 		float t = static_cast<float>(i) / static_cast<float>(n);
 		float x = a[0] + (b[0] - a[0]) * t, z = a[2] + (b[2] - a[2]) * t, y = a[1] + (b[1] - a[1]) * t;
-		auto const* c = nearest_cell(g, x, std::min(prev_y, y) + std::fabs(prev_y - y) / 2, z, max_step * 2 + g.step);
+		// Początek to waypoint, a te leżą zwykle 50 nad podłożem: pierwsza próbka tylko sprowadza wysokość do podłoża.
+		auto const* c = nearest_cell(g, x, std::min(prev_y, y) + std::fabs(prev_y - y) / 2, z, i == 0 ? std::max(150.0f, max_step * 3) : max_step * 2 + g.step);
 		if (!c) return false;
-		if (std::fabs(c->y - prev_y) > max_step * 2) return false;
+		if (i > 0 && std::fabs(c->y - prev_y) > max_step * 2) return false;
 		if (comp == -2) comp = c->comp;
 		else if (c->comp != comp) return false;
 		prev_y = c->y;
@@ -343,10 +344,14 @@ json WorldSession::suggest_waypoints(const std::array<float, 2>& amin, const std
 		for (auto const& e : world_->way_net->edges)
 			if (e.first && e.second) { have.insert({e.first->name, e.second->name}); have.insert({e.second->name, e.first->name}); }
 	json points = json::array(), edges = json::array();
+	// Gra ustawia waypoint nad podłożem na wysokość podłoże + 50 (zCWaypoint::CorrectHeight, promień w dół od punktu). Punkt leżący
+	// dokładnie na podłożu bywa przez zaokrąglenie pod nim i wtedy spada na niższą powierzchnię, dlatego od razu podajemy + 50.
+	constexpr float kEngineWaypointHeight = 50.0f;
+	auto placed = [&](const std::array<float, 3>& p) { return std::array<float, 3> {p[0], p[1] + kEngineWaypointHeight, p[2]}; };
 	std::vector<std::pair<std::string, std::string>> new_edges;
 	for (size_t i = existing; i < nodes.size(); ++i) {
 		auto const& a = nodes[i];
-		points.push_back({{"name", a.name}, {"position", a.pos}, {"component", a.comp}});
+		points.push_back({{"name", a.name}, {"position", placed(a.pos)}, {"component", a.comp}});
 		std::vector<std::pair<float, size_t>> cand;
 		for (size_t j = 0; j < nodes.size(); ++j) {
 			if (j == i || nodes[j].comp != a.comp || nodes[j].comp < 0) continue;
@@ -370,7 +375,7 @@ json WorldSession::suggest_waypoints(const std::array<float, 2>& amin, const std
 	json applied = nullptr;
 	if (apply) {
 		std::vector<std::pair<std::string, std::array<float, 3>>> pts;
-		for (size_t i = existing; i < nodes.size(); ++i) pts.push_back({nodes[i].name, nodes[i].pos});
+		for (size_t i = existing; i < nodes.size(); ++i) pts.push_back({nodes[i].name, placed(nodes[i].pos)});
 		applied = apply_waypoint_plan(pts, new_edges);
 	}
 	size_t isolated = 0;

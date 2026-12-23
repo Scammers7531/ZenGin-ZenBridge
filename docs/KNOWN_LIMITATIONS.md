@@ -55,6 +55,12 @@ Stan: 2026-12-22, kandydat RC 1.0 na gałęzi roboczej (Public Beta na `main` ni
 ## Dane i silnik
 
 - Silnik koryguje waypoint nad podłożem do podłoże + 50 (zmierzone na płaskim podłożu; reguła dla nachylonych powierzchni nie jest opisana).
+- **Pola, których silnik nie oddaje tak, jak są zapisane** (`scenario_engine_fields.py`, 386 pól w 40 klasach, 374 zgodne w grze):
+  - `preset_name` (wspólne): silnik odrzuca je przy wczytaniu; to opis dla edytora, bez wpływu na grę.
+  - `zCCSCamera.ease_last`: silnik zeruje je zaraz po wczytaniu świata, więc nie działa.
+  - `zCVobLight.range_animation_scale`: silnik wczytuje tylko pierwszą wartość listy, więc zasięg światła się nie zmienia. Lista kolorów działa w całości.
+  - `destroyed` (9 klas obiektów użytkowych): nie udało się odczytać z gry, czy silnik je przyjmuje; **niepotwierdzone**.
+- Podłoże (`suggest_waypoints`, `navigation_analysis`, `scatter_objects`, `populate_region`, `place_on_ground`, `placement_check`, diagnoza `check_ground`) to najbliższa powierzchnia materiału z kolizją. Liście i trawa bez kolizji są pomijane. `raycast` nadal zwraca każdą powierzchnię.
 - Strefa mgły, strefa dalekiej płaszczyzny, kontroler cząsteczek i kontroler moverów nie mają deklaracji w nagłówkach Gothic API: część ich stanu nie jest odczytywana z gry.
 - Modele proceduralne i import OBJ→MSH przechodzą odczyt ZenKit; ich ładowanie w grze nie jest systematycznie testowane.
 - Po otwarciu NEWWORLD backend offline zajmuje ok. 200–260 MB, przy zapisie ok. 330–350 MB. Obiekty usunięte w zatwierdzonej edycji pozostają w pamięci do zamknięcia sesji.

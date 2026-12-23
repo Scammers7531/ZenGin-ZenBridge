@@ -26,7 +26,7 @@ Uruchomienie z korzenia repozytorium (`build\tools-python\python.exe -I scripts\
 | `suite_geometry.py` | warsztat geometrii offline: import 3DS i OBJ, eksport, portale, walidacja, odrzucanie | 100 |
 | `suite_params.py` | opcjonalne parametry, których nie używa żaden inny pakiet ani scenariusz; teren pochyły na oryginalnym OLDWORLD (tylko odczyt) | 81 |
 
-Wynik ostatniego przebiegu (2026-12-22, commit `0265081`): wszystkie pakiety zielone **[pakiet]**. Pokrycie poleceń: `scripts/app/command_coverage.py` (tabela grup; pokazuje, które polecenia mają dowód w grze, które w pakiecie, które tylko w testach statycznych). Liczy po nazwie polecenia, więc nie pokazuje parametrów bez testu.
+Wynik ostatniego przebiegu (2026-12-22, commit `0265081`): wszystkie pakiety zielone **[pakiet]**. Pokrycie poleceń: `scripts/app/command_coverage.py` (tabela grup; pokazuje, które polecenia mają dowód w grze, które w pakiecie, które tylko w testach statycznych). Liczy po nazwie polecenia, więc nie pokazuje parametrów bez testu. Stan 2026-12-23: 214 poleceń, 151 wywołanych w scenariuszach w grze, 63 tylko w pakietach (odczyty, eksporty, zasoby, skrypty oraz `set_polygon_material`, `set_polygon_uv` i `transform_uv`, których podgląd i zapis program celowo odrzuca).
 
 ## Co pakiety już wykryły (przykłady)
 
@@ -36,6 +36,8 @@ Testy nie służą do ozdoby; w tym etapie znalazły i doprowadziły do poprawy:
 - `container_set_items` po cichu ignorował nieznane klucze pozycji (`amount` zamiast `count` dawało 1 sztukę) — teraz błąd `invalid_params`.
 - `scatter_objects` w trybie `dry_run` przyjmował nieistniejącą klasę; `waynet_import` przyjmował zły `format`; `check_world_scripts` zgłaszał 69 fałszywych „brakujących” efektów (pusty placeholder `.PFX`).
 - `suite_params.py`: `scatter_objects half_extents` na prawdziwej mapie odrzucał każde miejsce, bo bryła obiektu poziomu obejmuje cały świat (z tego samego powodu `placement_check` nigdy nie zwracał `free`); w świecie bez obiektów kandydaci nie byli sprawdzani względem siebie; `suggest_waypoints levels=2` nie dawał punktów na niższym piętrze; `add_object at` z tekstem zamiast liczby kończył się wyjątkiem.
+- `scenario_engine_fields.py`: `anim_mode`, `bias` i `ambient` trafiały do gry z inną wartością. Test „zapisz i odczytaj” przechodził, bo zapis i odczyt myliły się tak samo; dlatego każde pole porównujemy z tym, co ma w pamięci silnik.
+- `scenario_api_world_edits.py`: `suggest_waypoints` stawiał punkty w koronach drzew. Pakiety offline używały map bez liści.
 - Wcześniejsza diagnostyka G-10 miała fałszywe zaliczenia (ślepe pomiary); zob. `docs/KNOWN_LIMITATIONS.md` i testy `tests/app/test_region_compare.py`.
 
 ## Testy statyczne
@@ -49,6 +51,8 @@ Scenariusze w `scripts/app/scenario_*.py` i `diag_*.py` uruchamiają prawdziwy G
 | Scenariusz | Co potwierdza w silniku | Wynik (2026-12-21) |
 |---|---|---|
 | `scenario_api_engine.py` (części `edit`, `persist`, `simulation`) | każde polecenie edycji (add/rename/duplicate/bulk_*/group/rotate/convert/container/waypoint/place_on_ground) odczytane z silnika (`engine_object`, `engine_find`, `measure_object`, `engine_waypoint`), `undo` przywraca stan silnika; zapis i ponowne otwarcie z dysku; symulacja: trigger, mover, dźwięk, cząsteczki, kamera fabularna, mob | części `edit` i `persist` razem 40/40, `simulation` 15/15 (z kontrolami końcowymi: `Gothic.ini`, świat źródłowy), po poprawkach testu (zob. niżej) **[gra]** |
+| `scenario_engine_fields.py` | każde edytowalne pole każdej klasy, którą można utworzyć: obiekt z jednym zmienionym polem odczytany archiwizatorem silnika; musi się różnić dokładnie to pole i mieć ustawioną wartość. Kontrola: na programie sprzed łatki 0018 nie przechodzi | 8/8, 374 z 386 pól zgodnych, 12 wyjątków w [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) **[gra]** |
+| `scenario_api_world_edits.py` | edycje, które wcześniej miały dowód tylko w pakietach: stan silnika po zmianie, po cofnięciu równy wyjściowemu, po ponowieniu i po zapisie z ponownym otwarciem równy zmienionemu | 89/89 **[gra]** |
 | `scenario_npc_zen.py` | I06: dwa `oCNpc` zapisane w ZEN przez ZenBridge wczytuje silnik (lista NPC +2, ciało ze skryptu, pozycja, obiekt po NPC nienaruszony), zapis i ponowne otwarcie, odmowy, kontrola negatywna | 21/21 **[gra]** |
 | `scenario_cameras.py` | H11, H13, B07: kamera fabularna staje w miejscu widoku, oś obiektu równa normalnej podłoża, silnik wczytuje wyeksportowany plik kamer dialogowych ze zmianą; B11: obiekt wskazany pikselem ląduje tam, gdzie trafia promień silnika | 22/22 **[gra]** |
 | `scenario_pfx_dat.py` | `script_patch_dat`: silnik czyta nowe pola efektu FIRE z podmienionego `PARTICLEFX.DAT`, a pozostałe pola FIRE i SNOW są równe oryginałowi | 12/12 **[gra]** |

@@ -6,6 +6,14 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-23 — Skutki edycji sprawdzone pole po polu w grze; dwa błędy, których nie wykryła regresja
+
+- **Naprawione, pola `anim_mode`, `bias` i `ambient`:** były czytane i zapisywane o jeden bit za nisko. Program pokazywał złe wartości, a zmienione trafiały do gry jako inne (`bias=3` jako 17). Światy, w których nikt tych pól nie zmieniał, zapisywały się poprawnie. Błąd był w ZenKit (łatka 0018); testy zapisu i odczytu go nie widziały, bo obie strony myliły się tak samo.
+- **Naprawione, podłoże:** `suggest_waypoints`, `navigation_analysis`, `scatter_objects`, `populate_region`, `place_on_ground`, `placement_check` i diagnoza `check_ground` uznawały za grunt liście i trawę bez kolizji. Waypointy trafiały w korony drzew.
+- **Zmiana zachowania, `suggest_waypoints`:** punkty mają wysokość podłoże + 50, tak jak ustawia je gra. Punkt położony dokładnie na podłożu gra potrafiła zrzucić na niższą powierzchnię.
+- Nowy `scenario_engine_fields.py`: 386 pól w 40 klasach obiektów, każde ustawione i odczytane z pamięci gry; 374 zgodne, 12 opisanych w [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+- Nowy `scenario_api_world_edits.py`: polecenia edycji, które miały dowód tylko bez gry (tablice, hierarchia, kamery, presety świateł, rozmieszczanie, kopiowanie, zestawy zmian, naprawa, WayNet), odczytane z silnika po zmianie, cofnięciu, ponowieniu oraz po zapisie i otwarciu.
+
 ### 2026-12-23 — Pełna regresja kandydata
 
 - 38 z 38 testów zaliczonych na commicie `0265081` (wyniki: [docs/RC_REPORT.md](docs/RC_REPORT.md)). Raport wymienia też nieudane przebiegi z 22 grudnia z przyczynami i pokazuje, gdzie sprawdzane są Undo/Redo, WayNet, portale, kolizje, nieznane klasy, zapis i pamięć.

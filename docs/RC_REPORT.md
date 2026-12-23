@@ -6,7 +6,9 @@ Stan: 2026-12-23, gałąź `claude/project-thread-yuynq2`. To **kandydat**, nie 
 
 ## 1. Ocena
 
-Kandydat jest gotowy do niezależnego audytu kodu i do testu praktycznego na kopii GO3. Nie jest gotowy do wydania 1.0: najpierw audyt, test na GO3 i decyzja właściciela. Otwarte ograniczenia są w sekcji 4.
+**Kandydat nie jest jeszcze gotowy do audytu.** 2026-12-23, już po pełnej regresji, sprawdzanie pól obiektów w grze wykryło dwa błędy programu ([CHANGELOG.md](../CHANGELOG.md)). Są naprawione, ale regresja z sekcji 3 i pakiet z sekcji 5 dotyczą kodu sprzed naprawy. Trzeba je powtórzyć.
+
+Po powtórce kandydat przechodzi do niezależnego audytu kodu i testu praktycznego na kopii GO3. Nie jest gotowy do wydania 1.0: najpierw audyt, test na GO3 i decyzja właściciela. Otwarte ograniczenia są w sekcji 4.
 
 **Nie używaj wcześniejszych paczek z `-Recreate`:** ich instalator mógł skasować oryginalną grę (błąd P1, naprawiony 2026-12-22, [INSTALLER_SAFETY.md](INSTALLER_SAFETY.md)).
 
@@ -138,7 +140,7 @@ Ponowna budowa da inną sumę ZIP (daty plików); zawartość porównuje się pr
 
 ## 6. Instrukcja dla niezależnego audytora
 
-1. **Kod i budowa.** `scripts/fetch-zenkit.sh` pobiera ZenKit w ustalonej rewizji, nakłada 17 łatek i sprawdza sumę drzewa. Potem `cmake -S . -B build` i `ctest` (szczegóły: [ENVIRONMENT.md](ENVIRONMENT.md)).
+1. **Kod i budowa.** `scripts/fetch-zenkit.sh` pobiera ZenKit w ustalonej rewizji, nakłada 18 łatek i sprawdza sumę drzewa. Potem `cmake -S . -B build` i `ctest` (szczegóły: [ENVIRONMENT.md](ENVIRONMENT.md)).
 2. **Od czego zacząć przegląd.** Zapis: `src/offline/world_session.cc` (weryfikacja i odcisk świata). Program: `src/app/zenbridge/core.py`, `geometry_ops.py`, `datpatch.py`. Wtyczka: `src/native/plugin/zenbridge_plugin.cc`. Łatki formatu: `patches/zenkit/`.
 3. **Testy bez gry.** `build\tools-python\python.exe -I scripts\app\suite_<nazwa>.py` dla `queries`, `editing`, `assets`, `world`, `scripts`, `geometry`, `params`. Zasady i wyrocznie: [API_TESTS.md](API_TESTS.md).
 4. **Testy w grze.** Wymagają kopii testowej (`scripts/native/New-NativeTestGame.ps1`). Uruchamiaj po jednym scenariuszu naraz. Każdy zapisuje `result.json` i przywraca wtyczkę oraz `Gothic.ini`.
