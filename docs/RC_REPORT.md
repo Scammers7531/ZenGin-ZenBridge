@@ -30,13 +30,15 @@ Kandydat jest gotowy do niezależnego audytu kodu i do testu praktycznego na kop
 | F09 kontroler nieba | nie jest brakiem względem Spacera II | [SPACER2_MENU.md](SPACER2_MENU.md) |
 | P1 instalator mógł skasować grę | naprawione, bramka w CI | 49/49 w PowerShell 5.1 i 7, [INSTALLER_SAFETY.md](INSTALLER_SAFETY.md) |
 | Licencja | MIT, teksty licencji komponentów w paczce | `LICENSE`, `THIRD_PARTY_NOTICES.md` |
+| Otwarcie warsztatu geometrii (NEWWORLD, 460 tys. ścian) | przyspieszone z 87 s do 46 s, z podglądem etapu i czasu. Odczyt OBJ ma szybką ścieżkę dla trójkątów, wynik jest taki sam jak wcześniej. Zostało: eksport siatki 21,5 s, odczyt 24 s | [GUI_AUDIT.md](GUI_AUDIT.md), test `test_geometry_read_obj`, commit `d0e4481` |
+| Niezaliczone przywracanie `Gothic.ini` | wyjaśnione i naprawione, zob. „Przywracanie `Gothic.ini`” w sekcji 3 | `scenario_stability.py` 26/26 **[gra]** |
 | GUI | audyt wszystkich zakładek, trzy znalezione błędy naprawione | [GUI_AUDIT.md](GUI_AUDIT.md) |
 
 ## 3. Regresja na kodzie kandydata
 
 Pełna regresja, 38 testów po kolei, od 2026-12-22 21:18 do 2026-12-23 15:13, wszystkie zaliczone, na commicie `0265081`. Program, wtyczka i backend offline były te same przez cały przebieg (sumy SHA-256 pobrane na początku i na końcu). Późniejsze commity zmieniają tylko dokumentację.
 
-O 05:04 restart aplikacji, w której działały testy, przerwał test 37 (`diag_region_boundary.py`). Powtórzono go od początku, a `Gothic.ini` po przerwaniu przywrócił sam program. Pozostałych testów nie powtarzano.
+O 05:04 restart aplikacji, w której działały testy, przerwał test 37 (`diag_region_boundary.py`). Powtórzono go od początku. Zmieniony `Gothic.ini` przywrócił z kopii zapasowej programu skrypt testu, przed pomiarem bazowym (przywracanie przez sam program: niżej, „Przywracanie `Gothic.ini`”). Pozostałych testów nie powtarzano.
 
 | Test | Wynik |
 |---|---|
@@ -91,6 +93,20 @@ Wszystkie są w katalogach wyników razem z zaliczonymi powtórkami.
 | 20:15 | `suite_params.py` | 69/77 | błędy programu (`half_extents`, `suggest_waypoints levels`) i błędy nowego testu | poprawione (`0265081`), 81/81 |
 | 20:45 | `suite_params.py` | 77/80 | błędy nowego testu (limit listy, limit połączeń, osie 3DS) | poprawione, 81/81 |
 | 20:51, 20:58 | `scenario_cameras.py` | 19/21, 21/22 | błędy rozszerzonego testu (widok trzymała kamera przerywnika, pusta bryła obiektu) | poprawione, 22/22 |
+
+### Przywracanie `Gothic.ini`
+
+Program robi kopię `Gothic.ini` kopii testowej przed startem gry i przywraca ją po zakończeniu. Sprawdzenie `gothic_ini_restored` nie przeszło w kilku przebiegach:
+
+| Przebieg | Przyczyna | Naprawa |
+|---|---|---|
+| 2026-12-18, scenariusz G-07 | program: zatrzymywany był tylko główny proces gry, a potomne mogły przepisać plik po przywróceniu | `stop()` kończy wszystkie procesy gry, potem przywraca plik i porównuje go z kopią (`b83bd3e`) |
+| 2026-12-19, zabity serwer | program: plik zostawał zmieniony do następnego startu silnika | przywracanie już przy starcie serwera (`7c71338`) |
+| 2026-12-21, `20261221-100502-worldregion`, 58/59 | test: poprzedni przebieg zabito poleceniem `taskkill` i została po nim kopia zapasowa. Test policzył sumę bazową ze zmienionego pliku, zanim program go poprawnie przywrócił, więc sumy musiały się różnić | `ini_baseline()` najpierw przywraca pozostałość tym samym krokiem co program i wypisuje ostrzeżenie. Powtórka od czystego stanu 65/65 (`20261221-124500-worldregion`) |
+
+Tego, że plik przywraca sam program, a nie skrypt testu, dowodzi `scenario_stability.py`: w cyklu 2 serwer jest zabijany w trakcie pracy, a przy starcie następnego plik ma sumę sprzed przebiegu. W tej regresji przeszło wszystkie 5 cykli, a w teście z 2026-12-19 wszystkie 20.
+
+Jednej niezgodności, z pierwszego przebiegu scenariusza NPC, nie udało się odtworzyć ani wyjaśnić. Później się nie powtórzyła.
 
 ## 4. Otwarte ograniczenia
 

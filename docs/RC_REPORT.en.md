@@ -30,13 +30,15 @@ The candidate is ready for an independent code audit and for a practical test on
 | F09 sky controller | not a gap compared with Spacer II | [SPACER2_MENU.md](SPACER2_MENU.md) (Polish) |
 | P1 the installer could delete the game | fixed, gated in CI | 49/49 in PowerShell 5.1 and 7, [INSTALLER_SAFETY.en.md](INSTALLER_SAFETY.en.md) |
 | Licence | MIT, licence texts of the components in the package | `LICENSE`, `THIRD_PARTY_NOTICES.md` |
+| Opening the geometry workshop (NEWWORLD, 460 thousand faces) | sped up from 87 s to 46 s, with the stage and time shown. Reading OBJ has a fast path for triangles with the same result as before. What remains: mesh export 21.5 s, reading 24 s | [GUI_AUDIT.en.md](GUI_AUDIT.en.md), test `test_geometry_read_obj`, commit `d0e4481` |
+| Failed restoring of `Gothic.ini` | explained and fixed, see "Restoring `Gothic.ini`" in section 3 | `scenario_stability.py` 26/26 **[game]** |
 | GUI | audit of all tabs, three bugs found and fixed | [GUI_AUDIT.en.md](GUI_AUDIT.en.md) |
 
 ## 3. Regression on the candidate code
 
 A full regression, 38 tests one after another, from 2026-12-22 21:18 to 2026-12-23 15:13, all passed, on commit `0265081`. The program, plugin and offline backend were the same throughout (SHA-256 taken at the start and the end). Later commits change only documentation.
 
-At 05:04 a restart of the application that hosted the tests interrupted test 37 (`diag_region_boundary.py`). It was repeated from the start, and the program itself restored `Gothic.ini` after the interruption. The other tests were not repeated.
+At 05:04 a restart of the application that hosted the tests interrupted test 37 (`diag_region_boundary.py`). It was repeated from the start. The changed `Gothic.ini` was restored from the program's backup by the test script, before the baseline was taken (for restoring by the program itself see "Restoring `Gothic.ini`" below). The other tests were not repeated.
 
 | Test | Result |
 |---|---|
@@ -91,6 +93,20 @@ All of them are in the result directories next to the passing repeats.
 | 20:15 | `suite_params.py` | 69/77 | program bugs (`half_extents`, `suggest_waypoints levels`) and errors in the new test | fixed (`0265081`), 81/81 |
 | 20:45 | `suite_params.py` | 77/80 | errors in the new test (list limit, link limit, 3DS axes) | fixed, 81/81 |
 | 20:51, 20:58 | `scenario_cameras.py` | 19/21, 21/22 | errors in the extended test (a cutscene camera held the view, empty object box) | fixed, 22/22 |
+
+### Restoring `Gothic.ini`
+
+The program backs up `Gothic.ini` of the test copy before starting the game and restores it afterwards. The check `gothic_ini_restored` failed in several runs:
+
+| Run | Cause | Fix |
+|---|---|---|
+| 2026-12-18, G-07 scenario | program: only the main game process was stopped, and child processes could rewrite the file after it was restored | `stop()` ends all game processes, then restores the file and compares it with the backup (`b83bd3e`) |
+| 2026-12-19, killed server | program: the file stayed changed until the next engine start | restored already when the server starts (`7c71338`) |
+| 2026-12-21, `20261221-100502-worldregion`, 58/59 | test: the previous run had been killed with `taskkill` and left its backup behind. The test took its baseline checksum from the changed file before the program correctly restored it, so the checksums had to differ | `ini_baseline()` first restores the leftover with the same step as the program and prints a warning. Repeated from a clean state: 65/65 (`20261221-124500-worldregion`) |
+
+That the program itself restores the file, not the test script, is proved by `scenario_stability.py`: in cycle 2 the server is killed while working, and when the next one starts the file has the checksum from before the run. All 5 cycles passed in this regression, and all 20 in the test of 2026-12-19.
+
+One mismatch, from the first run of the NPC scenario, could not be reproduced or explained. It has not come back.
 
 ## 4. Open limitations
 
