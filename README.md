@@ -14,7 +14,7 @@ Agent otwiera świat, rozgląda się po nim, przestawia obiekty, sprawdza efekt 
 
 | | |
 |---|---|
-| **Jednolite API** | 192 poleceń za jednym interfejsem (stdio albo HTTP na `127.0.0.1`). Agent odkrywa je sam poleceniem `describe`. |
+| **Jednolite API** | 214 poleceń za jednym interfejsem (stdio albo HTTP na `127.0.0.1`). Agent odkrywa je sam poleceniem `describe`. |
 | **Edycja świata** | VOby (dodawanie, usuwanie, przesuwanie, obracanie, właściwości, hierarchia, prefaby, operacje masowe) i WayNet (punkty, połączenia, analiza, ścieżki). |
 | **Geometria poziomu** | Edycja ścian, materiałów, portali i sektorów; siatkę, BSP i oświetlenie kompiluje oryginalny silnik. |
 | **Podgląd 3D** | Renderuje oryginalny silnik Gothic II, nie przybliżenie. Zrzuty PNG z informacją, której rewizji świata dotyczą. |
@@ -36,6 +36,8 @@ Edycja, WayNet, zapytania i zapis działają **także bez gry**. Gothic II jest 
 Zrzuty pochodzą z działającego ZenBridge i kopii Gothic II Noc Kruka. Widoczna na nich grafika gry należy do jej właścicieli praw (Gothic II: Piranha Bytes / THQ Nordic) i jest pokazana wyłącznie w celu ilustracji działania narzędzia. Repozytorium nie zawiera plików gry. ZenBridge nie jest powiązany z twórcami ani wydawcą gry.
 
 ## Jak zacząć
+
+**Masz gotową paczkę ZenBridge?** Pomiń ten rozdział: uruchom `Install-ZenBridge.cmd` i przejdź do [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Poniższe kroki dotyczą budowania z repozytorium.
 
 Potrzebny jest Windows 10 lub 11. Są dwa etapy: **A** wystarcza do edycji światów, **B** dodaje podgląd 3D.
 
@@ -179,20 +181,20 @@ Khorinis (ponad 23 000 obiektów), jeden komputer deweloperski, pojedyncze przeb
 ## Ograniczenia bety
 
 - **Zapis światów jest eksperymentalny.** Każdy zapis powstaje jako nowy plik i jest weryfikowany, ale nie wszystkie klasy obiektów i nie wszystkie światy sprawdzono w grze. Trzymaj kopie zapasowe.
-- **Edycja geometrii i kompilacja są nowe.** Sprawdzono je w grze na OLDWORLD i na małych światach testowych; kompilacja wymaga podglądu 3D (kopii gry z wtyczką).
-- Światy z modów zawierające klasy nieznane ZenKit nie dadzą się zapisać (program odmawia, zamiast zgubić dane).
+- **Edycja geometrii i kompilacja są nowe.** Sprawdzono je w grze na OLDWORLD, NEWWORLD, ADDONWORLD i na małych światach testowych; kompilacja wymaga podglądu 3D (kopii gry z wtyczką).
+- Obiekty klas nieznanych ZenKit (np. z modów) są zachowywane w domyślnym formacie zapisu, ale nie da się ich edytować. Gdy zachowanie nie jest możliwe, program odmawia zapisu, zamiast zgubić dane.
 - Na żywo synchronizują się tylko proste zmiany; pozostałe wymagają pełnego wczytania podglądu (ok. 22 s na Khorinis).
 - Około 0,3% obiektów Khorinis nie da się jednoznacznie powiązać z obiektem w silniku; `pick` nie zwraca dla nich identyfikatora.
 - Jeden otwarty świat naraz. Zapis zeruje historię `undo`.
-- Podgląd 3D wymaga Windows, własnej kopii gry z Union i samodzielnego zbudowania wtyczki. Nie ma instalatora.
+- Podgląd 3D wymaga Windows, własnej gry i Union. Paczka zawiera wtyczkę i instalator, który tworzy osobną kopię gry; przy pracy z repozytorium wtyczkę buduje się samodzielnie.
 
 Pełna lista: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
 ## W przygotowaniu
 
-- zachowywanie nieznanych klas i pól przy zapisie;
-- prostsza instalacja podglądu 3D i gotowa paczka;
-- niezależny test modderski i pozostałe obszary [macierzy zgodności ze Spacerem II](docs/SPACER_PARITY_MATRIX.md).
+- niezależny audyt kandydata 1.0 i test praktyczny na kopii moda ([raport RC](https://github.com/Scammers7531/ZenGin-ZenBridge/blob/claude/project-thread-yuynq2/docs/RC_REPORT.md));
+- wykrywanie nieznanych pól wewnątrz znanych obiektów;
+- pozostałe obszary [macierzy zgodności ze Spacerem II](docs/SPACER_PARITY_MATRIX.md).
 
 Celem jest wersja 1.0 o możliwościach Spacera II, obsługiwana programowo ([GOAL.md](GOAL.md)).
 

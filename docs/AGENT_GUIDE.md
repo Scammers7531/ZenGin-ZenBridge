@@ -94,7 +94,7 @@ Dodatkowe uwagi z testów:
 
 ## 8. Czego ZenBridge nie robi
 
-Zob. [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) i [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md): m.in. koloru materiału poziomu nie da się ustawić (silnik liczy go z tekstury), oświetlenie po rekompilacji nie odtwarza oryginalnych lightmap piksel w piksel, klasy VOb spoza wiedzy ZenKit mogą nie być zachowane. Gdy zadanie wymaga funkcji spoza listy, napisz o tym w raporcie zamiast obchodzić ograniczenie.
+Zob. [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) i [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md): m.in. koloru materiału poziomu nie da się ustawić (silnik liczy go z tekstury), oświetlenie po rekompilacji nie odtwarza oryginalnych lightmap piksel w piksel, obiekty klas nieznanych ZenKit są zachowywane tylko w formacie `binsafe` i nie da się ich edytować. Gdy zadanie wymaga funkcji spoza listy, napisz o tym w raporcie zamiast obchodzić ograniczenie.
 
 ## 9. Raport końcowy
 

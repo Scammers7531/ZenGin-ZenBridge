@@ -14,7 +14,7 @@ An agent opens a world, looks around it, rearranges objects, checks the result i
 
 | | |
 |---|---|
-| **One API** | 192 commands behind a single interface (stdio, or HTTP on `127.0.0.1`). An agent discovers them itself with `describe`. |
+| **One API** | 214 commands behind a single interface (stdio, or HTTP on `127.0.0.1`). An agent discovers them itself with `describe`. |
 | **World editing** | VObs (add, remove, move, rotate, properties, hierarchy, prefabs, bulk operations) and the WayNet (points, connections, analysis, paths). |
 | **Level geometry** | Editing faces, materials, portals and sectors; the mesh, BSP and lighting are compiled by the original engine. |
 | **3D preview** | Rendered by the original Gothic II engine, not an approximation. PNG screenshots that state which world revision they show. |
@@ -36,6 +36,8 @@ Editing, the WayNet, queries and saving work **without the game**. Gothic II is 
 The screenshots come from ZenBridge running against a copy of Gothic II: Night of the Raven. The game artwork visible in them belongs to its rights holders (Gothic II: Piranha Bytes / THQ Nordic) and is shown only to illustrate how the tool works. The repository contains no game files. ZenBridge is not affiliated with the game's developer or publisher.
 
 ## Getting started
+
+**Do you have a ready-made ZenBridge package?** Skip this chapter: run `Install-ZenBridge.cmd` and continue with [docs/USER_GUIDE.en.md](docs/USER_GUIDE.en.md). The steps below are for building from the repository.
 
 You need Windows 10 or 11. There are two stages: **A** is enough to edit worlds, **B** adds the 3D preview.
 
@@ -179,20 +181,20 @@ Khorinis (over 23,000 objects), one development machine, single runs of `scripts
 ## Beta limitations
 
 - **World saving is experimental.** Every save is a new file and is verified, but not every object class and not every world has been checked in the game. Keep backups.
-- **Geometry editing and compilation are new.** They have been checked in the game on OLDWORLD and on small test worlds; compiling needs the 3D preview (a game copy with the plugin).
-- Mod worlds containing classes unknown to ZenKit cannot be saved (the program refuses rather than lose data).
+- **Geometry editing and compilation are new.** They have been checked in the game on OLDWORLD, NEWWORLD, ADDONWORLD and on small test worlds; compiling needs the 3D preview (a game copy with the plugin).
+- Objects of classes unknown to ZenKit (e.g. from mods) are kept in the default save format but cannot be edited. When keeping them is not possible, the program refuses to save rather than lose data.
 - Only simple changes sync live; the rest need a full preview reload (about 22 s on Khorinis).
 - About 0.3% of Khorinis objects cannot be unambiguously matched to an object in the engine; `pick` returns no id for them.
 - One open world at a time. Saving clears the `undo` history.
-- The 3D preview needs Windows, your own copy of the game with Union and building the plugin yourself. There is no installer.
+- The 3D preview needs Windows, your own game and Union. The package contains the plugin and an installer that creates a separate game copy; when working from the repository you build the plugin yourself.
 
 Full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (Polish).
 
 ## In progress
 
-- preserving unknown classes and fields on save;
-- a simpler setup for the 3D preview and a ready-made package;
-- an independent modding test and the remaining areas of the [Spacer II parity matrix](docs/SPACER_PARITY_MATRIX.en.md).
+- an independent audit of the 1.0 candidate and a practical test on a mod copy ([RC report](https://github.com/Scammers7531/ZenGin-ZenBridge/blob/claude/project-thread-yuynq2/docs/RC_REPORT.en.md));
+- detecting unknown fields inside known objects;
+- the remaining areas of the [Spacer II parity matrix](docs/SPACER_PARITY_MATRIX.en.md).
 
 The goal is a 1.0 with the capabilities of Spacer II, driven programmatically ([GOAL.en.md](GOAL.en.md)).
 

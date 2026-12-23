@@ -6,23 +6,26 @@
 
 Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running engine or real data, with procedure), **static check** (code, build, validator), **hypothesis**.
 
-## State as of 2026-12-22 (1.0 release candidate; release not declared)
+## State as of 2026-12-23 (1.0 release candidate; release not declared)
 
 Full readiness report with results and auditor instructions: [RC_REPORT.en.md](RC_REPORT.en.md).
 
-- **Closed since 2026-12-21 [game]:** A05 and A13 (`scenario_uncompiled_indoor.py` 25/25), F05 (`diag_light_sectors.py` 19/19), I06 (`oCNpc` in ZEN, `scenario_npc_zen.py` 21/21), saving PFX to `.DAT` (`scenario_pfx_dat.py` 12/12), effects of API commands in the engine (`scenario_api_engine.py` 40/40 and 15/15), G-14 and G-18 repeated (15, 14, 13, 9 and 22 checks).
+- **Closed since 2026-12-21 [game]:** A05 and A13 (`scenario_uncompiled_indoor.py` 25/25), F05 (`diag_light_sectors.py` 19/19), I06 (`oCNpc` in ZEN, `scenario_npc_zen.py` 21/21), saving PFX to `.DAT` (`scenario_pfx_dat.py` 12/12), effects of API commands in the engine (`scenario_api_engine.py` 52/52), G-14 and G-18 repeated (15, 14, 13, 9 and 22 checks).
 - **GUI:** audit of all tabs completed ([GUI_AUDIT.en.md](GUI_AUDIT.en.md)), progress of long operations, NEWWORLD workshop opens in 46 s.
-- **Coverage:** 214 API commands, each with evidence in the game or in a test suite (`scripts/app/command_coverage.py`).
-- **Left before the 1.0 release:** an independent code audit, a practical test on a GO3 copy, no open owner decisions.
+- **Full regression 2026-12-22/23 on commit `0265081`:** 38 of 38 tests passed, including compiling OLDWORLD, NEWWORLD and ADDONWORLD in the game.
+- **Coverage:** 214 API commands, each with evidence in the game or in a test suite (`scripts/app/command_coverage.py`). `suite_params.py` (81) checks the optional parameters; the program bugs it found are fixed.
+- **P1 fixed:** the installer can no longer delete the game or other data ([INSTALLER_SAFETY.en.md](INSTALLER_SAFETY.en.md)), gated in CI for PowerShell 5.1 and 7.
+- **G-10:** a visible edge can appear on the region boundary; recompile a world for release in full ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), Polish).
+- **Left before the 1.0 release:** an independent code audit, a practical test on a GO3 copy, fixes after them and the owner's release decision.
 
 ## State as of 2026-12-21 (1.0 candidate in preparation; release not declared)
 
 - **P2 from the audit of commit `230afe7` closed [game]:** persistence of the regional compile result alone (save without a full compile and reopen from disk) confirmed on the house (216/216) and on a tile grid with feature boundaries (291/291), with proof of order in the calls and in the plugin log and a negative control of the proof. Details: [CHANGELOG.en.md](../CHANGELOG.en.md) 2026-12-21.
-- **API test suites [suite]:** six offline suites (queries 113, editing 243, assets 84, world 109, scripts 78, geometry 100 checks) with independent oracles; description and limits: [API_TESTS.en.md](API_TESTS.en.md). Command coverage: `scripts/app/command_coverage.py`. Engine simulation commands (`engine_*`) without coverage in the game: see the list in [ROADMAP.en.md](ROADMAP.en.md) (open).
+- **API test suites [suite]:** six offline suites (queries 113, editing 243, assets 84, world 109, scripts 78, geometry 100 checks) with independent oracles; description and limits: [API_TESTS.en.md](API_TESTS.en.md). Command coverage: `scripts/app/command_coverage.py`. The engine simulation commands (`engine_*`) were checked in the game on 2026-12-22 (section above).
 - **New 1.0 features:** A05 (`save_world uncompiled`), I04 (Spawn tab, `spawnlist_spacernet.txt`), F05 (`STATIC_LIGHT_NO_PORTAL`), A13 (`bsp_summary.mode`), `script_patch_dat` (PFX/instances without a compiler; in-game compatibility unconfirmed), operation progress in the GUI, 3DS/OBJ import in the GUI. A05, A13 and F05 still need a game scenario (`scenario_uncompiled_indoor.py` written, not run).
 - **NEWWORLD and ADDONWORLD regression on the new plugin [game]:** 34/34.
 - **Static check:** `tests/app` (including `test_datpatch` 19, `test_region_persistence` 28, `test_region_compare` 67), `ctest` 2/2.
-- **Still open:** oCNpc and PFX save in the game (probe `diag_npc_template.py` written, not run), G-14 and G-18 as repeatable scenarios, an in-game API scenario for the `engine_*` commands, finishing the GUI tab audit, measuring geometry workshop opening on NEWWORLD, the RC package and installer.
+- **Open on 2026-12-21, closed by 2026-12-22 (section above):** oCNpc and PFX save in the game (probe `diag_npc_template.py` written, not run), G-14 and G-18 as repeatable scenarios, an in-game API scenario for the `engine_*` commands, finishing the GUI tab audit, measuring geometry workshop opening on NEWWORLD, the RC package and installer.
 
 ## State as of 2026-12-20 (G-10 closed)
 

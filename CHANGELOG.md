@@ -6,6 +6,21 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-23 — Pełna regresja kandydata
+
+- 38 z 38 testów zaliczonych na commicie `0265081` (wyniki: [docs/RC_REPORT.md](docs/RC_REPORT.md)). Raport wymienia też nieudane przebiegi z 22 grudnia z przyczynami i pokazuje, gdzie sprawdzane są Undo/Redo, WayNet, portale, kolizje, nieznane klasy, zapis i pamięć.
+- Nowe znane ograniczenie: zapis dużego świata po oświetleniu bywa w silniku bardzo wolny (NEWWORLD raz 79 minut, wynik poprawny).
+
+### 2026-12-22 — Parametry poleceń bez testu i błędy, które przez to umknęły
+
+- Pokrycie testami liczyliśmy po nazwie polecenia, więc umykały opcjonalne parametry, których nikt nie używał. Sprawdza je nowy pakiet `suite_params.py` (81 sprawdzeń), a te, które wymagają podglądu, `scenario_cameras.py` (22/22 w grze).
+- **Naprawione, `scatter_objects` i `populate_region` z `half_extents`:** na prawdziwej mapie odrzucane było każde miejsce, bo za przeszkodę uchodził obiekt poziomu z bryłą całego świata, a także dźwięki, światła i strefy. Teraz przeszkodą są obiekty z włączoną kolizją i przedmioty. W świecie bez obiektów kandydaci są sprawdzani względem siebie.
+- **Naprawione, `placement_check`:** z tego samego powodu `free` nie bywało prawdziwe na prawdziwej mapie, a obiekt poziomu OLDWORLD liczył się jako kolizja.
+- **Naprawione, `suggest_waypoints` z `levels` > 1:** punkt na górnym piętrze blokował punkty pod nim. Dla `levels=1` nic się nie zmienia.
+- **Naprawione, `add_object at`:** tekst zamiast liczby daje `invalid_params`, a nie wyjątek.
+- `scenario_g07_engine.py` sam odtwarza swój świat wejściowy; nieznane klasy sprawdzone ponownie w grze.
+- Poprawione dokumenty, które podawały nieaktualny stan (m.in. nieznane klasy są zachowywane w BIN_SAFE, a nie tracone).
+
 ### 2026-12-22 — P1: instalator mógł skasować oryginalną grę
 
 - **Naprawiony błąd krytyczny:** `Install-ZenBridge.ps1 -Recreate` z `-Target` wskazującym katalog nadrzędny gry kasował go w całości. Wcześniejszych paczek nie wolno używać z `-Recreate`. Teraz cel jest porównywany z grą w obie strony po rzeczywistych ścieżkach, a odtworzyć można tylko niezmienioną kopię z manifestem instalatora; nie ma już rekurencyjnego kasowania. Zasady, kody odmowy i wyniki: [INSTALLER_SAFETY.md](docs/INSTALLER_SAFETY.md).

@@ -2,7 +2,7 @@
 
 [Wersja polska](GUI_AUDIT.md) — the Polish version is authoritative.
 
-Status: 2026-12-19. The static part is done; practical browser tests are recorded separately in section 4.
+Status: 2026-12-22, audit completed. Sections 1–3 describe the state of 2026-12-19. Since then the **Spawn** tab and a 3DS/OBJ import screen in the Geometry tab were added, and there are 214 commands. Practical results: section 4 and "Audit completed".
 
 ## 1. Where the command counts come from
 
@@ -41,17 +41,17 @@ Gaps by group (commands without a dedicated screen, still reachable through the 
 | preview | 2 | `set_camera`, `set_resolution` |
 | WayNet | 1 | `set_waypoint` |
 
-The most important gap for a modder is **geometry**: the workshop has compile and summary, but 3DS/OBJ import and export, adding boxes and portals, and transforms are only available through the generic form. A dedicated 3DS import screen still has to be added (see section 3).
+The most important gap for a modder is **geometry**: the workshop has compile and summary, but 3DS/OBJ import and export, adding boxes and portals, and transforms are only available through the generic form. A 3DS/OBJ import screen was added on 2026-12-21; the other operations are still in the generic form.
 
 ## 3. Comparison with Spacer II
 
 The full list of Spacer II features and their statuses is in [SPACER_PARITY_AUDIT.en.md](SPACER_PARITY_AUDIT.en.md) (143 items, sections A–K). For the GUI part the same criterion applies: a feature counts as covered when it can be performed from the GUI (a dedicated screen or the generic form) and its result has been checked in the game or in the browser.
 
-Gaps to close in the GUI (to be done in this part of the audit):
+Gaps listed on 2026-12-19 and their state:
 
-- 3DS import from a file (G-20 is verified in the game through the API; there is no import screen),
-- browsing and choosing a command by group with its description (exists; needs practical checking in the browser, section 4),
-- visual confirmation of PFX particles in the Effects tab (the field settings are checked in the GUI, the particle view is not).
+- 3DS import from a file (G-20 verified in the game through the API): **done**, the screen checked in the browser on 2026-12-21,
+- browsing and choosing a command by group with its description (section 4): **checked**,
+- visual confirmation of PFX particles in the Effects tab (the field settings are checked in the GUI): the particle view is confirmed by `scenario_pfx_preview.py` (22/22), not by the GUI session.
 
 Items deliberately outside the GUI (➖ in the Spacer II audit): window settings, sound, `.pml` material filters, helper files `SpacerNet_Locations.txt`, `HideList.txt`, `WindObjects.txt`.
 

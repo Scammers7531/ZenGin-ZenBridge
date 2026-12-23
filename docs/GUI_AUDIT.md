@@ -2,7 +2,7 @@
 
 [English version](GUI_AUDIT.en.md)
 
-Stan: 2026-12-19. Część statyczna wykonana; praktyczne testy w przeglądarce są zapisane osobno w sekcji 4.
+Stan: 2026-12-22, audyt zakończony. Sekcje 1–3 opisują stan z 2026-12-19. Od tego czasu doszły zakładka **Spawn** i ekran importu 3DS/OBJ w zakładce Geometria, a poleceń jest 214. Wyniki praktyczne: sekcja 4 i „Dokończenie audytu”.
 
 ## 1. Skąd biorą się liczby poleceń
 
@@ -41,17 +41,17 @@ Luki wg grup (polecenia bez dedykowanego ekranu, nadal dostępne w formularzu og
 | podgląd | 2 | `set_camera`, `set_resolution` |
 | WayNet | 1 | `set_waypoint` |
 
-Najważniejsza luka dla moddera to **geometria**: warsztat ma kompilację i stan, ale import i eksport 3DS/OBJ, dodawanie pudeł i portali oraz przekształcenia są dostępne tylko przez formularz ogólny. Dedykowany ekran importu 3DS jest do dodania (zob. sekcja 3).
+Najważniejsza luka dla moddera to **geometria**: warsztat ma kompilację i stan, ale import i eksport 3DS/OBJ, dodawanie pudeł i portali oraz przekształcenia są dostępne tylko przez formularz ogólny. Ekran importu 3DS/OBJ dodano 2026-12-21; pozostałe operacje nadal są w formularzu ogólnym.
 
 ## 3. Porównanie z Spacerem II
 
 Pełna lista funkcji Spacera II i ich statusów jest w [SPACER_PARITY_AUDIT.md](SPACER_PARITY_AUDIT.md) (143 pozycje, sekcje A–K). Dla części dotyczącej GUI obowiązuje to samo kryterium: funkcja liczy się jako pokryta, gdy da się ją wykonać z GUI (dedykowany ekran albo formularz ogólny) i gdy wynik jest sprawdzony w grze lub w przeglądarce.
 
-Braki do uzupełnienia w GUI (do wykonania w tej części audytu):
+Braki wskazane 2026-12-19 i ich stan:
 
-- import 3DS z pliku (G-20 jest sprawdzone w grze przez API; ekran importu nie istnieje),
-- przeglądanie i wybór polecenia przez grupę z opisem (istnieje; wymaga praktycznego sprawdzenia w przeglądarce, sekcja 4),
-- wizualne potwierdzenie cząsteczek PFX w zakładce Efekty (w GUI sprawdzono ustawienie pól, nie widok cząsteczek).
+- import 3DS z pliku (G-20 sprawdzone w grze przez API): **zrobione**, ekran sprawdzony w przeglądarce 2026-12-21,
+- przeglądanie i wybór polecenia przez grupę z opisem (sekcja 4): **sprawdzone**,
+- wizualne potwierdzenie cząsteczek PFX w zakładce Efekty (w GUI sprawdzono ustawienie pól): widok cząsteczek potwierdza `scenario_pfx_preview.py` (22/22), a nie sesja GUI.
 
 Pozycje świadomie poza GUI (➖ w audycie Spacera II): ustawienia okien, dźwięk, filtry materiałów `.pml`, pliki pomocnicze `SpacerNet_Locations.txt`, `HideList.txt`, `WindObjects.txt`.
 

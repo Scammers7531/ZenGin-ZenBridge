@@ -94,7 +94,7 @@ Notes from testing:
 
 ## 8. What ZenBridge does not do
 
-See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) and [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md): among others, a level material's colour cannot be set (the engine computes it from the texture), lighting after recompilation does not reproduce the original lightmaps pixel for pixel, and VOb classes unknown to ZenKit may not be preserved. When a task needs a function outside the list, say so in the report instead of working around the limit.
+See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) and [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md): among others, a level material's colour cannot be set (the engine computes it from the texture), lighting after recompilation does not reproduce the original lightmaps pixel for pixel, and objects of classes unknown to ZenKit are kept only in the `binsafe` format and cannot be edited. When a task needs a function outside the list, say so in the report instead of working around the limit.
 
 ## 9. Final report
 

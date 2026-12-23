@@ -6,6 +6,21 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-23 — Full regression of the candidate
+
+- 38 of 38 tests passed on commit `0265081` (results: [docs/RC_REPORT.en.md](docs/RC_REPORT.en.md)). The report also lists the failed runs of 22 December with their causes and shows where Undo/Redo, WayNet, portals, collisions, unknown classes, saving and memory are checked.
+- New known limitation: saving a large world after lighting is sometimes very slow in the engine (NEWWORLD once 79 minutes, correct result).
+
+### 2026-12-22 — Command parameters without a test and the bugs missed because of it
+
+- Test coverage was counted by command name, so optional parameters that nobody used were missed. The new suite `suite_params.py` checks them (81 checks), and `scenario_cameras.py` checks those that need the preview (22/22 in the game).
+- **Fixed, `scatter_objects` and `populate_region` with `half_extents`:** every place on a real map was rejected, because the level object with a box of the whole world counted as an obstacle, and so did sounds, lights and zones. Obstacles are now objects with collision enabled and items. In a world without objects candidates are checked against each other.
+- **Fixed, `placement_check`:** for the same reason `free` was never true on a real map, and the level object of OLDWORLD counted as a collision.
+- **Fixed, `suggest_waypoints` with `levels` > 1:** a point on the upper floor blocked the points below it. Nothing changes for `levels=1`.
+- **Fixed, `add_object at`:** text instead of a number gives `invalid_params`, not an exception.
+- `scenario_g07_engine.py` recreates its input world itself; unknown classes were checked again in the game.
+- Corrected documents that described an outdated state (among others: unknown classes are kept in BIN_SAFE, not lost).
+
 ### 2026-12-22 — P1: the installer could delete the original game
 
 - **Critical bug fixed:** `Install-ZenBridge.ps1 -Recreate` with a `-Target` pointing to the game's parent directory deleted that directory entirely. Earlier packages must not be used with `-Recreate`. The target is now compared with the game both ways using real paths, and only an unchanged copy with an installer manifest can be recreated; recursive deletion is gone. Rules, refusal codes and results: [INSTALLER_SAFETY.en.md](docs/INSTALLER_SAFETY.en.md).

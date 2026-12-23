@@ -24,8 +24,9 @@ Uruchomienie z korzenia repozytorium (`build\tools-python\python.exe -I scripts\
 | `suite_world.py` | materiały, UV wielokątów, rozsypywanie, tablice, populacja, naprawa świata, klatki kamery, presety świateł, kamery dialogowe, kopiowanie ze świata | 109 |
 | `suite_scripts.py` | wczytywanie `.DAT`, wyszukiwanie symboli, instancje, generator Daedalus, `check_world_scripts`, reguły Spacera, zakładka Spawn, `script_patch_dat` | 78 |
 | `suite_geometry.py` | warsztat geometrii offline: import 3DS i OBJ, eksport, portale, walidacja, odrzucanie | 100 |
+| `suite_params.py` | opcjonalne parametry, których nie używa żaden inny pakiet ani scenariusz; teren pochyły na oryginalnym OLDWORLD (tylko odczyt) | 81 |
 
-Wynik ostatniego przebiegu (2026-12-21, kod z commita po d0e4481): wszystkie pakiety zielone **[pakiet]**. Pokrycie poleceń: `scripts/app/command_coverage.py` (tabela grup; pokazuje, które polecenia mają dowód w grze, które w pakiecie, które tylko w testach statycznych).
+Wynik ostatniego przebiegu (2026-12-22, commit `0265081`): wszystkie pakiety zielone **[pakiet]**. Pokrycie poleceń: `scripts/app/command_coverage.py` (tabela grup; pokazuje, które polecenia mają dowód w grze, które w pakiecie, które tylko w testach statycznych). Liczy po nazwie polecenia, więc nie pokazuje parametrów bez testu.
 
 ## Co pakiety już wykryły (przykłady)
 
@@ -34,6 +35,7 @@ Testy nie służą do ozdoby; w tym etapie znalazły i doprowadziły do poprawy:
 - `add_waypoint` z `connect_nearest` tworzył punkt i krawędzie w kilku krokach (jedno `undo` zostawiało punkt) — teraz jedna rewizja.
 - `container_set_items` po cichu ignorował nieznane klucze pozycji (`amount` zamiast `count` dawało 1 sztukę) — teraz błąd `invalid_params`.
 - `scatter_objects` w trybie `dry_run` przyjmował nieistniejącą klasę; `waynet_import` przyjmował zły `format`; `check_world_scripts` zgłaszał 69 fałszywych „brakujących” efektów (pusty placeholder `.PFX`).
+- `suite_params.py`: `scatter_objects half_extents` na prawdziwej mapie odrzucał każde miejsce, bo bryła obiektu poziomu obejmuje cały świat (z tego samego powodu `placement_check` nigdy nie zwracał `free`); w świecie bez obiektów kandydaci nie byli sprawdzani względem siebie; `suggest_waypoints levels=2` nie dawał punktów na niższym piętrze; `add_object at` z tekstem zamiast liczby kończył się wyjątkiem.
 - Wcześniejsza diagnostyka G-10 miała fałszywe zaliczenia (ślepe pomiary); zob. `docs/KNOWN_LIMITATIONS.md` i testy `tests/app/test_region_compare.py`.
 
 ## Testy statyczne
@@ -48,11 +50,11 @@ Scenariusze w `scripts/app/scenario_*.py` i `diag_*.py` uruchamiają prawdziwy G
 |---|---|---|
 | `scenario_api_engine.py` (części `edit`, `persist`, `simulation`) | każde polecenie edycji (add/rename/duplicate/bulk_*/group/rotate/convert/container/waypoint/place_on_ground) odczytane z silnika (`engine_object`, `engine_find`, `measure_object`, `engine_waypoint`), `undo` przywraca stan silnika; zapis i ponowne otwarcie z dysku; symulacja: trigger, mover, dźwięk, cząsteczki, kamera fabularna, mob | części `edit` i `persist` razem 40/40, `simulation` 15/15 (z kontrolami końcowymi: `Gothic.ini`, świat źródłowy), po poprawkach testu (zob. niżej) **[gra]** |
 | `scenario_npc_zen.py` | I06: dwa `oCNpc` zapisane w ZEN przez ZenBridge wczytuje silnik (lista NPC +2, ciało ze skryptu, pozycja, obiekt po NPC nienaruszony), zapis i ponowne otwarcie, odmowy, kontrola negatywna | 21/21 **[gra]** |
-| `scenario_cameras.py` | H11, H13, B07: kamera fabularna staje w miejscu widoku, oś obiektu równa normalnej podłoża, silnik wczytuje wyeksportowany plik kamer dialogowych ze zmianą | 15/15 **[gra]** |
+| `scenario_cameras.py` | H11, H13, B07: kamera fabularna staje w miejscu widoku, oś obiektu równa normalnej podłoża, silnik wczytuje wyeksportowany plik kamer dialogowych ze zmianą; B11: obiekt wskazany pikselem ląduje tam, gdzie trafia promień silnika | 22/22 **[gra]** |
 | `scenario_pfx_dat.py` | `script_patch_dat`: silnik czyta nowe pola efektu FIRE z podmienionego `PARTICLEFX.DAT`, a pozostałe pola FIRE i SNOW są równe oryginałowi | 12/12 **[gra]** |
 | `scenario_uncompiled_indoor.py` | A05 (`save_world uncompiled`), A13 (`mode=indoor`: otwarcie w grze, zapis, ponowne otwarcie, równość VObów i WayNetu ze światem skompilowanym), F05 na domu outdoor | 25/25 **[gra]** |
 | `diag_light_sectors.py` | F05: reguła `STATIC_LIGHT_NO_PORTAL` kontra `zCVob::GetSectorNameVobIsIn` dla każdego światła statycznego domu outdoor, domu indoor i NEWWORLD | 19/19 **[gra]** |
-| `diag_region_polygons.py` | G-10 i P2 (trwałość kompilacji regionalnej po zapisie i otwarciu) | 220/220 (dom), 291/291 (siatka płytek) **[gra]** |
+| `diag_region_polygons.py` | G-10 i P2 (trwałość kompilacji regionalnej po zapisie i otwarciu) | 220/220 (dom), 292/292 (siatka płytek) **[gra]** |
 | `scenario_time_rain.py`, `scenario_rain_hold.py`, `scenario_render_view.py`, `scenario_view_range.py`, `scenario_pfx_preview.py` | G-14 (czas, deszcz, tryb renderowania, widoczność klas, zasięg widoku) i G-18 (podgląd PFX) | zob. sekcja „G-14 i G-18” poniżej **[gra]** |
 
 Błędy testów znalezione przy pierwszym przebiegu `scenario_api_engine.py` (to nie były błędy produktu): klasa obiektu leży w `engine.class` odpowiedzi `engine_object`; pętla cofająca „wszystko” kasowała obiekty potrzebne do części zapisu; wyzwalacz o nieskończonej liczbie aktywacji nie zmienia żadnego pola przy wyzwoleniu, więc test wybiera wyzwalacz o stanie, który wyzwolenie zmienia (inaczej brak dowodu).

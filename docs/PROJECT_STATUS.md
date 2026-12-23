@@ -2,13 +2,14 @@
 
 **Cel nadrzędny: ukończenie ZenBridge 1.0 ([GOAL.md](../GOAL.md)). Wydanie 1.0 nie ogłoszone.** Etapy 1–5 wg GOAL.md; stan każdego poniżej. Znane błędy i plan: [HANDOVER_PL.md](HANDOVER_PL.md) oraz kolejka [ROADMAP.md](ROADMAP.md). Macierz zgodności: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
 
-## Stan na 2026-12-22 (kandydat RC 1.0; wydanie nie ogłoszone)
+## Stan na 2026-12-23 (kandydat RC 1.0; wydanie nie ogłoszone)
 
 Pełny raport gotowości z wynikami i instrukcją dla audytora: [RC_REPORT.md](RC_REPORT.md).
 
 - **Zamknięte od 2026-12-21 [gra]:** A05 i A13 (`scenario_uncompiled_indoor.py` 25/25), F05 (`diag_light_sectors.py` 19/19), I06 (`oCNpc` w ZEN, `scenario_npc_zen.py` 21/21), zapis PFX do `.DAT` (`scenario_pfx_dat.py` 12/12), skutki poleceń API w silniku (`scenario_api_engine.py` 52/52), G-14 i G-18 powtórzone (15, 14, 13, 9 i 22 sprawdzenia).
 - **GUI:** audyt wszystkich zakładek dokończony ([GUI_AUDIT.md](GUI_AUDIT.md)), postęp długich operacji, otwarcie warsztatu NEWWORLD 46 s.
-- **Pokrycie:** 214 poleceń API, każde ma dowód w grze albo w pakiecie testów (`scripts/app/command_coverage.py`).
+- **Pełna regresja 2026-12-22/23 na commicie `0265081`:** 38 z 38 testów zaliczonych, w tym kompilacja OLDWORLD, NEWWORLD i ADDONWORLD w grze.
+- **Pokrycie:** 214 poleceń API, każde ma dowód w grze albo w pakiecie testów (`scripts/app/command_coverage.py`). Opcjonalne parametry sprawdza `suite_params.py` (81); znalezione przez niego błędy programu są naprawione.
 - **P1 naprawione:** instalator nie może już skasować gry ani cudzych danych ([INSTALLER_SAFETY.md](INSTALLER_SAFETY.md)), bramka w CI dla PowerShella 5.1 i 7.
 - **G-10:** na granicy regionu może powstać widoczna krawędź; świat do wydania przeliczaj w całości ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)).
 - **Pozostaje przed wydaniem 1.0:** niezależny audyt kodu, test praktyczny na kopii GO3, poprawki po nich i decyzja właściciela o wydaniu.
@@ -16,11 +17,11 @@ Pełny raport gotowości z wynikami i instrukcją dla audytora: [RC_REPORT.md](R
 ## Stan na 2026-12-21 (kandydat 1.0 w przygotowaniu; wydanie nie ogłoszone)
 
 - **P2 z audytu commita `230afe7` zamknięte [gra]:** trwałość wyniku samej kompilacji regionalnej (zapis bez pełnej kompilacji i otwarcie z dysku) potwierdzona na domu (216/216) i na siatce płytek z granicami cech (291/291), z dowodem kolejności w wywołaniach i w logu wtyczki i kontrolą negatywną dowodu. Szczegóły: [CHANGELOG.md](../CHANGELOG.md) 2026-12-21.
-- **Pakiet testów API [pakiet]:** sześć zestawów offline (queries 113, editing 243, assets 84, world 109, scripts 78, geometry 100 sprawdzeń) z niezależnymi wyrocznią; opis i granice: [API_TESTS.md](API_TESTS.md). Pokrycie poleceń: `scripts/app/command_coverage.py`. Polecenia symulacji silnika (`engine_*`) bez pokrycia w grze: patrz lista w [ROADMAP.md](ROADMAP.md) (otwarte).
+- **Pakiet testów API [pakiet]:** sześć zestawów offline (queries 113, editing 243, assets 84, world 109, scripts 78, geometry 100 sprawdzeń) z niezależnymi wyrocznią; opis i granice: [API_TESTS.md](API_TESTS.md). Pokrycie poleceń: `scripts/app/command_coverage.py`. Polecenia symulacji silnika (`engine_*`) sprawdzono w grze 2026-12-22 (sekcja wyżej).
 - **Nowe funkcje 1.0:** A05 (`save_world uncompiled`), I04 (zakładka Spawn, `spawnlist_spacernet.txt`), F05 (`STATIC_LIGHT_NO_PORTAL`), A13 (`bsp_summary.mode`), `script_patch_dat` (PFX/instancje bez kompilatora; zgodność w grze niepotwierdzona), postęp operacji w GUI, import 3DS/OBJ w GUI. A05, A13 i F05 wymagają jeszcze scenariusza w grze (`scenario_uncompiled_indoor.py` napisany, nieuruchomiony).
 - **Regresja NEWWORLD i ADDONWORLD na nowej wtyczce [gra]:** 34/34.
 - **Test statyczny:** `tests/app` (z `test_datpatch` 19, `test_region_persistence` 28, `test_region_compare` 67), `ctest` 2/2.
-- **Nadal otwarte:** oCNpc i zapis PFX w grze (sonda `diag_npc_template.py` napisana, nieuruchomiona), G-14 i G-18 jako powtarzalne scenariusze, scenariusz API w grze dla poleceń `engine_*`, audyt zakładek GUI do końca, pomiar otwarcia warsztatu geometrii na NEWWORLD, pakiet RC i instalator.
+- **Otwarte w dniu 2026-12-21, zamknięte do 2026-12-22 (sekcja wyżej):** oCNpc i zapis PFX w grze (sonda `diag_npc_template.py` napisana, nieuruchomiona), G-14 i G-18 jako powtarzalne scenariusze, scenariusz API w grze dla poleceń `engine_*`, audyt zakładek GUI do końca, pomiar otwarcia warsztatu geometrii na NEWWORLD, pakiet RC i instalator.
 
 ## Stan na 2026-12-20 (G-10 zamknięte)
 
