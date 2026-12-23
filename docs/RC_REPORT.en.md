@@ -2,7 +2,7 @@
 
 [Wersja polska](RC_REPORT.md) — the Polish version is authoritative.
 
-State: 2026-12-22, branch `claude/project-thread-yuynq2`. This is a **candidate**, not a release: there is no tag, no GitHub release and no merge to `main`. Evidence labels: **[game]** — the real Gothic II NK on a test copy; **[suite]** — the real offline backend without the game; **[test]** — unit tests.
+State: 2026-12-23, branch `claude/project-thread-yuynq2`. This is a **candidate**, not a release: there is no tag, no GitHub release and no merge to `main`. Evidence labels: **[game]** — the real Gothic II NK on a test copy; **[suite]** — the real offline backend without the game; **[test]** — unit tests.
 
 ## 1. Assessment
 
@@ -22,9 +22,11 @@ The candidate is ready for an independent code audit and for a practical test on
 | H16 saving PFX (`script_patch_dat`) | works without a Daedalus compiler, within the limits in section 4 | `scenario_pfx_dat.py` 12/12 **[game]** |
 | G-14 time, rain, rendering, range | repeated | 15/15, 14/14, 13/13, 9/9 **[game]** |
 | G-18 PFX preview | repeated | 22/22 **[game]** |
-| P2 persistence of the regional compile | confirmed | 216/216 and 291/291 **[game]** |
+| P2 persistence of the regional compile | confirmed | house 220/220, grid 292/292 **[game]** |
 | Effects of API commands in the engine | confirmed | `scenario_api_engine.py` 52/52 **[game]** |
-| H11, H13, B07: camera key from the view, dialogue cameras, align to ground | works | `suite_world.py` **[suite]**, camera scenario 15/15 **[game]** |
+| H11, H13, B07: camera key from the view, dialogue cameras, align to ground | works | `suite_world.py` **[suite]**, camera scenario 22/22 **[game]** |
+| Optional command parameters that nothing tested | checked, the program bugs found were fixed | `suite_params.py` 81/81 **[suite]**, camera scenario **[game]** |
+| G-07 unknown classes | kept in BIN_SAFE and in the game | `scenario_g07_engine.py` 14/14, with `--structure` 17/17 **[game]** |
 | F09 sky controller | not a gap compared with Spacer II | [SPACER2_MENU.md](SPACER2_MENU.md) (Polish) |
 | P1 the installer could delete the game | fixed, gated in CI | 49/49 in PowerShell 5.1 and 7, [INSTALLER_SAFETY.en.md](INSTALLER_SAFETY.en.md) |
 | Licence | MIT, licence texts of the components in the package | `LICENSE`, `THIRD_PARTY_NOTICES.md` |
@@ -32,7 +34,9 @@ The candidate is ready for an independent code audit and for a practical test on
 
 ## 3. Regression on the candidate code
 
-All rows are runs from 2026-12-22 on the final code of the program, the plugin and the offline backend (commit `4958239`). Later commits do not change `src/` or `patches/`, only the installer, helper scripts, tests and documentation.
+A full regression, 38 tests one after another, from 2026-12-22 21:18 to 2026-12-23 15:13, all passed, on commit `0265081`. The program, plugin and offline backend were the same throughout (SHA-256 taken at the start and the end). Later commits change only documentation.
+
+At 05:04 a restart of the application that hosted the tests interrupted test 37 (`diag_region_boundary.py`). It was repeated from the start, and the program itself restored `Gothic.ini` after the interruption. The other tests were not repeated.
 
 | Test | Result |
 |---|---|
@@ -41,11 +45,13 @@ All rows are runs from 2026-12-22 on the final code of the program, the plugin a
 | `acceptance-real-worlds.py` (OLDWORLD, NEWWORLD, ADDONWORLD) | 3/3 **[suite]** |
 | `scenario_region_light.py` | 10/10 **[game]** |
 | `diag_region_memory.py` (30 repetitions in one process) | 163/163 **[game]** |
-| `diag_region_polygons.py`, tile grid, with the negative control | 291/291 **[game]** |
+| `diag_region_polygons.py`, tile grid, with the negative control | 292/292 **[game]** |
 | `diag_region_polygons.py`, house, with the negative control | 220/220 **[game]** |
+| `diag_region_boundary.py` (boundary measurement on OLDWORLD, see section 4) | 10/10 **[game]** |
+| `scenario_g07_engine.py` (unknown classes), with `--structure` | 14/14, 17/17 **[game]** |
 | `scenario_agent.py` (agent work on NEWWORLD, undo/redo, save) | 68/68 **[game]** |
 | `scenario_api_engine.py` | 52/52 **[game]** |
-| Dialogue cameras and camera keys | 15/15 **[game]** |
+| `scenario_cameras.py`: dialogue cameras, keys, object placed by pixel | 22/22 **[game]** |
 | `scenario_stability.py` (game and server crashes, `Gothic.ini`) | 26/26 **[game]** |
 | `scenario_modder.py` | 13/13 **[game]** |
 | `scenario_convert_object.py`, `scenario_material_group.py` | 15/15, 6/6 **[game]** |
@@ -53,14 +59,38 @@ All rows are runs from 2026-12-22 on the final code of the program, the plugin a
 | `scenario_uncompiled_indoor.py`, `diag_light_sectors.py` | 25/25, 19/19 **[game]** |
 | `scenario_npc_zen.py`, `scenario_npc.py`, `scenario_pfx_dat.py` | 21/21, 13/13, 12/12 **[game]** |
 | `scenario_time_rain.py`, `scenario_rain_hold.py`, `scenario_render_view.py`, `scenario_view_range.py`, `scenario_pfx_preview.py` | 15/15, 14/14, 13/13, 9/9, 22/22 **[game]** |
-| Six API suites: queries, editing, assets, world, scripts, geometry | 113, 243, 84, 109, 78, 100 **[suite]** |
-| `ctest` (offline backend, unknown classes, transactional save; program) | 2/2 **[test]** |
-| Installer safety, PowerShell 5.1 and 7 | 49/49 in both **[test]** |
-| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, Windows package | green for commit `4ed4fd6` (the last change in the package apart from documentation) |
+| Seven API suites: queries, editing, assets, world, scripts, geometry, params | 113, 243, 84, 109, 78, 100, 81 **[suite]** |
+| `ctest` (offline backend: 163 cases, unknown classes, transactional save; program: 221 tests) | 2/2 **[test]** |
+| All `tests/app` tests (PowerShell 5.1), run on 2026-12-22 before commit `0265081` on the same program code | 397, 1 skipped **[test]** |
+| Installer safety, PowerShell 7 | 49 tests, 1 skipped (symlinks need privileges); in CI 49/49 in 5.1 and 7 **[test]** |
+| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, Windows package | green for commit `0265081`; later changes are documentation only |
 
-Coverage: 214 API commands, each with evidence in the game or in a test suite (`scripts/app/command_coverage.py`).
+Coverage: 214 API commands, each with evidence in the game or in a test suite (`scripts/app/command_coverage.py`). This counts by command name; `suite_params.py` checks the optional parameters.
 
-The "house" diagnostic first gave 218/219. The negative control picked a region where the engine changes nothing, so there was nothing to detect. After correcting the choice of region the whole run was repeated. `ctest` and the installer tests were repeated after the last installer change; the game tests were not, because the program and plugin code did not change.
+### Where the required areas are checked
+
+| Area | In the game | Without the game |
+|---|---|---|
+| Undo/Redo | `scenario_api_engine.py` (move, model, duplicate, bulk removal, group rotation, waypoint: engine state after undo), `scenario_convert_object.py`, `scenario_geometry.py` (house, removed solid), `scenario_agent.py` | `ctest` (including random edit sequences undone to the initial state), suites `editing`, `world`, `geometry` |
+| WayNet | `scenario_api_engine.py` (a new point has a neighbour in the engine, undo removes it), `scenario_npc.py`; in `scenario_geometry.py` the waypoint count of the three original worlds after compile and save | `ctest`, suites `queries`, `editing`, `params` |
+| Portals and sectors | `scenario_geometry.py` (house, uncompiled world with `P:`, `PN:`, `PI:`, sectors of the three original worlds), `scenario_uncompiled_indoor.py` | `ctest`, suite `geometry` |
+| Collisions | `scenario_geometry.py`: the hero stops at a wall and at a new solid, walks through after the solid is removed and through a material without collision | `ctest`, suite `params` |
+| Unknown classes | `scenario_g07_engine.py`, also `--structure` | `ctest` |
+| Transactional save | every scenario that saves and reopens, `scenario_stability.py` (crashes) | `ctest`, `acceptance-real-worlds.py` |
+| Memory | `diag_region_memory.py` (30 compiles in one process) | CI: ASan/UBSan |
+
+### Failed runs on 2026-12-22
+
+All of them are in the result directories next to the passing repeats.
+
+| Time | Test | Result | Cause | What was done |
+|---|---|---|---|---|
+| 00:11 | `scenario_npc_zen.py` | 13/17 | program bug: `oCNpc` written in a layout the engine does not read | ZenKit patch 0017 (`9d75373`), 21/21 |
+| 06:22 | `suite_world.py` | 108/109, `engine_file_original_pose_is_relative_to_the_camera` | found while dialogue camera support was being written | fixed before commit `4958239`, 109/109 |
+| 08:15 | `diag_region_polygons.py`, house | 218/219 | test error: the negative control picked a region where the engine changes nothing | choice of region corrected, 220/220 |
+| 20:15 | `suite_params.py` | 69/77 | program bugs (`half_extents`, `suggest_waypoints levels`) and errors in the new test | fixed (`0265081`), 81/81 |
+| 20:45 | `suite_params.py` | 77/80 | errors in the new test (list limit, link limit, 3DS axes) | fixed, 81/81 |
+| 20:51, 20:58 | `scenario_cameras.py` | 19/21, 21/22 | errors in the extended test (a cutscene camera held the view, empty object box) | fixed, 22/22 |
 
 ## 4. Open limitations
 
@@ -69,19 +99,20 @@ The "house" diagnostic first gave 218/219. The negative control picked a region 
 3. **`script_patch_dat`** changes only fields assigned in the instance constructor from a constant that nothing else uses. It refuses the other cases. New effects need a Daedalus compiler.
 4. **`oCNpc`:** only the instance is stored in a world. NPC behaviour in longer play was not checked.
 5. **The preview has no fog toggle**, which Spacer II had. The saved world is not affected.
-6. **Classes unknown to ZenKit:** saving such a world is refused; the data is not preserved.
+6. **Classes unknown to ZenKit:** the objects are kept byte for byte in a BIN_SAFE save, but cannot be edited. In ASCII and BINARY, without a source file or after removing the parent object the save is refused.
 7. **Saving is not byte-identical to the original.** The match is structural and is checked on every save.
 8. **Union** is not in the package (licence); the installer takes it from the user's files. The Visual C++ 2015-2022 libraries (x64 and x86) must also be installed; the installer checks for them, but the warning was not tried on a computer without them.
 9. **Game tests do not run in CI.** CI covers the offline backend and static tests on Linux (including ASan/UBSan) and Windows.
 10. **`-Recreate` refuses after the preview was used**, because the game adds files to the copy. Give a new `-Target` directory then.
 11. **The look of PFX effects and lighting** should be judged by a person; the tests check data and a change of the image, not aesthetics.
-12. Other limitations (Polish): [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+12. **Saving a large world after lighting is sometimes very slow.** In this regression the NEWWORLD save took 79 minutes instead of a few and finished correctly. The time goes into a lookup inside the engine. Details and the advised `timeout` (Polish): [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+13. Other limitations (Polish): [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## 5. Package
 
-`python scripts/package-portable-app.py --out build/dist-rc --zip` builds `zenbridge-portable.zip` (12,791,649 B, 116 files including `SHA256SUMS.txt`). The package is local only and not published. Built from commit `d6d87a5` after a green CI. SHA-256 (also in `zenbridge-portable.zip.sha256`):
+`python scripts/package-portable-app.py --out build/dist-rc --zip` builds `zenbridge-portable.zip` (12,795,689 B, 116 files including `SHA256SUMS.txt`). The package is local only and not published. Built from commit `3c0f82c`. SHA-256 (also in `zenbridge-portable.zip.sha256`):
 
-`cf544fc800f562d1022ce92b0266aee8a1f1989faef415829590c8c4bb6b4c39`
+`13c6c721fef9850d598362074ec56b251db4286d1af02b8882fb7da591c9f0c1`
 
 A rebuild gives a different ZIP checksum (file dates); compare the contents through `SHA256SUMS.txt`.
 
@@ -93,7 +124,7 @@ A rebuild gives a different ZIP checksum (file dates); compare the contents thro
 
 1. **Code and build.** `scripts/fetch-zenkit.sh` fetches ZenKit at a pinned revision, applies 17 patches and checks the tree hash. Then `cmake -S . -B build` and `ctest` (details: [ENVIRONMENT.en.md](ENVIRONMENT.en.md)).
 2. **Where to start reviewing.** Saving: `src/offline/world_session.cc` (verification and world fingerprint). Program: `src/app/zenbridge/core.py`, `geometry_ops.py`, `datpatch.py`. Plugin: `src/native/plugin/zenbridge_plugin.cc`. Format patches: `patches/zenkit/`.
-3. **Tests without the game.** `build\tools-python\python.exe -I scripts\app\suite_<name>.py` for `queries`, `editing`, `assets`, `world`, `scripts`, `geometry`. Rules and oracles: [API_TESTS.en.md](API_TESTS.en.md).
+3. **Tests without the game.** `build\tools-python\python.exe -I scripts\app\suite_<name>.py` for `queries`, `editing`, `assets`, `world`, `scripts`, `geometry`, `params`. Rules and oracles: [API_TESTS.en.md](API_TESTS.en.md).
 4. **Tests in the game.** They need a test copy (`scripts/native/New-NativeTestGame.ps1`). Run one scenario at a time. Each writes `result.json` and restores the plugin and `Gothic.ini`.
 5. **Looking for false passes.** The G-10 diagnostics have the longest history of them: `region_compare.py`, `diag_region_polygons.py` and their tests `tests/app/test_region_*.py`. Every scenario should have a check that fails when the change is reverted.
 6. **Package.** `scripts/check-portable-isolated.py <zip>` unpacks it into a path with Polish characters and checks the checksums, absence of game files, stdio, HTTP and the GUI.

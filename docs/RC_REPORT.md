@@ -2,7 +2,7 @@
 
 [English version](RC_REPORT.en.md)
 
-Stan: 2026-12-22, gałąź `claude/project-thread-yuynq2`. To **kandydat**, nie wydanie: nie ma tagu, wydania na GitHubie ani scalenia do `main`. Oznaczenia dowodów: **[gra]** — prawdziwy Gothic II NK na kopii testowej; **[pakiet]** — prawdziwy backend offline bez gry; **[test]** — testy jednostkowe.
+Stan: 2026-12-23, gałąź `claude/project-thread-yuynq2`. To **kandydat**, nie wydanie: nie ma tagu, wydania na GitHubie ani scalenia do `main`. Oznaczenia dowodów: **[gra]** — prawdziwy Gothic II NK na kopii testowej; **[pakiet]** — prawdziwy backend offline bez gry; **[test]** — testy jednostkowe.
 
 ## 1. Ocena
 
@@ -22,9 +22,11 @@ Kandydat jest gotowy do niezależnego audytu kodu i do testu praktycznego na kop
 | H16 zapis PFX (`script_patch_dat`) | działa bez kompilatora Daedalus, z ograniczeniami z sekcji 4 | `scenario_pfx_dat.py` 12/12 **[gra]** |
 | G-14 czas, deszcz, renderowanie, zasięg | powtórzone | 15/15, 14/14, 13/13, 9/9 **[gra]** |
 | G-18 podgląd PFX | powtórzone | 22/22 **[gra]** |
-| P2 trwałość kompilacji regionalnej | potwierdzona | 216/216 i 291/291 **[gra]** |
+| P2 trwałość kompilacji regionalnej | potwierdzona | dom 220/220, siatka 292/292 **[gra]** |
 | Skutki poleceń API w silniku | potwierdzone | `scenario_api_engine.py` 52/52 **[gra]** |
-| H11, H13, B07: klatka kamery z widoku, kamery dialogowe, wyrównanie do podłoża | działa | `suite_world.py` **[pakiet]**, scenariusz kamer 15/15 **[gra]** |
+| H11, H13, B07: klatka kamery z widoku, kamery dialogowe, wyrównanie do podłoża | działa | `suite_world.py` **[pakiet]**, scenariusz kamer 22/22 **[gra]** |
+| Opcjonalne parametry poleceń, których nic nie testowało | sprawdzone, znalezione błędy programu naprawione | `suite_params.py` 81/81 **[pakiet]**, scenariusz kamer **[gra]** |
+| G-07 nieznane klasy | zachowane w BIN_SAFE i w grze | `scenario_g07_engine.py` 14/14, z `--structure` 17/17 **[gra]** |
 | F09 kontroler nieba | nie jest brakiem względem Spacera II | [SPACER2_MENU.md](SPACER2_MENU.md) |
 | P1 instalator mógł skasować grę | naprawione, bramka w CI | 49/49 w PowerShell 5.1 i 7, [INSTALLER_SAFETY.md](INSTALLER_SAFETY.md) |
 | Licencja | MIT, teksty licencji komponentów w paczce | `LICENSE`, `THIRD_PARTY_NOTICES.md` |
@@ -32,7 +34,9 @@ Kandydat jest gotowy do niezależnego audytu kodu i do testu praktycznego na kop
 
 ## 3. Regresja na kodzie kandydata
 
-Wszystkie wiersze to przebiegi z 2026-12-22 na końcowym kodzie programu, wtyczki i backendu offline (commit `4958239`). Późniejsze commity nie zmieniają `src/` ani `patches/`, tylko instalator, skrypty pomocnicze, testy i dokumentację.
+Pełna regresja, 38 testów po kolei, od 2026-12-22 21:18 do 2026-12-23 15:13, wszystkie zaliczone, na commicie `0265081`. Program, wtyczka i backend offline były te same przez cały przebieg (sumy SHA-256 pobrane na początku i na końcu). Późniejsze commity zmieniają tylko dokumentację.
+
+O 05:04 restart aplikacji, w której działały testy, przerwał test 37 (`diag_region_boundary.py`). Powtórzono go od początku, a `Gothic.ini` po przerwaniu przywrócił sam program. Pozostałych testów nie powtarzano.
 
 | Test | Wynik |
 |---|---|
@@ -41,11 +45,13 @@ Wszystkie wiersze to przebiegi z 2026-12-22 na końcowym kodzie programu, wtyczk
 | `acceptance-real-worlds.py` (OLDWORLD, NEWWORLD, ADDONWORLD) | 3/3 **[pakiet]** |
 | `scenario_region_light.py` | 10/10 **[gra]** |
 | `diag_region_memory.py` (30 powtórzeń w jednym procesie) | 163/163 **[gra]** |
-| `diag_region_polygons.py`, siatka płytek, z kontrolą negatywną | 291/291 **[gra]** |
+| `diag_region_polygons.py`, siatka płytek, z kontrolą negatywną | 292/292 **[gra]** |
 | `diag_region_polygons.py`, dom, z kontrolą negatywną | 220/220 **[gra]** |
+| `diag_region_boundary.py` (pomiar granicy na OLDWORLD, zob. sekcja 4) | 10/10 **[gra]** |
+| `scenario_g07_engine.py` (nieznane klasy), z `--structure` | 14/14, 17/17 **[gra]** |
 | `scenario_agent.py` (praca agenta na NEWWORLD, undo/redo, zapis) | 68/68 **[gra]** |
 | `scenario_api_engine.py` | 52/52 **[gra]** |
-| Kamery dialogowe i klatki kamery | 15/15 **[gra]** |
+| `scenario_cameras.py`: kamery dialogowe, klatki, obiekt wskazany pikselem | 22/22 **[gra]** |
 | `scenario_stability.py` (awarie gry i serwera, `Gothic.ini`) | 26/26 **[gra]** |
 | `scenario_modder.py` | 13/13 **[gra]** |
 | `scenario_convert_object.py`, `scenario_material_group.py` | 15/15, 6/6 **[gra]** |
@@ -53,14 +59,38 @@ Wszystkie wiersze to przebiegi z 2026-12-22 na końcowym kodzie programu, wtyczk
 | `scenario_uncompiled_indoor.py`, `diag_light_sectors.py` | 25/25, 19/19 **[gra]** |
 | `scenario_npc_zen.py`, `scenario_npc.py`, `scenario_pfx_dat.py` | 21/21, 13/13, 12/12 **[gra]** |
 | `scenario_time_rain.py`, `scenario_rain_hold.py`, `scenario_render_view.py`, `scenario_view_range.py`, `scenario_pfx_preview.py` | 15/15, 14/14, 13/13, 9/9, 22/22 **[gra]** |
-| Sześć pakietów API: queries, editing, assets, world, scripts, geometry | 113, 243, 84, 109, 78, 100 **[pakiet]** |
-| `ctest` (backend offline, klasy nieznane, zapis transakcyjny; program) | 2/2 **[test]** |
-| Bezpieczeństwo instalatora, PowerShell 5.1 i 7 | 49/49 w obu **[test]** |
-| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, pakiet Windows | zielone dla commita `4ed4fd6` (ostatnia zmiana w paczce poza dokumentacją) |
+| Siedem pakietów API: queries, editing, assets, world, scripts, geometry, params | 113, 243, 84, 109, 78, 100, 81 **[pakiet]** |
+| `ctest` (backend offline: 163 przypadki, klasy nieznane, zapis transakcyjny; program: 221 testów) | 2/2 **[test]** |
+| Wszystkie testy `tests/app` (PowerShell 5.1), przebieg z 2026-12-22 przed commitem `0265081`, na tym samym kodzie programu | 397, 1 pominięty **[test]** |
+| Bezpieczeństwo instalatora, PowerShell 7 | 49 testów, 1 pominięty (symlinki wymagają uprawnień); w CI 49/49 w wersjach 5.1 i 7 **[test]** |
+| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, pakiet Windows | zielone dla commita `0265081`; późniejsze zmiany to tylko dokumentacja |
 
-Pokrycie: 214 poleceń API, każde ma dowód w grze albo w pakiecie testów (`scripts/app/command_coverage.py`).
+Pokrycie: 214 poleceń API, każde ma dowód w grze albo w pakiecie testów (`scripts/app/command_coverage.py`). To liczenie po nazwie polecenia; opcjonalne parametry sprawdza `suite_params.py`.
 
-Diagnostyka „dom” za pierwszym razem dała 218/219. Kontrola negatywna wybierała region, w którym silnik niczego nie zmienia, więc nie miała czego wykryć. Po poprawieniu wyboru regionu powtórzono całość. `ctest` i testy instalatora powtórzono po ostatniej zmianie instalatora; testów w grze nie, bo kod programu i wtyczki się nie zmienił.
+### Gdzie sprawdzane są wymagane obszary
+
+| Obszar | W grze | Bez gry |
+|---|---|---|
+| Undo/Redo | `scenario_api_engine.py` (przesunięcie, model, duplikat, usunięcie zbiorcze, obrót grupy, waypoint: stan silnika po cofnięciu), `scenario_convert_object.py`, `scenario_geometry.py` (dom, usunięta bryła), `scenario_agent.py` | `ctest` (m.in. losowe ciągi edycji cofane do stanu wyjściowego), pakiety `editing`, `world`, `geometry` |
+| WayNet | `scenario_api_engine.py` (nowy punkt ma w silniku sąsiada, cofnięcie go usuwa), `scenario_npc.py`; w `scenario_geometry.py` liczba waypointów trzech oryginalnych światów po kompilacji i zapisie | `ctest`, pakiety `queries`, `editing`, `params` |
+| Portale i sektory | `scenario_geometry.py` (dom, świat nieskompilowany z `P:`, `PN:`, `PI:`, sektory trzech oryginalnych światów), `scenario_uncompiled_indoor.py` | `ctest`, pakiet `geometry` |
+| Kolizje | `scenario_geometry.py`: postać zatrzymuje się na ścianie i na nowej bryle, przechodzi po usunięciu bryły i przez materiał bez kolizji | `ctest`, pakiet `params` |
+| Nieznane klasy | `scenario_g07_engine.py`, także `--structure` | `ctest` |
+| Zapis transakcyjny | każdy scenariusz z zapisem i ponownym otwarciem, `scenario_stability.py` (awarie) | `ctest`, `acceptance-real-worlds.py` |
+| Pamięć | `diag_region_memory.py` (30 kompilacji w jednym procesie) | CI: ASan/UBSan |
+
+### Nieudane przebiegi z 2026-12-22
+
+Wszystkie są w katalogach wyników razem z zaliczonymi powtórkami.
+
+| Godzina | Test | Wynik | Przyczyna | Co zrobiono |
+|---|---|---|---|---|
+| 00:11 | `scenario_npc_zen.py` | 13/17 | błąd programu: `oCNpc` zapisany w postaci, której silnik nie czyta | łatka ZenKit 0017 (`9d75373`), 21/21 |
+| 06:22 | `suite_world.py` | 108/109, `engine_file_original_pose_is_relative_to_the_camera` | wykryte w trakcie pisania obsługi kamer dialogowych | poprawione przed commitem `4958239`, 109/109 |
+| 08:15 | `diag_region_polygons.py`, dom | 218/219 | błąd testu: kontrola negatywna wybrała region, w którym silnik niczego nie zmienia | poprawiony wybór regionu, 220/220 |
+| 20:15 | `suite_params.py` | 69/77 | błędy programu (`half_extents`, `suggest_waypoints levels`) i błędy nowego testu | poprawione (`0265081`), 81/81 |
+| 20:45 | `suite_params.py` | 77/80 | błędy nowego testu (limit listy, limit połączeń, osie 3DS) | poprawione, 81/81 |
+| 20:51, 20:58 | `scenario_cameras.py` | 19/21, 21/22 | błędy rozszerzonego testu (widok trzymała kamera przerywnika, pusta bryła obiektu) | poprawione, 22/22 |
 
 ## 4. Otwarte ograniczenia
 
@@ -69,19 +99,20 @@ Diagnostyka „dom” za pierwszym razem dała 218/219. Kontrola negatywna wybie
 3. **`script_patch_dat`** zmienia tylko pola przypisane w konstruktorze instancji stałą, której nie używa nic innego. W pozostałych przypadkach odmawia. Nowe efekty wymagają kompilatora Daedalus.
 4. **`oCNpc`:** w świecie zapisuje się tylko instancja. Zachowania NPC w dłuższej rozgrywce nie sprawdzano.
 5. **Podgląd nie ma przełącznika mgły**, który miał Spacer II. Nie wpływa to na zapisany świat.
-6. **Klasy nieznane ZenKit:** zapis takiego świata jest odrzucany, a nie zachowuje danych.
+6. **Klasy nieznane ZenKit:** obiekty są zachowywane bajt w bajt przy zapisie BIN_SAFE, ale nie da się ich edytować. W ASCII i BINARY, bez pliku źródłowego albo po usunięciu obiektu nadrzędnego zapis jest odrzucany.
 7. **Zapis nie jest zgodny z oryginałem bajt w bajt.** Zgodność jest strukturalna i sprawdzana przy każdym zapisie.
 8. **Union** nie jest w pakiecie (licencja); instalator bierze go z plików użytkownika. Biblioteki Visual C++ 2015-2022 (x64 i x86) też trzeba mieć w systemie; instalator sprawdza ich obecność, ale ostrzeżenia nie wypróbowano na komputerze bez nich.
 9. **Testy w grze nie działają w CI.** CI obejmuje backend offline i testy statyczne na Linuksie (także ASan/UBSan) i Windows.
 10. **`-Recreate` odmawia po użyciu podglądu**, bo gra dopisuje pliki w kopii. Podaj wtedy nowy katalog `-Target`.
 11. **Wygląd efektów PFX i światła** powinien ocenić człowiek; testy sprawdzają dane i zmianę obrazu, nie estetykę.
-12. Pozostałe ograniczenia: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+12. **Zapis dużego świata po oświetleniu bywa bardzo wolny.** W tej regresji zapis NEWWORLD trwał 79 minut zamiast kilku i skończył się poprawnie. Czas pochłania wyszukiwanie w silniku. Szczegóły i zalecany `timeout`: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+13. Pozostałe ograniczenia: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## 5. Pakiet
 
-`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (12 791 649 B, 116 plików razem z `SHA256SUMS.txt`). Pakiet jest tylko lokalny, nieopublikowany. Zbudowany z commita `d6d87a5` po zielonym CI. SHA-256 (także w `zenbridge-portable.zip.sha256`):
+`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (12 795 689 B, 116 plików razem z `SHA256SUMS.txt`). Pakiet jest tylko lokalny, nieopublikowany. Zbudowany z commita `3c0f82c`. SHA-256 (także w `zenbridge-portable.zip.sha256`):
 
-`cf544fc800f562d1022ce92b0266aee8a1f1989faef415829590c8c4bb6b4c39`
+`13c6c721fef9850d598362074ec56b251db4286d1af02b8882fb7da591c9f0c1`
 
 Ponowna budowa da inną sumę ZIP (daty plików); zawartość porównuje się przez `SHA256SUMS.txt`.
 
@@ -93,7 +124,7 @@ Ponowna budowa da inną sumę ZIP (daty plików); zawartość porównuje się pr
 
 1. **Kod i budowa.** `scripts/fetch-zenkit.sh` pobiera ZenKit w ustalonej rewizji, nakłada 17 łatek i sprawdza sumę drzewa. Potem `cmake -S . -B build` i `ctest` (szczegóły: [ENVIRONMENT.md](ENVIRONMENT.md)).
 2. **Od czego zacząć przegląd.** Zapis: `src/offline/world_session.cc` (weryfikacja i odcisk świata). Program: `src/app/zenbridge/core.py`, `geometry_ops.py`, `datpatch.py`. Wtyczka: `src/native/plugin/zenbridge_plugin.cc`. Łatki formatu: `patches/zenkit/`.
-3. **Testy bez gry.** `build\tools-python\python.exe -I scripts\app\suite_<nazwa>.py` dla `queries`, `editing`, `assets`, `world`, `scripts`, `geometry`. Zasady i wyrocznie: [API_TESTS.md](API_TESTS.md).
+3. **Testy bez gry.** `build\tools-python\python.exe -I scripts\app\suite_<nazwa>.py` dla `queries`, `editing`, `assets`, `world`, `scripts`, `geometry`, `params`. Zasady i wyrocznie: [API_TESTS.md](API_TESTS.md).
 4. **Testy w grze.** Wymagają kopii testowej (`scripts/native/New-NativeTestGame.ps1`). Uruchamiaj po jednym scenariuszu naraz. Każdy zapisuje `result.json` i przywraca wtyczkę oraz `Gothic.ini`.
 5. **Szukanie fałszywych zaliczeń.** Najwięcej historii mają diagnostyki G-10: `region_compare.py`, `diag_region_polygons.py` i ich testy `tests/app/test_region_*.py`. Każdy scenariusz powinien mieć kontrolę, która zawodzi po cofnięciu zmiany.
 6. **Pakiet.** `scripts/check-portable-isolated.py <zip>` rozpakowuje go do ścieżki z polskimi znakami i sprawdza sumy, brak plików gry, stdio, HTTP i GUI.
