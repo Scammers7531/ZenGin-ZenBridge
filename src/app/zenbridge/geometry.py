@@ -381,8 +381,12 @@ def _convex(points, facing):
 # ------------------------------------------------------------------------ OBJ
 
 
-def read_obj(path, mesh, offset=(0.0, 0.0, 0.0), scale=1.0, flip=False, material_map=None, default_material=None):
+def read_obj(path, mesh, offset=(0.0, 0.0, 0.0), scale=1.0, flip=False, material_map=None, default_material=None, exact_textures=False):
     """Dodaje ściany z pliku OBJ (z MTL obok, jeśli jest). Zwraca (dodane, pominięte bez pola).
+
+    exact_textures: MTL opisuje świat, więc materiał bez map_Kd naprawdę nie ma tekstury (FELS, _NIXDRAUF, SUN_BLOCKER_2000). Bez tego
+    dostawał nazwę materiału z .TGA i kompilacja zapisywała w świecie nieistniejącą teksturę i kolor wyliczony przez silnik.
+    Dla plików użytkownika zostaje domysł, bo eksportery często pomijają map_Kd.
 
     Pętla jest zoptymalizowana pod duże światy (geometry_open na NEWWORLD czyta ok. 460 tys. ścian): trójkąty idą ścieżką bez list
     pośrednich i bez Newella, reszta (czworokąty i więcej) ogólną gałęzią; oba warianty dają te same ściany (test_geometry_read_obj)."""
@@ -454,7 +458,7 @@ def read_obj(path, mesh, offset=(0.0, 0.0, 0.0), scale=1.0, flip=False, material
             elif key == "vt":
                 texcoords.append((float(parts[1]), 1.0 - float(parts[2]) if len(parts) > 2 else 0.0))
             elif key == "mtllib":
-                _read_mtl(path.parent / line.split(None, 1)[1].strip(), mesh, mapping)
+                _read_mtl(path.parent / line.split(None, 1)[1].strip(), mesh, mapping, exact_textures)
             elif key == "usemtl":
                 raw = line.split(None, 1)[1].strip()
                 if not seen_usemtl and added and default_material is not None and default_material not in textures:
@@ -470,7 +474,7 @@ def read_obj(path, mesh, offset=(0.0, 0.0, 0.0), scale=1.0, flip=False, material
     return added, skipped
 
 
-def _read_mtl(path, mesh, mapping):
+def _read_mtl(path, mesh, mapping, exact_textures=False):
     if not path.is_file():
         return
     name = None
@@ -482,6 +486,8 @@ def _read_mtl(path, mesh, mapping):
             if parts[0] == "newmtl":
                 raw = parts[1].strip()
                 name = mapping.get(raw, raw)
+                if exact_textures:
+                    mesh.textures.setdefault(name, "")
             elif parts[0] == "map_Kd" and name:
                 mesh.textures[name] = parts[1].strip().replace("\\", "/").rsplit("/", 1)[-1]
 

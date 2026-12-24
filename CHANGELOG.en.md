@@ -6,6 +6,16 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-24 — P1: compilation silently reverted material property changes
+
+- **Fixed (P1), lost edits:** after a geometry compilation, a changed material property (for example smoothing angle 12) went back to its old value (60) at the next compilation and was written into the world without a warning. The engine looks materials up by name and, when it finds a living object, skips the data in the file; every compilation left a full set of old materials in memory (`Load3DS` never releases one reference). The plugin now releases that reference and, before loading a world, takes old materials out of the name lookup. Requires the new `ZenBridgeNative.dll`.
+- **Safeguard:** the plugin refuses to save a world whose mesh would contain a temporary `ZBSTALE_` name.
+- **Fixed, `compile_geometry`:** world materials without a texture (`FELS`, `_NIXDRAUF`, `SUN_BLOCKER_2000` in the original worlds) were given a non-existent `<name>.TGA` texture and a different colour.
+- **Fixed, `geometry_set_material`:** `texture=""` now really removes the texture; before, the engine silently kept the old one.
+- **Fixed plugin leaks:** 1–3 lightmaps after a region lighting compilation, a camera object after every world load and the hero after every compilation.
+- New `scenario_material_state.py`: all 12 material fields after compilations, world swaps, save, reopen and restart; references from meshes, models, decals and effects; object counts of every engine class; names in the saved world. The reference is a freshly started game (OLDWORLD, NEWWORLD, a small world). The negative control recreates the original bug and the test detects it.
+- The region tests (`diag_region_memory.py`, `diag_region_polygons.py`) now require every lightmap's counter to equal the number of distinct polygons. The previous condition let the leak through.
+
 ### 2026-12-24 — Materials and UV of a compiled mesh are saved and work in the game
 
 - **Changed behaviour:** `set_material`, `set_polygon_material`, `set_polygon_uv` and `transform_uv` can be previewed and saved as `binsafe` without the `allow_mesh_reserialization` consent. The program used to refuse, although since ZenKit patches 0008–0011 the game reads such a mesh correctly. Saving as `ascii` or `binary` is still refused.

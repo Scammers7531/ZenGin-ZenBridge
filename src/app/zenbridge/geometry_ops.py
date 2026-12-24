@@ -164,7 +164,7 @@ class GeometryCommands:
                     self._op_stage("eksport siatki świata do OBJ (backend offline)")
                     self._read("export_mesh_obj", output=str(obj), normals=False, source=True)
                     self._op_stage("odczyt OBJ do warsztatu", {"bytes": obj.stat().st_size if obj.exists() else 0})
-                    geometry.read_obj(obj, mesh)
+                    geometry.read_obj(obj, mesh, exact_textures=True)
                 finally:
                     timing = self._op_end()
                     _remove(obj)
@@ -349,7 +349,11 @@ class GeometryCommands:
                 raise ZbError(e.code, "stan skompilowanej siatki jest nieznany, więc kompilator nie może jej wczytać; "
                               "otwórz świat ponownie, a zmiany materiałów i UV wykonaj jeszcze raz", e.details) from None
             used = {f.material.upper() for f in ws.faces.values()}
-            properties = {name: fields for name, fields in ws.properties.items() if name in used}
+            properties = {name: dict(fields) for name, fields in ws.properties.items() if name in used}
+            for name, texture in ws.textures.items():
+                # 3DS bez tekstury nic silnikowi nie mówi: materiał świata o tej nazwie zachowałby starą teksturę mimo jej usunięcia w warsztacie.
+                if not texture and name.upper() in used and geometry.texture_for(name):
+                    properties.setdefault(name.upper(), {})["remove_texture"] = True
             self._invalidate_preview()
             try:
                 engine_report = self._compile_stage("geometry", lambda: self.engine.compile_mesh(host, mesh_file, mode, compiled, timeout, properties))

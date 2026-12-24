@@ -127,5 +127,20 @@ class ReadObjEquivalence(unittest.TestCase):
                 geometry.read_obj(path, geometry.SourceMesh())
 
 
+    def test_world_material_without_texture_stays_without_texture(self):
+        """FELS, _NIXDRAUF, SUN_BLOCKER_2000 w oryginalnych światach: kompilacja dopisywała im nieistniejącą teksturę <nazwa>.TGA."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "a.obj"
+            write_obj(path, random.Random(1))
+            world, user = geometry.SourceMesh(), geometry.SourceMesh()
+            geometry.read_obj(path, world, exact_textures=True)
+            geometry.read_obj(path, user)
+            self.assertEqual((world.textures["WALL_A"], world.textures["WALL_B"]), ("WALL_A-C.TGA", ""))
+            self.assertEqual(user.textures["WALL_B"], "WALL_B.TGA")  # plik użytkownika: domysł zostaje
+            out = Path(tmp) / "a.3DS"
+            geometry.write_3ds(out, [(f.material, f.points, f.uv) for f in world.faces.values()], world.textures)
+            self.assertNotIn(b"WALL_B.TGA", out.read_bytes())
+
+
 if __name__ == "__main__":
     unittest.main()

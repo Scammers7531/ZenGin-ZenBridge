@@ -43,7 +43,7 @@ def audit_of(mem):
     """Pola audytu map swiatla z odpowiedzi memstat (liczone w procesie gry przez wtyczke)."""
     return {"live": mem.get("lightmaps_live"), "referenced": mem.get("lightmaps_referenced"),
             "unreferenced": mem.get("lightmaps_unreferenced"), "dangling": mem.get("lightmaps_dangling"),
-            "refcount_low": mem.get("lightmaps_refcount_low"), "feature_copies": mem.get("feature_copies"),
+            "refcount_low": mem.get("lightmaps_refcount_low"), "refcount_wrong": mem.get("lightmaps_refcount_wrong"), "feature_copies": mem.get("feature_copies"),
             "ctors": mem.get("lightmap_ctors"), "dtors": mem.get("lightmap_dtors")}
 
 
@@ -129,7 +129,7 @@ def main():
                           "box": which, "lightmaps": eng.get("inside_maps_after"), "audit": audit_of(mem)})
             audit = audit_of(mem)
             run.check(f"iteration_{i}_no_leak_no_dangling", audit["unreferenced"] == 0 and audit["dangling"] == 0
-                      and audit["live"] == audit["referenced"] and audit["refcount_low"] <= baseline_audit["refcount_low"],
+                      and audit["live"] == audit["referenced"] and audit["refcount_wrong"] == 0,
                       json.dumps(audit))
             run.check(f"iteration_{i}_engine_clean",
                       eng.get("compiled") == 1 and eng.get("remaining_changed_corners") == 0

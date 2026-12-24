@@ -32,6 +32,7 @@
 #include <memory>
 #include <string>
 #include <algorithm>
+#include <functional>
 #include <vector>
 
 namespace {
@@ -112,17 +113,18 @@ struct LightmapAudit {
   std::size_t shared_maps = 0, dangling = 0;
 };
 // Mapy zywe (z rejestru) kontra mapy osiagalne z wielokatow drzewa BSP. Mapa zywa, ale nieosiagalna, to wyciek;
-// wielokat wskazujacy na mape spoza rejestru to uzycie po zwolnieniu. Licznik referencji liczymy wzgledem liczby
-// wielokatow (swiat wczytany z ZEN tez ma liczniki nizsze niz liczba wielokatow wspoldzielacych mape, wiec to jest
-// miara do porownania z punktem wyjscia, a nie niezmiennik silnika).
+// wielokat wskazujacy na mape spoza rejestru to uzycie po zwolnieniu. Licznik referencji silnika jest rowny liczbie ROZNYCH
+// wielokatow z ta mapa (2026-12-24: 30 zrzutow swiatow wczytanych i w pelni przeliczonych). Lista drzewa zawiera ten sam
+// wielokat wielokrotnie; liczenie wpisow dawalo pozorne "zanizone liczniki" i zawyzalo licznik po przeliczeniu regionu.
 static LightmapAudit AuditLightmaps(zCWorld* world) {
   LightmapAudit a;
   a.live = g_liveLightmaps.size();
   std::map<zCLightMap*, int> users;
   if (world && world->bspTree.treePolyList) {
+    std::set<zCPolygon*> seen;
     for (int i = 0; i < world->bspTree.numPolys; ++i) {
       zCPolygon* poly = world->bspTree.treePolyList[i];
-      if (poly && poly->lightmap) { users[poly->lightmap]++; ++a.polys_with_map; }
+      if (poly && poly->lightmap && seen.insert(poly).second) { users[poly->lightmap]++; ++a.polys_with_map; }
     }
   }
   a.referenced = users.size();
@@ -133,6 +135,193 @@ static LightmapAudit AuditLightmaps(zCWorld* world) {
   }
   for (zCLightMap* m : g_liveLightmaps) if (!users.count(m)) ++a.unreferenced;
   return a;
+}
+
+// Materialy poprzedniego swiata (2026-12-24). zCMesh::LoadMSH (0x00570685) i wczytywanie siatek obiektow (0x005CD83E) szukaja
+// materialu po nazwie wsrod zywych obiektow i gdy go znajda, POMIJAJA dane z pliku. Material, ktory przezyl podmiane swiata (np. po
+// mesh_compile), zastepowal wiec zmieniony material o tej samej nazwie, a zapis z gry (kompilacja, oswietlenie) utrwalal stare
+// wlasciwosci. Przed wczytaniem swiata stare materialy dostaja nazwy, ktorych nikt nie szuka; kto je trzyma, trzyma je dalej.
+static const char kStaleMaterial[] = "ZBSTALE_";
+static std::vector<zCObject*> NamedMaterials(bool stale) {
+  std::vector<zCObject*> found;
+  zCClassDef* def = zCMaterial::classDef;
+  if (!def || !def->hashTable) return found;
+  for (int i = 0; i < 1024; ++i)  // rozmiar tablicy: maska 3FFh w 0x005AAE09
+    for (zCObject* o = def->hashTable[i]; o; o = o->hashNext)
+      if ((std::strncmp(o->objectName.ToChar(), kStaleMaterial, sizeof(kStaleMaterial) - 1) == 0) == stale) found.push_back(o);
+  return found;
+}
+static std::size_t ForgetMaterials() {
+  static unsigned serial = 0;
+  const std::vector<zCObject*> old = NamedMaterials(false);
+  for (zCObject* o : old) {
+    char name[32];
+    std::snprintf(name, sizeof(name), "%s%u", kStaleMaterial, ++serial);
+    o->SetObjectName(zSTRING(name));
+  }
+  return old.size();
+}
+// zCFile3DS tworzy material z refCtr 1 (0x0055C6FE) i nigdy tego odwolania nie zwalnia: po kazdej kompilacji zostawal komplet
+// materialow poziomu. Zwalniamy je tylko, gdy licznik zgadza sie co do sztuki: wielokaty wszystkich siatek + 1.
+static std::set<zCMaterial*> LivingMaterials() {
+  std::set<zCMaterial*> all;
+  zCArray<zCObject*>& list = zCMaterial::classDef->objectList;
+  for (int i = 0; i < list.GetNumInList(); ++i) all.insert(static_cast<zCMaterial*>(list[i]));
+  return all;
+}
+static std::vector<zCMesh*> LivingMeshes(zCWorld* world) {
+  std::vector<zCMesh*> meshes;
+  std::set<zCMesh*> seen;
+  for (zCMesh* m = zCMesh::s_meshRoot; m && seen.insert(m).second; m = m->next) meshes.push_back(m);
+  if (world && world->bspTree.mesh && seen.insert(world->bspTree.mesh).second) meshes.push_back(world->bspTree.mesh);
+  return meshes;
+}
+static zCPolygon* MeshPolygon(zCMesh* m, int i) {
+  return m->polyList ? m->polyList[i] : (m->polyArray ? m->polyArray + i : nullptr);
+}
+static void ReleaseCreatorReferences(zCWorld* world, const std::set<zCMaterial*>& before, int& released, int& unclear) {
+  released = unclear = 0;
+  std::map<zCMaterial*, int> uses;
+  for (zCMaterial* m : LivingMaterials()) if (!before.count(m)) uses[m] = 0;
+  for (zCMesh* mesh : LivingMeshes(world))
+    for (int i = 0; i < mesh->numPoly; ++i) {
+      zCPolygon* poly = MeshPolygon(mesh, i);
+      auto it = poly ? uses.find(poly->material) : uses.end();
+      if (it != uses.end()) ++it->second;
+    }
+  for (const auto& u : uses) {
+    if (u.first->refCtr == u.second + 1) { ++released; u.first->Release(); }
+    else if (u.first->refCtr != u.second) {
+      ++unclear;
+      char line[256];
+      std::snprintf(line, sizeof(line), "zenbridge-native: material refs unclear name=%.120s ref=%d polygons=%d", u.first->GetName().ToChar(), u.first->refCtr, u.second);
+      AppendLog(line);
+    }
+  }
+}
+
+// Nazwa tymczasowa nie moze trafic do pliku swiata: taki zapis nie powstaje, a wywolujacy zglasza save_not_written / brak wyniku.
+static void SaveWorldChecked(zSTRING& file, zCWorld::zTWorldSaveMode mode, int a, int b) {
+  zCWorld* world = ogame->GetWorld();
+  zCMesh* mesh = world ? world->bspTree.mesh : nullptr;
+  for (int i = 0; mesh && i < mesh->numPoly; ++i) {
+    zCPolygon* poly = mesh->polyList ? mesh->polyList[i] : mesh->polyArray + i;
+    if (poly && poly->material && std::strncmp(poly->material->GetName().ToChar(), kStaleMaterial, sizeof(kStaleMaterial) - 1) == 0) {
+      AppendLog("zenbridge-native: save refused, level mesh uses a stale material");
+      return;
+    }
+  }
+  ogame->SaveWorld(file, mode, a, b);
+}
+
+// material_dump <plik>: wszystkie zywe obiekty zCMaterial (pola, refCtr), liczby obiektow klas i kto uzywa ktorego materialu
+// (siatka poziomu, siatki, modele, dekale, efekty). "materials":-1 = wskaznik na obiekt, ktory juz nie istnieje.
+static std::string JsonText(const zSTRING& s) {
+  std::string out;
+  for (const char* c = s.ToChar(); c && *c; ++c) {
+    const unsigned char u = static_cast<unsigned char>(*c);
+    char esc[8];
+    if (u < 32 || u > 126 || u == '"' || u == '\\') { std::snprintf(esc, sizeof(esc), "\\u%04x", u); out += esc; } else out += *c;
+  }
+  return out;
+}
+static bool DumpMaterials(const std::string& path, int& materials, int& stale, int& dangling) {
+  FILE* f = std::fopen(path.c_str(), "w");
+  if (!f) return false;
+  materials = stale = dangling = 0;
+  zCArraySort<zCClassDef*>* classes = zCClassDef::classDefList;  // wszystkie klasy silnika: wzrost dowolnej z nich to wyciek
+  for (int i = 0; classes && i < classes->GetNumInList(); ++i) {
+    zCClassDef* d = (*classes)[i];
+    if (d->numLivingObjects)
+      std::fprintf(f, "{\"kind\":\"class\",\"class\":\"%s\",\"living\":%d,\"listed\":%d}\n", d->className.ToChar(), d->numLivingObjects,
+                   (d->classFlags & zCLASS_FLAG_SHARED_OBJECTS) ? d->objectList.GetNumInList() : -1);
+  }
+  std::map<const zCMaterial*, int> ids;
+  zCArray<zCObject*>& all = zCMaterial::classDef->objectList;
+  for (int i = 0; i < all.GetNumInList(); ++i) ids.emplace(static_cast<zCMaterial*>(all[i]), static_cast<int>(ids.size()));
+  auto idOf = [&](const zCMaterial* m) {
+    if (!m) return -2;
+    auto it = ids.find(m);
+    if (it != ids.end()) return it->second;
+    ++dangling;
+    return -1;
+  };
+  for (const auto& kv : ids) {
+    const zCMaterial* m = kv.first;
+    ++materials;
+    if (std::strncmp(m->GetName().ToChar(), kStaleMaterial, sizeof(kStaleMaterial) - 1) == 0) ++stale;
+    std::fprintf(f, "{\"kind\":\"material\",\"id\":%d,\"name\":\"%s\",\"ref\":%d,\"texture\":\"%s\",\"color\":%u,\"smooth_angle\":%.4f,\"group\":%d,"
+                 "\"texture_anim_fps\":%.4f,\"disable_collision\":%d,\"disable_lightmap\":%d,\"dont_collapse\":%d,\"force_occluder\":%d,\"ignore_sun\":%d,"
+                 "\"detail_object\":\"%s\",\"wave_mode\":%d,\"wave_speed\":%d,\"wave_amplitude\":%.4f,\"alpha_func\":%d}\n",
+                 kv.second, JsonText(m->GetName()).c_str(), m->refCtr, m->texture ? JsonText(m->texture->GetObjectName()).c_str() : "",
+                 static_cast<unsigned>(m->color.dword), m->smoothAngle, static_cast<int>(m->matGroup), m->texAniCtrl.aniFPS * 1000.0f,
+                 m->noCollDet ? 1 : 0, m->dontUseLightmaps ? 1 : 0, m->lodDontCollapse ? 1 : 0, m->forceOccluder ? 1 : 0, m->m_bIgnoreSun ? 1 : 0,
+                 m->detailObjectVisualName ? JsonText(*m->detailObjectVisualName).c_str() : "", static_cast<int>(m->m_enuWaveMode),
+                 static_cast<int>(m->m_enuWaveSpeed), m->m_fWaveMaxAmplitude, static_cast<int>(m->rndAlphaBlendFunc));
+  }
+  auto user = [&](const char* type, const zSTRING& name, const std::vector<int>& used) {
+    std::fprintf(f, "{\"kind\":\"user\",\"type\":\"%s\",\"name\":\"%s\",\"materials\":[", type, JsonText(name).c_str());
+    for (std::size_t i = 0; i < used.size(); ++i) std::fprintf(f, "%s%d", i ? "," : "", used[i]);
+    std::fprintf(f, "]}\n");
+  };
+  // Lista obiektow istnieje tylko dla klas ze wspoldzieleniem nazw; siatki maja wlasna liste, a reszta wizualizacji jest w VObach.
+  zCWorld* world = ogame ? ogame->GetWorld() : nullptr;
+  for (zCMesh* mesh : LivingMeshes(world)) {
+    std::set<zCMaterial*> seen;
+    std::vector<int> used;
+    // Pomocnicze siatki silnika do rysowania dekali: material wpisuje im kazde rysowanie, bez odwolania. Poza rysowaniem wskaznik jest
+    // nieaktualny z zalozenia, wiec nie liczy sie jako blad.
+    const bool scratch = mesh == zCDecal::decalMesh1Sided || mesh == zCDecal::decalMesh2Sided;
+    const int danglingBefore = dangling;
+    for (int p = 0; p < mesh->numPoly; ++p) {
+      zCPolygon* poly = MeshPolygon(mesh, p);
+      if (poly && seen.insert(poly->material).second) used.push_back(idOf(poly->material));
+    }
+    if (scratch) dangling = danglingBefore;
+    user(scratch ? "decal_scratch" : world && world->bspTree.mesh == mesh ? "level" : "mesh", mesh->meshName, used);
+  }
+  std::set<zCVisual*> dumped;
+  std::function<void(zCVisual*)> visual = [&](zCVisual* v) {
+    if (!v || !dumped.insert(v).second) return;
+    if (auto* proto = dynamic_cast<zCProgMeshProto*>(v)) {
+      std::vector<int> used;
+      for (int s = 0; s < proto->numSubMeshes; ++s) used.push_back(idOf(proto->subMeshList[s].material));
+      user(v->_GetClassDef() == zCMeshSoftSkin::classDef ? "softskin" : "progmesh", proto->GetObjectName(), used);
+    } else if (auto* decal = dynamic_cast<zCDecal*>(v)) {
+      user("decal", decal->GetVisualName(), {idOf(decal->decalMaterial)});
+    } else if (auto* morph = dynamic_cast<zCMorphMesh*>(v)) {
+      visual(morph->morphMesh);
+    } else if (auto* strip = dynamic_cast<zCPolyStrip*>(v)) {
+      user("polystrip", strip->GetVisualName(), {idOf(strip->material)});
+    } else if (auto* mark = dynamic_cast<zCQuadMark*>(v)) {
+      user("quadmark", mark->GetVisualName(), {idOf(mark->material), idOf(mark->actMaterial)});
+    } else if (auto* model = dynamic_cast<zCModel*>(v)) {
+      for (int k = 0; k < model->meshSoftSkinList.GetNumInList(); ++k) visual(model->meshSoftSkinList[k]);
+      for (int k = 0; k < model->nodeList.GetNumInList(); ++k) if (model->nodeList[k]) visual(model->nodeList[k]->nodeVisual);
+    }
+  };
+  zCArray<zCObject*>& protos = zCProgMeshProto::classDef->objectList;  // takze te z pamieci podrecznej, bez VOba
+  for (int i = 0; i < protos.GetNumInList(); ++i) visual(static_cast<zCProgMeshProto*>(protos[i]));
+  std::vector<zCTree<zCVob>*> pending;
+  if (world && world->globalVobTree.firstChild) pending.push_back(world->globalVobTree.firstChild);
+  while (!pending.empty()) {
+    zCTree<zCVob>* node = pending.back();
+    pending.pop_back();
+    for (zCTree<zCVob>* n = node; n; n = n->next) {
+      if (n->data) visual(n->data->GetVisual());
+      if (n->firstChild) pending.push_back(n->firstChild);
+    }
+  }
+  // Flary swiatel: lista klasy zawiera wszystkie (LENSFLARE.ZEN). Czastki rysuja sie przez zCMesh (wyzej).
+  zCArray<zCObject*>& flares = zCLensFlareFX::classDef->objectList;
+  for (int i = 0; i < flares.GetNumInList(); ++i) {
+    zCLensFlareFX* flare = static_cast<zCLensFlareFX*>(flares[i]);
+    std::vector<int> used;
+    for (int k = 0; k < flare->lensFlareList.GetNumInList(); ++k) used.push_back(idOf(flare->lensFlareList[k].lensFlareMaterial));
+    user("lensflare", flare->GetObjectName(), used);
+  }
+  const bool ok = std::ferror(f) == 0;
+  return std::fclose(f) == 0 && ok;
 }
 
 // Diagnostic: is the Union hook space active when hooks are created?
@@ -303,6 +492,22 @@ float g_savedInsertRange = -1.0f;  // zasieg przed npc_spawn (do przywrocenia)
 float g_savedRemoveRange = -1.0f;
 // Wlasny VOb kamery (uspiony, bez AI) i swiat, w ktorym zostal dodany. Wzor: AST-World-Editor CEditCamera.
 zCVob* g_ownCamVob = nullptr;
+// Wtyczka trzyma odwolanie do swojego VOba kamery takze po podmianie swiata: podczas LoadGame kamera gry jeszcze na niego wskazuje.
+// Zwalniamy je dopiero, gdy silnik zalozyl nowa kamere (CamInit); wczesniej kazde otwarcie swiata zostawialo jeden VOb w pamieci.
+std::vector<zCVob*> g_retiredCamVobs;
+void RetireOwnCamera() {
+  if (g_ownCamVob) g_retiredCamVobs.push_back(g_ownCamVob);
+  g_ownCamVob = nullptr;
+}
+void ReleaseRetiredCameras() {
+  zCCamera* cam = ogame ? ogame->GetCamera() : nullptr;
+  std::vector<zCVob*> keep;
+  for (zCVob* v : g_retiredCamVobs) {
+    if (!cam || cam->connectedVob == v || (zCCamera::activeCam && zCCamera::activeCam->connectedVob == v)) keep.push_back(v);
+    else v->Release();
+  }
+  g_retiredCamVobs.swap(keep);
+}
 oCWorld* g_ownCamWorld = nullptr;
 // VOb last created by vob_add (only this plugin's own test objects are ever removed).
 zCVob* g_addedVob = nullptr;
@@ -871,10 +1076,18 @@ void ProcessCommandOnEngineThread() {
               worldName.c_str(),
               static_cast<unsigned>(reinterpret_cast<uintptr_t>(game ? game->GetCamera() : nullptr)),
               static_cast<unsigned>(g_menuHandleFrames), static_cast<unsigned>(g_frames));
-  } else if (cmd.rfind("open ", 0) == 0) {
+  } else if (cmd.rfind("material_dump ", 0) == 0) {
+    int materials = 0, stale = 0, dangling = 0;
+    if (DumpMaterials(cmd.substr(14), materials, stale, dangling))
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"material_dump\",\"materials\":%d,\"stale\":%d,\"dangling\":%d}", materials, stale, dangling);
+    else
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"material_dump\",\"error\":\"cannot_write_file\"}");
+  } else if (cmd.rfind("open ", 0) == 0 || cmd.rfind("open_keep_materials ", 0) == 0) {
+    // open_keep_materials: tylko kontrola negatywna testow. Odtwarza stan sprzed poprawki: materialy poziomu zyja
+    // dalej (dawniej przez odwolanie z Load3DS) i zachowuja nazwy.
     // Same sequence as SpacerNET_Union SpacerApp::LoadWorld: ChangeDir(DIR_WORLD), then
     // ogame->LoadGame(-2, name). Runs on the engine thread from a hook.
-    const std::string name = cmd.substr(5);
+    const std::string name = cmd.substr(cmd.find(' ') + 1);
     char logBuf[320];
     wsprintfA(logBuf, "zenbridge-native: open received pid=%lu name=%s ogame=%08X gameMan=%08X",
               static_cast<unsigned long>(GetCurrentProcessId()), name.c_str(),
@@ -887,15 +1100,27 @@ void ProcessCommandOnEngineThread() {
       g_inCommand = true;
       // LoadGame zwalnia VObe poprzedniego swiata, a nowy swiat moze dostac ten sam adres. Wskazniki na stare VObe
       // musza zniknac przed wczytaniem, inaczej cam_own podpina zwolniony obiekt (c0000005 przy drugim open).
-      g_ownCamVob = nullptr;
+      RetireOwnCamera();
       g_ownCamWorld = nullptr;
       g_addedVob = nullptr;
       zoptions->ChangeDir(DIR_WORLD);
       AppendLog("zenbridge-native: open ChangeDir(DIR_WORLD) returned");
       zSTRING worldFile(name.c_str());
+      const bool keep = cmd.rfind("open ", 0) != 0;
+      std::set<zCMaterial*> held;
+      zCMesh* heldMesh = keep && ogame->GetWorld() ? ogame->GetWorld()->bspTree.mesh : nullptr;
+      for (int i = 0; heldMesh && i < heldMesh->numPoly; ++i) {
+        zCPolygon* poly = MeshPolygon(heldMesh, i);
+        if (poly && poly->material && held.insert(poly->material).second) poly->material->AddRef();
+      }
+      const std::size_t forgotten = keep ? 0 : ForgetMaterials();
       AppendLog("zenbridge-native: open LoadGame enter");
       ogame->LoadGame(-2, worldFile);
       AppendLog("zenbridge-native: open LoadGame exit");
+      for (zCMaterial* m : held) m->Release();
+      ReleaseRetiredCameras();
+      std::snprintf(logBuf, sizeof(logBuf), "zenbridge-native: open materials forgotten=%zu still_alive=%zu", forgotten, NamedMaterials(true).size());
+      AppendLog(logBuf);
       g_inCommand = false;
       const std::string loaded = CurrentWorldName();
       wsprintfA(resp, "{\"ok\":true,\"command\":\"open\",\"requested\":\"%s\",\"loaded_world\":\"%s\"}",
@@ -1052,7 +1277,7 @@ void ProcessCommandOnEngineThread() {
       if (removedHero) heroHome->RemoveVob(hero);
       zoptions->ChangeDir(DIR_WORLD);
       zSTRING target(name.c_str());
-      ogame->SaveWorld(target, zCWorld::zWLD_SAVE_EDITOR_UNCOMPILED, 0, 0);
+      SaveWorldChecked(target, zCWorld::zWLD_SAVE_EDITOR_UNCOMPILED, 0, 0);
       if (removedHero) ogame->GetWorld()->AddVob(hero);
       if (removedCam) ogame->GetWorld()->AddVob(camVob);
       if (file_size_path(world_dir_path() + name) <= 0) {
@@ -1089,7 +1314,7 @@ void ProcessCommandOnEngineThread() {
     } else {
       g_inCommand = true;
       const DWORD t0 = GetTickCount();
-      g_ownCamVob = nullptr;
+      RetireOwnCamera();
       g_ownCamWorld = nullptr;
       g_addedVob = nullptr;
       oCNpc::SetNpcAIDisabled(TRUE);
@@ -1130,6 +1355,7 @@ void ProcessCommandOnEngineThread() {
       int materialsKept = 0;
       AppendLog("zenbridge-native: mesh_compile dispose world");
       world->DisposeWorld();
+      const std::set<zCMaterial*> materialsBefore = LivingMaterials();
       AppendLog("zenbridge-native: mesh_compile load mesh enter");
       zoptions->ChangeDir(DIR_MESHES);
       zSTRING meshFile(mesh.c_str());
@@ -1189,6 +1415,7 @@ void ProcessCommandOnEngineThread() {
               else if (f == "force_occluder") m->forceOccluder = on;
               else if (f == "ignore_sun") m->m_bIgnoreSun = on;
               else if (f == "smooth_angle") m->smoothAngle = value;
+              else if (f == "remove_texture") { if (on && m->texture) m->RemoveTexture(); }
               else if (f == "texture_anim_fps") m->texAniCtrl.aniFPS = value / 1000.0f;
               else if (f == "group") m->matGroup = static_cast<zTMat_Group>(static_cast<int>(value));
               else continue;
@@ -1209,6 +1436,8 @@ void ProcessCommandOnEngineThread() {
         world->DisposeStaticWorld();
         world->CompileWorld(mode == "outdoor" ? zBSP_MODE_OUTDOOR : zBSP_MODE_INDOOR, 1.0f, FALSE, 0, nullptr);
         AppendLog("zenbridge-native: mesh_compile bsp exit");
+        int materialsReleased = 0, materialsUnclear = 0;
+        ReleaseCreatorReferences(world, materialsBefore, materialsReleased, materialsUnclear);
         const DWORD t2 = GetTickCount();
         const int nodes = world->bspTree.numNodes, leafs = world->bspTree.numLeafs;
         const int sectors = world->bspTree.sectorList.GetNumInList();
@@ -1253,10 +1482,11 @@ void ProcessCommandOnEngineThread() {
         AppendLog("zenbridge-native: mesh_compile save enter");
         zoptions->ChangeDir(DIR_WORLD);
         zSTRING outFile(out.c_str());
-        ogame->SaveWorld(outFile, zCWorld::zWLD_SAVE_EDITOR_COMPILED, 0, 1);
+        SaveWorldChecked(outFile, zCWorld::zWLD_SAVE_EDITOR_COMPILED, 0, 1);
         AppendLog("zenbridge-native: mesh_compile save exit");
-        if (hero) ogame->GetWorld()->AddVob(hero);
-        if (camVob) ogame->GetWorld()->AddVob(camVob);
+        // Swiat ma teraz wlasne odwolania; nasze z poczatku polecenia trzeba oddac, inaczej bohater z modelem zostaje po kazdej kompilacji.
+        if (hero) { ogame->GetWorld()->AddVob(hero); if (hero->refCtr > 1) hero->Release(); }
+        if (camVob) { ogame->GetWorld()->AddVob(camVob); if (camVob->refCtr > 1) camVob->Release(); }
         ogame->CamInit();
         if (ogame->GetCamera() && ogame->GetCamera()->connectedVob) ogame->GetCamera()->connectedVob->SetAI(0);
         g_inCommand = false;
@@ -1266,9 +1496,9 @@ void ProcessCommandOnEngineThread() {
         } else {
           std::snprintf(resp, sizeof(resp),
                         "{\"ok\":true,\"command\":\"mesh_compile\",\"file\":\"%s\",\"bytes\":%lld,\"mode\":\"%s\",\"light\":\"%s\","
-                        "\"polygons\":%d,\"bsp_nodes\":%d,\"bsp_leafs\":%d,\"bsp_sectors\":%d,\"materials_kept\":%d,\"materials_overridden\":%d,"
+                        "\"polygons\":%d,\"bsp_nodes\":%d,\"bsp_leafs\":%d,\"bsp_sectors\":%d,\"materials_kept\":%d,\"materials_overridden\":%d,\"materials_released\":%d,\"materials_unclear\":%d,"
                         "\"seconds_load\":%.1f,\"seconds_bsp\":%.1f,\"seconds_light\":%.1f}",
-                        out.c_str(), written, mode.c_str(), light.c_str(), polys, nodes, leafs, sectors, materialsKept, materialsOverridden,
+                        out.c_str(), written, mode.c_str(), light.c_str(), polys, nodes, leafs, sectors, materialsKept, materialsOverridden, materialsReleased, materialsUnclear,
                         (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (t3 - t2) / 1000.0);
         }
       }
@@ -1646,12 +1876,12 @@ void ProcessCommandOnEngineThread() {
         ++restored_refs;
       }
       for (const auto& pr : diag_before) pr.first->Release();
-      // G-10 (2026-12-20): zwalnianie map osieroconych. Liczniki referencji silnika bywaja bledne (pomiar: czesc map ma
-      // licznik mniejszy lub wiekszy niz liczba wielokatow), wiec liczymy prawdziwe wskazania: ile wielokatow calego
-      // swiata wskazuje na mape po przywroceniu. Mapa bez wskazan jest osierocona i zwalniana (licznik 1 -> Release).
+      // G-10 (2026-12-20): zwalnianie map osieroconych. Liczymy prawdziwe wskazania: ile ROZNYCH wielokatow calego swiata
+      // wskazuje na mape po przywroceniu (2026-12-24: ten sam wielokat bywa na liscie drzewa kilka razy; silnik zwalnia mape raz
+      // na wielokat, wiec licznik liczony z wpisow zostawial 2-3 mapy w pamieci po podmianie swiata). Mapa bez wskazan jest osierocona i zwalniana (licznik 1 -> Release).
       // Pozostale nowe mapy dostaja licznik rowny liczbie wskazan. Oryginalne mapy (diag_maps) nie sa ruszane.
       std::map<zCLightMap*, int> census;
-      for (zCPolygon* poly : saved_order) if (poly && poly->lightmap) census[poly->lightmap]++;
+      for (zCPolygon* poly : std::set<zCPolygon*>(saved_order.begin(), saved_order.end())) if (poly && poly->lightmap) census[poly->lightmap]++;
       std::size_t orphan_released = 0, census_fixed = 0;
       for (zCLightMap* m : engine_maps) {
         auto it = census.find(m);
@@ -1767,7 +1997,7 @@ void ProcessCommandOnEngineThread() {
       zoptions->ChangeDir(DIR_WORLD);
       zSTRING target(name.c_str());
       // Arguments as SpacerNET World.cpp (noMesh, binary): 0, 1 writes the binary archive, not ASCII.
-      ogame->SaveWorld(target, zCWorld::zWLD_SAVE_EDITOR_COMPILED, flagA, flagB);
+      SaveWorldChecked(target, zCWorld::zWLD_SAVE_EDITOR_COMPILED, flagA, flagB);
       if (removedCam) ogame->GetWorld()->AddVob(camVob);
       // ZB-17: "ok" tylko gdy plik istnieje po zapisie i ma bajty.
       const long long written = file_size_path(world_dir_path() + name);
@@ -1800,7 +2030,7 @@ void ProcessCommandOnEngineThread() {
       if (removedCam) home->RemoveVob(camVob);
       zoptions->ChangeDir(DIR_WORLD);
       zSTRING target(name.c_str());
-      ogame->SaveWorld(target, zCWorld::zWLD_SAVE_EDITOR_UNCOMPILED, 0, 0);
+      SaveWorldChecked(target, zCWorld::zWLD_SAVE_EDITOR_UNCOMPILED, 0, 0);
       if (removedCam) {
         ogame->GetWorld()->AddVob(camVob);
       }
@@ -1883,7 +2113,8 @@ void ProcessCommandOnEngineThread() {
       wsprintfA(resp, "{\"ok\":false,\"command\":\"cam_own\",\"error\":\"no_camera_or_world\"}");
     } else {
       if (!g_ownCamVob || g_ownCamWorld != world) {
-        zCVob* vob = new zCVob;
+        RetireOwnCamera();
+        zCVob* vob = new zCVob;  // odwolanie z new zostaje przy wtyczce (RetireOwnCamera)
         vob->SetVobName("ZB_CAMERA_VOB");
         vob->SetSleeping(TRUE);
         vob->SetAI(nullptr);

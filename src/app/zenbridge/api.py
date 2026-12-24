@@ -218,7 +218,7 @@ ZENBRIDGE = {
         "geometry_set_material": ("Zmienia materiał wskazanych ścian.",
                                   {"material": _req("string", "nowy materiał"), "ids": _opt("array", "identyfikatory ścian"), "from_material": _opt("string", "ściany o tym materiale"),
                                    "box_min": _opt("vec3", "ściany w całości w bryle: narożnik minimalny"), "box_max": _opt("vec3", "narożnik maksymalny"),
-                                   "texture": _opt("string", "plik tekstury materiału, gdy inny niż <material>.TGA"),
+                                   "texture": _opt("string", "plik tekstury materiału, gdy inny niż <material>.TGA; pusty napis usuwa teksturę"),
                                    "properties": _opt("object", "właściwości materiału nadawane przy kompilacji: disable_collision, disable_lightmap, dont_collapse, force_occluder, ignore_sun, smooth_angle, texture_anim_fps")}),
         "geometry_set_uv": ("Ustawia UV wskazanych ścian: scale = nowy rzut płaski w tej skali, offset = przesunięcie [u,v].",
                             {**_selection(), "scale": _opt("number", "jednostek świata na powtórzenie tekstury"), "offset": _opt("array", "[u, v]")}),

@@ -747,6 +747,23 @@ def part_edits(run, zb):
 # ------------------------------------------ właściwości materiału przez rekompilację
 
 
+def engine_material(name):
+    """Materiał ze świata, który gra zapisała ze swojej pamięci."""
+    sys.path.insert(0, str(ROOT / "src" / "app"))
+    import diag_light_sectors as dl
+    from zenbridge.offline_backend import OfflineBackend
+    file = f"zb-material-{os.getpid()}.ZEN"
+    path = ROOT / "sandbox/native-regression/game/_work/Data/Worlds" / file
+    dl.raw_call(f"save_world_compiled {file}")
+    off = OfflineBackend(ROOT / "build/integration-x64/src/offline/Release/zenbridge-offline.exe")
+    off.start()
+    try:
+        return next(m for m in off.call("list_materials", session=off.call("open_world", path=str(path))["session"])["items"] if m["name"].upper() == name)
+    finally:
+        off.stop()
+        path.unlink()
+
+
 def part_materials(run, zb):
     run.step("materiały: dwie bryły, właściwości ustawione na materiale pierwszej")
     source = run.out_dir / "materials.ZEN"
@@ -766,6 +783,10 @@ def part_materials(run, zb):
 
     run.step("materiały: zmiana skompilowanej siatki poza warsztatem przechodzi przez kompilację")
     zb.call("set_material", index=material(WOOD2)["index"], field="smooth_angle", value=12.0)
+    # Ta sama gra, która przed chwilą kompilowała: silnik używa żywego materiału o tej samej nazwie zamiast danych z pliku.
+    zb.call("refresh_preview")
+    seen = engine_material(WOOD2)
+    run.check("materials_edit_after_compilation_reaches_the_running_game", abs(seen["smooth_angle"] - 12.0) < 0.01, str(seen["smooth_angle"]))
     zb.call("geometry_open")
     zb.call("compile_geometry", lighting="none")
     run.check("materials_low_level_edit_survives_compilation", abs(material(WOOD2)["smooth_angle"] - 12.0) < 0.01, str(material(WOOD2)["smooth_angle"]))

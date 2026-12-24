@@ -94,6 +94,8 @@ def parse_dump(lines):
             continue
         try:
             key = (int(row["poly"]), int(row["corner"]))
+            if key[1] == 0 and "pfp" in row and key[0] in polys:  # ten sam wielokat bywa na liscie drzewa kilka razy
+                polys[key[0]]["identity"] = row["pfp"]
             pos = (float(row["x"]), float(row["y"]), float(row["z"]))
             col = (int(row["r"]), int(row["g"]), int(row["b"]))
             nv = row.get("nv")
@@ -407,13 +409,13 @@ def attribute_stats(ref, other, keys, name, worst_count=MAX_LISTED):
 
 
 def refcount_issues(dump):
-    """Liczniki referencji map w jednym zrzucie wzgledem liczby wielokatow wskazujacych na obiekt mapy. Zwraca
-    niezgodnosci; zrzut swiata wczytanego z ZEN tez je ma (silnik nie liczy referencji wielokatow wspoldzielacych mape),
-    wiec wynik porownuje sie z punktem wyjscia (refcount_deficit)."""
-    users = {}
-    for record in dump["polys"].values():
+    """Liczniki referencji map w jednym zrzucie wzgledem liczby ROZNYCH wielokatow wskazujacych na obiekt mapy (tak liczy
+    silnik; lista drzewa powtarza wielokaty). Licznik za wysoki zostawia mape w pamieci po podmianie swiata, za niski zwalnia ja za wczesnie."""
+    polygons = {}
+    for poly, record in dump["polys"].items():
         if record["map"]:
-            users[record["map_id"]] = users.get(record["map_id"], 0) + 1
+            polygons.setdefault(record["map_id"], set()).add(record.get("identity", poly))
+    users = {map_id: len(found) for map_id, found in polygons.items()}
     issues = []
     for map_id in sorted(users):
         record = dump["maps"].get(map_id)

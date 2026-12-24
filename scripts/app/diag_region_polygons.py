@@ -315,8 +315,9 @@ def main():
                   str(sum(1 for r in reference["polys"].values() if r["map"])))
         run.check("baseline_no_unreferenced_lightmaps", baseline_memory.get("lightmaps_unreferenced") == 0
                   and baseline_memory.get("lightmaps_dangling") == 0, json.dumps(baseline_memory))
-        # Swiat wczytany z ZEN tez ma liczniki map nizsze niz liczba wielokatow wspoldzielacych mape: to jest punkt odniesienia.
-        baseline_low = baseline_memory.get("lightmaps_refcount_low", 0)
+        # Silnik liczy referencje roznych wielokatow (2026-12-24), wiec swiat wczytany z ZEN nie ma zadnej niezgodnosci.
+        run.check("baseline_map_refcounts_equal_distinct_polygons", baseline_memory.get("lightmaps_refcount_wrong") == 0 and not rc.refcount_issues(reference),
+                  json.dumps(baseline_memory.get("lightmaps_refcount_wrong")))
         run.measurements["baseline"]["refcount_deficit"] = rc.refcount_deficit(reference)
         noise = {}
         steps = []
@@ -473,9 +474,10 @@ def main():
                 run.check(f"{tag}_{label}_no_leaked_or_dangling_lightmaps",
                           stat.get("lightmaps_unreferenced") == 0 and stat.get("lightmaps_dangling") == 0,
                           json.dumps({k: v for k, v in stat.items() if k.startswith("lightmap")}))
-                run.check(f"{tag}_{label}_refcounts_not_worse_than_loaded_world",
-                          stat.get("lightmaps_refcount_low", 99) <= baseline_low,
-                          json.dumps({"low": stat.get("lightmaps_refcount_low"), "baseline_low": baseline_low}))
+                run.check(f"{tag}_{label}_map_refcounts_equal_distinct_polygons", stat.get("lightmaps_refcount_wrong") == 0,
+                          json.dumps({k: stat.get(k) for k in ("lightmaps_refcount_wrong", "lightmaps_refcount_low")}))
+            issues = rc.refcount_issues(dumps["region_inproc"])  # to samo niezaleznie od licznika wtyczki, ze zrzutu
+            run.check(f"{tag}_region_dump_refcounts_equal_distinct_polygons", not issues, json.dumps(issues[:3]))
             step["boundary_followed_corners"] = region_report.get("engine", {}).get("boundary_followed_corners", 0)
             # 6. wspoldzielone cechy: uklad wspoldzielenia regionu wzgledem pelnego przeliczenia tego samego stanu; rozdzielenie
             # dozwolone tylko na granicy regionu (grupa obejmuje wielokaty po obu stronach), scalen nie ma.

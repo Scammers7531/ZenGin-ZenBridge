@@ -461,6 +461,12 @@ class ReferenceCounts(unittest.TestCase):
         self.assertEqual(kinds(rc.refcount_issues(dump_high)), ["refcount_mismatch"])
         self.assertEqual(rc.refcount_deficit(dump_high), 0)
 
+    def test_same_polygon_listed_twice_counts_once(self):
+        lines = [json.dumps({**json.loads(l), "pfp": "0a"}) if '"corner"' in l else l for l in dump(base(), self.shared(1))]
+        self.assertEqual(rc.refcount_issues(rc.parse_dump(lines)), [])
+        lines = [l.replace('"ref": 1', '"ref": 2') for l in lines]  # licznik z wpisow listy: mapa zostaje w pamieci
+        self.assertEqual(kinds(rc.refcount_issues(rc.parse_dump(lines))), ["refcount_mismatch"])
+
     def test_missing_map_record_is_reported(self):
         lines = [l for l in dump(base(), self.shared(2)) if '"kind": "map"' not in l]
         self.assertEqual(kinds(rc.refcount_issues(rc.parse_dump(lines))), ["map_record_missing"])

@@ -6,6 +6,16 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-24 — P1: kompilacja po cichu cofała zmiany właściwości materiałów
+
+- **Naprawiony błąd (P1), utrata zmian:** po kompilacji geometrii zmieniona właściwość materiału (np. kąt wygładzania 12) wracała przy następnej kompilacji do starej wartości (60) i trafiała do świata bez ostrzeżenia. Silnik szuka materiału po nazwie i gdy znajdzie żywy obiekt, pomija dane z pliku, a po każdej kompilacji zostawał w pamięci komplet starych materiałów (`Load3DS` nie zwalnia jednego odwołania). Wtyczka zwalnia teraz to odwołanie, a przed wczytaniem świata usuwa stare materiały z wyszukiwania po nazwie. Wymaga nowej `ZenBridgeNative.dll`.
+- **Zabezpieczenie:** wtyczka odmawia zapisu świata, którego siatka zawierałaby nazwę tymczasową `ZBSTALE_`.
+- **Naprawione, `compile_geometry`:** materiały świata bez tekstury (w oryginałach `FELS`, `_NIXDRAUF`, `SUN_BLOCKER_2000`) dostawały nieistniejącą teksturę `<nazwa>.TGA` i inny kolor.
+- **Naprawione, `geometry_set_material`:** `texture=""` naprawdę usuwa teksturę; wcześniej silnik po cichu zostawiał starą.
+- **Naprawione wycieki wtyczki:** 1–3 lightmapy po kompilacji oświetlenia regionu, obiekt kamery po każdym otwarciu świata i bohater po każdej kompilacji.
+- Nowy `scenario_material_state.py`: wszystkie 12 pól materiału po kompilacjach, podmianach świata, zapisie, otwarciu i restarcie; odwołania siatek, modeli, dekali i efektów; liczby obiektów wszystkich klas silnika; nazwy w zapisanym świecie. Wzorcem jest gra uruchomiona od nowa (OLDWORLD, NEWWORLD, mały świat). Kontrola negatywna odtwarza pierwotny błąd i test go wykrywa.
+- Testy regionu (`diag_region_memory.py`, `diag_region_polygons.py`) wymagają teraz, żeby licznik każdej lightmapy był równy liczbie różnych wielokątów. Poprzedni warunek przepuszczał wyciek.
+
 ### 2026-12-24 — Materiały i UV skompilowanej siatki zapisują się i działają w grze
 
 - **Zmiana zachowania:** `set_material`, `set_polygon_material`, `set_polygon_uv` i `transform_uv` można obejrzeć w podglądzie i zapisać w `binsafe` bez zgody `allow_mesh_reserialization`. Wcześniej program odmawiał, choć po łatkach ZenKit 0008–0011 gra poprawnie czyta taką siatkę. Zapis w `ascii` i `binary` nadal jest odmawiany.

@@ -1869,10 +1869,11 @@ class CompileProgress(unittest.TestCase):
 class SingleLeafWorld(CoreTestCase):
     """Świat z jednym liściem BSP wywraca silnik przy wczytaniu (0x0052DFF0): kompilacja odmawia, zanim ruszy oświetlenie."""
 
-    def compile(self, nodes):
+    def compile(self, nodes, textures=None):
         lit = []
 
         def compile_mesh(host, mesh, mode, output, timeout, properties):
+            self.passed_properties = properties
             Path(output).write_text("{}", encoding="utf-8")
             return {"bsp_nodes": nodes, "polygons": 12}
 
@@ -1883,6 +1884,7 @@ class SingleLeafWorld(CoreTestCase):
         self.core._geometry_id = lambda: 1
         ws = geometry.SourceMesh()
         ws.add_face("MAT", [[0, 0, 0], [0, 0, 100], [100, 0, 100]])
+        ws.textures.update(textures or {})
         self.core._workspace, self.core._workspace_base = ws, 1
         with self.assertRaises(ZbError) as caught:
             self.core.compile_geometry(lighting="vertex")
@@ -1892,6 +1894,13 @@ class SingleLeafWorld(CoreTestCase):
         code, lit = self.compile(1)
         self.assertEqual((code, lit), ("geometry_too_simple", []))
         self.assertEqual(self.core.revision, 1)
+
+    def test_missing_texture_is_told_to_the_engine(self):
+        """Materiał świata o tej samej nazwie zachowałby teksturę usuniętą w warsztacie: 3DS bez tekstury nic silnikowi nie mówi."""
+        self.compile(1, {"MAT": ""})
+        self.assertEqual(self.passed_properties, {"MAT": {"remove_texture": True}})
+        self.compile(1, {"MAT": "X.TGA"})
+        self.assertEqual(self.passed_properties, {})
 
     def test_tree_with_nodes_reaches_lighting(self):
         code, lit = self.compile(3)
