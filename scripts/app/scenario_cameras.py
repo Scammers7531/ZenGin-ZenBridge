@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import diag_light_sectors as dl  # noqa: E402
 import scenario_agent as sa  # noqa: E402
 import scenario_npc as sn  # noqa: E402
 
@@ -134,9 +135,15 @@ def main():
 
         run.step("wyrównanie do podłoża")
         slope = None
+        # Liście i trawa nie mają kolizji, więc nie są gruntem; raycast je pokazuje, a place_on_ground ma je pominąć.
+        no_collision = {m["name"] for m in zb.call("list_materials")["items"] if m["disable_collision"]}
+        leaf = None
         for ring in range(1, 40):
             x, z = site.x + 150.0 * ring, site.z
             hit = zb.call("raycast", origin=[x, site.ground + 1500.0, z], direction=[0, -1, 0])
+            if hit.get("hit") and hit["material"] in no_collision:
+                leaf = leaf or (x, z, hit["point"][1])
+                continue
             if hit.get("hit") and 15.0 < math.degrees(math.acos(min(1.0, abs(hit["normal"][1])))) < 50.0:
                 slope = (x, z, hit)
                 break
@@ -150,6 +157,16 @@ def main():
             up = zb.call("engine_object", id=barrel)["engine"]["up"]
             run.check("engine_up_axis_equals_ground_normal", max(abs(p - q) for p, q in zip(up, normal)) < 0.01 and placed["aligned_degrees"] > 10.0,
                       f"{up} vs {normal}, obrót {placed['aligned_degrees']:.1f}")
+        run.check("tree_crown_found", leaf is not None)
+        if leaf:
+            x, z, crown = leaf
+            barrel = zb.call("add_object", type="zCVob", name="ZB_UNDER_TREE", position=[x, crown + 60.0, z], visual=sa.BARREL)["id"]
+            ground = zb.call("place_on_ground", id=barrel)["ground"]["point"][1]
+            zb.call("refresh_preview")
+            ray = dl.raw_call(f"raycast {x} {crown + 60.0} {z} 0 -3000 0 {2 | 32}")  # siatka świata w silniku, bez obiektów
+            box = zb.call("engine_object", id=barrel)["engine"]["position"]
+            run.check("object_above_tree_lands_on_engine_ground_not_on_leaves", ray.get("hit") and abs(ray["point"][1] - ground) < 1.0 and
+                      abs(box[1] - ground) < 1.0 and crown - ground > 20.0, f"korona {crown:.1f}, grunt programu {ground:.1f}, grunt silnika {(ray.get('point') or [0, 0])[1]:.1f}, obiekt {box[1]:.1f}")
 
         run.step("zmieniony plik kamer dialogowych w silniku")
         name = f"dialogcams_{os.getpid()}.zen"

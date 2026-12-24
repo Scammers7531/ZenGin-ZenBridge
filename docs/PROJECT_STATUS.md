@@ -7,9 +7,9 @@
 Pełny raport gotowości z wynikami i instrukcją dla audytora: [RC_REPORT.md](RC_REPORT.md).
 
 - **Zamknięte od 2026-12-21 [gra]:** A05 i A13 (`scenario_uncompiled_indoor.py` 25/25), F05 (`diag_light_sectors.py` 19/19), I06 (`oCNpc` w ZEN, `scenario_npc_zen.py` 21/21), zapis PFX do `.DAT` (`scenario_pfx_dat.py` 12/12), skutki poleceń API w silniku (`scenario_api_engine.py` 52/52), G-14 i G-18 powtórzone (15, 14, 13, 9 i 22 sprawdzenia).
-- **W toku:** po tej regresji znaleziono i naprawiono dwa błędy programu (pola `anim_mode`, `bias`, `ambient`; podłoże liczone na liściach drzew). Pełną regresję i pakiet trzeba powtórzyć na nowym kodzie.
+- **Po pierwszej regresji naprawiono dwa błędy programu** (pola `anim_mode`, `bias`, `ambient`; podłoże liczone na liściach drzew, [CHANGELOG.md](../CHANGELOG.md)). Dlatego powtórzono ją w całości.
 - **GUI:** audyt wszystkich zakładek dokończony ([GUI_AUDIT.md](GUI_AUDIT.md)), postęp długich operacji, otwarcie warsztatu NEWWORLD 46 s.
-- **Pełna regresja 2026-12-22/23 na commicie `0265081`:** 38 z 38 testów zaliczonych, w tym kompilacja OLDWORLD, NEWWORLD i ADDONWORLD w grze.
+- **Pełna regresja 2026-12-23/24 na commicie `63d5eb2`:** 40 testów, 39 zaliczonych od razu; `scenario_cameras.py` po poprawieniu błędu w samym teście 24/24. Obejmuje kompilację OLDWORLD, NEWWORLD i ADDONWORLD w grze.
 - **Pokrycie:** 214 poleceń API, każde ma dowód w grze (151) albo w pakiecie testów (63) (`scripts/app/command_coverage.py`). Każde edytowalne pole obiektów porównano z pamięcią gry (`scenario_engine_fields.py`: 374 z 386 zgodne, wyjątki w [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)). Opcjonalne parametry sprawdza `suite_params.py` (81); znalezione przez niego błędy programu są naprawione.
 - **P1 naprawione:** instalator nie może już skasować gry ani cudzych danych ([INSTALLER_SAFETY.md](INSTALLER_SAFETY.md)), bramka w CI dla PowerShella 5.1 i 7.
 - **G-10:** na granicy regionu może powstać widoczna krawędź; świat do wydania przeliczaj w całości ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)).

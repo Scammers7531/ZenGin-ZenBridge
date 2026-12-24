@@ -11,9 +11,9 @@ Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running e
 Full readiness report with results and auditor instructions: [RC_REPORT.en.md](RC_REPORT.en.md).
 
 - **Closed since 2026-12-21 [game]:** A05 and A13 (`scenario_uncompiled_indoor.py` 25/25), F05 (`diag_light_sectors.py` 19/19), I06 (`oCNpc` in ZEN, `scenario_npc_zen.py` 21/21), saving PFX to `.DAT` (`scenario_pfx_dat.py` 12/12), effects of API commands in the engine (`scenario_api_engine.py` 52/52), G-14 and G-18 repeated (15, 14, 13, 9 and 22 checks).
-- **In progress:** after this regression two program bugs were found and fixed (fields `anim_mode`, `bias`, `ambient`; ground taken from tree leaves). The full regression and the package have to be repeated on the new code.
+- **Two program bugs were fixed after the first regression** (fields `anim_mode`, `bias`, `ambient`; ground taken from tree leaves, [CHANGELOG.en.md](../CHANGELOG.en.md)). That is why it was repeated in full.
 - **GUI:** audit of all tabs completed ([GUI_AUDIT.en.md](GUI_AUDIT.en.md)), progress of long operations, NEWWORLD workshop opens in 46 s.
-- **Full regression 2026-12-22/23 on commit `0265081`:** 38 of 38 tests passed, including compiling OLDWORLD, NEWWORLD and ADDONWORLD in the game.
+- **Full regression 2026-12-23/24 on commit `63d5eb2`:** 40 tests, 39 passed at once; `scenario_cameras.py` 24/24 after correcting an error in the test itself. It includes compiling OLDWORLD, NEWWORLD and ADDONWORLD in the game.
 - **Coverage:** 214 API commands, each with evidence in the game (151) or in a test suite (63) (`scripts/app/command_coverage.py`). Every editable object field was compared with the game's memory (`scenario_engine_fields.py`: 374 of 386 match, exceptions in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)). `suite_params.py` (81) checks the optional parameters; the program bugs it found are fixed.
 - **P1 fixed:** the installer can no longer delete the game or other data ([INSTALLER_SAFETY.en.md](INSTALLER_SAFETY.en.md)), gated in CI for PowerShell 5.1 and 7.
 - **G-10:** a visible edge can appear on the region boundary; recompile a world for release in full ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), Polish).

@@ -26,7 +26,7 @@ Run from the repository root (`build\tools-python\python.exe -I scripts\app\suit
 | `suite_geometry.py` | offline geometry workshop: 3DS and OBJ import, export, portals, validation, refusals | 100 |
 | `suite_params.py` | optional parameters used by no other suite or scenario; sloped terrain on the original OLDWORLD (read only) | 81 |
 
-Result of the last run (2026-12-22, commit `0265081`): all suites green **[suite]**. Command coverage: `scripts/app/command_coverage.py` (a table per group; shows which commands have proof in the game, which in a suite, which only in static tests). It counts by command name, so it does not show parameters without a test. State on 2026-12-23: 214 commands, 151 called in game scenarios, 63 only in the suites (reads, exports, assets, scripts, and `set_polygon_material`, `set_polygon_uv`, `transform_uv`, whose preview and save the program deliberately refuses).
+Result of the last run (2026-12-23, commit `63d5eb2`): all suites green **[suite]**. Command coverage: `scripts/app/command_coverage.py` (a table per group; shows which commands have proof in the game, which in a suite, which only in static tests). It counts by command name, so it does not show parameters without a test. State on 2026-12-23: 214 commands, 151 called in game scenarios, 63 only in the suites (reads, exports, assets, scripts, and `set_polygon_material`, `set_polygon_uv`, `transform_uv`, whose preview and save the program deliberately refuses).
 
 ## What the suites already found (examples)
 
@@ -35,7 +35,7 @@ Result of the last run (2026-12-22, commit `0265081`): all suites green **[suite
 - `scatter_objects` in `dry_run` accepted a nonexistent class; `waynet_import` accepted a wrong `format`; `check_world_scripts` reported 69 false "missing" effects (the empty `.PFX` placeholder).
 - `suite_params.py`: `scatter_objects half_extents` rejected every place on a real map, because the level object's box covers the whole world (for the same reason `placement_check` never returned `free`); in a world without objects candidates were not checked against each other; `suggest_waypoints levels=2` gave no points on the lower floor; `add_object at` with text instead of a number ended in an exception.
 - `scenario_engine_fields.py`: `anim_mode`, `bias` and `ambient` reached the game with a different value. The "save and read back" test passed because writing and reading were wrong in the same way; so every field is now compared with what the engine has in memory.
-- `scenario_api_world_edits.py`: `suggest_waypoints` placed points in tree crowns. The offline suites used maps without leaves.
+- `scenario_api_world_edits.py`: `suggest_waypoints` placed points in tree crowns. The offline suites used maps without leaves, and `scenario_cameras.py` passed because it took a leaf for a slope itself (corrected).
 - Earlier G-10 diagnostics had false passes (blind measurements); see `docs/KNOWN_LIMITATIONS.md` and `tests/app/test_region_compare.py`.
 
 ## Static tests
@@ -52,7 +52,7 @@ Scenarios in `scripts/app/scenario_*.py` and `diag_*.py` run the real Gothic II 
 | `scenario_engine_fields.py` | every editable field of every class that can be created: an object with one changed field read by the engine's archiver; exactly that field must differ and have the set value. Control: fails on the program from before patch 0018 | 8/8, 374 of 386 fields match, 12 exceptions in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) **[game]** |
 | `scenario_api_world_edits.py` | edits that earlier had evidence only in the suites: engine state after the edit, after undo equal to the start, after redo and after save and reopen equal to the edited one | 89/89 **[game]** |
 | `scenario_npc_zen.py` | I06: two `oCNpc` stored in ZEN by ZenBridge are loaded by the engine (NPC list +2, body from the script, position, object after the NPCs intact), save and reopen, refusals, negative control | 21/21 **[game]** |
-| `scenario_cameras.py` | H11, H13, B07: the cutscene camera stands where the view was, the object's axis equals the ground normal, the engine loads the exported dialogue camera file with the change; B11: an object placed by pixel lands where the engine's ray hits | 22/22 **[game]** |
+| `scenario_cameras.py` | H11, H13, B07: the cutscene camera stands where the view was, the object's axis equals the ground normal, the engine loads the exported dialogue camera file with the change; B11: an object placed by pixel lands where the engine's ray hits | 24/24 **[game]** |
 | `scenario_pfx_dat.py` | `script_patch_dat`: the engine reads the new FIRE fields from the replaced `PARTICLEFX.DAT`, and the other FIRE and SNOW fields equal the original | 12/12 **[game]** |
 | `scenario_uncompiled_indoor.py` | A05 (`save_world uncompiled`), A13 (`mode=indoor`: opens in the game, save, reopen, VObs and WayNet equal to the compiled world), F05 on the outdoor house | 25/25 **[game]** |
 | `diag_light_sectors.py` | F05: the `STATIC_LIGHT_NO_PORTAL` rule against `zCVob::GetSectorNameVobIsIn` for every static light of the outdoor house, the indoor house and NEWWORLD | 19/19 **[game]** |
