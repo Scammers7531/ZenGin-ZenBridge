@@ -216,6 +216,8 @@ PLUGIN_INTERNAL = {
     "waypoint_info": "engine_waypoint",
     "mesh_compile": "compile_geometry", "compile_light": "compile_geometry i compile_lighting",
     "vob_sectors": "diagnostyka F05: tylko odczyt, sektor każdego VOba wg silnika (scripts/app/diag_light_sectors.py, 2026-12-21)",
+    "material_dump": "diagnostyka P1: tylko odczyt, żywe materiały, ich użytkownicy i liczby obiektów silnika (scripts/app/scenario_material_state.py, 2026-12-24)",
+    "open_keep_materials": "kontrola negatywna testów: wczytuje świat z błędem sprzed poprawki P1, nie do pracy (scripts/app/scenario_material_state.py, 2026-12-24)",
     "sector_dump": "diagnostyka F05: tylko odczyt, sektory i liście drzewa BSP w silniku (scripts/app/diag_light_sectors.py, 2026-12-21)",
     "compile_light_region": "compile_lighting z region (pudło przekazane silnikowi; zakres potwierdzony w grze, G-10)",
     "save_world_compiled": "compile_geometry i compile_lighting (zapis pliku pośredniego; do sesji trafia tylko MeshAndBsp)",
