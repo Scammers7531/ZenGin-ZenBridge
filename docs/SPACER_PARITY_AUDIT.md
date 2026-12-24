@@ -129,7 +129,7 @@ Kolumny: ID | funkcja Spacera (źródło) | polecenie ZenBridge | status | dowó
 | E03 | Grupa materiału (dźwięk kroków/uderzeń; `matGroup`) | brak (grupa tylko odczytywana: `list_materials.group`) | ⬜ | `world_session.cc:1306`, `1909–1929` | brak ustawienia grupy materiału |
 | E04 | Nowy materiał (`Extern_Filter_CreateNewMaterial`) | `geometry_set_material(material=NOWY, texture=…)` | ✅ | S-G (nowe materiały w domu i świecie nieskompilowanym); T-APP `test_special_materials_have_no_texture` | nazwy 255 znaków (poprawka CL 2026-12-17) |
 | E05 | Filtry i grupy materiałów (`MaterialFilterForm`, `.pml`, `matlib.ini`) | — | ➖ | — | porządkowanie GUI; brak importu `.pml` |
-| E06 | Przypisanie materiału wybranym poligonom | `geometry_set_material`, `set_polygon_material` (offline), `find_polygons` | ✅ | S-G part_edits/materials (rekompilacja po zmianie materiału); T-OFF "polygon material assignment survives a verified save" | `set_polygon_material` na siatce skompilowanej blokowane w zapisie |
+| E06 | Przypisanie materiału wybranym poligonom | `geometry_set_material`, `set_polygon_material` (offline), `find_polygons` | ✅ | S-G part_edits/materials (rekompilacja po zmianie materiału); T-OFF "polygon material assignment survives a verified save" | `set_polygon_material` na siatce skompilowanej sprawdzone w grze (`scenario_mesh_edits.py`); materiały portali i sektorów tylko przez warsztat |
 | E07 | Edycja UV (`MatManager_UV`, `Extern_SetUV_Settings`) | `geometry_set_uv`, `set_polygon_uv`, `transform_uv` | ✅ | S-G part_edits (UV); T-OFF "UV editing: set, transform, undo and verified save" | brak narzędzi dopasowania UV na poziomie Spacera |
 | E08 | Wyszukiwanie błędnych UV (`Extern_UV_FindErrors`, `UVReporterForm`: kąt, min/max pole) | `uv_analysis`, `geometry_analysis` | 🟡 | T-OFF "uv analysis flags non-finite, extreme and identical UVs" | inne kryteria niż Spacera (kąt zniekształcenia, pole UV) |
 | E09 | Przesuwanie/obrót/skala poligonów i wierzchołków | `geometry_transform`, `geometry_move_vertices` | ✅ | S-G part_edits | (ponad Spacera) |
@@ -339,7 +339,7 @@ Silnik (a więc Spacer.NET przez Union) ładuje klasy zarejestrowane w ZenGin; k
 | `.ZEN` świat nieskompilowany (VOby bez siatki) | wczytanie/zapis `SAVE_ZEN_UC` | odczyt + zapis tak (gdy brak MeshAndBsp); „odkompilowanie" świata skompilowanego brak | 🟡 | A05 |
 | `.ZEN` prefab (VobTree) | `OpenVobTree`/`SaveVobTree` | `import_prefab`, `export_prefab` | ✅ | — |
 | `.3DS` siatka poziomu | `LoadMesh`/`MergeMesh` | brak odczytu; tylko OBJ; zapis 3DS wewnętrzny | 🟡 | A07 |
-| `.MSH` | „Save visual as MSH", silnik | `import_obj_model` → MSH (eksperyment), `export` OBJ | 🟡 | ładowanie MSH w grze niesprawdzone (KL) |
+| `.MSH` | „Save visual as MSH", silnik | `import_obj_model` → MSH (eksperyment), `export` OBJ | 🟡 | MSH działa w grze jako kształt efektu cząsteczkowego (`scenario_generated_assets.py`); zwykły obiekt potrzebuje MRM (KL) |
 | `.MRM`/`.MDL`/`.MDM`/`.MDH`/`.MMB` (wizualizacje) | wybór modelu, podgląd | `asset_info`, `asset_export` (MRM→OBJ), `preview_model` (silnik) | 🟡 | modele animowane i morf: tylko informacja/bajty |
 | `.ASC`/`.MDS` (źródła modeli) | — (narzędzia modelarskie) | brak | ⬜ | poza zakresem lokacji |
 | `.TGA`/`.TEX` | tekstury, dekale | `asset_info`, `asset_thumbnail`, `asset_export` TEX→TGA | 🟢 | — |

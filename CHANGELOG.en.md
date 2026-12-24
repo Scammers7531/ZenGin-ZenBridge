@@ -6,6 +6,15 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-24 — Materials and UV of a compiled mesh are saved and work in the game
+
+- **Changed behaviour:** `set_material`, `set_polygon_material`, `set_polygon_uv` and `transform_uv` can be previewed and saved as `binsafe` without the `allow_mesh_reserialization` consent. The program used to refuse, although since ZenKit patches 0008–0011 the game reads such a mesh correctly. Saving as `ascii` or `binary` is still refused.
+- **Safeguard:** changing a portal, sector or `GHOSTOCCLUDER` material with these commands is refused (`structural_material`), because it needs a new BSP tree.
+- **Safeguard:** after such an edit, a geometry workshop opened earlier is out of date and will not overwrite the edit when compiling.
+- New `scenario_mesh_edits.py`: these four commands on OLDWORLD and NEWWORLD, read from the game after the edit, undo, redo, and after saving and reopening; other polygons and the lighting unchanged.
+- New `scenario_generated_assets.py`: `.MSH` models from `generate_model` and `import_obj_model` and an archive from `asset_create_archive` loaded by the game. An ordinary world object needs `.MRM`; the command descriptions now say so.
+- The field `destroyed` (9 classes) confirmed in the game: 383 of 386 fields match, 3 exceptions on the engine's side.
+
 ### 2026-12-23 — Effects of edits checked field by field in the game; two bugs the regression missed
 
 - **Fixed, fields `anim_mode`, `bias` and `ambient`:** they were read and written one bit too low. The program showed wrong values, and changed ones reached the game as different values (`bias=3` as 17). Worlds where nobody changed these fields were saved correctly. The bug was in ZenKit (patch 0018); save-and-read tests did not see it because both sides were wrong in the same way.

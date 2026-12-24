@@ -282,7 +282,7 @@ json import_obj_to_msh(const std::filesystem::path& obj, const std::filesystem::
 	return json {{"output", output.string()}, {"vertices", mesh.vertices.size()}, {"triangles", mesh.geometry.size()}, {"features", mesh.features.size()},
 	             {"materials", mat_names}, {"texture_sources", texture_sources}, {"skipped_degenerate_triangles", skipped_degenerate},
 	             {"bbox", {{"min", {lo.x, lo.y, lo.z}}, {"max", {hi.x, hi.y, hi.z}}}},
-	             {"status", "eksperymentalne: zweryfikowano tylko odczytem ZenKit; ładowanie przez silnik gry jest hipotezą (nie sprawdzono)"}};
+	             {"status", "plik zweryfikowany odczytem ZenKit; gra czyta MSH w efektach cząsteczkowych (shpMesh_S), a zwykły obiekt świata potrzebuje MRM"}};
 }
 
 } // namespace zenbridge::offline

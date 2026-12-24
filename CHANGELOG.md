@@ -6,6 +6,15 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-24 — Materiały i UV skompilowanej siatki zapisują się i działają w grze
+
+- **Zmiana zachowania:** `set_material`, `set_polygon_material`, `set_polygon_uv` i `transform_uv` można obejrzeć w podglądzie i zapisać w `binsafe` bez zgody `allow_mesh_reserialization`. Wcześniej program odmawiał, choć po łatkach ZenKit 0008–0011 gra poprawnie czyta taką siatkę. Zapis w `ascii` i `binary` nadal jest odmawiany.
+- **Zabezpieczenie:** zmiana materiału portalu, sektora lub `GHOSTOCCLUDER` tymi poleceniami jest odmawiana (`structural_material`), bo wymaga nowego drzewa BSP.
+- **Zabezpieczenie:** po takiej edycji otwarty wcześniej warsztat geometrii jest nieaktualny i nie nadpisze jej przy kompilacji.
+- Nowy `scenario_mesh_edits.py`: te cztery polecenia na OLDWORLD i NEWWORLD, odczytane z gry po zmianie, cofnięciu, ponowieniu oraz po zapisie i otwarciu; pozostałe wielokąty i światło bez zmian.
+- Nowy `scenario_generated_assets.py`: modele `.MSH` z `generate_model` i `import_obj_model` oraz archiwum z `asset_create_archive` wczytane przez grę. Zwykły obiekt świata potrzebuje `.MRM`; opisy poleceń to teraz mówią.
+- Pole `destroyed` (9 klas) potwierdzone w grze: 383 z 386 pól zgodnych, 3 wyjątki po stronie silnika.
+
 ### 2026-12-23 — Skutki edycji sprawdzone pole po polu w grze; dwa błędy, których nie wykryła regresja
 
 - **Naprawione, pola `anim_mode`, `bias` i `ambient`:** były czytane i zapisywane o jeden bit za nisko. Program pokazywał złe wartości, a zmienione trafiały do gry jako inne (`bias=3` jako 17). Światy, w których nikt tych pól nie zmieniał, zapisywały się poprawnie. Błąd był w ZenKit (łatka 0018); testy zapisu i odczytu go nie widziały, bo obie strony myliły się tak samo.

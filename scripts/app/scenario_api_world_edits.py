@@ -12,8 +12,7 @@ Przebieg: stan A (obiekty wyjściowe) -> edycje -> stan B -> cofnięcie (silnik 
 kolor światła), cscam_state (liczba klatek), engine_find (pozycje), engine_waypoint (pozycja, sąsiedzi), promień silnika w dół
 (wysokość gruntu). Oczekiwania są policzone z parametrów polecenia, nie z odpowiedzi programu.
 
-set_polygon_material, set_polygon_uv, transform_uv: program celowo nie przekazuje silnikowi tak zmienionej siatki; scenariusz sprawdza,
-że podgląd i zapis są odrzucane, a po cofnięciu podgląd działa. Ich efektu w grze NIE potwierdza.
+set_polygon_material, set_polygon_uv, transform_uv, set_material: scenario_mesh_edits.py.
 
   python scripts/app/scenario_api_world_edits.py
 Wynik: build/app-api-world-edits/<znacznik>/result.json
@@ -308,19 +307,6 @@ def check_b(run, eng, a, b, ctx):
     run.check("suggest_waypoints_on_engine_ground", len(points) >= 5 and all(h is not None and abs(points[n][1] - 50.0 - h) < 2.0 for n, h in heights.items()), short({n: [round(points[n][1], 1), h] for n, h in heights.items()}))
 
 
-def low_level_mesh(run, zb):
-    run.step("polecenia niskiego poziomu na siatce: odmowa podglądu i zapisu, powrót po cofnięciu")
-    poly = zb.call("find_polygons", limit=1)["items"][0]
-    index, other = poly["polygon"], 1 if poly["material"] != 1 else 2
-    for command, params in (("set_polygon_material", {"polygons": [index], "material": other}), ("transform_uv", {"polygons": [index], "offset": [0.25, 0.0]}),
-                            ("set_polygon_uv", {"polygon": index, "uv": [[0.1 * k, 0.2] for k in range(poly["vertex_count"])]})):
-        zb.call(command, **params)
-        codes = [refused(zb, "refresh_preview"), refused(zb, "save_world", name=f"zb-x-lowlevel-{os.getpid()}")]
-        run.check(f"{command}_preview_and_save_refused", codes == ["mesh_reserialization_blocked"] * 2, str(codes))
-        zb.call("undo")
-        run.check(f"{command}_undo_preview_works", refused(zb, "refresh_preview") is None)
-
-
 def main():
     if os.name != "nt":
         sys.exit("scenariusz wymaga Windows i kopii testowej Gothic II")
@@ -381,7 +367,6 @@ def main():
         diff = differences(b, snapshot(eng, ctx))
         run.check("reopened_engine_state_equals_B", not diff, str(diff[:4]))
         check_fields(run, eng, "reopened")
-        low_level_mesh(run, zb)
         zb.call("shutdown")
         program.wait(timeout=60)
         run.check("program_exited", program.returncode == 0, f"exit={program.returncode}")

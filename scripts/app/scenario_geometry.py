@@ -764,14 +764,12 @@ def part_materials(run, zb):
 
     wanted = {"disable_collision": True, "texture_anim_fps": 7.0, "smooth_angle": 33.0, "dont_collapse": True}
 
-    run.step("materiały: zmiana skompilowanej siatki poza warsztatem jest odrzucana z podpowiedzią")
+    run.step("materiały: zmiana skompilowanej siatki poza warsztatem przechodzi przez kompilację")
     zb.call("set_material", index=material(WOOD2)["index"], field="smooth_angle", value=12.0)
     zb.call("geometry_open")
-    try:
-        zb.call("compile_geometry", lighting="none")
-        run.check("materials_low_level_edit_is_refused_with_hint", False)
-    except ApiError as e:
-        run.check("materials_low_level_edit_is_refused_with_hint", e.code == "mesh_reserialization_blocked" and "geometry_set_material" in str(e), str(e))
+    zb.call("compile_geometry", lighting="none")
+    run.check("materials_low_level_edit_survives_compilation", abs(material(WOOD2)["smooth_angle"] - 12.0) < 0.01, str(material(WOOD2)["smooth_angle"]))
+    zb.call("undo")
     zb.call("undo")
 
     run.step("materiały: właściwości nadawane przy kompilacji")

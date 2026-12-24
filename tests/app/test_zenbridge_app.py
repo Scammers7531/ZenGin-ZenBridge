@@ -138,6 +138,10 @@ class FakeOffline:
             self._change()
             self.doc["objects"][p["id"]][p.get("field", "rotated")] = p.get("value", p.get("degrees"))
             return {"id": p["id"]}
+        if command in catalog.MESH_EDITS:
+            self._change()
+            self.doc.setdefault("mesh", []).append([command, p])
+            return {"changed": 1}
         if command == "remove_object":
             self._change()
             del self.doc["objects"][p["id"]]
@@ -375,6 +379,26 @@ class Revisions(CoreTestCase):
         self.assertEqual(self.core.status()["preview"]["state"], "stale")
         self.core.refresh_preview()
         self.assertTrue(self.core.status()["preview"]["current"])
+
+    def test_mesh_edits_give_the_world_new_geometry_and_undo_brings_the_old_one_back(self):
+        """Otwarty wcześniej warsztat geometrii nie może po cichu nadpisać takiej zmiany przy kompilacji (porównuje _geometry_id)."""
+        calls = {"set_material": {"index": 1, "field": "disable_collision", "value": True},
+                 "set_polygon_uv": {"polygon": 3, "uv": [[0, 0], [1, 0], [1, 1]]},
+                 "transform_uv": {"polygons": [3], "rotate": 90},
+                 "set_polygon_material": {"polygons": [3], "material": 2}}
+        self.assertEqual(set(calls), catalog.MESH_EDITS)
+        self.core.move_object("vob:1", [1, 0, 0])
+        self.assertEqual(self.core._geometry_id(), 0)  # zwykła edycja obiektu nie zmienia geometrii świata
+        for command, params in calls.items():
+            with self.subTest(command=command):
+                before = self.core._geometry_id()
+                self.core.backend_command(command, params)
+                after = self.core._geometry_id()
+                self.assertNotEqual(after, before)
+                self.core.undo()
+                self.assertEqual(self.core._geometry_id(), before)
+                self.core.redo()
+                self.assertEqual(self.core._geometry_id(), after)
 
     def test_new_edit_after_undo_gets_a_revision_the_preview_has_never_shown(self):
         self.core.move_object("vob:1", [1, 1, 1])

@@ -63,7 +63,7 @@ Agent czyta dokumentację użytkownika i zasady bezpieczeństwa, konfiguruje wł
 - **Teren i WayNet:** `navigation_analysis` (spójne obszary, nachylenie, przeszkody, pokrycie waypointami) → `suggest_waypoints` (domyślnie tylko propozycja; `apply=true` dodaje punkty i krawędzie jednym krokiem cofania). Wynik to przybliżenie z próbkowania siatki (bez wody, drabin, skoków, drzwi) — wymaga przeglądu w grze.
 - **Las, krzaki, obozowisko:** `populate_region` z warstwami (`assets` z wagami, `min_spacing`, `avoid`, `min_radius` + `face_center` dla pierścienia). Zawsze najpierw `dry_run`.
 - **Prefaby:** `export_region_prefab` zapisuje fragment świata; `import_prefab` z `name_prefix`/`name_conflict` (`rename` przepisuje też odwołania wewnątrz prefabu).
-- **Modele:** `import_obj_model` tworzy MSH z OBJ (eksperymentalne, weryfikacja tylko odczytem ZenKit).
+- **Modele:** `import_obj_model` tworzy MSH z OBJ. Gra czyta MSH w efektach cząsteczkowych; zwykły obiekt świata potrzebuje MRM.
 - **Klient:** `examples/agent/zenbridge_client.py` — `connect("offline:<exe>")`; `info()`, `supports()`, `require()` wykrywają możliwości; `ZenBridgeError.stale_session` oznacza utraconą sesję po restarcie procesu roboczego (otwórz świat ponownie). Transport natywny (`native:<katalog>`) jest propozycją, niezweryfikowaną na prawdziwym backendzie.
 
 ## Etap 11: zestawy zmian, wiele DAT, dane zastane
@@ -72,4 +72,4 @@ Agent czyta dokumentację użytkownika i zasady bezpieczeństwa, konfiguruje wł
 - **Wiele DAT:** `script_load_dir` ładuje GOTHIC, PARTICLEFX, VISUALFX, FIGHT, MENU, SFX, MUSIC, CAMERA, SVM, TEXT; bez PARTICLEFX.DAT odwołania do `C_PARTICLEFX` będą wyglądały na brakujące (hipoteza z raportu testów).
 - **Archiwa gry i dodatku:** `asset_mount_game` montuje `Data/*.vdf` i `*.mod`; `check_visuals` zwraca `missing_by_extension` i podpowiedź, gdy brakuje wizualizacji z archiwów dodatku.
 - **Dane zastane vs edycje:** `validate_world` zwraca `counts` i `informational` (m.in. `rotation_drift` z `max_deviation`). Nie traktuj dryfu jako błędu zapisu; edycja obrotu jest odrzucana, jeśli pogarsza macierz. Nie normalizuj macierzy samodzielnie.
-- **Modele proceduralne:** `generate_model` (`enabled=true`) tworzy NOWY plik OBJ i opcjonalnie MSH; zgodność z silnikiem nieweryfikowana.
+- **Modele proceduralne:** `generate_model` (`enabled=true`) tworzy NOWY plik OBJ i opcjonalnie MSH (działa w grze jako kształt efektu cząsteczkowego, nie jako zwykły obiekt).

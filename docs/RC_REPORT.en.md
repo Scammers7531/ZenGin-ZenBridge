@@ -6,7 +6,9 @@ State: 2026-12-24, branch `claude/project-thread-yuynq2`. This is a **candidate*
 
 ## 1. Assessment
 
-The candidate is ready for an independent code audit and for a practical test on a GO3 copy. It is not ready to be released as 1.0: the audit, the GO3 test and the owner's decision come first. Open limitations are in section 4.
+**This report is being updated (2026-12-24).** The program code changed after the regression in section 3, so its results and the package described below belong to an older version. Do not hand them over for the audit; a new full regression and a new package are in progress.
+
+Once they are done, the candidate should be ready for an independent code audit and for a practical test on a GO3 copy. It is not ready to be released as 1.0: the audit, the GO3 test and the owner's decision come first. Open limitations are in section 4.
 
 **Do not use earlier packages with `-Recreate`:** their installer could delete the original game (bug P1, fixed 2026-12-22, [INSTALLER_SAFETY.en.md](INSTALLER_SAFETY.en.md)).
 
@@ -26,8 +28,10 @@ The candidate is ready for an independent code audit and for a practical test on
 | Effects of API commands in the engine | confirmed | `scenario_api_engine.py` 52/52 **[game]** |
 | H11, H13, B07: camera key from the view, dialogue cameras, align to ground | works | `suite_world.py` **[suite]**, camera scenario 24/24 **[game]** |
 | Optional command parameters that nothing tested | checked, the program bugs found were fixed | `suite_params.py` 81/81 **[suite]**, camera scenario **[game]** |
-| Object fields in the game's memory | 374 of 386 fields in 40 classes match, 12 exceptions (section 4); `anim_mode`, `bias`, `ambient` fixed on the way | `scenario_engine_fields.py` 8/8 **[game]** |
-| Editing commands checked only without the game before | confirmed after the edit, undo, redo, and after saving and reopening; finding the ground fixed on the way (leaves without collision) | `scenario_api_world_edits.py` 89/89 **[game]** |
+| Object fields in the game's memory | 383 of 386 fields in 40 classes match, 3 exceptions on the engine's side (section 4); `anim_mode`, `bias`, `ambient` fixed on the way | `scenario_engine_fields.py` 8/8 **[game]** |
+| Editing commands checked only without the game before | confirmed after the edit, undo, redo, and after saving and reopening; finding the ground fixed on the way (leaves without collision) | `scenario_api_world_edits.py` 83/83 **[game]** |
+| Materials and UV of a compiled mesh (`set_material`, `set_polygon_material`, `set_polygon_uv`, `transform_uv`) | saved without extra consent and working in the game, also after saving and reopening; the rest of the mesh and the lighting unchanged | `scenario_mesh_edits.py`: OLDWORLD 24/24, NEWWORLD 25/25 **[game]** |
+| Models and archives made by the program (`generate_model`, `import_obj_model`, `asset_create_archive`) | the game reads them; `.MSH` works in particle effects, while an ordinary object needs `.MRM` | `scenario_generated_assets.py` 11/11 **[game]** |
 | G-07 unknown classes | kept in BIN_SAFE and in the game | `scenario_g07_engine.py` 14/14, with `--structure` 17/17 **[game]** |
 | F09 sky controller | not a gap compared with Spacer II | [SPACER2_MENU.md](SPACER2_MENU.md) (Polish) |
 | P1 the installer could delete the game | fixed, gated in CI | 49/49 in PowerShell 5.1 and 7, [INSTALLER_SAFETY.en.md](INSTALLER_SAFETY.en.md) |
@@ -137,8 +141,8 @@ One mismatch, from the first run of the NPC scenario, could not be reproduced or
 10. **`-Recreate` refuses after the preview was used**, because the game adds files to the copy. Give a new `-Target` directory then.
 11. **The look of PFX effects and lighting** should be judged by a person; the tests check data and a change of the image, not aesthetics.
 12. **Saving a large world after lighting is sometimes very slow.** In the regression of 2026-12-23 the NEWWORLD save took 79 minutes instead of a few, and on 2026-12-24 the whole compile with the save took 54 minutes; both files are correct. The time goes into a lookup inside the engine. Details and the advised `timeout` (Polish): [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
-13. **Fields the engine ignores or loads only in part:** `preset_name`, `zCCSCamera.ease_last`, `zCVobLight.range_animation_scale` (first value only). The field `destroyed` (9 classes) **could not be confirmed** in the game.
-14. **`set_polygon_material`, `set_polygon_uv`, `transform_uv`:** the program deliberately refuses to preview and save them (checked), so they have no confirmation in the game. Geometry and materials are changed in the workshop and through `compile_geometry`.
+13. **Fields the engine ignores or loads only in part:** `preset_name`, `zCCSCamera.ease_last`, `zCVobLight.range_animation_scale` (first value only).
+14. **Edits of a compiled mesh:** saving a changed mesh as `ascii` or `binary` is refused; portal, sector and `GHOSTOCCLUDER` materials cannot be changed with these commands, only in the workshop and through `compile_geometry`. The program makes `.MSH` models, not `.MRM`, so they cannot be used directly as ordinary world objects.
 15. Other limitations (Polish): [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## 5. Package

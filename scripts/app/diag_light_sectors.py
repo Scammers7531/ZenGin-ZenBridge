@@ -28,10 +28,10 @@ ROOT = sa.ROOT
 GAME_DLL, NEW_DLL = rl.GAME_DLL, rl.NEW_DLL
 
 
-def raw_call(command):
+def raw_call(command, timeout=600):
     sys.path.insert(0, str(ROOT / "src" / "app"))
     from zenbridge.offline_backend import zenbridge_client
-    with zenbridge_client.connect("native:" + str(GAME_DLL.parent.parent), timeout=600) as conn:
+    with zenbridge_client.connect("native:" + str(GAME_DLL.parent.parent), timeout=timeout) as conn:
         return conn.call(command)
 
 

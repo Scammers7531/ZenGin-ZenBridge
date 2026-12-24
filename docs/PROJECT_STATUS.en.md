@@ -14,7 +14,7 @@ Full readiness report with results and auditor instructions: [RC_REPORT.en.md](R
 - **Two program bugs were fixed after the first regression** (fields `anim_mode`, `bias`, `ambient`; ground taken from tree leaves, [CHANGELOG.en.md](../CHANGELOG.en.md)). That is why it was repeated in full.
 - **GUI:** audit of all tabs completed ([GUI_AUDIT.en.md](GUI_AUDIT.en.md)), progress of long operations, NEWWORLD workshop opens in 46 s.
 - **Full regression 2026-12-23/24 on commit `63d5eb2`:** 40 tests, 39 passed at once; `scenario_cameras.py` 24/24 after correcting an error in the test itself. It includes compiling OLDWORLD, NEWWORLD and ADDONWORLD in the game.
-- **Coverage:** 214 API commands, each with evidence in the game (151) or in a test suite (63) (`scripts/app/command_coverage.py`). Every editable object field was compared with the game's memory (`scenario_engine_fields.py`: 374 of 386 match, exceptions in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)). `suite_params.py` (81) checks the optional parameters; the program bugs it found are fixed.
+- **Coverage:** 214 API commands, each with evidence in the game (159) or in a test suite (55) (`scripts/app/command_coverage.py`). Every editable object field was compared with the game's memory (`scenario_engine_fields.py`: 383 of 386 match, exceptions in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)). `suite_params.py` (81) checks the optional parameters; the program bugs it found are fixed.
 - **P1 fixed:** the installer can no longer delete the game or other data ([INSTALLER_SAFETY.en.md](INSTALLER_SAFETY.en.md)), gated in CI for PowerShell 5.1 and 7.
 - **G-10:** a visible edge can appear on the region boundary; recompile a world for release in full ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), Polish).
 - **Left before the 1.0 release:** an independent code audit, a practical test on a GO3 copy, fixes after them and the owner's release decision.
@@ -108,7 +108,7 @@ Full readiness report with results and auditor instructions: [RC_REPORT.en.md](R
 - **Not done:** one command returning the image, camera parameters, the object list with identifiers and bounding boxes; stable identifiers independent of names; full separation of render visibility from raycast hits; automatic camera placement near an object; model preview before placement; verification of the mapping at several poses and resolutions.
 
 **Stage 4 — geometry and compilation (not started)**
-- Confirmed: unchanged mesh and BSP keep their bytes on save (ZenKit patch `0007`, `mesh_preserved`); mesh editing is blocked by default (`mesh_reserialization_blocked`).
+- Confirmed: unchanged mesh and BSP keep their bytes on save (ZenKit patch `0007`, `mesh_preserved`); changes to materials and UV are saved in `binsafe` (`scenario_mesh_edits.py` in the game), and saving a changed mesh as `ascii` or `binary` is refused (`mesh_reserialization_blocked`).
 - Not done: repair of MeshAndBsp serialisation when the mesh changes, explanation of `b020`, BSP and lighting compilation through ZenGin functions.
 
 **Stage 5 — practical environment (not started, with ready parts)**

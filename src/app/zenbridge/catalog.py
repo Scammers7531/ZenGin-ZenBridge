@@ -40,6 +40,9 @@ MUTATE = {
     "bulk_duplicate", "duplicate_object", "suggest_waypoints", "bulk_reparent", "bulk_rename", "convert_object",
 }
 
+# Zmieniają skompilowaną siatkę: warsztat geometrii otwarty wcześniej przestaje być aktualny.
+MESH_EDITS = {"set_material", "set_polygon_uv", "transform_uv", "set_polygon_material"}
+
 # Zapisują pliki. Wartość: nazwy parametrów ze ścieżką wyjściową; program ogranicza je do katalogu exports/.
 EXPORT = {
     "export_mesh_obj": ("output",),

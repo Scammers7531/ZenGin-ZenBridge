@@ -10,7 +10,7 @@ Pełny raport gotowości z wynikami i instrukcją dla audytora: [RC_REPORT.md](R
 - **Po pierwszej regresji naprawiono dwa błędy programu** (pola `anim_mode`, `bias`, `ambient`; podłoże liczone na liściach drzew, [CHANGELOG.md](../CHANGELOG.md)). Dlatego powtórzono ją w całości.
 - **GUI:** audyt wszystkich zakładek dokończony ([GUI_AUDIT.md](GUI_AUDIT.md)), postęp długich operacji, otwarcie warsztatu NEWWORLD 46 s.
 - **Pełna regresja 2026-12-23/24 na commicie `63d5eb2`:** 40 testów, 39 zaliczonych od razu; `scenario_cameras.py` po poprawieniu błędu w samym teście 24/24. Obejmuje kompilację OLDWORLD, NEWWORLD i ADDONWORLD w grze.
-- **Pokrycie:** 214 poleceń API, każde ma dowód w grze (151) albo w pakiecie testów (63) (`scripts/app/command_coverage.py`). Każde edytowalne pole obiektów porównano z pamięcią gry (`scenario_engine_fields.py`: 374 z 386 zgodne, wyjątki w [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)). Opcjonalne parametry sprawdza `suite_params.py` (81); znalezione przez niego błędy programu są naprawione.
+- **Pokrycie:** 214 poleceń API, każde ma dowód w grze (159) albo w pakiecie testów (55) (`scripts/app/command_coverage.py`). Każde edytowalne pole obiektów porównano z pamięcią gry (`scenario_engine_fields.py`: 383 z 386 zgodne, wyjątki w [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)). Opcjonalne parametry sprawdza `suite_params.py` (81); znalezione przez niego błędy programu są naprawione.
 - **P1 naprawione:** instalator nie może już skasować gry ani cudzych danych ([INSTALLER_SAFETY.md](INSTALLER_SAFETY.md)), bramka w CI dla PowerShella 5.1 i 7.
 - **G-10:** na granicy regionu może powstać widoczna krawędź; świat do wydania przeliczaj w całości ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)).
 - **Pozostaje przed wydaniem 1.0:** niezależny audyt kodu, test praktyczny na kopii GO3, poprawki po nich i decyzja właściciela o wydaniu.
@@ -106,7 +106,7 @@ Oznaczenia dowodów zgodnie z [AGENTS.md](../AGENTS.md): **potwierdzone** (dzia�
 - **Nie zrobione**: jedno polecenie zwracające obraz, parametry kamery, listę obiektów z identyfikatorami i bbox; stabilne identyfikatory niezależne od nazw; rozróżnienie widoczności od trafień raycastu w pełnym zakresie; automatyczne ustawianie kamery przy obiekcie; podgląd modeli przed umieszczeniem; weryfikacja mapowania na wielu pozach i rozdzielczościach.
 
 **Etap 4 — geometria i kompilacja (nierozpoczęty)**
-- Potwierdzone: bez zmian siatka i BSP zachowują bajty w zapisie (łatka ZenKit `0007`, `mesh_preserved`); edycja siatki jest blokowana domyślnie (`mesh_reserialization_blocked`).
+- Potwierdzone: bez zmian siatka i BSP zachowują bajty w zapisie (łatka ZenKit `0007`, `mesh_preserved`); zmiany materiałów i UV zapisują się w `binsafe` (`scenario_mesh_edits.py` w grze), a zapis zmienionej siatki w `ascii` i `binary` jest odmawiany (`mesh_reserialization_blocked`).
 - Nie zrobione: naprawa serializacji MeshAndBsp przy zmianie siatki, wyjaśnienie `b020`, kompilacja BSP i oświetlenia przez funkcje ZenGin.
 
 **Etap 5 — praktyczne środowisko (nierozpoczęty, z elementami gotowymi)**

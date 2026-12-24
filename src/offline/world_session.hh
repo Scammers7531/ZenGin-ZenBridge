@@ -414,6 +414,8 @@ private:
 	void push_mesh_op(std::function<void()> undo, std::function<void()> redo);
 	// Czy bieżący stan (po wszystkich zastosowanych operacjach) różni się od pliku źródłowego w części siatki/BSP.
 	bool mesh_changed() const;
+	/// Zmieniona siatka, którą silnik wczytuje po ponownej serializacji: znane zmiany (materiały, UV) na skompilowanej sekcji silnika.
+	bool mesh_edit_savable() const;
 	/// Czy biezaca geometria pochodzi z replace_world_geometry (jej bajty sa oryginalnym zapisem silnika).
 	bool mesh_replaced() const;
 	void undo_all();
@@ -460,7 +462,7 @@ private:
 	bool edit_active_ = false;
 	// Ostatni zapis: czy sekcja MeshAndBsp została przepisana z oryginalnych bajtów (siatka nieedytowana).
 	bool mesh_preserved_ = false;
-	// Stan siatki ostatniego zapisu: "absent", "preserved", "modified" lub "reserialized" (patrz save_experimental).
+	// Stan siatki ostatniego zapisu: "absent", "preserved", "replaced", "modified", "reserialized" lub "uncompiled" (patrz save_experimental).
 	std::string mesh_state_ = "absent";
 	// Stan siatki dla zapisu MeshAndBsp: trwałe zatwierdzone zmiany siatki i mutacja przerwana w połowie.
 	bool mesh_committed_ = false;

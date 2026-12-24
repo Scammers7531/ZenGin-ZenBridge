@@ -346,8 +346,8 @@ class GeometryCommands:
                 _remove(mesh_file)
                 if e.code != "mesh_reserialization_blocked":
                     raise
-                raise ZbError(e.code, "skompilowana siatka została zmieniona poleceniem niskiego poziomu (np. set_material), więc kompilator nie może jej wczytać; "
-                              "cofnij tę zmianę (undo), a właściwości materiału podaj w geometry_set_material(properties=...)", e.details) from None
+                raise ZbError(e.code, "stan skompilowanej siatki jest nieznany, więc kompilator nie może jej wczytać; "
+                              "otwórz świat ponownie, a zmiany materiałów i UV wykonaj jeszcze raz", e.details) from None
             used = {f.material.upper() for f in ws.faces.values()}
             properties = {name: fields for name, fields in ws.properties.items() if name in used}
             self._invalidate_preview()

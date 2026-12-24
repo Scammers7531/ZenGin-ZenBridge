@@ -1260,6 +1260,8 @@ class Core(GeometryCommands, Perception):
                 return {**result, "revision": self.revision, "changed": False}
             self._log.append((command, params))
             self._advance(livesync.touched_by(command, params, result))
+            if command in catalog.MESH_EDITS:
+                self._geometry_of[self.revision] = self.revision
             return {**result, "revision": self.revision, "changed": True}
 
     def list_classes(self, name=None):

@@ -6,7 +6,9 @@ Stan: 2026-12-24, gałąź `claude/project-thread-yuynq2`. To **kandydat**, nie 
 
 ## 1. Ocena
 
-Kandydat jest gotowy do niezależnego audytu kodu i do testu praktycznego na kopii GO3. Nie jest gotowy do wydania 1.0: najpierw audyt, test na GO3 i decyzja właściciela. Otwarte ograniczenia są w sekcji 4.
+**Raport w trakcie aktualizacji (2026-12-24).** Po regresji z sekcji 3 zmienił się kod programu, więc jej wyniki i paczka z sekcji o pakiecie dotyczą starszej wersji. Nie przekazuj ich do audytu; nowa pełna regresja i nowa paczka są w toku.
+
+Po ich zakończeniu kandydat ma być gotowy do niezależnego audytu kodu i do testu praktycznego na kopii GO3. Nie jest gotowy do wydania 1.0: najpierw audyt, test na GO3 i decyzja właściciela. Otwarte ograniczenia są w sekcji 4.
 
 **Nie używaj wcześniejszych paczek z `-Recreate`:** ich instalator mógł skasować oryginalną grę (błąd P1, naprawiony 2026-12-22, [INSTALLER_SAFETY.md](INSTALLER_SAFETY.md)).
 
@@ -26,8 +28,10 @@ Kandydat jest gotowy do niezależnego audytu kodu i do testu praktycznego na kop
 | Skutki poleceń API w silniku | potwierdzone | `scenario_api_engine.py` 52/52 **[gra]** |
 | H11, H13, B07: klatka kamery z widoku, kamery dialogowe, wyrównanie do podłoża | działa | `suite_world.py` **[pakiet]**, scenariusz kamer 24/24 **[gra]** |
 | Opcjonalne parametry poleceń, których nic nie testowało | sprawdzone, znalezione błędy programu naprawione | `suite_params.py` 81/81 **[pakiet]**, scenariusz kamer **[gra]** |
-| Pola obiektów w pamięci gry | 374 z 386 pól w 40 klasach zgodne, 12 wyjątków (sekcja 4); po drodze naprawione `anim_mode`, `bias`, `ambient` | `scenario_engine_fields.py` 8/8 **[gra]** |
-| Polecenia edycji sprawdzane wcześniej tylko bez gry | potwierdzone po zmianie, cofnięciu, ponowieniu oraz po zapisie i otwarciu; po drodze naprawione szukanie podłoża (liście bez kolizji) | `scenario_api_world_edits.py` 89/89 **[gra]** |
+| Pola obiektów w pamięci gry | 383 z 386 pól w 40 klasach zgodne, 3 wyjątki po stronie silnika (sekcja 4); po drodze naprawione `anim_mode`, `bias`, `ambient` | `scenario_engine_fields.py` 8/8 **[gra]** |
+| Polecenia edycji sprawdzane wcześniej tylko bez gry | potwierdzone po zmianie, cofnięciu, ponowieniu oraz po zapisie i otwarciu; po drodze naprawione szukanie podłoża (liście bez kolizji) | `scenario_api_world_edits.py` 83/83 **[gra]** |
+| Materiały i UV skompilowanej siatki (`set_material`, `set_polygon_material`, `set_polygon_uv`, `transform_uv`) | zapisują się bez dodatkowej zgody i działają w grze także po zapisie i otwarciu; reszta siatki i światło bez zmian | `scenario_mesh_edits.py`: OLDWORLD 24/24, NEWWORLD 25/25 **[gra]** |
+| Modele i archiwa tworzone przez program (`generate_model`, `import_obj_model`, `asset_create_archive`) | gra je czyta; `.MSH` działa w efektach cząsteczkowych, a zwykły obiekt potrzebuje `.MRM` | `scenario_generated_assets.py` 11/11 **[gra]** |
 | G-07 nieznane klasy | zachowane w BIN_SAFE i w grze | `scenario_g07_engine.py` 14/14, z `--structure` 17/17 **[gra]** |
 | F09 kontroler nieba | nie jest brakiem względem Spacera II | [SPACER2_MENU.md](SPACER2_MENU.md) |
 | P1 instalator mógł skasować grę | naprawione, bramka w CI | 49/49 w PowerShell 5.1 i 7, [INSTALLER_SAFETY.md](INSTALLER_SAFETY.md) |
@@ -137,8 +141,8 @@ Jednej niezgodności, z pierwszego przebiegu scenariusza NPC, nie udało się od
 10. **`-Recreate` odmawia po użyciu podglądu**, bo gra dopisuje pliki w kopii. Podaj wtedy nowy katalog `-Target`.
 11. **Wygląd efektów PFX i światła** powinien ocenić człowiek; testy sprawdzają dane i zmianę obrazu, nie estetykę.
 12. **Zapis dużego świata po oświetleniu bywa bardzo wolny.** W regresji z 2026-12-23 zapis NEWWORLD trwał 79 minut zamiast kilku, a 2026-12-24 cała kompilacja z zapisem 54 minuty; oba pliki poprawne. Czas pochłania wyszukiwanie w silniku. Szczegóły i zalecany `timeout`: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
-13. **Pola, które silnik pomija albo wczytuje częściowo:** `preset_name`, `zCCSCamera.ease_last`, `zCVobLight.range_animation_scale` (tylko pierwsza wartość). Pola `destroyed` (9 klas) **nie udało się potwierdzić** w grze.
-14. **`set_polygon_material`, `set_polygon_uv`, `transform_uv`:** program celowo odmawia ich podglądu i zapisu (sprawdzone), więc nie mają potwierdzenia w grze. Geometrię i materiały zmienia się w warsztacie i przez `compile_geometry`.
+13. **Pola, które silnik pomija albo wczytuje częściowo:** `preset_name`, `zCCSCamera.ease_last`, `zCVobLight.range_animation_scale` (tylko pierwsza wartość).
+14. **Edycje skompilowanej siatki:** zapis zmienionej siatki w `ascii` i `binary` jest odmawiany; materiałów portali, sektorów i `GHOSTOCCLUDER` nie zmienia się tymi poleceniami, tylko w warsztacie i przez `compile_geometry`. Program tworzy modele `.MSH`, nie `.MRM`, więc nie nadają się wprost na zwykłe obiekty świata.
 15. Pozostałe ograniczenia: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## 5. Pakiet

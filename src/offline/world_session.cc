@@ -890,6 +890,10 @@ bool WorldSession::mesh_changed() const {
 	return changed;
 }
 
+bool WorldSession::mesh_edit_savable() const {
+	return mesh_changed() && !mesh_uncertain_ && !world_->raw_mesh_and_bsp.empty();
+}
+
 bool WorldSession::mesh_replaced() const {
 	if (mesh_replaced_committed_) return true;
 	for (size_t i = 0; i < cursor_; ++i) {
@@ -1759,6 +1763,25 @@ json WorldSession::find_polygons(std::optional<size_t> material, const std::stri
 	return json {{"total", total}, {"returned", items.size()}, {"has_more", total > offset + items.size()}, {"items", items}};
 }
 
+namespace {
+// Nazwa materiału wyznacza portale (P:, PN:, PI:), sektory (S:) i niewidoczne zasłony. Sektory są zapisane także w drzewie BSP,
+// którego te polecenia nie zmieniają, więc taka zmiana dałaby siatkę niezgodną z drzewem.
+bool is_structural_material(const std::string& name) {
+	std::string up = name;
+	for (auto& c : up) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+	for (const char* prefix : {"P:", "PN:", "PI:", "S:"}) {
+		if (up.rfind(prefix, 0) == 0) return true;
+	}
+	return up.find("GHOSTOCCLUDER") != std::string::npos;
+}
+
+void refuse_structural_material(const std::string& from, const std::string& to) {
+	if (from == to || (!is_structural_material(from) && !is_structural_material(to))) return;
+	throw OfflineError("structural_material", "materiał portalu, sektora albo GHOSTOCCLUDER jest powiązany z drzewem BSP; zmień go w warsztacie geometrii i skompiluj świat (compile_geometry)",
+	                   {{"from", from}, {"to", to}});
+}
+} // namespace
+
 json WorldSession::set_polygon_material(const std::vector<size_t>& polygons, size_t material) {
 	require_edit("set_polygon_material");
 	auto& mesh = world_->world_mesh;
@@ -1769,7 +1792,9 @@ json WorldSession::set_polygon_material(const std::vector<size_t>& polygons, siz
 	std::vector<std::pair<size_t, std::uint32_t>> before;
 	for (size_t i : polygons) {
 		if (i >= mesh.geometry.size()) throw OfflineError("unknown_polygon", "brak wielokąta", {{"polygon", i}});
-		before.emplace_back(i, mesh.geometry[i].material);
+		const auto old = mesh.geometry[i].material;
+		if (old < mesh.materials.size()) refuse_structural_material(mesh.materials[old].name, mesh.materials[material].name);
+		before.emplace_back(i, old);
 	}
 	MeshMutationGuard guard(*this);
 	for (size_t i : polygons) mesh.geometry[i].material = static_cast<std::uint32_t>(material);
@@ -2037,7 +2062,10 @@ json WorldSession::set_material(size_t index, const std::string& field, const js
 		if (!std::isfinite(v) || v < lo || v > hi) throw OfflineError("invalid_params", field + ": wartość poza zakresem");
 		dst = static_cast<float>(v);
 	};
-	if (field == "name") str(m.name, false);
+	if (field == "name") {
+		str(m.name, false);
+		refuse_structural_material(before_copy.name, m.name);
+	}
 	else if (field == "texture") str(m.texture, true);
 	else if (field == "detail_object") str(m.detail_object, true);
 	else if (field == "disable_collision") boolean(m.disable_collision);
@@ -3708,11 +3736,12 @@ json WorldSession::export_preview(const std::filesystem::path& output) {
 	}
 	auto pre = validate();
 	if (!pre["ok"].get<bool>()) throw OfflineError("invalid_world", "stan świata w pamięci nie przechodzi walidacji", pre);
-	// Te same warunki co przy zapisie bez allow_mesh_reserialization: silnik nie wczyta siatki zserializowanej ponownie.
+	// Te same warunki co przy zapisie bez allow_mesh_reserialization.
 	const bool raw_available = !world_->raw_mesh_and_bsp.empty();
 	const bool mesh_present = raw_available || !world_->world_mesh.geometry.empty();
-	if (mesh_changed() || (mesh_present && (!raw_available || (source_.empty() && !mesh_replaced())))) {
-		throw OfflineError("mesh_reserialization_blocked", "siatka lub BSP zostałyby zserializowane ponownie (niezgodne z silnikiem)",
+	const bool edited = mesh_edit_savable();
+	if ((mesh_changed() && !edited) || (mesh_present && (!raw_available || (source_.empty() && !mesh_replaced())))) {
+		throw OfflineError("mesh_reserialization_blocked", "stan siatki lub BSP jest nieznany albo świat nie ma skompilowanej sekcji silnika",
 		                   {{"mesh_changed", mesh_changed()}, {"raw_available", raw_available}});
 	}
 	const auto work = std::filesystem::path(output.string() + ".zbtmp-" + unique_token());
@@ -3721,7 +3750,7 @@ json WorldSession::export_preview(const std::filesystem::path& output) {
 		bool previous;
 		~PreserveGuard() { flag = previous; }
 	} guard {world_->preserve_raw_mesh_and_bsp, world_->preserve_raw_mesh_and_bsp};
-	world_->preserve_raw_mesh_and_bsp = mesh_present;
+	world_->preserve_raw_mesh_and_bsp = mesh_present && !edited;
 	try {
 		auto out = zenkit::Write::to(work);
 		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINSAFE);
@@ -3866,8 +3895,9 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	//  - "absent":       świat bez MeshAndBsp (np. zapis nieskompilowany przez silnik). Nie ma siatki do
 	//                    zserializowania, a ZenKit (łatka 0012) nie zapisuje bloku. Zgoda niepotrzebna.
 	//  - "preserved":    siatka niezmieniona w tej sesji, oryginalne bajty zachowane. Zgoda niepotrzebna.
-	//  - "modified":     siatka lub BSP zmienione w sesji. Ponowna serializacja nie jest zgodna z silnikiem
-	//                    (asercja sSize w BIN_SAFE), więc wymagana jest świadoma zgoda.
+	//  - "modified":     materiały lub UV zmienione w sesji. ZenKit zapisuje sekcję od nowa; od łatek 0008-0011 silnik ją wczytuje
+	//                    (scenario_mesh_edits.py), więc BIN_SAFE nie wymaga zgody. Zgoda jest potrzebna dla ASCII i BINARY,
+	//                    dla świata bez skompilowanej sekcji silnika i po przerwanej zmianie.
 	//  - "reserialized": siatka obecna, niezmieniona, bez bajtów oryginału. Wymaga zgody.
 	// A05 (SAVE_ZEN_UC): zapis „samych VObów” ze świata skompilowanego. Siatka, BSP i surowy blok są na czas zapisu
 	// (i porównania z odciskiem) odkładane na bok, więc ZenKit (łatka 0012) nie zapisuje bloku MeshAndBsp, a odcisk
@@ -3901,10 +3931,10 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	else if (raw_available && !source_.empty()) mesh_state_ = "preserved";
 	else mesh_state_ = "reserialized";
 	mesh_preserved_ = mesh_state_ == "preserved" || mesh_state_ == "replaced";
-	const bool needs_consent = !uncompiled && (mesh_state_ == "modified" || mesh_state_ == "reserialized");
+	const bool needs_consent = !uncompiled && (mesh_state_ == "reserialized" || (mesh_state_ == "modified" && !(binsafe && mesh_edit_savable())));
 	if (needs_consent && !allow_mesh_reserialization) {
 		throw OfflineError("mesh_reserialization_blocked",
-		                   "siatka lub BSP zostałyby zserializowane ponownie (niezgodne z silnikiem); zapis zablokowany domyślnie",
+		                   "siatka lub BSP zostałyby zapisane w postaci niesprawdzonej w grze; zapis zablokowany domyślnie (zmienioną siatkę zapisuj w formacie binsafe)",
 		                   {{"mesh_state", mesh_state_}, {"mesh_changed", mesh_changed()}, {"raw_available", raw_available}});
 	}
 	world_->preserve_raw_mesh_and_bsp = mesh_preserved_;

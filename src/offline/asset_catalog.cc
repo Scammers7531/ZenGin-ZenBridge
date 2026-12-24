@@ -520,7 +520,7 @@ json AssetCatalog::create_archive(const std::filesystem::path& source_dir, const
 	};
 	walk(vfs.root());
 	return json {{"output", output.string()}, {"files", files}, {"version", gothic1 ? "GOTHIC_1" : "GOTHIC_2"},
-	             {"status", "eksperymentalne: format zapisu ZenKit; niezweryfikowane w grze"}};
+	             {"status", "zapis ZenKit; gra czyta takie archiwum z katalogu Data (sprawdzone w Gothic II)"}};
 }
 
 json AssetCatalog::info(const std::string& name) const {

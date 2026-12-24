@@ -4599,6 +4599,18 @@ TEST_CASE("mesh guard follows the operation history: failed ops, undo, redo, rol
 	};
 	auto src = make_src("mflag_src.zen");
 	const std::vector<std::array<float, 2>> uvs {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+	// Zmieniona siatka: BINARY i ASCII odmawiają bez zgody, a BIN_SAFE zapisuje nową siatkę, nie stare bajty.
+	auto check_edited_save = [&](WorldSession& s, const fs::path& out) {
+		REQUIRE(WorldSession::open("mf_old", src)->fingerprint() != s.fingerprint());
+		fs::remove(out);
+		CHECK(error_code([&] { s.save_experimental(out, {}, false, false, false, false); }) == "mesh_reserialization_blocked");
+		CHECK(error_code([&] { s.save_experimental(out, {}, true, false, false, false); }) == "mesh_reserialization_blocked");
+		CHECK(!fs::exists(out));
+		auto saved = s.save_experimental(out);
+		CHECK(saved["mesh_state"] == "modified");
+		CHECK(saved["mesh_preserved"] == false);
+		CHECK(WorldSession::open("mf_new", out)->fingerprint() == s.fingerprint());
+	};
 
 	SUBCASE("failed operations change nothing and keep the original MeshAndBsp") {
 		auto s = WorldSession::open("mf_a", src);
@@ -4635,10 +4647,7 @@ TEST_CASE("mesh guard follows the operation history: failed ops, undo, redo, rol
 		s->undo();
 		s->redo();
 		s->commit_edit();
-		auto out = temp_dir() / "mf_c_out.zen";
-		fs::remove(out);
-		CHECK(error_code([&] { s->save_experimental(out); }) == "mesh_reserialization_blocked");
-		CHECK(s->save_experimental(out, {}, false, false, false, true)["mesh_preserved"] == false);
+		check_edited_save(*s, temp_dir() / "mf_c_out.zen");
 	}
 
 	SUBCASE("rollback_edit restores the flag") {
@@ -4654,7 +4663,7 @@ TEST_CASE("mesh guard follows the operation history: failed ops, undo, redo, rol
 		CHECK(s->save_experimental(out)["mesh_preserved"] == true);
 	}
 
-	SUBCASE("a pending mesh edit: save is refused during the edit, and blocked by default after commit") {
+	SUBCASE("a pending mesh edit: save is refused during the edit, and after commit writes the new mesh") {
 		auto s = WorldSession::open("mf_e", src);
 		s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
 		s->begin_edit();
@@ -4663,7 +4672,7 @@ TEST_CASE("mesh guard follows the operation history: failed ops, undo, redo, rol
 		fs::remove(out);
 		CHECK(error_code([&] { s->save_experimental(out); }) == "edit_active");
 		s->commit_edit();
-		CHECK(error_code([&] { s->save_experimental(out); }) == "mesh_reserialization_blocked");
+		check_edited_save(*s, out);
 	}
 }
 
@@ -4802,6 +4811,70 @@ TEST_CASE("audit: a world without MeshAndBsp saves without the mesh consent flag
 	CHECK(r["mesh_preserved"] == false);
 	CHECK(r["verification"]["differences"] == 0);
 	CHECK(fs::exists(out));
+}
+
+TEST_CASE("material and UV edits of a compiled mesh are saved and previewed in BIN_SAFE without consent") {
+	auto w = make_floor_world();
+	for (const char* name : {"ROCK", "P:ROOM_", "S:ROOM_WALL", "ghostoccluder"}) {
+		zenkit::Material m;
+		m.name = name;
+		m.texture = "ROCK.TGA";
+		w->world_mesh.materials.push_back(m);
+	}
+	auto builder = WorldSession::from_world("me_fixture", std::move(w));
+	builder->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto src = temp_dir() / "mesh_edit_src.zen";
+	fs::remove(src);
+	builder->save_experimental(src, {}, false, false, true, true);
+
+	auto s = WorldSession::open("me", src);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	const auto count = s->materials()["items"].size();
+	const auto rock = count - 4;
+	const std::vector<std::array<float, 2>> uvs {{0.5f, 0}, {1, 0.25f}, {1, 1}, {0, 1}};
+	s->begin_edit();
+	s->set_polygon_uv(0, uvs);
+	s->set_polygon_material({0}, rock);
+	s->set_material(rock, "texture", "INNA.TGA");
+	const auto edited = s->fingerprint();
+
+	auto code = [](std::function<void()> fn) -> std::string {
+		try {
+			fn();
+		} catch (OfflineError const& e) {
+			return e.code();
+		}
+		return "";
+	};
+	for (size_t structural = rock + 1; structural < count; ++structural) {
+		CHECK(code([&] { s->set_polygon_material({0}, structural); }) == "structural_material");
+		CHECK(code([&] { s->set_material(structural, "name", "ZWYKLY"); }) == "structural_material");
+	}
+	CHECK(code([&] { s->set_material(rock, "name", "p:ROOM_"); }) == "structural_material");
+	CHECK(s->fingerprint() == edited);
+
+	auto check_file = [&](const fs::path& file) {
+		auto r = WorldSession::open("me_read", file);
+		CHECK(r->get_polygon(0)["material"] == rock);
+		CHECK(r->get_polygon(0)["uv"][0][0].get<float>() == doctest::Approx(0.5f));
+		CHECK(r->materials()["items"][rock]["texture"] == "INNA.TGA");
+		CHECK(r->fingerprint() == edited);
+	};
+	auto preview = temp_dir() / "mesh_edit_preview.zen";
+	fs::remove(preview);
+	s->export_preview(preview);
+	check_file(preview);
+
+	s->commit_edit();
+	auto out = temp_dir() / "mesh_edit_out.zen";
+	fs::remove(out);
+	CHECK(code([&] { s->save_experimental(out, {}, true, false, false, false); }) == "mesh_reserialization_blocked");
+	CHECK(code([&] { s->save_experimental(out, {}, false, false, false, false); }) == "mesh_reserialization_blocked");
+	auto r = s->save_experimental(out, {}, false, false, true, false);
+	CHECK(r["mesh_state"] == "modified");
+	CHECK(r["mesh_preserved"] == false);
+	CHECK(r["verification"]["differences"] == 0);
+	check_file(out);
 }
 
 TEST_CASE("audit: mesh state separates modified and re-serialised geometry from preserved geometry") {

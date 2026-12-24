@@ -47,8 +47,29 @@ SIDE_EFFECTS = {("zCVobLight", "is_static"): None,  # światło statyczne nie ma
 EXCEPTIONS = {
     "ease_last": ("silnik zeruje easeFromLastKey zaraz po wczytaniu (Gothic2.exe 0x4BFD01)", lambda diff: diff == {}),
     "range_animation_scale": ("silnik wczytuje z listy tylko pierwszą wartość (pętla kończy się po 0x60A417)", lambda diff: {k: v[1] for k, v in diff.items()} == {"rangeAniScale": ["1.5"]}),
-    "destroyed": ("archiwizator w trybie właściwości pomija isDestroyed; NIEPOTWIERDZONE w grze", lambda diff: diff == {}),
 }
+
+
+def destroyed_in_game_save():
+    """{nazwa obiektu: isDestroyed} ze świata, który gra zapisała ze swojej pamięci (save_world, tekstowy ZEN).
+
+    vob_archive działa w trybie właściwości, w którym oCMOB::Archive pomija to pole (Gothic2.exe 0x71C66E); zwykły zapis świata go nie pomija."""
+    name = f"zb-fields-{os.getpid()}.ZEN"
+    path = dl.GAME_DLL.parent.parent.parent / "_work/Data/Worlds" / name
+    try:
+        answer = dl.raw_call(f"save_world {name}")
+        if not answer.get("bytes"):
+            raise RuntimeError(f"gra nie zapisała świata: {answer}")
+        text = path.read_text(encoding="cp1250", errors="replace")
+    finally:
+        path.unlink(missing_ok=True)
+    out, current = {}, None
+    for key, value in re.findall(r"^\s*(vobName|isDestroyed)=\w+:(.*?)\s*$", text, re.M):
+        if key == "vobName":
+            current = value
+        else:
+            out[current] = int(value) != 0
+    return out
 
 
 def numbers(value):
@@ -221,7 +242,7 @@ def build(run, zb, only):
 
 
 def compare(run, zb, plan):
-    table, problems = {}, []
+    table, problems, destroyed = {}, [], destroyed_in_game_save()
     bases = run.measurements["engine_archive_of_base_objects"] = {}
     for cls, entry in plan.items():
         base = archive(entry["base"])
@@ -246,6 +267,9 @@ def compare(run, zb, plan):
             if field == "state_count":  # archiwizator w trybie właściwości pomija stateNum; stan obiektu w grze go podaje
                 state = zb.call("engine_mob_state", position=entry["positions"][field])
                 diff, ok = {"state_num": [None, [state.get("state_num")]]}, diff == {} and state.get("name") == name and state.get("state_num") == value
+            if field == "destroyed":  # wzorzec i obiekt z polem ustawionym na True, oba ze świata zapisanego przez grę
+                seen = [destroyed.get(entry["base"]), destroyed.get(name)]
+                diff, ok = {"isDestroyed": seen}, diff == {} and value is True and seen == [False, True]
             table[f"{cls}.{field}"] = {"set": value, "engine": {k: v for k, v in diff.items()}, "ok": ok}
             if ok:
                 continue

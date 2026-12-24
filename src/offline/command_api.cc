@@ -1108,7 +1108,7 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).populate_region(spec);
 	    });
 
-	add("import_obj_model", "EKSPERYMENTALNY import samodzielnego modelu OBJ do NOWEGO pliku MSH (nie dotyka świata); weryfikacja odczytem ZenKit; ładowanie w grze niesprawdzone. Wymaga enabled=true.",
+	add("import_obj_model", "EKSPERYMENTALNY import samodzielnego modelu OBJ do NOWEGO pliku MSH (nie dotyka świata); weryfikacja odczytem ZenKit. Sprawdzone w grze: gra czyta MSH w efektach cząsteczkowych (shpMesh_S), a zwykły obiekt świata potrzebuje MRM (sam MSH daje pusty obiekt). Wymaga enabled=true.",
 	    {req("path", S, "Plik OBJ"), req("output", S, "Nowy plik .MSH"), req("enabled", B, "Musi być true"),
 	     opt("scale", N, "Mnożnik współrzędnych (np. 100: metry -> jednostki Gothica; domyślnie 1)"), opt("z_up", B, "OBJ z osią Z do góry (Blender)"),
 	     opt("flip_v", B, "Odwróć V (domyślnie true)"), opt("flip_winding", B, "Odwróć kolejność wierzchołków"),
@@ -1173,7 +1173,7 @@ std::vector<CommandSpec> build_commands() {
 		    return api.session(p).changeset_apply(cs, p.boolean("dry_run", false), p.opt_str("on_conflict").value_or("skip"), p.has("only") ? p.raw("only") : json(nullptr));
 	    });
 
-	add("generate_model", "EKSPERYMENTALNE generowanie prostych modeli (box/floor/platform, wall z otworem, stairs, ramp, cylinder) do NOWEGO pliku OBJ i opcjonalnie MSH; jednostki jak w spec (cm). Wymaga enabled=true.",
+	add("generate_model", "EKSPERYMENTALNE generowanie prostych modeli (box/floor/platform, wall z otworem, stairs, ramp, cylinder) do NOWEGO pliku OBJ i opcjonalnie MSH; jednostki jak w spec (cm). OBJ nadaje się do warsztatu geometrii; MSH: gra czyta MSH w efektach cząsteczkowych (shpMesh_S), a zwykły obiekt świata potrzebuje MRM. Wymaga enabled=true.",
 	    {req("spec", O, "{shape, wymiary..., material?, uv_scale?, texture?}"), req("output", S, "Nowy plik .obj"), req("enabled", B, "Musi być true"),
 	     opt("msh_output", S, "Nowy plik .msh (import wygenerowanego OBJ)")},
 	    false, true, [](CommandApi&, const Params& p) {
@@ -1405,7 +1405,7 @@ std::vector<CommandSpec> build_commands() {
 	     opt("allow_class_loss", B, "Zezwól na zapis bez obiektów nieznanych klas, których nie da się zachować bajt w bajt (zmieniona struktura świata, format inny niż BIN_SAFE); obiekty nieznanych klas z pliku BIN_SAFE są zachowywane bez tej zgody. Domyślnie false"),
 	     opt("keep_failed", B, "Przy niezgodnym odczycie zachowaj plik jako <output>.verification_failed do diagnozy (domyślnie false; błąd zawiera differences_by_field i listę różnic z typem/nazwą obiektu)"),
 	     opt("uncompiled", B, "Zapisz sam świat VObów bez siatki i BSP (jak SAVE_ZEN_UC w Spacerze; plik wczytywany dalej przez geometry_open i compile_geometry). Domyślnie false"),
-	     opt("allow_mesh_reserialization", B, "Zgoda na ponowną serializację zmienionej albo ponownie serializowanej siatki/BSP (niezgodne z silnikiem). Świat bez MeshAndBsp (np. zapis nieskompilowany przez silnik) i świat z niezmienioną siatką zapisują się bez zgody; domyślnie false")},
+	     opt("allow_mesh_reserialization", B, "Zgoda na zapis siatki/BSP w postaci niesprawdzonej w grze (zmieniona siatka w ASCII lub BINARY, świat bez skompilowanej sekcji silnika). Świat bez siatki, z niezmienioną siatką albo ze zmienionymi materiałami i UV w BIN_SAFE zapisuje się bez zgody; domyślnie false")},
 	    false, true, [](CommandApi& api, const Params& p) {
 		    if (!p.boolean("enabled", false)) {
 			    throw OfflineError("experimental_disabled", "zapis jest eksperymentalny i domyślnie wyłączony");
