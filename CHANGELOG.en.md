@@ -11,7 +11,7 @@ No release has been published yet.
 - **Changed behaviour:** `set_material`, `set_polygon_material`, `set_polygon_uv` and `transform_uv` can be previewed and saved as `binsafe` without the `allow_mesh_reserialization` consent. The program used to refuse, although since ZenKit patches 0008–0011 the game reads such a mesh correctly. Saving as `ascii` or `binary` is still refused.
 - **Safeguard:** changing a portal, sector or `GHOSTOCCLUDER` material with these commands is refused (`structural_material`), because it needs a new BSP tree.
 - **Safeguard:** after such an edit, a geometry workshop opened earlier is out of date and will not overwrite the edit when compiling.
-- New `scenario_mesh_edits.py`: these four commands on OLDWORLD and NEWWORLD, read from the game after the edit, undo, redo, and after saving and reopening; other polygons and the lighting unchanged.
+- New `scenario_mesh_edits.py`: these four commands on OLDWORLD and NEWWORLD, read from the game after the edit, undo, redo, and after saving and reopening; other polygons and the vertex colours unchanged. The first version checked only the number of lightmaps; an independent pixel reader (`scripts/app/lightmap_reader.py`) and a control with one damaged pixel were added (result in the game: `docs/API_TESTS.en.md`).
 - New `scenario_generated_assets.py`: `.MSH` models from `generate_model` and `import_obj_model` and an archive from `asset_create_archive` loaded by the game. An ordinary world object needs `.MRM`; the command descriptions now say so.
 - The field `destroyed` (9 classes) confirmed in the game: 383 of 386 fields match, 3 exceptions on the engine's side.
 

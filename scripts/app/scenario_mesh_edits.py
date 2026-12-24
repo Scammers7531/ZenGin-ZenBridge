@@ -7,6 +7,9 @@ stan A -> edycje -> stan B -> cofnięcie (dokładnie A) -> ponowienie (dokładni
 Stan to odczyty z procesu gry:
 - light_dump: rogi KAŻDEGO wielokąta świata (pozycja, normalna, kolor światła, UV) i mapa światła. Poza edytowanymi wielokątami nic nie
   może się różnić (dwa wczytania bez edycji, z rysowaniem w miejscu testu między nimi, są kontrolą), więc ponowny zapis siatki przez program nie psuje reszty geometrii ani oświetlenia;
+- lightmapy niezależnie od programu i ZenKit (lightmap_reader.py): piksele każdej tekstury i mapa każdego wielokąta z pamięci silnika
+  (light_dump) oraz format, wymiary i wszystkie mipmapy ze świata zapisanego przez samą grę. Na każdym etapie równe stanowi A. Kontrola
+  negatywna: jeden zmieniony bit obrazu w roboczej kopii zapisu, wczytany do gry, musi zostać wykryty w obu odczytach;
 - save_world_compiled: gra sama zapisuje świat ze swojej pamięci, z niego odczytujemy materiał wielokątów i pola materiałów;
 - promień silnika w dół: kolizja;
 - zrzut ekranu: wielokąt z nową teksturą wygląda inaczej, a po cofnięciu tak jak przedtem.
@@ -16,16 +19,20 @@ Oczekiwane wartości liczymy z parametrów polecenia, nie z odpowiedzi programu.
 Wynik: build/app-mesh-edits/<znacznik>/result.json
 """
 import argparse
+import base64
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
+from array import array
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src" / "app"))
+import lightmap_reader as lm  # noqa: E402
 import diag_light_sectors as dl  # noqa: E402  (raw_call: polecenie wprost do wtyczki)
 import scenario_agent as sa  # noqa: E402
 from png_stats import read_png  # noqa: E402
@@ -57,12 +64,22 @@ class Engine:
         self.run, self.zb, self.label, self.keys = run, zb, label, edited_keys
         self.alpha = {}  # etap -> alfa kolorów materiałów
         self.save_seconds = {}  # etap -> czas zapisu świata przez grę
+        self.maps_a = {}  # źródło ("memory", "game_save") -> lightmapy stanu A
+        self.map_differences = {}  # etap -> źródło -> różnice wobec stanu A
+
+    def lightmaps(self, stage, where, world):
+        first = self.maps_a.setdefault(where, world)
+        self.map_differences.setdefault(stage, {})[where] = lm.differences(first, world)
+        return lm.fingerprint(world)
 
     def polygons(self, stage):
         """Skrót wszystkich wielokątów poza edytowanymi oraz pełne dane edytowanych."""
         path = self.run.out_dir / f"{self.label}_{stage}.jsonl"
-        info = dl.raw_call(f"light_dump {path} --no-maps")
+        info = dl.raw_call(f"light_dump {path}")
+        if info.get("unreadable_lightmaps") != 0:
+            raise RuntimeError(f"silnik nie oddał danych lightmap: {info}")
         digest, edited, corners, count = hashlib.sha256(), {}, [], 0
+        maps = {"textures": [], "maps": [], "polygons": array("i")}
 
         def flush():
             nonlocal count
@@ -79,6 +96,17 @@ class Engine:
             last = None
             for line in f:
                 j = json.loads(line)
+                kind = j.get("kind")
+                if kind == "tex":
+                    pixels = base64.b64decode(j["px"])
+                    if j["tex_id"] != len(maps["textures"]) or not j["w"] or len(pixels) != j["bytes"] or j["bytes"] != j["pitch"] * j["h"]:
+                        raise RuntimeError(f"niepełny odczyt tekstury lightmap: { {k: v for k, v in j.items() if k != 'px'} }")
+                    maps["textures"].append({"width": j["w"], "height": j["h"], "bytes_per_pixel": j["pitch"] / j["w"],
+                                             "levels": [{"bytes": len(pixels), "sha256": hashlib.sha256(pixels).hexdigest()}]})
+                elif kind == "map":
+                    maps["maps"].append({"vectors": [j["origin"], j["up"], j["right"]], "texture": j["tex_id"]})
+                elif kind == "poly":
+                    maps["polygons"].append(j["map_id"])
                 if "corner" not in j:
                     continue
                 if j["poly"] != last:
@@ -87,7 +115,7 @@ class Engine:
                 corners.append(((j["x"], j["y"], j["z"]), (j["u"], j["v"]), (j["r"], j["g"], j["b"]), (j["nx"], j["ny"], j["nz"])))
             flush()
         path.unlink()
-        return {"polygons": count, "reported": info.get("polys"), "others": digest.hexdigest(), "edited": edited}
+        return {"polygons": count, "reported": info.get("polys"), "others": digest.hexdigest(), "edited": edited, "lightmaps": self.lightmaps(stage, "memory", maps)}
 
     def saved_by_game(self, stage, polygons, materials):
         """Materiał wielokątów i pola materiałów ze świata, który gra zapisała ze swojej pamięci."""
@@ -109,7 +137,7 @@ class Engine:
             self.alpha[stage] = alpha
             polys = {i: off.call("get_polygon", session=session, polygon=i) for i in polygons}
             (self.run.out_dir / f"{self.label}_{stage}_materials.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
-            return {"lightmaps": off.call("geometry_summary", session=session)["lightmaps"],
+            return {"lightmap_count": off.call("geometry_summary", session=session)["lightmaps"], "lightmaps": self.lightmaps(stage, "game_save", lm.read(path)),
                     "polygons": {i: {"material": rows[p["material"]]["name"], "key": corner_key(p["vertices"]), "lightmap": p["lightmap"]} for i, p in polys.items()},
                     "materials": {m: {k: v for k, v in rows[m].items() if k != "index"} for m in materials},
                     "other_materials": hashlib.sha256(json.dumps([r for r in rows if r["index"] not in materials], sort_keys=True).encode()).hexdigest()}
@@ -166,6 +194,26 @@ def patch_difference(a, b, pixel, half=12):
     return round(sum(values) / len(values), 2)
 
 
+def damaged_lightmap(run, zb, eng, plan, label, saved, copy, count):
+    """Kontrola negatywna: jeden bit jednego piksela, w roboczej kopii zapisu; oryginału świata nie dotyka."""
+    run.step(f"{label}: kontrola negatywna, uszkodzony jeden piksel lightmapy")
+    shutil.copyfile(saved, copy)
+    world = lm.read(copy)
+    texture = world["maps"][next(m for m in world["polygons"] if m >= 0)]["texture"]
+    flip = lm.flip_one_bit(copy, texture, world["textures"][texture]["levels"][0]["bytes"] // 2)
+    in_file = lm.differences(world, lm.read(copy))
+    run.check(f"{label}_damaged_pixel_found_in_file", in_file == [{"what": "textures", "index": texture, "field": "pixels, level 0"}], json.dumps(in_file[:3]))
+    zb.call("open_world", path=str(copy), discard=True)
+    zb.call("refresh_preview", full=True)
+    state = eng.state("damaged", plan)
+    found = eng.map_differences["damaged"]
+    run.measurements[f"{label}_damaged_pixel"] = {"flip": flip, "found": {k: v[:5] for k, v in found.items()}, "lightmap_count": [count, state["game"]["lightmap_count"]]}
+    for where in ("memory", "game_save"):
+        images = {x["index"] for x in found[where] if x["what"] == "textures" and str(x.get("field")).startswith("pixels")}
+        run.check(f"{label}_damaged_pixel_found_in_{where}", len(images) == 1 and all(x["what"] == "textures" and x["index"] in images for x in found[where]), json.dumps(found[where][:3]))
+    run.check(f"{label}_damaged_pixel_invisible_to_the_old_count_check", state["game"]["lightmap_count"] == count, str(count))
+
+
 def scenario(run, zb, label):
     source = WORLDS[label]
     save = f"mesh-edits-{label}-{os.getpid()}"
@@ -192,6 +240,13 @@ def scenario(run, zb, label):
     reload(full=True)
     again = eng.state("A_reloaded", plan)
     run.check(f"{label}_control_reload_without_edits_changes_nothing", again == before, str([k for k in again if again[k] != before[k]]))
+    original = lm.read(source)
+    memory, written = eng.maps_a["memory"], eng.maps_a["game_save"]
+    conversions = sorted({f"{x['what']}.{x.get('field', 'value')}" for x in lm.differences(original, written)})
+    run.measurements[f"{label}_lightmaps"] = {"source": lm.summary(original), "game_save": lm.summary(written), "source_vs_game_save": conversions,
+                                              "memory": {"textures": len(memory["textures"]), "maps": len(memory["maps"]), "bytes_per_pixel": sorted({x["bytes_per_pixel"] for x in memory["textures"]})}}
+    run.check(f"{label}_lightmap_pixels_in_engine_memory_equal_the_source_file", len(memory["textures"]) > 0 and lm.used_pixels(memory) == lm.used_pixels(original) == lm.used_pixels(written),
+              f"obrazów {len(memory['textures'])}, map {len(memory['maps'])}; plik i zapis gry różnią się w: {conversions}")
     changed_alpha = {k for k, v in eng.alpha["A"].items() if eng.alpha["A_reloaded"][k] != v}
     base_revision = zb.call("status")["world"]["revision"]
 
@@ -232,8 +287,10 @@ def scenario(run, zb, label):
         run.check(f"{label}_{stage}_collision_off_in_engine", state["ground"]["no_collision"] != before["ground"]["no_collision"] and state["ground"]["control"] == before["ground"]["control"],
                   json.dumps([before["ground"], state["ground"]]))
         run.check(f"{label}_{stage}_all_other_polygons_and_light_unchanged", state["others"] == before["others"] and state["polygons"] == before["polygons"] == state["reported"], str(state["polygons"]))
-        run.check(f"{label}_{stage}_lightmaps_and_other_materials_unchanged", game["lightmaps"] == start["lightmaps"] and game["other_materials"] == start["other_materials"] and
-                  all(game["polygons"][i]["lightmap"] == start["polygons"][i]["lightmap"] for i in plan["polygons"]), str(game["lightmaps"]))
+        run.check(f"{label}_{stage}_lightmap_pixels_and_assignment_in_engine_memory_unchanged", not eng.map_differences[stage]["memory"], json.dumps(eng.map_differences[stage]["memory"][:3]))
+        run.check(f"{label}_{stage}_lightmap_format_mipmaps_and_pixels_in_game_save_unchanged", not eng.map_differences[stage]["game_save"], json.dumps(eng.map_differences[stage]["game_save"][:3]))
+        run.check(f"{label}_{stage}_lightmap_count_and_other_materials_unchanged", game["lightmap_count"] == start["lightmap_count"] and game["other_materials"] == start["other_materials"] and
+                  all(game["polygons"][i]["lightmap"] == start["polygons"][i]["lightmap"] for i in plan["polygons"]), str(game["lightmap_count"]))
 
     reload()
     state_b = eng.state("B", plan)
@@ -262,11 +319,14 @@ def scenario(run, zb, label):
     try:
         saved = zb.call("save_world", name=save)
         run.check(f"{label}_save_verified", saved["verified"], json.dumps(saved["verification"]))
+        stored = lm.differences(original, lm.read(saved["path"]))
+        run.check(f"{label}_saved_file_lightmaps_identical_to_source", not stored, json.dumps(stored[:3]))
         zb.call("open_world", path=saved["path"], discard=True)
         zb.call("refresh_preview", full=True)  # nowo otwarty świat: kamera znów w miejscu startowym
         state = eng.state("reopened", plan)
         check_b(state, "reopened")
         run.check(f"{label}_reopened_engine_state_equals_B", state == state_b, str([k for k in state if state[k] != state_b[k]]))
+        damaged_lightmap(run, zb, eng, plan, label, Path(saved["path"]), SAVES / f"{save}-uszkodzony.ZEN", state["game"]["lightmap_count"])
     finally:
         for path in SAVES.glob(f"{save}*"):
             path.unlink()
