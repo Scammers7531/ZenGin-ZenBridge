@@ -2,13 +2,11 @@
 
 [English version](RC_REPORT.en.md)
 
-Stan: 2026-12-23, gałąź `claude/project-thread-yuynq2`. To **kandydat**, nie wydanie: nie ma tagu, wydania na GitHubie ani scalenia do `main`. Oznaczenia dowodów: **[gra]** — prawdziwy Gothic II NK na kopii testowej; **[pakiet]** — prawdziwy backend offline bez gry; **[test]** — testy jednostkowe.
+Stan: 2026-12-24, gałąź `claude/project-thread-yuynq2`. To **kandydat**, nie wydanie: nie ma tagu, wydania na GitHubie ani scalenia do `main`. Oznaczenia dowodów: **[gra]** — prawdziwy Gothic II NK na kopii testowej; **[pakiet]** — prawdziwy backend offline bez gry; **[test]** — testy jednostkowe.
 
 ## 1. Ocena
 
-**Kandydat nie jest jeszcze gotowy do audytu.** 2026-12-23, już po pełnej regresji, sprawdzanie pól obiektów w grze wykryło dwa błędy programu ([CHANGELOG.md](../CHANGELOG.md)). Są naprawione, ale regresja z sekcji 3 i pakiet z sekcji 5 dotyczą kodu sprzed naprawy. Trzeba je powtórzyć.
-
-Po powtórce kandydat przechodzi do niezależnego audytu kodu i testu praktycznego na kopii GO3. Nie jest gotowy do wydania 1.0: najpierw audyt, test na GO3 i decyzja właściciela. Otwarte ograniczenia są w sekcji 4.
+Kandydat jest gotowy do niezależnego audytu kodu i do testu praktycznego na kopii GO3. Nie jest gotowy do wydania 1.0: najpierw audyt, test na GO3 i decyzja właściciela. Otwarte ograniczenia są w sekcji 4.
 
 **Nie używaj wcześniejszych paczek z `-Recreate`:** ich instalator mógł skasować oryginalną grę (błąd P1, naprawiony 2026-12-22, [INSTALLER_SAFETY.md](INSTALLER_SAFETY.md)).
 
@@ -26,8 +24,10 @@ Po powtórce kandydat przechodzi do niezależnego audytu kodu i testu praktyczne
 | G-18 podgląd PFX | powtórzone | 22/22 **[gra]** |
 | P2 trwałość kompilacji regionalnej | potwierdzona | dom 220/220, siatka 292/292 **[gra]** |
 | Skutki poleceń API w silniku | potwierdzone | `scenario_api_engine.py` 52/52 **[gra]** |
-| H11, H13, B07: klatka kamery z widoku, kamery dialogowe, wyrównanie do podłoża | działa | `suite_world.py` **[pakiet]**, scenariusz kamer 22/22 **[gra]** |
+| H11, H13, B07: klatka kamery z widoku, kamery dialogowe, wyrównanie do podłoża | działa | `suite_world.py` **[pakiet]**, scenariusz kamer 24/24 **[gra]** |
 | Opcjonalne parametry poleceń, których nic nie testowało | sprawdzone, znalezione błędy programu naprawione | `suite_params.py` 81/81 **[pakiet]**, scenariusz kamer **[gra]** |
+| Pola obiektów w pamięci gry | 374 z 386 pól w 40 klasach zgodne, 12 wyjątków (sekcja 4); po drodze naprawione `anim_mode`, `bias`, `ambient` | `scenario_engine_fields.py` 8/8 **[gra]** |
+| Polecenia edycji sprawdzane wcześniej tylko bez gry | potwierdzone po zmianie, cofnięciu, ponowieniu oraz po zapisie i otwarciu; po drodze naprawione szukanie podłoża (liście bez kolizji) | `scenario_api_world_edits.py` 89/89 **[gra]** |
 | G-07 nieznane klasy | zachowane w BIN_SAFE i w grze | `scenario_g07_engine.py` 14/14, z `--structure` 17/17 **[gra]** |
 | F09 kontroler nieba | nie jest brakiem względem Spacera II | [SPACER2_MENU.md](SPACER2_MENU.md) |
 | P1 instalator mógł skasować grę | naprawione, bramka w CI | 49/49 w PowerShell 5.1 i 7, [INSTALLER_SAFETY.md](INSTALLER_SAFETY.md) |
@@ -38,9 +38,11 @@ Po powtórce kandydat przechodzi do niezależnego audytu kodu i testu praktyczne
 
 ## 3. Regresja na kodzie kandydata
 
-Pełna regresja, 38 testów po kolei, od 2026-12-22 21:18 do 2026-12-23 15:13, wszystkie zaliczone, na commicie `0265081`. Program, wtyczka i backend offline były te same przez cały przebieg (sumy SHA-256 pobrane na początku i na końcu). Późniejsze commity zmieniają tylko dokumentację.
+Pełna regresja, 40 testów po kolei, od 2026-12-23 18:35 do 2026-12-24 04:49, na commicie `63d5eb2`. Program, wtyczka i backend offline były te same przez cały przebieg (sumy SHA-256 pobrane na początku i na końcu) i są tymi samymi plikami, które zawiera pakiet. Późniejsze commity zmieniają tylko dokumentację i skrypt jednego testu.
 
-O 05:04 restart aplikacji, w której działały testy, przerwał test 37 (`diag_region_boundary.py`). Powtórzono go od początku. Zmieniony `Gothic.ini` przywrócił z kopii zapasowej programu skrypt testu, przed pomiarem bazowym (przywracanie przez sam program: niżej, „Przywracanie `Gothic.ini`”). Pozostałych testów nie powtarzano.
+**39 testów przeszło od razu, jeden nie:** `scenario_cameras.py`, 21/22. Test szukał stoku promieniem, który trafiał w liść drzewa bez kolizji. Wcześniej przechodził, bo program popełniał ten sam błąd i stawiał obiekt w koronie drzewa. Po naprawie programu obiekt stanął na gruncie, a test nadal oczekiwał liścia. Test poprawiono i rozszerzono (obiekt pod drzewem ma stać na gruncie wskazanym przez silnik): 24/24, a na programie sprzed naprawy nie przechodzi. Powtórzono tylko ten test.
+
+Poprzednia pełna regresja (38 testów na `0265081`, 2026-12-22/23) przeszła w całości, ale nie wykryła dwóch błędów naprawionych w `63d5eb2`. Zielony wynik nie dowodzi więc braku błędów.
 
 | Test | Wynik |
 |---|---|
@@ -55,7 +57,9 @@ O 05:04 restart aplikacji, w której działały testy, przerwał test 37 (`diag_
 | `scenario_g07_engine.py` (nieznane klasy), z `--structure` | 14/14, 17/17 **[gra]** |
 | `scenario_agent.py` (praca agenta na NEWWORLD, undo/redo, zapis) | 68/68 **[gra]** |
 | `scenario_api_engine.py` | 52/52 **[gra]** |
-| `scenario_cameras.py`: kamery dialogowe, klatki, obiekt wskazany pikselem | 22/22 **[gra]** |
+| `scenario_cameras.py`: kamery dialogowe, klatki, obiekt wskazany pikselem, wyrównanie do stoku, obiekt pod drzewem | 24/24 **[gra]** (po poprawieniu testu) |
+| `scenario_engine_fields.py`: każde pole każdej klasy w pamięci gry | 8/8 **[gra]** |
+| `scenario_api_world_edits.py`: skutki poleceń edycji, undo, redo, zapis i otwarcie | 89/89 **[gra]** |
 | `scenario_stability.py` (awarie gry i serwera, `Gothic.ini`) | 26/26 **[gra]** |
 | `scenario_modder.py` | 13/13 **[gra]** |
 | `scenario_convert_object.py`, `scenario_material_group.py` | 15/15, 6/6 **[gra]** |
@@ -64,19 +68,19 @@ O 05:04 restart aplikacji, w której działały testy, przerwał test 37 (`diag_
 | `scenario_npc_zen.py`, `scenario_npc.py`, `scenario_pfx_dat.py` | 21/21, 13/13, 12/12 **[gra]** |
 | `scenario_time_rain.py`, `scenario_rain_hold.py`, `scenario_render_view.py`, `scenario_view_range.py`, `scenario_pfx_preview.py` | 15/15, 14/14, 13/13, 9/9, 22/22 **[gra]** |
 | Siedem pakietów API: queries, editing, assets, world, scripts, geometry, params | 113, 243, 84, 109, 78, 100, 81 **[pakiet]** |
-| `ctest` (backend offline: 163 przypadki, klasy nieznane, zapis transakcyjny; program: 221 testów) | 2/2 **[test]** |
-| Wszystkie testy `tests/app` (PowerShell 5.1), przebieg z 2026-12-22 przed commitem `0265081`, na tym samym kodzie programu | 397, 1 pominięty **[test]** |
+| `ctest` (backend offline: 165 przypadków, klasy nieznane, zapis transakcyjny; program: 221 testów) | 2/2 **[test]** |
+| Wszystkie testy `tests/app` (PowerShell 5.1), przebieg z 2026-12-24 | 397, 1 pominięty **[test]** |
 | Bezpieczeństwo instalatora, PowerShell 7 | 49 testów, 1 pominięty (symlinki wymagają uprawnień); w CI 49/49 w wersjach 5.1 i 7 **[test]** |
-| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, pakiet Windows | zielone dla commita `0265081`; późniejsze zmiany to tylko dokumentacja |
+| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, pakiet Windows | zielone dla commitów `63d5eb2` i `115efda` |
 
-Pokrycie: 214 poleceń API, każde ma dowód w grze albo w pakiecie testów (`scripts/app/command_coverage.py`). To liczenie po nazwie polecenia; opcjonalne parametry sprawdza `suite_params.py`.
+Pokrycie: 214 poleceń API, 151 wywołanych w scenariuszach w grze, 63 tylko w pakietach bez gry (`scripts/app/command_coverage.py`): odczyty, eksporty, zasoby, skrypty oraz trzy polecenia siatki z punktu 14 sekcji 4. To liczenie po nazwie polecenia; opcjonalne parametry sprawdza `suite_params.py`.
 
 ### Gdzie sprawdzane są wymagane obszary
 
 | Obszar | W grze | Bez gry |
 |---|---|---|
-| Undo/Redo | `scenario_api_engine.py` (przesunięcie, model, duplikat, usunięcie zbiorcze, obrót grupy, waypoint: stan silnika po cofnięciu), `scenario_convert_object.py`, `scenario_geometry.py` (dom, usunięta bryła), `scenario_agent.py` | `ctest` (m.in. losowe ciągi edycji cofane do stanu wyjściowego), pakiety `editing`, `world`, `geometry` |
-| WayNet | `scenario_api_engine.py` (nowy punkt ma w silniku sąsiada, cofnięcie go usuwa), `scenario_npc.py`; w `scenario_geometry.py` liczba waypointów trzech oryginalnych światów po kompilacji i zapisie | `ctest`, pakiety `queries`, `editing`, `params` |
+| Undo/Redo | `scenario_api_world_edits.py` (23 kroki: cofnięcie do stanu wyjściowego i ponowienie, porównane w silniku), `scenario_api_engine.py` (przesunięcie, model, duplikat, usunięcie zbiorcze, obrót grupy, waypoint: stan silnika po cofnięciu), `scenario_convert_object.py`, `scenario_geometry.py` (dom, usunięta bryła), `scenario_agent.py` | `ctest` (m.in. losowe ciągi edycji cofane do stanu wyjściowego), pakiety `editing`, `world`, `geometry` |
+| WayNet | `scenario_api_world_edits.py` (import, łączenie, usuwanie, scalanie, zmiana nazw, naprawa, propozycje punktów na gruncie silnika), `scenario_api_engine.py` (nowy punkt ma w silniku sąsiada, cofnięcie go usuwa), `scenario_npc.py`; w `scenario_geometry.py` liczba waypointów trzech oryginalnych światów po kompilacji i zapisie | `ctest`, pakiety `queries`, `editing`, `params` |
 | Portale i sektory | `scenario_geometry.py` (dom, świat nieskompilowany z `P:`, `PN:`, `PI:`, sektory trzech oryginalnych światów), `scenario_uncompiled_indoor.py` | `ctest`, pakiet `geometry` |
 | Kolizje | `scenario_geometry.py`: postać zatrzymuje się na ścianie i na nowej bryle, przechodzi po usunięciu bryły i przez materiał bez kolizji | `ctest`, pakiet `params` |
 | Nieznane klasy | `scenario_g07_engine.py`, także `--structure` | `ctest` |
@@ -95,6 +99,15 @@ Wszystkie są w katalogach wyników razem z zaliczonymi powtórkami.
 | 20:15 | `suite_params.py` | 69/77 | błędy programu (`half_extents`, `suggest_waypoints levels`) i błędy nowego testu | poprawione (`0265081`), 81/81 |
 | 20:45 | `suite_params.py` | 77/80 | błędy nowego testu (limit listy, limit połączeń, osie 3DS) | poprawione, 81/81 |
 | 20:51, 20:58 | `scenario_cameras.py` | 19/21, 21/22 | błędy rozszerzonego testu (widok trzymała kamera przerywnika, pusta bryła obiektu) | poprawione, 22/22 |
+
+### Nieudane przebiegi z 2026-12-23 i 24
+
+| Test | Wynik | Przyczyna | Co zrobiono |
+|---|---|---|---|
+| `scenario_engine_fields.py`, pierwsze przebiegi | najpierw 307 z 377 pól | błąd programu: `anim_mode`, `bias`, `ambient` o jeden bit za nisko; reszta to błędy nowego testu i zachowania silnika | łatka ZenKit 0018, wyjątki sprawdzane i opisane, 8/8 |
+| `scenario_api_world_edits.py`, pierwsze przebiegi | 2/3 do 88/89 | błąd programu: podłoże na liściach drzew; reszta to błędy nowego testu (wysokość waypointów, animowany kolor światła, punkt na pniu z kolizją) | naprawione, 89/89 |
+| `suite_world.py` | 108/109 | test oczekiwał waypointu na podłożu, a nie podłoże + 50 | oczekiwanie poprawione, 109/109 |
+| `scenario_cameras.py` | 21/22, 23/24 | błędy testu opisane na początku tej sekcji; drugi to zbyt duży próg wysokości drzewa | 24/24 |
 
 ### Przywracanie `Gothic.ini`
 
@@ -123,14 +136,16 @@ Jednej niezgodności, z pierwszego przebiegu scenariusza NPC, nie udało się od
 9. **Testy w grze nie działają w CI.** CI obejmuje backend offline i testy statyczne na Linuksie (także ASan/UBSan) i Windows.
 10. **`-Recreate` odmawia po użyciu podglądu**, bo gra dopisuje pliki w kopii. Podaj wtedy nowy katalog `-Target`.
 11. **Wygląd efektów PFX i światła** powinien ocenić człowiek; testy sprawdzają dane i zmianę obrazu, nie estetykę.
-12. **Zapis dużego świata po oświetleniu bywa bardzo wolny.** W tej regresji zapis NEWWORLD trwał 79 minut zamiast kilku i skończył się poprawnie. Czas pochłania wyszukiwanie w silniku. Szczegóły i zalecany `timeout`: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
-13. Pozostałe ograniczenia: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+12. **Zapis dużego świata po oświetleniu bywa bardzo wolny.** W regresji z 2026-12-23 zapis NEWWORLD trwał 79 minut zamiast kilku, a 2026-12-24 cała kompilacja z zapisem 54 minuty; oba pliki poprawne. Czas pochłania wyszukiwanie w silniku. Szczegóły i zalecany `timeout`: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+13. **Pola, które silnik pomija albo wczytuje częściowo:** `preset_name`, `zCCSCamera.ease_last`, `zCVobLight.range_animation_scale` (tylko pierwsza wartość). Pola `destroyed` (9 klas) **nie udało się potwierdzić** w grze.
+14. **`set_polygon_material`, `set_polygon_uv`, `transform_uv`:** program celowo odmawia ich podglądu i zapisu (sprawdzone), więc nie mają potwierdzenia w grze. Geometrię i materiały zmienia się w warsztacie i przez `compile_geometry`.
+15. Pozostałe ograniczenia: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## 5. Pakiet
 
-`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (12 795 689 B, 116 plików razem z `SHA256SUMS.txt`). Pakiet jest tylko lokalny, nieopublikowany. Zbudowany z commita `3c0f82c`. SHA-256 (także w `zenbridge-portable.zip.sha256`):
+`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (12 797 953 B, 116 plików razem z `SHA256SUMS.txt`). Pakiet jest tylko lokalny, nieopublikowany. Zbudowany z commita `115efda`. SHA-256 (także w `zenbridge-portable.zip.sha256`):
 
-`13c6c721fef9850d598362074ec56b251db4286d1af02b8882fb7da591c9f0c1`
+`5bc388b1f659e3ae4974f1bc5b668fd58e698101a24ab739da085bfdf3515203`
 
 Ponowna budowa da inną sumę ZIP (daty plików); zawartość porównuje się przez `SHA256SUMS.txt`.
 
