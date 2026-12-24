@@ -50,7 +50,7 @@ def main():
     result = {"world": world.name, "input_sha256": sha(world)}
     try:
         inp = out / f"input_{args.label}.zen"
-        shutil.copy2(world, inp)  # silnik przenosi plik do katalogu światów; kopia chroni oryginał
+        shutil.copyfile(world, inp)  # bez atrybutu "tylko do odczytu" oryginału: zablokowałby na stałe plik podglądu; silnik przenosi plik do katalogu światów; kopia chroni oryginał
         engine.open_world(inp)
         slot = GAME / "_work/Data/Worlds" / LIVE_WORLDS[engine._active_slot]
         result["slot"] = slot.name

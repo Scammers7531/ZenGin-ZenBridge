@@ -137,7 +137,7 @@ class Engine:
             self.alpha[stage] = alpha
             polys = {i: off.call("get_polygon", session=session, polygon=i) for i in polygons}
             (self.run.out_dir / f"{self.label}_{stage}_materials.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
-            return {"lightmap_count": off.call("geometry_summary", session=session)["lightmaps"], "lightmaps": self.lightmaps(stage, "game_save", lm.read(path)),
+            return {"lightmap_count": off.call("geometry_summary", session=session)["lightmaps"], "lightmaps": self.lightmaps(stage, "game_save", lm.canonical(lm.read(path))),
                     "polygons": {i: {"material": rows[p["material"]]["name"], "key": corner_key(p["vertices"]), "lightmap": p["lightmap"]} for i, p in polys.items()},
                     "materials": {m: {k: v for k, v in rows[m].items() if k != "index"} for m in materials},
                     "other_materials": hashlib.sha256(json.dumps([r for r in rows if r["index"] not in materials], sort_keys=True).encode()).hexdigest()}
@@ -239,14 +239,15 @@ def scenario(run, zb, label):
     shot_a, pixel = picture(run, zb, a["point"], f"{label}_A")
     reload(full=True)
     again = eng.state("A_reloaded", plan)
-    run.check(f"{label}_control_reload_without_edits_changes_nothing", again == before, str([k for k in again if again[k] != before[k]]))
+    run.check(f"{label}_control_reload_without_edits_changes_nothing", again == before, json.dumps([[k for k in again if again[k] != before[k]], {k: v[:3] for k, v in eng.map_differences["A_reloaded"].items()}]))
     original = lm.read(source)
     memory, written = eng.maps_a["memory"], eng.maps_a["game_save"]
-    conversions = sorted({f"{x['what']}.{x.get('field', 'value')}" for x in lm.differences(original, written)})
-    run.measurements[f"{label}_lightmaps"] = {"source": lm.summary(original), "game_save": lm.summary(written), "source_vs_game_save": conversions,
+    conversions = lm.differences(lm.canonical(original), written)
+    run.check(f"{label}_game_save_lightmaps_equal_the_source_file_except_numbering", not conversions, json.dumps([len(conversions), conversions[:3]]))
+    run.measurements[f"{label}_lightmaps"] = {"source": lm.summary(original), "game_save": lm.summary(written), "source_vs_game_save": [len(conversions), conversions[:20]],
                                               "memory": {"textures": len(memory["textures"]), "maps": len(memory["maps"]), "bytes_per_pixel": sorted({x["bytes_per_pixel"] for x in memory["textures"]})}}
     run.check(f"{label}_lightmap_pixels_in_engine_memory_equal_the_source_file", len(memory["textures"]) > 0 and lm.used_pixels(memory) == lm.used_pixels(original) == lm.used_pixels(written),
-              f"obrazów {len(memory['textures'])}, map {len(memory['maps'])}; plik i zapis gry różnią się w: {conversions}")
+              f"obrazów {len(memory['textures'])}, map {len(memory['maps'])}")
     changed_alpha = {k for k, v in eng.alpha["A"].items() if eng.alpha["A_reloaded"][k] != v}
     base_revision = zb.call("status")["world"]["revision"]
 
@@ -294,6 +295,7 @@ def scenario(run, zb, label):
 
     reload()
     state_b = eng.state("B", plan)
+    eng.map_differences["edited"] = eng.map_differences["B"]
     check_b(state_b, "edited")
     shot_b, _ = picture(run, zb, a["point"], f"{label}_B")
     changed = patch_difference(shot_a, shot_b, pixel)
@@ -319,8 +321,8 @@ def scenario(run, zb, label):
     try:
         saved = zb.call("save_world", name=save)
         run.check(f"{label}_save_verified", saved["verified"], json.dumps(saved["verification"]))
-        stored = lm.differences(original, lm.read(saved["path"]))
-        run.check(f"{label}_saved_file_lightmaps_identical_to_source", not stored, json.dumps(stored[:3]))
+        stored = lm.differences(lm.canonical(original), lm.canonical(lm.read(saved["path"])))  # ZenKit zapisuje tekstury w dowolnej kolejności
+        run.check(f"{label}_saved_file_lightmaps_equal_the_source_except_numbering", not stored, json.dumps(stored[:3]))
         zb.call("open_world", path=saved["path"], discard=True)
         zb.call("refresh_preview", full=True)  # nowo otwarty świat: kamera znów w miejscu startowym
         state = eng.state("reopened", plan)

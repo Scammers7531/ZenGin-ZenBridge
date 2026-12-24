@@ -75,6 +75,21 @@ class LightmapReaderTest(unittest.TestCase):
             self.assertEqual({x["what"] for x in lm.differences(clean, damaged)}, {what})
             self.assertNotEqual(lm.fingerprint(clean), lm.fingerprint(damaged))
 
+    def test_canonical_ignores_only_numbering(self):
+        clean = self.read(world())
+        swapped = {"textures": clean["textures"][::-1], "maps": [{**m, "texture": 1 - m["texture"]} for m in clean["maps"][::-1]],
+                   "polygons": [m if m < 0 else 2 - m for m in clean["polygons"]], "kind": clean["kind"]}
+        self.assertNotEqual(lm.differences(clean, swapped), [])
+        self.assertEqual(lm.differences(lm.canonical(clean), lm.canonical(swapped)), [])
+        self.assertEqual(lm.fingerprint(lm.canonical(clean)), lm.fingerprint(lm.canonical(swapped)))
+        wrong = [{**swapped, "textures": clean["textures"]},  # mapy pokazują cudze obrazy
+                 {**swapped, "maps": clean["maps"]},
+                 {**swapped, "polygons": [m if m < 0 else (2 - m + (i == 0)) % 3 for i, m in enumerate(clean["polygons"])]}]
+        for damaged in wrong:
+            self.assertNotEqual(lm.differences(lm.canonical(clean), lm.canonical(damaged)), [])
+        lm.flip_one_bit(self.path, 1, 5)
+        self.assertEqual([x["field"] for x in lm.differences(lm.canonical(clean), lm.canonical(lm.read(self.path)))], ["pixels, level 0"])
+
     def test_flip_one_bit_changes_exactly_one_byte(self):
         data = world()
         clean = self.read(data)

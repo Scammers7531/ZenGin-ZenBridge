@@ -137,6 +137,20 @@ def read(path):
 POLYGON_HEAD, CORNER = 2 + 2 + 16 + 1 + 2 + 1, 8
 
 
+def canonical(world):
+    """Te same dane z numerami map i tekstur w kolejności pierwszego użycia przez wielokąty. Gra przy każdym zapisie numeruje je od nowa,
+    więc porównuje się to, co widzi wielokąt: jego mapę, jej osie i cały obraz. Nieużywane mapy i tekstury zostają na końcu."""
+    map_order = dict.fromkeys(m for m in world["polygons"] if m >= 0)
+    rest = [m for m in range(len(world["maps"])) if m not in map_order]
+    map_order = {old: new for new, old in enumerate([*map_order, *sorted(rest, key=lambda m: json.dumps(world["maps"][m]["vectors"]))])}
+    used = dict.fromkeys(world["maps"][m]["texture"] for m in map_order)
+    rest = [t for t in range(len(world["textures"])) if t not in used]
+    texture_order = {old: new for new, old in enumerate([*used, *sorted(rest, key=lambda t: world["textures"][t]["levels"][0]["sha256"])])}
+    return {**world, "textures": [world["textures"][t] for t in texture_order],
+            "maps": [{**world["maps"][m], "texture": texture_order[world["maps"][m]["texture"]]} for m in map_order],
+            "polygons": array("i", (m if m < 0 else map_order[m] for m in world["polygons"]))}
+
+
 def differences(a, b):
     """Każda różnica między dwoma odczytami (plików albo pamięci silnika): lista {"co", "numer", "pole"}. Pusta lista = dane identyczne."""
     out = []
