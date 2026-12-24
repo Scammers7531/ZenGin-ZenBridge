@@ -57,7 +57,7 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 
 ### E. Closing stage 1 and portability (stages 1, 5)
 - [x] E1. Full offline test run again after the default format change to BIN_SAFE — 99/99, 43,060/43,060 assertions (static check; CHANGELOG 2026-12-13).
-- [x] E2. Portable package (`scripts/package-portable-app.py`) built and tested in isolation (19/19) and with a real installation (16/16), 2026-12-22 ([RC_REPORT.en.md](RC_REPORT.en.md)).
+- [x] E2. Portable package (`scripts/package-portable-app.py`) built and tested in isolation (22/22) and with a real installation (20/20, with `-Recreate`), 2026-12-24 ([RC_REPORT.en.md](RC_REPORT.en.md)).
 - [x] E3. Spacer II matrix (PL and EN) updated with the results of stages 2–3.
 
 ### Consent and owner decisions (from 2026-12-14)
