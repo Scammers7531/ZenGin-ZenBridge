@@ -8,12 +8,14 @@ Zmiana wartości to więc podmiana operandu (liczby) albo tekstu stałej, bez zm
 - liczby: ten sam rozmiar, zmiana 4 bajtów operandu;
 - teksty: zmiana napisu stałej w tabeli symboli (rozmiar pliku się zmienia, ale adresy kodu są liczone w obrębie bloku kodu, więc
   zostają); stała musi być użyta w całym skrypcie dokładnie raz, inaczej zmiana dotknęłaby innych instancji i jest odrzucana;
-- pole nieprzypisywane w konstruktorze instancji (wartość domyślna) i instancje z prototypem nie są obsługiwane (wymagałyby nowego
+- nowa instancja (with_instance): dopisany na końcu kod kompletnego konstruktora i nowe symbole; istniejący kod i symbole się nie zmieniają;
+- przy zmianie istniejącej instancji: pole nieprzypisywane w konstruktorze instancji (wartość domyślna) i instancje z prototypem nie są obsługiwane (wymagałyby nowego
   kodu), co jest zgłaszane wprost.
 
 Format (ZenKit DaedalusScript::load): bajt wersji, liczba symboli, tablica sortowania, symbole, rozmiar kodu, kod. Wynik jest weryfikowany
 niezależnie (maszyna wirtualna ZenKit w backendzie offline: script_instance na nowym pliku) w Core.script_patch_dat.
 """
+import bisect
 import struct
 
 from .errors import ZbError
@@ -259,6 +261,74 @@ class DatScript:
         for begin, end, new in sorted(edits, key=lambda e: -e[0]):
             out[begin:end] = new
         return bytes(out), {"changes": report, "unsupported_instructions": len(unsupported)}
+
+
+    # ------------------------------------------------------------- nowa instancja
+    def with_instance(self, name, base, fields):
+        """Bajty skryptu z nową instancją klasy, do której należy `base`. fields: komplet wartości pól {POLE: wartość albo lista}.
+
+        Konstruktor przypisuje każde pole wprost, więc wynik nie zależy od prototypu wzorca. Teksty dostają własne stałe, nazwane jak te
+        z kompilatora (\xff i kolejny numer). Tablica sortowania zostaje posortowana po bajtach nazw, tak jak w skryptach gry."""
+        if not isinstance(name, str) or not name.isascii() or not name.replace("_", "a").isalnum() or name[0].isdigit() or len(name) > 60:
+            raise ZbError("invalid_name", "nazwa instancji: litery bez polskich znaków, cyfry i _, nie od cyfry, do 60 znaków", {"name": name})
+        name = name.upper()
+        if self.find(name) is not None:
+            raise ZbError("instance_exists", "symbol o tej nazwie już jest w skrypcie", {"name": name})
+        pattern = self.find(base)
+        if pattern is None or pattern.type != T_INSTANCE:
+            raise ZbError("unknown_instance", "brak instancji o tej nazwie w skrypcie", {"name": str(base)})
+        owner = pattern
+        while owner.type != T_CLASS:
+            if owner.parent < 0:
+                raise ZbError("invalid_dat", "instancja nie prowadzi do klasy", {"name": str(base)})
+            owner = self.symbols[owner.parent]
+        members = [s for s in self.symbols if s.is_member and s.parent == owner.index]
+        wanted = {k.upper(): v for k, v in fields.items()}
+        short = [m.name.split(".")[-1].upper() for m in members]
+        if set(wanted) != set(short):
+            raise ZbError("invalid_params", "pola nie odpowiadają klasie", {"unknown": sorted(set(wanted) - set(short)), "missing": sorted(set(short) - set(wanted))})
+        count, code, added = len(self.symbols), bytearray(), []
+        number = max((int(s.raw_name[1:]) for s in self.symbols if s.raw_name[:1] == b"\xff" and s.raw_name[1:].isdigit()), default=9999)
+
+        def symbol(raw_name, props, value, parent):
+            return struct.pack("<I", 1) + raw_name + b"\n" + struct.pack("<II5I", 0, props, 0, 0, 0, 0, 0) + value + struct.pack("<i", parent)
+
+        added.append((name.encode("ascii"), None))  # treść po poznaniu adresu; instancja ma być pierwszym nowym symbolem
+        for member, key in zip(members, short):
+            values = wanted[key] if member.count != 1 else [wanted[key]]
+            if not isinstance(values, list) or len(values) != member.count:
+                raise ZbError("invalid_params", "liczba wartości pola nie zgadza się z klasą", {"field": key, "count": member.count})
+            for at, value in enumerate(values):
+                target = bytes([OP_PUSHV]) + struct.pack("<I", member.index) if member.count == 1 else bytes([OP_PUSHVV]) + struct.pack("<IB", member.index, at)
+                try:
+                    if member.type in (T_INT, T_FUNCTION):
+                        code += bytes([OP_PUSHI]) + struct.pack("<i", value) + target + bytes([OP_MOVI])
+                    elif member.type == T_FLOAT:
+                        code += bytes([OP_PUSHI]) + struct.pack("<f", float(value)) + target + bytes([OP_MOVF])
+                    elif member.type == T_STRING:
+                        text = value.encode("cp1250")
+                        if any(c in text for c in b"\r\n\0"):
+                            raise ValueError
+                        number += 1
+                        label = b"\xff%d" % number
+                        code += bytes([OP_PUSHV]) + struct.pack("<I", count + len(added)) + target + bytes([OP_MOVS])
+                        added.append((label, symbol(label, 1 | T_STRING << 12 | F_CONST << 16 | 1 << 22, text + b"\n", -1)))
+                    else:
+                        raise ValueError
+                except (struct.error, ValueError, TypeError, AttributeError, OverflowError):
+                    raise ZbError("invalid_params", "wartość nie pasuje do typu pola", {"field": key, "value": str(value)[:80]}) from None
+        code += bytes([OP_RSR])
+        added[0] = (added[0][0], symbol(added[0][0], T_INSTANCE << 12 | F_CONST << 16 | 1 << 22, struct.pack("<i", len(self.code)), owner.index))
+        order = list(struct.unpack_from(f"<{count}I", self.data, 5))
+        keys = [self.symbols[i].raw_name for i in order]
+        if keys != sorted(keys):
+            raise ZbError("invalid_dat", "tablica sortowania skryptu ma nietypową kolejność; nowej instancji nie da się bezpiecznie dopisać")
+        for i, (raw_name, _) in enumerate(added):
+            at = bisect.bisect_right(keys, raw_name)
+            keys.insert(at, raw_name)
+            order.insert(at, count + i)
+        return (self.data[:1] + struct.pack("<I", len(order)) + struct.pack(f"<{len(order)}I", *order) + self.data[5 + 4 * count:self.code_offset - 4]
+                + b"".join(body for _, body in added) + struct.pack("<I", len(self.code) + len(code)) + self.code + bytes(code))
 
 
 def compare_fields(before, after, changes):

@@ -90,6 +90,15 @@ std::shared_ptr<zenkit::VirtualObject> clone_as(const zenkit::VirtualObject& src
 
 } // namespace
 
+bool vob_is_kind_of(const zenkit::VirtualObject& obj, VirtualObjectType base) {
+	switch (base) {
+#define ZB_KIND(e, cls) case VirtualObjectType::e: return dynamic_cast<const zenkit::cls*>(&obj) != nullptr;
+		ZB_VOB_TYPES(ZB_KIND)
+#undef ZB_KIND
+	default: return false;
+	}
+}
+
 std::string_view vob_type_name(VirtualObjectType type) {
 	auto index = static_cast<int>(type);
 	if (index < 0 || index >= static_cast<int>(kNames.size())) {

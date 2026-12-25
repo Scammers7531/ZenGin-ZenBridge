@@ -28,4 +28,22 @@ nlohmann::json compare_archives(const std::string& source, const std::vector<std
 /// numery obiektów i numer w nazwie licznika. Zwraca {ok, units, source_only, written_only}; działa dla ASCII i BIN_SAFE.
 nlohmann::json compare_unknown_units(const std::string& source, const std::string& written, const std::set<std::string>& unknown_classes);
 
+/// Zmiana surowej wartości w bloku nieznanej klasy. Obiekt to numer z list_unknown_objects, a pole wskazuje nazwa i numer wystąpienia.
+struct UnknownEdit {
+	std::size_t object = 0;
+	std::string field;
+	std::size_t occurrence = 0;
+	std::string value; // bajty wartości w BIN_SAFE, z długością przed tekstem i danymi surowymi
+};
+
+/// Obiekty w blokach nieznanych klas pliku BIN_SAFE, z polami i wartościami odczytanymi bez znajomości klasy.
+nlohmann::json list_unknown_objects(const std::string& archive, const std::set<std::string>& unknown_classes);
+
+/// Zamienia wartość JSON na zmiany bajtów, z kontrolą typu zapisanego w pliku. Pole "position" przesuwa także bryłę otaczającą.
+std::vector<UnknownEdit> encode_unknown_edit(const std::string& archive, const std::set<std::string>& unknown_classes, std::size_t object, const std::string& field,
+                                             std::size_t occurrence, const nlohmann::json& value);
+
+/// Kopia archiwum BIN_SAFE z podanymi zmianami. Reszta pliku zostaje bajt w bajt, poza przesunięciem tabeli kluczy w nagłówku.
+std::string apply_unknown_edits(const std::string& archive, const std::set<std::string>& unknown_classes, const std::vector<UnknownEdit>& edits);
+
 } // namespace zenbridge::offline

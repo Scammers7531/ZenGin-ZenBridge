@@ -9,6 +9,8 @@
 #include <zenkit/vobs/Light.hh>
 #include <zenkit/vobs/VirtualObject.hh>
 
+#include "offline/source_audit.hh"
+
 #include <nlohmann/json.hpp>
 
 #include <array>
@@ -48,6 +50,9 @@ struct DuplicateOptions {
 std::string text_from_engine(std::string_view raw);
 /// ZB-14: UTF-8 z API -> bajty CP1250 zapisywane w świecie; false, gdy znaku nie ma w CP1250.
 bool text_to_engine(std::string_view utf8, std::string& out);
+/// Wszystkie teksty w wartości JSON jako bajty świata (CP1250). Tekst, który nie jest poprawnym UTF-8, jest już w tej postaci i zostaje.
+/// Znak spoza CP1250: błąd invalid_params, a przy strict=false tekst zostaje bez zmian (do porównań, które wtedy po prostu nie trafią).
+nlohmann::json text_in_engine_bytes(nlohmann::json value, bool strict = true);
 /// ZB-14: zamienia wszystkie łańcuchy i klucze w odpowiedzi na poprawny UTF-8.
 void sanitize_json_text(nlohmann::json& j);
 
@@ -103,7 +108,12 @@ public:
 	[[nodiscard]] nlohmann::json surroundings(const std::string& id, float radius) const;
 	[[nodiscard]] nlohmann::json geometry_analysis() const;
 	/// Analiza współrzędnych tekstur: wartości nieskończone/NaN, skrajne, wielokąty o jednakowych UV (tylko odczyt).
-	[[nodiscard]] nlohmann::json uv_analysis(float extreme_limit, size_t limit) const;
+	/// Progi raportu błędnych UV ze Spacera (UVReporterForm); domyślne wartości jak w MatManager.h.
+	struct UvLimits {
+		float min_area = 0.001f, max_area = 5.0f, max_stretch = 15.0f, max_angle_deg = 35.0f;
+		bool ignore_no_collision = false;
+	};
+	[[nodiscard]] nlohmann::json uv_analysis(float extreme_limit, size_t limit, const std::optional<UvLimits>& spacer = std::nullopt) const;
 	/// Promień względem trójkątów siatki świata (pełne przeszukanie; bez struktury przyspieszającej).
 	/// solid_only: pomija materiały z wyłączoną kolizją (liście, trawa) — tak wyznaczamy podłoże.
 	[[nodiscard]] nlohmann::json raycast(const std::array<float, 3>& origin, const std::array<float, 3>& direction,
@@ -175,6 +185,10 @@ public:
 	[[nodiscard]] nlohmann::json selections() const;
 	nlohmann::json delete_selection(const std::string& name);
 	[[nodiscard]] std::vector<std::string> resolve_targets(const nlohmann::json& targets) const;
+	/// Obiekty spełniające zapytanie (te same warunki co targets.query), stronami. Tylko odczyt.
+	[[nodiscard]] nlohmann::json query_objects(const nlohmann::json& query, size_t limit, size_t offset) const;
+	/// Nazwy filtrów zaznaczania zgodnych ze Spacerem (24 pozycje listy „Multi selection").
+	[[nodiscard]] static std::vector<std::string> selection_filters();
 	nlohmann::json bulk_set_property(const nlohmann::json& targets, const std::string& field, const nlohmann::json& value);
 	nlohmann::json bulk_move(const nlohmann::json& targets, const std::array<float, 3>& offset);
 	nlohmann::json bulk_reparent(const nlohmann::json& targets, const std::optional<std::string>& new_parent_id);
@@ -226,6 +240,12 @@ public:
 	[[nodiscard]] nlohmann::json changes() const;
 	/// Znacznik historii do podglądu (dry-run) i transakcji wsadowych; wymaga aktywnej sesji edycji.
 	[[nodiscard]] size_t history_mark() const;
+	/// Wszystkie operacje od begin do end są jednym krokiem undo/redo (wsad z single_undo).
+	/// Obiekty klas nieznanych ZenKit: pola i wartości z pliku BIN_SAFE razem ze zmianami tej sesji.
+	[[nodiscard]] nlohmann::json unknown_objects() const;
+	nlohmann::json set_unknown_field(size_t object, const std::string& field, size_t occurrence, const nlohmann::json& value);
+	void begin_undo_group();
+	void end_undo_group() { active_group_ = 0; }
 	/// Raport zmian wykonanych po znaczniku.
 	[[nodiscard]] nlohmann::json changes_since(size_t mark) const;
 	/// Cofa wszystkie operacje po znaczniku i usuwa je (także stos redo).
@@ -255,7 +275,8 @@ public:
 	/// Reguły kontroli świata jak w raporcie błędów Spacera (limit zgłoszeń zwracanych; liczby dotyczą wszystkich). Pusty lookup = bez
 	/// reguł zależnych od skryptów; lookup(nazwa, rodzaj): rodzaj to C_ITEM, C_SFX, FUNCTION, FUNCTION_STATE (nazwa_S0..S4) albo SYMBOL.
 	using ScriptLookup = std::function<bool(const std::string&, const std::string&)>;
-	[[nodiscard]] nlohmann::json check_rules(const ScriptLookup& lookup, size_t limit) const;
+	[[nodiscard]] nlohmann::json check_rules(const ScriptLookup& lookup, size_t limit, const std::function<bool(const std::string&)>& has_texture = {},
+	                                         const std::function<bool(const std::string&)>& item_has_visual = {}) const;
 	/// Stan sesji poza historią cofania (zaznaczenia, biblioteka presetów świateł) — do wsadów atomowych i dry-run.
 	struct AuxState {
 		std::map<std::string, std::vector<std::string>> selections;
@@ -450,9 +471,14 @@ private:
 	[[nodiscard]] std::vector<std::string> vob_ids_preorder() const;
 	/// ZB-11: klasy, których obiekty nie zostały odczytane w całości (nieznane pola znikną przy zapisie).
 	std::vector<std::string> partial_classes_;
+	/// Zmiany pól obiektów nieznanych klas; nakładane na plik źródłowy przy zapisie i podglądzie.
+	std::vector<UnknownEdit> unknown_edits_;
+	[[nodiscard]] std::string source_with_unknown_edits() const;
+	nlohmann::json carry_unknown(const std::filesystem::path& work);
 	/// Komunikaty parsera (ERROR i WARNING) poza tymi, które nie oznaczają żadnej straty.
 	std::vector<std::string> reader_errors_;
 	mutable nlohmann::json source_audit_;
+	[[nodiscard]] std::function<bool(const zenkit::VirtualObject&)> object_filter(const nlohmann::json& query, bool& filtered) const;
 	std::string accepted_losses_;
 	/// Odrzuca plik pomocniczy (prefab, geometria), którego odczyt zgłosił straty.
 	static void require_clean_read(const std::filesystem::path& path, const std::vector<std::string>& unknown, const std::vector<std::string>& partial,

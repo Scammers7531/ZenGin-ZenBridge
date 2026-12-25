@@ -6,6 +6,7 @@ Przebieg: geometry_open daje warsztat (listę ścian), polecenia geometry_* go z
   3. podmienia w sesji wyłącznie sekcję MeshAndBsp; VOby i WayNet zostają takie, jakie były.
 Całość jest jedną rewizją (jeden undo). Dopóki krok 3 się nie wykona, świat w sesji się nie zmienia.
 """
+import math
 import os
 import time
 from pathlib import Path
@@ -48,6 +49,8 @@ class GeometryCommands:
     def _reset_geometry(self):
         self._workspace = None
         self._workspace_base = None   # identyfikator geometrii świata, z którą zgodny jest warsztat
+        self._opened_light_regions = []
+        self._light_regions_of = {}   # rewizja -> regiony przeliczone od ostatniego pełnego oświetlenia (pusta lista = pełne)
         self._geometry_of = {}        # rewizja -> identyfikator geometrii świata (brak wpisu = geometria z pliku)
         for path in getattr(self, "_geometry_files", []):
             _remove(path)
@@ -121,6 +124,19 @@ class GeometryCommands:
             if revision in self._geometry_of:
                 return self._geometry_of[revision]
         return 0
+
+    def _light_regions(self):
+        for revision in reversed(self._revisions[:self._cursor + 1]):
+            if revision in self._light_regions_of:
+                return self._light_regions_of[revision]
+        return self._opened_light_regions
+
+    def _light_note(self):
+        """Oświetlenie regionalne jest robocze: światło spoza regionów pochodzi sprzed zmian."""
+        regions = self._light_regions()
+        if not regions:
+            return {"final": True}
+        return {"final": False, "regions": regions, "hint": "oświetlenie przeliczono tylko regionalnie; przed wydaniem świata wywołaj compile_lighting bez region"}
 
     def _ws(self):
         self._require_world()
@@ -261,6 +277,14 @@ class GeometryCommands:
         with self._lock:
             return self._edit(change)
 
+    def geometry_map_uv(self, mode, ids=None, material=None, box_min=None, box_max=None, group="selection", axis=None, scale=None, repeat=None,
+                        degrees=0.0, factor=None, flip=None, source=None):
+        def change(ws):
+            selected = ws.select(ids, material, box_min, box_max)
+            return {"changed": ws.map_uv(selected, mode, group, axis, scale, repeat, degrees, factor, flip, source)}
+        with self._lock:
+            return self._edit(change)
+
     def geometry_transform(self, ids=None, material=None, box_min=None, box_max=None, translate=None, yaw=0.0, scale=1.0, pivot=None):
         def change(ws):
             selected = ws.select(ids, material, box_min, box_max)
@@ -310,9 +334,21 @@ class GeometryCommands:
             geometry.write_obj(target, ws)
             return {"path": str(target), "faces": len(ws.faces)}
 
+    def geometry_export_3ds(self, output):
+        with self._lock:
+            ws = self._ws()
+            target = self._export_path(output)
+            if target.suffix.lower() != ".3ds":
+                raise ZbError("invalid_path", "plik wynikowy musi mieć rozszerzenie .3ds", {"path": output})
+            if target.exists():
+                raise ZbError("output_exists", "plik 3DS już istnieje; eksport nie nadpisuje plików", {"path": str(target)})
+            if not ws.faces:
+                raise ZbError("empty_mesh", "warsztat nie ma ścian")
+            return {"path": str(target), "faces": len(ws.faces), "triangles": geometry.write_3ds(target, [(f.material, f.points, f.uv) for f in ws.faces.values()], ws.textures)}
+
     # ----------------------------------------------------- kompilacja
 
-    def compile_geometry(self, lighting="low", mode="outdoor", timeout=900):
+    def compile_geometry(self, lighting="low", mode="outdoor", timeout=None):
         with self._lock:
             ws = self._ws()
             _check_choice("lighting", lighting, LIGHTING)
@@ -323,6 +359,7 @@ class GeometryCommands:
             errors = [p for p in problems if p["severity"] == "error"]
             if errors:
                 raise ZbError("invalid_geometry", "geometria ma błędy, które zepsułyby kompilację; świat nie został zmieniony", {"problems": errors[:50]})
+            timeout = self._stage_timeout(timeout, len(ws.faces))
             seconds = {}
             clock = time.perf_counter()
 
@@ -429,13 +466,23 @@ class GeometryCommands:
             offset += len(page["objects"])
         return (tuple(grown_lo), tuple(grown_hi))
 
-    def compile_lighting(self, quality="low", timeout=900, region=None):
+    FEATHER = 400.0
+
+    def compile_lighting(self, quality="low", timeout=None, region=None, feather=None):
+        """region: tylko wskazane miejsce, z pasem przejściowym feather na zewnątrz niego, bez szwu. Taki wynik jest roboczy (lighting.final=false)."""
         with self._lock:
             self._require_world()
             _check_choice("quality", quality, LIGHTING[1:])
-            box = _light_box(region)
-            if not self._read("geometry_summary")["polygons"]:
+            box = asked = _light_box(region)
+            if feather is not None and (box is None or isinstance(feather, bool) or not isinstance(feather, (int, float)) or not 0 <= feather <= 10000):
+                raise ZbError("invalid_params", "feather: szerokość pasa przejściowego 0..10000, tylko razem z region", {"feather": feather})
+            feather = self.FEATHER if feather is None else float(feather)
+            if box is not None:  # region dostaje w całości nowe światło, a przejście w stare leży na zewnątrz niego
+                box = tuple(v - feather for v in box[0]), tuple(v + feather for v in box[1])
+            polygons = self._read("geometry_summary")["polygons"]
+            if not polygons:
                 raise ZbError("no_compiled_geometry", "świat nie ma skompilowanej geometrii; najpierw compile_geometry")
+            timeout = self._stage_timeout(timeout, polygons)
             started = time.perf_counter()
             host = self._session_dir / "compile-combined.ZEN"
             _remove(host)
@@ -444,16 +491,17 @@ class GeometryCommands:
             lit = self._geometry_file("lit")
             try:
                 light_box = self._light_reach_box(box) if box is not None else None
-                engine_report = self._compile_stage("lighting", lambda: self.engine.compile_lighting(host, quality, lit, timeout, box, light_box))
+                engine_report = self._compile_stage("lighting", lambda: self.engine.compile_lighting(host, quality, lit, timeout, box, light_box, feather if box is not None else 0))
             finally:
                 _remove(host)
             geometry_id = self._geometry_id()
-            report = self._install_geometry(lit)
+            regions = [] if box is None else [*self._light_regions(), {"min": [round(v, 3) for v in asked[0]], "max": [round(v, 3) for v in asked[1]], "quality": quality}]
+            report = self._install_geometry(lit, regions)
             self._geometry_of[self.revision] = geometry_id  # postać źródłowa się nie zmienia, warsztat zostaje aktualny
             result = {"revision": self.revision, "quality": quality, "lightmaps": report["geometry"]["lightmaps"],
-                      "seconds": round(time.perf_counter() - started, 1)}
+                      "seconds": round(time.perf_counter() - started, 1), "lighting": self._light_note()}
             if box is not None:
-                result["region"] = {"min": [round(v, 3) for v in box[0]], "max": [round(v, 3) for v in box[1]]}
+                result["region"] = {"min": [round(v, 3) for v in asked[0]], "max": [round(v, 3) for v in asked[1]], "feather": feather}
                 # Raport wtyczki: ile rogów poza pudłem zapamiętano i przywrócono (G-10).
                 src = engine_report or {}
                 src = src.get("result", src) if isinstance(src, dict) else {}
@@ -461,6 +509,18 @@ class GeometryCommands:
             return result
 
     # ------------------------------------------------------- pomocnicze
+
+    @staticmethod
+    def _stage_timeout(timeout, polygons):
+        """Limit czasu jednego etapu. Bez podanej wartości rośnie z wielkością świata.
+
+        Zmierzone na wolnym komputerze (2 rdzenie 1,65 GHz): NEWWORLD, 461 tys. wielokątów, siatka 40-50 minut, oświetlenie z zapisem do 86 minut.
+        0,03 s na wielokąt daje mu ok. 3 h 50 min, a małemu światu zostawia 15 minut."""
+        if timeout is None:
+            return max(900, math.ceil(polygons * 0.03))
+        if timeout < 1:
+            raise ZbError("invalid_params", "timeout musi być dodatni (sekundy)", {"timeout": timeout})
+        return timeout
 
     def _geometry_file(self, kind):
         self._session_dir.mkdir(parents=True, exist_ok=True)
@@ -493,8 +553,8 @@ class GeometryCommands:
             try:
                 return action()
             except EngineLost as e:
-                if stage != "lighting" or self._compile_cancelled:
-                    raise
+                if stage != "lighting" or self._compile_cancelled or e.timed_out:
+                    raise  # po przekroczeniu limitu ponowienie trwałoby tyle samo i skończyło się tak samo
                 # Obserwacja z testu na NEWWORLD: silnik zakończył się awarią po 400 s, a identyczne ponowienie przeszło (przyczyna niepotwierdzona,
                 # prawdopodobnie brak pamięci przy równoległym obciążeniu). Oświetlenie nie zmienia sesji, więc jedno automatyczne ponowienie jest bezpieczne.
                 self._compile_retry_reason = str(e)
@@ -504,6 +564,9 @@ class GeometryCommands:
             self.engine.stop()
             if self._compile_cancelled:
                 raise ZbError("compile_cancelled", "kompilację przerwano poleceniem compile_cancel; świat w sesji nie został zmieniony", {"stage": stage}) from None
+            if e.timed_out:
+                raise ZbError("compile_timeout", "etap kompilacji przekroczył limit czasu, a silnik nadal liczył; świat w sesji nie został zmieniony. Powtórz z większym timeout",
+                              {"stage": stage, "reason": str(e)}) from None
             raise ZbError("compile_failed", "silnik przerwał pracę podczas kompilacji; świat w sesji nie został zmieniony, a gra uruchomi się ponownie przy następnym poleceniu",
                           {"stage": stage, "reason": str(e), "engine_log": self.engine.log_tail()})
         except ZbError as e:
@@ -532,14 +595,15 @@ class GeometryCommands:
                 self.offline.call("close_world", session=other)
             _remove(base)
 
-    def _install_geometry(self, path):
+    def _install_geometry(self, path, light=None):
         try:
             result = self._call_changing("replace_world_geometry", {"source": str(path)})
         except ZbError:
             self._drop_geometry_file(path)
             raise
-        self._log.append(("replace_world_geometry", {"source": str(path)}))
+        self._log.append(("replace_world_geometry", {"source": str(path)}), light=light)
         self._advance(None)
+        self._light_regions_of[self.revision] = light or []
         return result
 
 

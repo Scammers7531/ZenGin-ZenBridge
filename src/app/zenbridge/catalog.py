@@ -21,7 +21,7 @@ READ = {
     "asset_stats", "asset_list", "asset_info", "asset_mounts", "asset_duplicates", "asset_compare", "asset_dependencies",
     "asset_resolve",
     "script_list", "script_find", "script_instance", "script_collect_spawns", "script_instance_to_daedalus", "check_world_scripts",
-    "compare_worlds",
+    "compare_worlds", "query_objects", "unknown_objects",
 }
 
 # Zmieniają stan pomocniczy sesji (zaznaczenia, presety, zamontowane zasoby, wczytane skrypty), ale nie świat.
@@ -37,7 +37,7 @@ MUTATE = {
     "rename_waypoints_prefix", "merge_waypoints", "light_preset_apply", "waynet_import", "place_on_ground", "import_prefab",
     "repair_world", "array_objects", "scatter_objects", "populate_region", "changeset_apply", "bulk_set_property",
     "bulk_move", "reparent_object", "rename_object", "group_objects", "rotate_group", "replace_in_property", "bulk_remove",
-    "bulk_duplicate", "duplicate_object", "suggest_waypoints", "bulk_reparent", "bulk_rename", "convert_object",
+    "set_unknown_field", "bulk_duplicate", "duplicate_object", "suggest_waypoints", "bulk_reparent", "bulk_rename", "convert_object",
 }
 
 # Zmieniają skompilowaną siatkę: warsztat geometrii otwarty wcześniej przestaje być aktualny.
@@ -112,6 +112,10 @@ def _xyz():
     return {"position": {"type": "vec3", "required": True, "description": "pozycja [x,y,z] w świecie"}}
 
 
+# Rośliny ukrywane przez engine_vegetation: fragmenty nazw z listy AB_NoGrass (SpacerNET_Union), zebrane w rodziny.
+VEGETATION = ("GRASS", "WEED", "FARN", "FERN", "BUSH", "UNTERHOLZ", "NW_CAVE_PLANTS", "NATURE_SIDEPLANT", "ADDON_PLANTS")
+
+
 # Polecenie ZenBridge -> (polecenie wtyczki, opis, parametry, czy zmienia stan symulacji w silniku)
 ENGINE = {
     "engine_trigger_state": ("trigger_state", "Stan triggera w silniku: cel, liczniki aktywacji.", _name(), False),
@@ -130,6 +134,14 @@ ENGINE = {
     "engine_pfx_preview_state": ("pfx_preview_state", "Stan podglądu PFX: czy aktywny, liczba żywych cząsteczek, liczba nadpisanych pól.", {}, False),
     "engine_render_mode": ("render_mode", "Tryb rysowania poligonów w silniku: material, material_wire, flat albo wire. Dotyczy tylko podglądu, nie zmienia świata.",
                            {"mode": {"type": "string", "required": True, "description": "material | material_wire | flat | wire"}}, False),
+    "engine_fog": ("fog", "Mgła w podglądzie (menu Fogging Spacera II). Nie zmienia świata; mgłę świata ustawiają strefy zCZoneZFog.",
+                   {"enabled": {"type": "boolean", "required": True, "description": "false = widok bez mgły"}}, False),
+    "engine_vegetation": ("visual_visibility", "Ukrywa trawę, krzewy i paprocie w podglądzie, żeby odsłonić teren (odpowiednik No grass w Spacerze). Nie zmienia świata; pełne wczytanie podglądu przywraca wszystko.",
+                          {"visible": {"type": "boolean", "required": True, "description": "false = ukryj, true = przywróć ukryte"},
+                           "percent": {"type": "integer", "required": False, "description": "jaką część pasujących obiektów ukryć, 0..100 (domyślnie 100)"},
+                           "visuals": {"type": "array", "required": False, "description": "fragmenty nazw wizualizacji zamiast domyślnej listy roślin, np. [\"NW_NATURE_GRASS\"]"}}, False),
+    "engine_mover_goto": ("mover_goto", "Stawia movera w podglądzie na wskazanym kluczu, bez ruchu i bez zmiany danych świata.",
+                          {**_name(), "key": {"type": "integer", "required": True, "description": "numer klucza od 0"}}, True),
     "engine_class_visibility": ("class_visibility", "Widoczność wizualizacji VObów wybranych klas silnika w podglądzie (np. zCVob). Nie zmienia danych świata.",
                                {"classes": {"type": "string", "required": True, "description": "nazwy klas silnika po przecinku, np. zCVob,zCVobLight"},
                                 "visible": {"type": "boolean", "required": True, "description": "true = widoczne"}}, False),
@@ -220,6 +232,10 @@ PLUGIN_INTERNAL = {
     "vob_sectors": "diagnostyka F05: tylko odczyt, sektor każdego VOba wg silnika (scripts/app/diag_light_sectors.py, 2026-12-21)",
     "material_dump": "diagnostyka P1: tylko odczyt, żywe materiały, ich użytkownicy i liczby obiektów silnika (scripts/app/scenario_material_state.py, 2026-12-24)",
     "open_keep_materials": "kontrola negatywna testów: wczytuje świat z błędem sprzed poprawki P1, nie do pracy (scripts/app/scenario_material_state.py, 2026-12-24)",
+    "mem_report": "diagnostyka A-03: tylko odczyt, skąd bierze się pamięć gry (scripts/app/scenario_world_reloads.py)",
+    "mem_sample": "diagnostyka A-03: tylko odczyt, zawartość bloków sterty o podanym rozmiarze",
+    "mem_purge": "diagnostyka A-03: opróżnia pamięci podręczne zasobów silnika",
+    "mem_reclaim": "kontrola negatywna testów A-03: wyłącza sprzątanie po silniku przy podmianie świata",
     "sector_dump": "diagnostyka F05: tylko odczyt, sektory i liście drzewa BSP w silniku (scripts/app/diag_light_sectors.py, 2026-12-21)",
     "compile_light_region": "compile_lighting z region (pudło przekazane silnikowi; zakres potwierdzony w grze, G-10)",
     "save_world_compiled": "compile_geometry i compile_lighting (zapis pliku pośredniego; do sesji trafia tylko MeshAndBsp)",

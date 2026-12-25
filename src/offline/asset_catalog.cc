@@ -523,6 +523,8 @@ json AssetCatalog::create_archive(const std::filesystem::path& source_dir, const
 	             {"status", "zapis ZenKit; gra czyta takie archiwum z katalogu Data (sprawdzone w Gothic II)"}};
 }
 
+bool AssetCatalog::has(const std::string& name) const { return find_entry(upper(name)) != nullptr; }
+
 json AssetCatalog::info(const std::string& name) const {
 	auto n = upper(name);
 	auto* e = find_entry(n);
@@ -593,8 +595,9 @@ json AssetCatalog::resolve_visual(const std::string& visual) const {
 	auto cands = candidates_for(visual);
 	json out {{"visual", upper(visual)}, {"candidates", cands}, {"found", nullptr}, {"known_extension", !cands.empty()}};
 	for (auto const& c : cands) {
-		if (find_entry(c)) {
+		if (auto const* e = find_entry(c)) {
 			out["found"] = c;
+			out["archive"] = mounts_[e->mount].path;
 			break;
 		}
 	}

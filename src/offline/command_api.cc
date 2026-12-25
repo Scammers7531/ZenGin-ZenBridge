@@ -138,10 +138,10 @@ std::vector<CommandSpec> build_commands() {
 	add("batch", "Wykonuje listę poleceń. atomic=true (z session) cofa wszystko po pierwszym błędzie; dry_run=true tylko raportuje zmiany.",
 	    {req("commands", A, "Tablica żądań {command, params}"), opt("stop_on_error", B, "Zatrzymaj po błędzie (domyślnie true)"),
 	     opt("atomic", B, "Wszystko albo nic (wymaga session i aktywnej sesji edycji)"),
-	     opt("session", S, "Sesja dla atomic/dry_run"), opt("dry_run", B, "Wykonaj i cofnij, zwracając planowane zmiany")},
+	     opt("session", S, "Sesja dla atomic/dry_run"), opt("single_undo", B, "Cały wsad atomowy to jeden krok undo (domyślnie: jeden krok na polecenie)"), opt("dry_run", B, "Wykonaj i cofnij, zwracając planowane zmiany")},
 	    false, false, [](CommandApi& api, const Params& p) {
 		    return api.run_batch(p.raw("commands"), p.boolean("stop_on_error", true), p.boolean("atomic", false),
-		                         p.opt_str("session"), p.boolean("dry_run", false));
+		                         p.opt_str("session"), p.boolean("dry_run", false), p.boolean("single_undo", false));
 	    });
 
 	add("journal", "Dziennik wykonanych poleceń zmieniających stan (do odtworzenia przez replay).", {opt("session", S, "Filtr sesji")},
@@ -273,6 +273,18 @@ std::vector<CommandSpec> build_commands() {
 	add("source_integrity", "Czy plik źródłowy świata odczytano bez strat: błędy parsera, klasy odczytane częściowo i niezależne porównanie surowych pól. Przy stratach podaje ich listę i skrót accept_loss.",
 	    {req("session", S, "Identyfikator sesji")}, false, false, [](CommandApi& api, const Params& p) { return api.session(p).source_integrity(); });
 
+	add("unknown_objects", "Obiekty klas, których ZenKit nie zna (np. zCZoneReverb, zCTriggerTeleport): klasa, nazwa, pozycja i wszystkie pola z typami, prosto z pliku BIN_SAFE.",
+	    {req("session", S, "Identyfikator sesji")}, false, false, [](CommandApi& api, const Params& p) { return api.session(p).unknown_objects(); });
+
+	add("set_unknown_field", "Zmienia pole obiektu nieznanej klasy. Typ pola jest brany z pliku i sprawdzany; dane surowe (raw) nie mogą zmienić długości. Pole position przesuwa obiekt razem z bryłą.",
+	    {req("session", S, "Identyfikator sesji"), req("object", I, "Numer obiektu z unknown_objects"), req("field", S, "Nazwa pola albo position"), req("value", A, "Nowa wartość"),
+	     opt("occurrence", I, "Które wystąpienie pola o tej nazwie (domyślnie 0)")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    const auto object = p.integer("object", 0), occurrence = p.integer("occurrence", 0);
+		    if (object < 0 || occurrence < 0) throw OfflineError("invalid_params", "object i occurrence: liczby nieujemne");
+		    return api.session(p).set_unknown_field(static_cast<size_t>(object), p.str("field"), static_cast<size_t>(occurrence), p.raw("value"));
+	    });
+
 	add("accept_source_losses", "Świadoma zgoda na utratę dokładnie tych danych, które wymienia source_integrity. Bez niej zapis, podgląd, kompilacja i kopiowanie są odrzucane.",
 	    {req("session", S, "Identyfikator sesji"), req("accept_loss", S, "Skrót accept_loss z source_integrity albo z błędu odmowy")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).accept_source_losses(p.str("accept_loss")); });
@@ -290,6 +302,14 @@ std::vector<CommandSpec> build_commands() {
 		    auto offset = static_cast<size_t>(std::max<int64_t>(p.integer("offset", 0), 0));
 		    return api.session(p).find_vobs(p.opt_str("name_contains"), p.opt_str("type"), p.opt_str("visual_contains"),
 		                                    limit, offset);
+	    });
+
+	add("query_objects", "Wyszukuje obiekty tymi samymi warunkami, które przyjmują operacje masowe w targets.query, więc wynik można obejrzeć przed zmianą. query: name_contains, name_regex, type, types, derived (z klasami pochodnymi), filter (24 filtry Spacera), visual_contains, visual_regex, has_children, contains_item (przedmiot w skrzyni), where [{field, op, value}], box, sphere, top_level_only, expect_count.",
+	    {req("session", S, "Identyfikator sesji"), req("query", O, "Warunki; filter: all, without_movers, without_waypoints, items, vobs, points, freepoints, mobs, dynamic_collision, interactive_mobs, lights, sounds, without_particles, invisible, without_decals, without_decals_and_particles, decals, particles, triggers, zones, music_zones, only_zcvob, zcvob_and_mobs, movers"),
+	     opt("limit", I, "Maksymalna liczba zwracanych obiektów (domyślnie 100, maks. 1000)"), opt("offset", I, "Liczba pominiętych wyników")},
+	    false, false, [](CommandApi& api, const Params& p) {
+		    return api.session(p).query_objects(p.raw("query"), static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 100), 1, 1000)),
+		                                        static_cast<size_t>(std::max<int64_t>(p.integer("offset", 0), 0)));
 	    });
 
 	add("get_hierarchy", "Hierarchia VObów (drzewo) od korzeni lub wskazanego obiektu.",
@@ -590,7 +610,7 @@ std::vector<CommandSpec> build_commands() {
 		    return res;
 	    });
 
-	add("set_material", "Edytuje materiał siatki świata (indeks z list_materials): name, texture, color, smooth_angle, group, flagi.",
+	add("set_material", "Edytuje materiał siatki świata (indeks z list_materials). Pola: name, texture, color, smooth_angle, group, flagi, mapowanie i animacja tekstury (texture_scale, texture_anim_fps, texture_anim_map_mode 0..1, texture_anim_map_dir), alpha_func 0..6, odbicia (environment_mapping, _strength), fale (wave_mode 0..7, wave_speed 0..3, wave_max_amplitude, wave_grid_size), detail_object i jego skala.",
 	    {req("session", S, "Identyfikator sesji"), req("index", I, "Indeks materiału"), req("field", S, "Pole"), req("value", A, "Wartość")},
 	    true, false, [](CommandApi& api, const Params& p) {
 		    auto index = p.integer("index", -1);
@@ -1012,7 +1032,7 @@ std::vector<CommandSpec> build_commands() {
 			    cmds.push_back({{"command", f["fix"]["command"]}, {"params", params}});
 		    }
 		    // Naprawy mogą się wykluczać (np. scalanie tego samego punktu); wsad atomowy cofa całość przy pierwszym błędzie.
-		    auto res = api.run_batch(cmds, true, true, p.str("session"), p.boolean("dry_run", false));
+		    auto res = api.run_batch(cmds, true, true, p.str("session"), p.boolean("dry_run", false), true); // jedna naprawa świata = jedno cofnięcie
 		    res["planned_fixes"] = cmds.size();
 		    return res;
 	    });
@@ -1215,17 +1235,30 @@ std::vector<CommandSpec> build_commands() {
 
 	add("uv_analysis", "Analiza UV siatki: wartości NaN/skrajne, wielokąty o jednakowych UV, błędne indeksy cech (tylko odczyt).",
 	    {req("session", S, "Identyfikator sesji"), opt("extreme_limit", N, "Próg skrajnej wartości UV (domyślnie 1000)"),
-	     opt("limit", I, "Maks. liczba przykładów (domyślnie 50)")},
+	     opt("limit", I, "Maks. liczba przykładów (domyślnie 50)"),
+	     opt("spacer", O, "Raport błędnych UV z kryteriami Spacera: {min_area 0.001, max_area 5, max_stretch 15, max_angle_deg 35, ignore_no_collision false}; {} = wartości domyślne")},
 	    false, false, [](CommandApi& api, const Params& p) {
-		    return api.session(p).uv_analysis(static_cast<float>(p.has("extreme_limit") ? p.number("extreme_limit") : 1000.0),
-		                                      static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 50), 1, 1000)));
+		    std::optional<WorldSession::UvLimits> spacer;
+		    if (p.has("spacer")) {
+			    auto const& s = p.raw("spacer");
+			    if (!s.is_object()) throw OfflineError("invalid_params", "spacer musi być obiektem");
+			    spacer.emplace();
+			    for (auto const& [key, value] : s.items()) {
+				    float* target = key == "min_area" ? &spacer->min_area : key == "max_area" ? &spacer->max_area : key == "max_stretch" ? &spacer->max_stretch : key == "max_angle_deg" ? &spacer->max_angle_deg : nullptr;
+				    if (key == "ignore_no_collision" && value.is_boolean()) spacer->ignore_no_collision = value.get<bool>();
+				    else if (target && value.is_number() && value.get<double>() >= 0) *target = value.get<float>();
+				    else throw OfflineError("invalid_params", "spacer: nieznane pole albo niepoprawna wartość", {{"field", key}});
+			    }
+		    }
+		    return api.session(p).uv_analysis(static_cast<float>(p.has("extreme_limit") ? p.number("extreme_limit") : spacer ? 5000.0 : 1000.0),
+		                                      static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 50), 1, 1000)), spacer);
 	    });
 
 	add("geometry_analysis", "Analiza siatki świata: pole powierzchni, materiały, portale, wielokąty zdegenerowane i błędne.",
 	    {req("session", S, "Identyfikator sesji")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).geometry_analysis(); });
 
-	add("select", "Zapisuje nazwane zaznaczenie. targets: {ids:[...]} | {selection:\"nazwa\"} | {query:{name_contains,type,visual_contains}}.",
+	add("select", "Zapisuje nazwane zaznaczenie. targets: {ids:[...]} | {selection:\"nazwa\"} | {query:{warunki jak w query_objects}}.",
 	    {req("session", S, "Identyfikator sesji"), req("name", S, "Nazwa zaznaczenia"), req("targets", O, "Cele")},
 	    false, false, [](CommandApi& api, const Params& p) {
 		    return api.session(p).select_set(p.str("name"), p.raw("targets"));
@@ -1626,9 +1659,10 @@ std::vector<CommandSpec> build_commands() {
 		                 {"note", "sprawdzane we wszystkich wczytanych plikach .DAT; efekty C_PARTICLEFX są w PARTICLEFX.DAT, więc załaduj też ten plik (script_load_dir)"}};
 	    });
 
-	add("check_spacer_rules", "Kontrola świata jak raport błędów Spacera II (ok. 40 reguł: nazwy, strefy domyślne, skrzynie i klucze, dźwięki, wyzwalacze, światła, WayNet). Reguły zależne od skryptów działają po script_load_dir.",
+	add("check_spacer_rules", "Kontrola świata jak raport błędów Spacera II (wszystkie działające reguły Spacera: nazwy, strefy domyślne, skrzynie i klucze, dźwięki, wyzwalacze, światła, WayNet, materiały siatki). Reguły zależne od skryptów działają po script_load_dir, brakujące tekstury po asset_mount_game; not_covered mówi, co pominięto.",
 	    {req("session", S, "Identyfikator sesji"), opt("limit", I, "Limit zwracanych zgłoszeń (domyślnie 300); liczby by_rule dotyczą wszystkich"),
-	     opt("severity", S, "Tylko ta waga: critical | warning | info"), opt("rules", A, "Tylko te reguły: tablica nazw, np. [\"BAD_TRIGGER\",\"SOUNDNAME\"]")},
+	     opt("severity", S, "Tylko ta waga: critical | warning | info"), opt("rules", A, "Tylko te reguły: tablica nazw, np. [\"BAD_TRIGGER\",\"SOUNDNAME\"]"),
+	     opt("item_visuals", B, "Sprawdź też ITEM_NO_VISUAL: uruchamia konstruktor każdej użytej instancji przedmiotu (wolniejsze; domyślnie false)")},
 	    false, false, [](CommandApi& api, const Params& p) {
 		    auto limit = static_cast<size_t>(std::clamp<int64_t>(p.integer("limit", 300), 1, 100000));
 		    WorldSession::ScriptLookup lookup;
@@ -1646,7 +1680,27 @@ std::vector<CommandSpec> build_commands() {
 			    };
 		    }
 		    // Filtr po wadze i regułach stosujemy po zebraniu wszystkich, żeby liczby by_rule były pełne.
-		    auto result = api.session(p).check_rules(lookup, 100000);
+		    std::function<bool(const std::string&)> has_texture, item_has_visual;
+		    if (api.assets().stats()["entries"].get<size_t>() > 0) {
+			    has_texture = [&api](const std::string& texture) {
+				    const auto stem = texture.substr(0, texture.rfind('.'));
+				    return api.assets().has(stem + "-C.TEX") || api.assets().has(stem + ".TEX");
+			    };
+		    }
+		    std::map<std::string, bool> visuals; // konstruktor instancji działa w osobnym procesie, więc każdą sprawdzamy raz
+		    if (p.boolean("item_visuals", false)) {
+			    if (!lookup) throw OfflineError("scripts_not_loaded", "item_visuals wymaga wczytanych skryptów (script_load_dir)");
+			    item_has_visual = [&api, &visuals](const std::string& instance) {
+				    auto it = visuals.find(instance);
+				    if (it == visuals.end()) {
+					    auto fields = api.run_script_instance(instance, "")["fields"];
+					    const bool found = fields.contains("VISUAL") && fields["VISUAL"].is_string() && !fields["VISUAL"].get<std::string>().empty();
+					    it = visuals.emplace(instance, found).first;
+				    }
+				    return it->second;
+			    };
+		    }
+		    auto result = api.session(p).check_rules(lookup, 100000, has_texture, item_has_visual);
 		    auto severity = p.opt_str("severity");
 		    std::set<std::string> rules;
 		    if (p.has("rules")) {
@@ -1811,7 +1865,7 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 	if (isolated_check && !verifier_.empty() && std::filesystem::exists(verifier_, ec) && std::filesystem::exists(path, ec)) {
 		auto tmp = std::filesystem::temp_directory_path(ec) / ("zenbridge_open_" + epoch_ + "_" + std::to_string(next_session_) + ".tmp");
 		// Sprawdzamy tylko, czy plik się wczytuje; pełny odcisk (--fingerprint) kosztował ok. 30 s na NEWWORLD i nie był czytany.
-		auto proc = run_process(verifier_, {"--check-load", path.string()}, tmp, open_timeout_ms_, std::uint64_t(child_memory_mb_) << 20);
+		auto proc = run_process(verifier_, {"--check-load", path.string()}, tmp, scaled_timeout_ms(open_timeout_ms_, path), std::uint64_t(child_memory_mb_) << 20);
 		// Komunikat procesu potomnego (przyczyna z ZenKit albo brak pliku) zamiast ogólnego zgadywania o uszkodzeniu.
 		std::string child_code;
 		std::string child_message;
@@ -2025,7 +2079,8 @@ json CommandApi::execute_unchecked(const json& request) {
 }
 
 json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic, const std::optional<std::string>& session_id,
-                           bool dry_run) {
+                           bool dry_run, bool single_undo) {
+	if (single_undo && !atomic) throw OfflineError("invalid_params", "single_undo wymaga atomic=true");
 	if (!commands.is_array()) throw OfflineError("invalid_params", "commands musi być tablicą żądań");
 	if (commands.size() > 10000) throw OfflineError("invalid_params", "zbyt wiele poleceń w jednym wsadzie (max 10000)");
 	size_t mark = 0;
@@ -2095,6 +2150,22 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 		};
 		restore.armed = true;
 	}
+	// Jeden krok undo dla całego wsadu. Grupa jest zamykana na każdej drodze wyjścia, także po wyjątku.
+	struct UndoGroup {
+		CommandApi& api;
+		const std::optional<std::string>& id;
+		bool open = false;
+		void close() {
+			if (!open) return;
+			open = false;
+			if (auto it = api.sessions_.find(*id); it != api.sessions_.end()) it->second->end_undo_group();
+		}
+		~UndoGroup() { close(); }
+	} undo_group {*this, session_id};
+	if (single_undo) {
+		sessions_.at(*session_id)->begin_undo_group();
+		undo_group.open = true;
+	}
 	for (size_t i = 0; i < commands.size(); ++i) {
 		auto const& c = commands[i];
 		const bool nested = c.is_object() && c.contains("command") && c["command"].is_string() &&
@@ -2109,6 +2180,7 @@ json CommandApi::run_batch(const json& commands, bool stop_on_error, bool atomic
 		}
 		if (failed >= 0 && (stop_on_error || atomic)) break;
 	}
+	undo_group.close();
 	json out {{"executed", results.size()}, {"failed_index", failed >= 0 ? json(failed) : json(nullptr)}, {"results", results}};
 	// Sesję wyszukujemy ponownie (żaden wskaźnik nie jest trzymany między poleceniami).
 	WorldSession* sess = nullptr;

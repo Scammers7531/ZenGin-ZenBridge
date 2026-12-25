@@ -1,8 +1,8 @@
 # Audyt zgodności funkcjonalnej ZenBridge ze Spacerem II
 
-Data audytu: 2026-12-17. Odczyt drzewa roboczego (HEAD `89926ae`). Tryb: tylko odczyt; nie uruchamiano gry ani Spacera, niczego nie kompilowano, w repozytorium nic nie zmieniono.
-> **Uwaga o aktualności:** tabele opisują stan z chwili audytu (commit `89926ae`). Po audycie zamknięto m.in. G-01 (domyślne wartości), G-05 (`new_world`), G-06 (jawna zgoda na utratę klas), G-08 (`find_objects`: `category`, `types`, `where`), G-19 (`container_set_items`), G-12 (`mover_key`), część G-03 (`behavior`, `mode`, `volume_type`, `targets`), część G-13 (`save_world(format)`), część G-17 (`add_object(at)`, automatyczne nazwy waypointów) i G-04 (`check_spacer_rules`, ok. 40 reguł). Wiersze A05 (`save_world uncompiled`), A13 (`compile_geometry mode=indoor`), F05 (`STATIC_LIGHT_NO_PORTAL`, zgodna z silnikiem dla wszystkich 2750 świateł statycznych NEWWORLD) i I04 (zakładka Spawn, `spawnlist_spacernet.txt`) zamknięto 2026-12-21 z dowodami w grze (zob. [API_TESTS.md](API_TESTS.md)); H16: podgląd PFX w silniku i zapis do nowego `.DAT` (`script_patch_dat`, potwierdzone w grze) są zrobione, edytor GUI ma pole „Zapisz do .DAT". H11 (`camera_frame_from_view`), H13 (kamery dialogowe: `camera_presets_import`/`export`; wymienione tam `Extern_SendNewKeyPreset` i `Extern_ResetKeysDefault` dotyczą klawiatury), B07 (`place_on_ground align_to_normal`), B11 (`add_object at`), D05 (`add_waypoint` z automatyczną nazwą i łączeniem) i C06 (`container_set_items`, reguły `CONTAINTER_ITEM` i `CONTAINER_BAD_SYMBOLS`) są zrobione; F09 nie występuje w plikach światów (kontroler nieba jest tylko w zapisach gry). Aktualny stan: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Dokument jest tylko po polsku.
+**Stan tabeli (sekcja 1) i podsumowania (sekcja 1a): 2026-12-25.** Pierwsza wersja powstała 2026-12-17 na commicie `89926ae`; wiersze zmienione od tego czasu mają nowy status i nowy dowód. Sekcje 2–8 i dodatki opisują stan z 2026-12-17 i zostają jako materiał źródłowy; tam, gdzie różnią się od tabeli, obowiązuje tabela.
 
+Zapis w kolumnie „Dowód": nazwa `scenario_*` to scenariusz w `scripts/app/` uruchamiany w Gothicu II, a nazwa w nawiasie to konkretne sprawdzenie z jego wyniku. `test_*` i `suite_*` to testy bez gry. Nazwy sprawdzeń porównuje z ostatnimi wynikami `scripts/check_spacer_audit.py`.
 
 ## 0. Metoda, źródła i zastrzeżenia
 
@@ -45,22 +45,22 @@ Kolumny: ID | funkcja Spacera (źródło) | polecenie ZenBridge | status | dowó
 
 | ID | Funkcja Spacera (źródło) | Polecenie ZenBridge | St. | Dowód | Luka |
 |---|---|---|---|---|---|
-| A01 | Otwarcie ZEN (`Extern_LoadWorld`) | `open_world` | ✅ | S-A (reopened_*, engine_loads_the_saved_world); CL 2026-12-16 (5 cykli edycja–zapis–otwarcie po 19/19: NEWWORLD×3, OLDWORLD, ADDONWORLD) | brak wyboru wariantu; świat z klasą nieznaną ZenKit otwiera się, ale potem nie da się go zapisać ani obejrzeć w silniku (zob. G-02) |
+| A01 | Otwarcie ZEN (`Extern_LoadWorld`) | `open_world` | ✅ | S-A; suite test_damaged_worlds, test_unknown_classes: uszkodzone pliki są odmawiane z kodem | — |
 | A02 | Otwarcie ZEN nieskompilowanego (tylko VOby, `LOAD_ZEN_UC`) | `open_world` | ✅ | S-G part_uncompiled (`uncompiled_opens_without_mesh`, `uncompiled_gothic_opens_saved_world`); łatka ZenKit 0012 | — |
-| A03 | Zapis ZEN binarny skompilowany (`SAVE_ZEN_BIN`) | `save_world` (BIN_SAFE, kopia zapasowa, weryfikacja odczytem) | ✅ | S-A (`save_verified`, `engine_loads_the_saved_world`); T-APP `test_save_*`; CL 2026-12-16 | zapis „eksperymentalny" (KL); tylko nowa nazwa w `saves/`; format zawsze BIN_SAFE; zapis odmawia przy nieznanych klasach/polach (A01) |
-| A04 | Zapis ZEN ASCII (`SAVE_ZEN`) | tylko backend offline `save_experimental(format=ascii)` — wyłączony z API | 🟡 | T-OFF "ASCII ZEN variant round-trips (with ZenKit patch 0004)"; CL 2026-12-16 (ZB-13: OLDWORLD 0 różnic) | `save_world` nie ma parametru formatu (twardo `binsafe`, `core.py:save_world`) |
-| A05 | Zapis „same VOby" bez siatki (`SAVE_ZEN_UC`) | brak | ⬜ | — (świat skompilowany nie traci MeshAndBsp w żadnym poleceniu) | brak zapisu nieskompilowanego ze świata skompilowanego (wygodne do pracy z oryginalnym Spacerem) |
-| A06 | Nowy/pusty świat (`Extern_ResetWorld`) | brak (obejście: ręcznie zapisany pusty ZEN, tak robi S-G `UNCOMPILED_WORLD`) | ⬜ | S-G part_uncompiled (stub ASCII zapisany skryptem) | brak `new_world` — agent musi znać format ZEN |
-| A07 | Otwarcie/scalenie siatki 3DS (`Extern_LoadMesh`, `Extern_MergeMesh`) | `geometry_open(empty)` + `geometry_import_obj` + `compile_geometry` | 🟡 | S-G (house, uncompiled, edits); T-APP `test_obj_round_trip` | tylko OBJ (ZenBridge zapisuje 3DS dla silnika, ale go nie czyta, `geometry.py`); ściany muszą być płaskie i wypukłe; kompilacja wymaga otwartego świata; poziomy LOD pominięte (KL) |
-| A08 | Scalenie ZEN (`Extern_MergeZen`) | `copy_from_world`, `import_prefab` | 🟢 | T-OFF "references, safe rename, reparent, grouping, group rotation, replace and cross-world copy"; T-APP | wymaga listy `ids`; WayNet z innego świata tylko przez `waynet_export`/`waynet_import` (JSON) |
-| A09 | Zapis siatki (`Extern_SaveMesh`) | `export_mesh_obj`, `geometry_export_obj` | 🟢 | T-OFF "stage 9: export_mesh_obj writes a new OBJ file…", "export: the OBJ references an MTL file…" | OBJ zamiast 3DS; eksport 3DS silnika wyłączony (`export_bsp_3ds` kończy się awarią, `catalog.py`) |
+| A03 | Zapis ZEN binarny skompilowany (`SAVE_ZEN_BIN`) | `save_world` (BIN_SAFE, kopia zapasowa, weryfikacja odczytem) | ✅ | S-A (`save_verified`); zapis zachowuje historię cofania (`SaveHistory`), po zapisie drugi czytnik porównuje pola | tylko nowa nazwa w `saves/` |
+| A04 | Zapis ZEN ASCII (`SAVE_ZEN`) | `save_world(format=ascii)` | ✅ | `scenario_uncompiled_indoor` (`ascii_reopened_same_objects`, `ascii_file_is_text_archive`) | liczby do 6 miejsc |
+| A05 | Zapis „same VOby" bez siatki (`SAVE_ZEN_UC`) | `save_world(uncompiled=true)` | ✅ | `scenario_uncompiled_indoor` (`uncompiled_world_opens_in_gothic`) | — |
+| A06 | Nowy/pusty świat (`Extern_ResetWorld`) | `new_world` | ✅ | `scenario_modder` (świat klas powstaje przez `new_world` i wczytuje go silnik) | — |
+| A07 | Otwarcie/scalenie siatki 3DS (`Extern_LoadMesh`, `Extern_MergeMesh`) | `geometry_import_3ds`, `geometry_import_obj`, `geometry_import_world` (scalenie siatek), `compile_geometry` | ✅ | `scenario_g20_external_3ds` (plik z Blendera, bohater stoi na siatce); `scenario_editing_tools` (`hero_stands_on_the_merged_floor`) | poziomy LOD pomijane; ściany płaskie i wypukłe |
+| A08 | Scalenie ZEN (`Extern_MergeZen`) | `merge_world`, `copy_from_world`, `import_prefab` | ✅ | `scenario_editing_tools` (`merged_object_is_in_the_engine_at_the_offset`, `merged_waypoint_is_in_the_engine`) | — |
+| A09 | Zapis siatki (`Extern_SaveMesh`) | `geometry_export_3ds`, `geometry_export_obj`, `export_mesh_obj` | 🟢 | `test_real_tools` (3DS po ponownym imporcie ma te same punkty, UV i materiały) | grupy obiektów nie są zachowane |
 | A10 | Zapis drzewa VOb / prefabu (`Extern_SaveVobTree`) | `export_prefab`, `export_region_prefab` | ✅ | S-AG `prefab_round_trip` (dane); N:PrefabFunctionalTest + PS B9 (korzeń i zasięg w silniku); macierz #24 (prefab światła po zapisie w grze) | wymaga `enabled=true` (eksperymentalne) |
 | A11 | Wstawienie drzewa VOb (`Extern_OpenVobTree`, globalnie/przy kamerze) | `import_prefab` (offset, rodzic, prefiks nazw) | ✅ | jw. | brak opcji „przy kamerze" (offset ręczny) |
 | A12 | Kompilacja świata outdoor (`Extern_CompileWorld`) | `compile_geometry` | ✅ | S-G: OLDWORLD 38/38 sektorów, NEWWORLD 154/154, ADDONWORLD 74/74, dom od zera; CL 2026-12-16/17 | NEWWORLD ok. 40–50 min na komputerze deweloperskim (KL); degeneraty poligonów odrzucane |
-| A13 | Kompilacja świata indoor (okno `CompileWorldWin`) | `compile_geometry(mode=indoor)` | 🟡 | tylko schemat parametru; brak wystąpienia `indoor` w `scenario_geometry.py` ani `tests/app` | brak dowodu działania |
+| A13 | Kompilacja świata indoor (okno `CompileWorldWin`) | `compile_geometry(mode=indoor)` | ✅ | `scenario_uncompiled_indoor` (`indoor_bsp_mode_is_indoor`, `indoor_world_opens_in_gothic`) | — |
 | A14 | Kompilacja światła: vertex/low/mid/high (`Extern_ComplileLight`) | `compile_lighting`, `compile_geometry(lighting)` | ✅ | S-G house (zmiana koloru światła po przeliczeniu); N:CompileWorldTest (hi, CL 2026-12-14 D3) | oświetlenie przeliczone ≠ oryginał piksel w piksel (ADDONWORLD jaśniejszy, KL) |
-| A15 | Kompilacja światła w promieniu wokół kamery (`CompileLightWin`: region, `DoCompileLight(type, radius)` → `GenerateStaticWorldLighting(mode, bbox)`, `World.cpp`) | brak | ⬜ | — | zawsze cały świat (NEWWORLD ok. godziny) |
-| A16 | Informacje o świecie (`Extern_GetPolysCount`, `IsWorldCompiled`, `IsWorldLoaded`, licznik VOb/WP) | `status`, `world_summary`, `geometry_summary`, `bsp_summary`, `waynet_summary` | 🟢 | T-OFF "open synthetic world: counts, hierarchy and waynet"; T-APP | — |
+| A15 | Kompilacja światła w promieniu wokół kamery (`CompileLightWin`: region, `DoCompileLight(type, radius)` → `GenerateStaticWorldLighting(mode, bbox)`, `World.cpp`) | `compile_lighting(region, feather)` | ✅ | `scenario_region_seam` (wnętrze równe pełnemu, na granicy bez szwu, świat poza pasem bez zmian) | czas zbliżony do pełnego przeliczenia; wynik jest roboczy |
+| A16 | Informacje o świecie (`Extern_GetPolysCount`, `IsWorldCompiled`, `IsWorldLoaded`, licznik VOb/WP) | `status`, `world_summary`, `geometry_summary`, `bsp_summary`, `waynet_summary` | ✅ | S-A, `scenario_compile_progress`; liczby zgodne ze światem w silniku (`engine_no_longer_has_deleted_object`) | — |
 | A17 | Autozapis, ostatnie pliki, pytanie przy wyjściu (SettingsMain) | — (kopia robocza + dziennik poleceń, odtwarzanie po awarii) | ➖ | T-APP `test_replay_*`, S-A (zabicie backendu) | — |
 
 ### B. Zaznaczanie, transformacje, hierarchia, wyszukiwanie
@@ -68,41 +68,41 @@ Kolumny: ID | funkcja Spacera (źródło) | polecenie ZenBridge | status | dowó
 | ID | Funkcja Spacera | Polecenie ZenBridge | St. | Dowód | Luka |
 |---|---|---|---|---|---|
 | B01 | Wskazanie VOb myszą (`Extern_SelectVob/SelectVobSync`) | `pick`, `observe` | ✅ | S-AG `pick_inside_bbox_returns_the_same_id`, `observe_lists_the_object_with_its_id` | na Khorinis 59/23 288 obiektów bez jednoznacznego odpowiednika w silniku (`id: null`, KL) |
-| B02 | Tryb zaznaczania poligonów (`Extern_SelectMat`, `OnExitPolySelectMod`, przycisk „Polygon select") | `pick` (geometria: punkt, normalna, materiał), `get_polygon`, `find_polygons` | 🟢 | T-OFF "polygon material search and reassignment with undo"; pick geometrii: CL 2026-12-13 „etap 3" (poziom wtyczki) | nieustalone, czy `pick` na geometrii jest w teście API (S-AG sprawdza obiekt); brak zaznaczania prostokątem |
+| B02 | Tryb zaznaczania poligonów (`Extern_SelectMat`, `OnExitPolySelectMod`, przycisk „Polygon select") | `pick` (geometria), `get_polygon`, `find_polygons`, `geometry_faces` | ✅ | S-AG `surface_agrees_with_world_mesh_*` (punkt i materiał pod pikselem w trzech rozdzielczościach) | — |
 | B03 | Przesuwanie VOb (`VOB_TRANS_*`, myszą) | `move_object`, `bulk_move` | ✅ | S-A `move_object`, `engine_position_matches`; S-AG `live_position_matches_data` | — |
-| B04 | Obrót VOb (`VOB_ROT_*`, reset osi, do góry nogami) | `rotate_object`, `set_property rotation`, `add_object yaw/rotation` | ✅ | S-A `engine_rotation_matches`; CL 2026-12-13 (różnica 0 względem `trafoOSToWSRot`) | brak gotowych „reset osi"/„do góry nogami" (agent podaje macierz) |
-| B05 | Zaznaczenie grupowe: 24 filtry, przez ściany, przesuw/obrót grupy (`Extern_ChangeMultiSelection`, `MoveSelectedVobs`, `RotateSelectedVobs`, `UndoSelectionMove`) | `select`, `bulk_move`, `rotate_group`, `bulk_set_property`, `find_in_box` | 🟡 | T-OFF "selections and bulk operations are atomic", "references, … group rotation …"; S-AG `selection`, `bulk_move_is_one_undo_step` | filtry kategorii Spacera (Mobs, Lights, Sounds, Triggers, Zones, Invisible, Decals, Particles, OnlyZCVob …) nie istnieją; `select.query` zna tylko name/type/visual |
-| B06 | Opuszczenie na podłoże (`VOB_FLOOR`, `SetOnFloor`) | `place_on_ground` | 🟢 | T-OFF "raycast, overlaps, placement and place_on_ground" | tylko Y; bez wariantu „ignoruj bbox" |
-| B07 | Wyrównanie do normalnej podłoża (`VOB_ALIGN_TO_GROUND`) | `scatter_objects`/`populate_region` (`align_to_normal`), `evaluate_placement` (nachylenie) | 🟡 | T-OFF "stage 9: scatter_objects places on the surface…" | brak dla pojedynczego obiektu |
-| B08 | Kopiuj/wytnij/wklej (`VOB_COPY/CUT/INSERT`) | `duplicate_object`, `bulk_duplicate`, `copy_from_world`, `import_prefab` | 🟢 | T-OFF "add, remove with children guard, duplicate subtree", "duplicate_object naming modes and reference remapping…" | — |
+| B04 | Obrót VOb (`VOB_ROT_*`, reset osi, do góry nogami) | `rotate_object`, `set_property rotation`, `add_object yaw/rotation` | ✅ | S-A `engine_rotation_matches` | agent podaje oś i kąt albo macierz |
+| B05 | Zaznaczenie grupowe: 24 filtry, przez ściany, przesuw/obrót grupy (`Extern_ChangeMultiSelection`, `MoveSelectedVobs`, `RotateSelectedVobs`, `UndoSelectionMove`) | `select`, `find_objects(filter)`, `bulk_*`, `rotate_group` | ✅ | `test_real_tools` (24 filtry Spacera); `scenario_api_engine` (`bulk_move_engine_positions`, `rotate_group_engine_positions`) | — |
+| B06 | Opuszczenie na podłoże (`VOB_FLOOR`, `SetOnFloor`) | `place_on_ground` | ✅ | `scenario_api_engine` (`place_on_ground_engine_height`) | — |
+| B07 | Wyrównanie do normalnej podłoża (`VOB_ALIGN_TO_GROUND`) | `place_on_ground(align_to_normal)` | ✅ | `scenario_cameras` (`engine_up_axis_equals_ground_normal`) | — |
+| B08 | Kopiuj/wytnij/wklej (`VOB_COPY/CUT/INSERT`) | `duplicate_object`, `bulk_duplicate`, `copy_from_world`, `import_prefab` | ✅ | `scenario_api_engine` (`duplicate_object_engine_has_two`, `bulk_duplicate_engine_counts`) | — |
 | B09 | Usunięcie VOb (`Extern_RemoveVob`, `VOB_DELETE`) | `delete_object`, `bulk_remove` | ✅ | S-A `engine_no_longer_has_deleted_object` | — |
-| B10 | Cofnij/ponów, przywróć pozycję (`ActionRestore`, `VOB_RESTORE_POS`, `MULTI_UNDO`) | `undo`, `redo` | ✅ | S-A (`undo_*`, `redo_restores_all`); N:UndoRedoEngineTest; CL 2026-12-16 | historia zerowana przy `save_world`; jedno cofnięcie = rewizja, nie operacja na pojedynczym obiekcie |
-| B11 | Wstawienie przy kamerze (`VOB_NEAR_CAM`, F2) | `add_object` + pozycja z `observe`/`pick` | 🟡 | S-AG (5 beczek postawionych wg `evaluate_placement`) | brak parametru `at_camera`/`at_pixel` |
+| B10 | Cofnij/ponów, przywróć pozycję (`ActionRestore`, `VOB_RESTORE_POS`, `MULTI_UNDO`) | `undo`, `redo` | ✅ | `scenario_api_world_edits` (`undo_engine_state_equals_A`, `redo_engine_state_equals_B`); historia zostaje po zapisie i po awarii programu (`recover_session`) | — |
+| B11 | Wstawienie przy kamerze (`VOB_NEAR_CAM`, F2) | `add_object(at)` | ✅ | `scenario_cameras` (`object_at_pixel_is_where_the_engine_ray_hits`) | — |
 | B12 | Zmiana rodzica, rodzic globalny, zerowy rodzic (`Extern_ChangeVobParent`, `MakeGlobalParent`, `RemoveAsParent`, `VOB_SET_ZERO_PARENT`) | `reparent_object`, `group_objects`, `add_object(parent_id)` | ✅ | CL 2026-12-14 „zmiana rodzica po zapisie i ponownym otwarciu"; PS B9 (pojedyncze dziecko w silniku); T-OFF "references, safe rename, reparent, grouping…" | brak `bulk_reparent`; głębokie poddrzewa nietestowane w grze (PS) |
-| B13 | Drzewo hierarchii VOb (`ObjTree`, sortowanie) | `list_children`, `get_hierarchy` | 🟢 | T-OFF "open synthetic world: counts, hierarchy and waynet"; T-APP | — |
-| B14 | Wyszukiwanie VOb po klasie/polach/regex/promieniu/dzieciach (`Extern_SearchVobs`, `AddSearchEntry`) | `find_objects`, `find_near`, `find_in_box`, `surroundings` | 🟡 | T-OFF "find_vobs filters by name, type and visual", "spatial queries: near, box, surroundings" | brak szukania po wartości pola klasy (np. `target`, `range`, `contents`), regex, „klasy pochodne", „ma dzieci", „oCItem w kontenerze" |
-| B15 | Konwersja klasy VOb (`Extern_GetConvertSubClasses`, `AddConvertVob`) | brak | ⬜ | — | tylko ręcznie: `add_object` + kopiowanie pól |
-| B16 | Zmiana nazw: pusta/jedna/z numeracją (`RenameForm`, `Extern_SetRenameOptions`) | `rename_object` (z aktualizacją odwołań), `bulk_set_property name`, `replace_in_property` | 🟢 | T-OFF "references, safe rename…", ZB-04 | brak numeracji seryjnej |
-| B17 | Kontrola nazw: unikalność, spacje, znaki (`Extern_CheckUniqueNameExist`, `VobNameExist`; reguły NOT_UNIQ_NAME, NAME_SPACE, BAD_NAME_SYMBOLS) | `validate_world` (puste nazwy), `diagnose_world` (`duplicate_vob`) | 🟡 | T-OFF "stage 9: diagnose_world proposes fixes…" | wykrywa tylko identyczne duplikaty (typ+nazwa+wizualizacja+pozycja), nie unikalność nazw |
-| B18 | Źródła wyzwalacza / powiązania (`Extern_CollectTriggerSources`) | `find_references`, `dependency_graph` | 🟢 | T-OFF "stage 10: dependency_graph links triggers, movers and code masters by name…" | — |
-| B19 | BBox: odczyt/zapis/narzędzie (`Extern_GetBBox/SetBBox`, `TOOL_BBOX_*`) | `set_property bbox`, `get_object`, `measure_object` | 🟢 | T-OFF "bbox editing: validation, undo and verified save", ZB-05 | nowy VOb ma bbox zerowy (ZenKit); dla stref/wyzwalaczy agent musi go ustawić jawnie |
+| B13 | Drzewo hierarchii VOb (`ObjTree`, sortowanie) | `list_children`, `get_hierarchy` | ✅ | `scenario_api_world_edits` (`reparent_object_engine_parent`, `bulk_reparent_engine_parents`) | — |
+| B14 | Wyszukiwanie VOb po klasie/polach/regex/promieniu/dzieciach (`Extern_SearchVobs`, `AddSearchEntry`) | `find_objects` (name_regex, derived, where, has_children, contains_item, box, sphere) | 🟢 | `test_real_tools`; zapytania nie zależą od silnika | — |
+| B15 | Konwersja klasy VOb (`Extern_GetConvertSubClasses`, `AddConvertVob`) | `convert_object` | ✅ | `scenario_convert_object` | — |
+| B16 | Zmiana nazw: pusta/jedna/z numeracją (`RenameForm`, `Extern_SetRenameOptions`) | `rename_object`, `bulk_rename`, `replace_in_property` | ✅ | `scenario_api_engine` (`rename_object_engine_names`, `bulk_rename_engine_names`) | — |
+| B17 | Kontrola nazw: unikalność, spacje, znaki (`Extern_CheckUniqueNameExist`, `VobNameExist`; reguły NOT_UNIQ_NAME, NAME_SPACE, BAD_NAME_SYMBOLS) | `check_spacer_rules` | 🟢 | T-OFF; `test_real_tools` | — |
+| B18 | Źródła wyzwalacza / powiązania (`Extern_CollectTriggerSources`) | `find_references`, `dependency_graph`, `trigger_chain` | 🟢 | `test_real_tools` (kolejność, opóźnienia, pętle, brakujące cele) | — |
+| B19 | BBox: odczyt/zapis/narzędzie (`Extern_GetBBox/SetBBox`, `TOOL_BBOX_*`) | `set_property bbox`, `trigger_volume`, `measure_object` | ✅ | `scenario_editing_tools` (bryła triggera działa w grze), S-AG `measure_object_size` | — |
 | B20 | Porównanie przed/po zastosowaniu (`Extern_CompareVobsPrepare/After`) | `compare_with`, `compare_worlds`, `changes`, `changeset_*` | 🟢 | T-OFF "compare_worlds reports differences…", "stage 11: changeset A->B round-trips…" | — |
-| B21 | Ulubione/katalog VOb (`VobCatalog`, szybki dostęp, `vobcatalog_spacernet.txt`) | prefaby + `asset_list` | 🟡 | zob. A10, K06 | brak importu pliku katalogu; w dużej mierze GUI |
-| B22 | Filtr pickowania i podświetlenie typów (`Extern_SetVobPickFilter`, `VobTypeHighlight`) | — | ➖ | — | `pick` nie ma filtra klas (drobna luka) |
+| B21 | Ulubione/katalog VOb (`VobCatalog`, szybki dostęp, `vobcatalog_spacernet.txt`) | `vob_catalog`, `vob_catalog_export` | 🟢 | `test_real_tools` (odczyt i zapis pliku `vobcatalog_spacernet.txt`) | — |
+| B22 | Filtr pickowania i podświetlenie typów (`Extern_SetVobPickFilter`, `VobTypeHighlight`) | `pick(filter)` | ✅ | `scenario_editing_tools` (`pick_filter_finds_invisible_objects`) | podświetlanie typów: `annotate_view` |
 
 ### C. Właściwości VOb
 
 | ID | Funkcja Spacera | Polecenie ZenBridge | St. | Dowód | Luka |
 |---|---|---|---|---|---|
-| C01 | Lista pól klasy (`Extern_GetClassFields`, okno Properties z archiwum ASCII_PROPS silnika) | `list_properties` | 🟢 | T-OFF "class properties: list, set, validate, undo" | rejestr ręczny (`class_properties.cc`), nie odzwierciedla archiwum silnika; pokrycie: sekcja 2 |
-| C02 | Wspólne pola `zCVob` | `set_property` (name, preset_name, visual, show_visual, cd_static, cd_dynamic, vob_static, position, rotation, bbox) | 🟡 | T-OFF "set_property, move, rotate and commit…"; S-A | 10 z 17 pól; brak: `visualCamAlign`, `visualAniMode`, `visualAniModeStrength`, `vobFarClipZScale`, `dynShadow`, `zbias`, `isAmbient` |
-| C03 | Pola specyficzne klasy | `set_property`, `add_object(properties)` | 🟡 | T-OFF "type-specific properties of created classes survive save and reload", "specialised VOb properties can be set and survive a verified save", "extended class properties…" | tabela w sekcji 2: brak m.in. `zCTriggerList` (cele), `zCMover.moverBehavior`, `zCVobSound.sndMode/sndVolType`, `oCMOB.soundMaterial`, pola `oCNpc` |
-| C04 | Zastosuj/przywróć wartość (`Extern_ApplyProps`, „Old value") | `set_property` + `undo` | 🟢 | T-OFF "class properties: list, set, validate, undo" | — |
+| C01 | Lista pól klasy (`Extern_GetClassFields`, okno Properties z archiwum ASCII_PROPS silnika) | `list_properties` | ✅ | `scenario_engine_fields` (`every_class_and_field_was_read_from_the_engine`) | — |
+| C02 | Wspólne pola `zCVob` | `set_property` | ✅ | `scenario_engine_fields` (`common_vob_fields_reach_the_engine_unchanged`) | — |
+| C03 | Pola specyficzne klasy | `set_property`; klasy spoza ZenKit: `unknown_objects`, `set_unknown_field` | ✅ | `scenario_engine_fields` (`every_field_reaches_the_engine_unchanged`); `test_unknown_classes` | obiektów klas spoza ZenKit nie da się tworzyć (sekcja 3) |
+| C04 | Zastosuj/przywróć wartość (`Extern_ApplyProps`, „Old value") | `set_property` + `undo` | ✅ | `suite_effects` (49 poleceń: skutek, trwałość, cofnięcie, odmowa) | — |
 | C05 | Widżety wartości: wybór koloru, pliku, kontenera, bbox (`PropertiesWin`) | kolor jako `[r,g,b,a]`, nazwa pliku jako tekst | ➖ | — | — |
-| C06 | Edycja zawartości kontenera (zakładka Container, oCItem+liczba) | `set_property contents` (tekst `INSTANCJA:ILOŚĆ,...`) | 🟡 | T-OFF "type-specific properties…" (pole `contents`) | brak pomocnika i sprawdzenia, czy instancje istnieją (reguły CONTAINTER_ITEM, SPACES_CONTAINER, CONTAINER_BAD_SYMBOLS) |
-| C07 | Właściwości dekala (zCDecal: wymiar, offset, dwustronność, alphaFunc, texAniFPS, alphaWeight, ignoreDayLight) | `add_object visual=*.TGA` tworzy dekal z wartościami domyślnymi | ⬜ | `world_session.cc:1695` (tworzenie); brak pól w rejestrze | brak edycji jakiegokolwiek pola dekala (ZenKit `VisualDecal` je ma) |
+| C06 | Edycja zawartości kontenera (zakładka Container, oCItem+liczba) | `container_set_items` | ✅ | `scenario_api_world_edits` (`A_engine_container_items`) | — |
+| C07 | Właściwości dekala (zCDecal: wymiar, offset, dwustronność, alphaFunc, texAniFPS, alphaWeight, ignoreDayLight) | `set_property decal_*` | ✅ | `scenario_api_world_edits` (`A_engine_decal_*`, `reopened_engine_decal_*`) | — |
 | C08 | Przypisanie wizualizacji, podgląd modelu (`ObjectsWin`: All classes, `RenderItem`) | `set_property visual`, `add_object visual`, `asset_list`, `preview_model` | ✅ | CL 2026-12-14 „model wizualny przy tworzeniu VOba" (zapis → silnik zgłasza ten sam model); S-AG `preview_model_renders` | rozszerzenie wizualizacji determinuje klasę wizualizacji (T-OFF "visual classes follow the extension…") |
-| C09 | Tworzenie przedmiotu z listy skryptowej (`Extern_CreateItem`, zakładka Items) | `script_find(C_ITEM)`, `script_instance`, `add_object oCItem(instance)` | 🟢 | T-OFF "stage 8: Daedalus symbol catalog from a .DAT file…", "script_instance runs an instance constructor…" | w grze sprawdzono tylko wczytanie oCItem z oryginalnych światów, nie wczytanie dodanego |
+| C09 | Tworzenie przedmiotu z listy skryptowej (`Extern_CreateItem`, zakładka Items) | `script_find(C_ITEM)`, `script_instance`, `add_object oCItem(instance)` | ✅ | `scenario_modder` (`classes_loaded_by_the_engine`) | — |
 
 ### D. WayNet i freepointy
 
@@ -110,100 +110,100 @@ Kolumny: ID | funkcja Spacera (źródło) | polecenie ZenBridge | status | dowó
 |---|---|---|---|---|---|
 | D01 | Tworzenie waypointa (`Extern_CreateWaypoint`) | `add_waypoint` | ✅ | S-A `waypoint_added_and_connected`, `engine_has_new_waypoint`; N:Stage3CycleTest | silnik koryguje wysokość do podłoża+50 (KL) |
 | D02 | Łączenie/rozłączanie (`Extern_ConnectWP/DisconnectWP`) | `connect_waypoints`, `disconnect_waypoints` | ✅ | S-A; N:WayNetTest; CL 2026-12-14 „połączenie WayNetu" | — |
-| D03 | Usunięcie waypointa | `remove_waypoint` | 🟢 | T-OFF "waynet editing: add, connect, rename, remove, rollback and save round trip" | brak osobnego dowodu usunięcia w grze |
+| D03 | Usunięcie waypointa | `remove_waypoint` | ✅ | `scenario_api_world_edits` (`remove_waypoint_engine`) | — |
 | D04 | Przesunięcie/edycja pól waypointa (`name`, `position`, `direction`, `water_depth`, `under_water`, `in_main_list`) | `set_waypoint` | ✅ | N:WaypointMoveTest; CL 2026-12-14 „wysokość waypointów" | — |
-| D05 | Automatyczne nazwy WP/FP, „połącz od razu" (`GetNextWayPointName`, `GetNextFreePointName`) | brak (`rename_waypoints_prefix`, `nearest_waypoints` + `connect_waypoints`) | 🟡 | T-OFF "waynet helpers: prefix rename, merge, close points" | brak `auto_name`/`connect_to_nearest` |
-| D06 | Tworzenie freepointa (`Extern_CreateFreePoint`, „floor the freepoint") | `add_object zCVobSpot` + `place_on_ground` | 🟢 | T-OFF "freepoints are zCVobSpot objects and the report states the verdict" | brak testu wczytania dodanego freepointu w grze |
+| D05 | Automatyczne nazwy WP/FP, „połącz od razu" (`GetNextWayPointName`, `GetNextFreePointName`) | `add_waypoint(prefix, connect_nearest)` | ✅ | `scenario_api_world_edits` (`suggest_waypoints_engine_edges`) | — |
+| D06 | Tworzenie freepointa (`Extern_CreateFreePoint`, „floor the freepoint") | `add_object zCVobSpot` + `place_on_ground` | ✅ | `scenario_modder` (`classes_loaded_by_the_engine`) | — |
 | D07 | Lista/raport freepointów | `list_freepoints`, `freepoint_report` | 🟢 | j.w. | — |
 | D08 | Analiza WayNet (`Extern_AnalyseWaynet`) | `waynet_analysis`, `validate_world`, `diagnose_world` | 🟢 | T-OFF "waynet analysis, nearest, path, reachability, export and import", "validation reports waynet problems" | — |
 | D09 | (ponad Spacera) ścieżki, osiągalność, sugestie | `waypoint_path`, `waypoint_reachable`, `navigation_analysis`, `suggest_waypoints`, `merge_waypoints` | 🟢 | T-OFF stage 10 `navigation_analysis…suggest_waypoints` | — |
 | D10 | Eksport/import WayNet | `waynet_export`, `waynet_import` | 🟢 | T-OFF "waynet analysis, … export and import" | format własny `zenbridge-waynet-1` |
-| D11 | Reguły WayNet raportu błędów: brak WP `TOT`, WP z dziećmi, WP nie w liście WayNet | `diagnose_world` (`isolated_waypoint`, `close_waypoints`, `waynet_self_edge`) | 🟡 | T-OFF "stage 11: a pre-existing WayNet self-edge is a warning…" | brak reguł `WP_NO_TOT`, `WP_HAS_CHILDREN`, `WP_NOT_IN_WAYNET` |
+| D11 | Reguły WayNet raportu błędów: brak WP `TOT`, WP z dziećmi, WP nie w liście WayNet | `check_spacer_rules` | 🟢 | T-OFF, `test_real_tools` | — |
 
 ### E. Geometria, materiały, portale
 
 | ID | Funkcja Spacera | Polecenie ZenBridge | St. | Dowód | Luka |
 |---|---|---|---|---|---|
-| E01 | Lista i edycja materiałów świata (`MatManager`, `Extern_FillMat*`) | `list_materials`, `set_material` | 🟡 | T-OFF "material editing validates input, supports undo and is covered by the fingerprint" | edytowalne: name, texture, detail_object, color, smooth_angle, texture_anim_fps, 5 flag; brak m.in. grupy materiału, skali tekstury, alphaFunc, mapowania; edycja siatki skompilowanej blokowana w zapisie (KL) — droga: `geometry_set_material` |
-| E02 | Właściwości materiału przy kompilacji | `geometry_set_material(properties)` | ✅ | S-G part_materials (13/13: bez kolizji przepuszcza postać, `dont_collapse`, kąt wygładzania, FPS; przeżywają rekompilację i zapis) | 7 z 11 pól (bez `detail_object`, `name`, `color`; koloru nie da się nadać, KL) |
-| E03 | Grupa materiału (dźwięk kroków/uderzeń; `matGroup`) | brak (grupa tylko odczytywana: `list_materials.group`) | ⬜ | `world_session.cc:1306`, `1909–1929` | brak ustawienia grupy materiału |
+| E01 | Lista i edycja materiałów świata (`MatManager`, `Extern_FillMat*`) | `list_materials`, `set_material`, `geometry_set_material` | ✅ | `scenario_material_state`; `scenario_editing_tools` (`engine_saved_every_new_material_property`) | — |
+| E02 | Właściwości materiału przy kompilacji | `geometry_set_material(properties)` | ✅ | S-G part_materials; `scenario_editing_tools` | — |
+| E03 | Grupa materiału (dźwięk kroków/uderzeń; `matGroup`) | `set_material group`, `geometry_set_material(group)` | ✅ | `scenario_material_group` (`wood_group_survives_save_and_reload`) | — |
 | E04 | Nowy materiał (`Extern_Filter_CreateNewMaterial`) | `geometry_set_material(material=NOWY, texture=…)` | ✅ | S-G (nowe materiały w domu i świecie nieskompilowanym); T-APP `test_special_materials_have_no_texture` | nazwy 255 znaków (poprawka CL 2026-12-17) |
 | E05 | Filtry i grupy materiałów (`MaterialFilterForm`, `.pml`, `matlib.ini`) | — | ➖ | — | porządkowanie GUI; brak importu `.pml` |
-| E06 | Przypisanie materiału wybranym poligonom | `geometry_set_material`, `set_polygon_material` (offline), `find_polygons` | ✅ | S-G part_edits/materials (rekompilacja po zmianie materiału); T-OFF "polygon material assignment survives a verified save" | `set_polygon_material` na siatce skompilowanej sprawdzone w grze (`scenario_mesh_edits.py`); materiały portali i sektorów tylko przez warsztat |
-| E07 | Edycja UV (`MatManager_UV`, `Extern_SetUV_Settings`) | `geometry_set_uv`, `set_polygon_uv`, `transform_uv` | ✅ | S-G part_edits (UV); T-OFF "UV editing: set, transform, undo and verified save" | brak narzędzi dopasowania UV na poziomie Spacera |
-| E08 | Wyszukiwanie błędnych UV (`Extern_UV_FindErrors`, `UVReporterForm`: kąt, min/max pole) | `uv_analysis`, `geometry_analysis` | 🟡 | T-OFF "uv analysis flags non-finite, extreme and identical UVs" | inne kryteria niż Spacera (kąt zniekształcenia, pole UV) |
+| E06 | Przypisanie materiału wybranym poligonom | `geometry_set_material`, `set_polygon_material` (offline), `find_polygons` | ✅ | `scenario_mesh_edits` (`*_reopened_set_polygon_material_in_engine`) | — |
+| E07 | Edycja UV (`MatManager_UV`, `Extern_SetUV_Settings`) | `geometry_map_uv` (planar, box, fit, align, rotate, scale, flip, continue), `set_polygon_uv`, `transform_uv` | ✅ | `scenario_editing_tools` (`mapped_uv_survives_the_engine_compiler`), `scenario_mesh_edits` | — |
+| E08 | Wyszukiwanie błędnych UV (`Extern_UV_FindErrors`, `UVReporterForm`: kąt, min/max pole) | `uv_analysis(spacer={})` | 🟢 | `test_real_tools` (te same progi co w Spacerze: pole, rozciągnięcie, kąt) | — |
 | E09 | Przesuwanie/obrót/skala poligonów i wierzchołków | `geometry_transform`, `geometry_move_vertices` | ✅ | S-G part_edits | (ponad Spacera) |
 | E10 | Dodanie geometrii (w Spacerze: import 3DS) | `geometry_add_box`, `geometry_add_faces`, `geometry_import_obj` | ✅ | S-G house (dom od zera: 2 sektory, portale, światła, przejście postaci) | — |
 | E11 | Usunięcie poligonów | `geometry_remove` | ✅ | S-G part_edits | — |
 | E12 | Portale `P:`, `PN:`, `PI:` i sektory | `geometry_add_portal`, `compile_geometry`, `bsp_summary` | ✅ | S-G house, uncompiled (sektory ROOM1–4); KL (semantyka PN/PI ustalona po wyniku kompilatora) | brak wzorca PN/PI w oryginalnych światach |
 | E13 | `GHOSTOCCLUDER` | materiał `GHOSTOCCLUDER` w warsztacie | ✅ | S-G part_occluder (7/7) | ile wycinają same portale — niemierzone (KL) |
 | E14 | Raycast/info o poligonie | `raycast`, `get_polygon`, `pick` | 🟢 | T-OFF "raycast grid index agrees with the exhaustive scan"; S-AG `pick_*` | — |
-| E15 | Raport błędów siatki (reguły MESH_MAT_*, MAT_NOT_UNIQ_MAT) | `geometry_validate` (tylko warsztat), `geometry_analysis`, `check_world_assets` (tylko wizualizacje VOb) | 🟡 | T-APP `test_validation_names_what_would_break_the_compile` | `check_world_assets` nie sprawdza tekstur materiałów świata ani plików `-C.TEX`; brak reguł nazw/kolizji materiałów |
-| E16 | Informacje o BSP/sektorach/lightmapach (`Extern_GetPolysCount`, „portals info") | `bsp_summary`, `geometry_summary`, `get_polygon` (flagi, lightmapa) | 🟢 | S-G (sektory); T-OFF "geometry analysis computes areas and flags broken polygons" | — |
+| E15 | Raport błędów siatki (reguły MESH_MAT_*, MAT_NOT_UNIQ_MAT) | `check_spacer_rules`, `check_world_textures`, `geometry_validate` | 🟢 | `test_real_tools` (MESH_MAT_NAME, MESH_MAT_TEXTURE_BAD_NAME, MESH_MAT_TEXTURE_NOT_FOUND) | MAT_NOT_UNIQ_MAT Spacer tylko nazywa, nigdy nie zgłasza |
+| E16 | Informacje o BSP/sektorach/lightmapach (`Extern_GetPolysCount`, „portals info") | `bsp_summary`, `geometry_summary`, `get_polygon` (flagi, lightmapa) | ✅ | S-G (sektory), `diag_light_sectors` | — |
 
 ### F. Światła, kompilacja, czas i pogoda
 
 | ID | Funkcja Spacera | Polecenie ZenBridge | St. | Dowód | Luka |
 |---|---|---|---|---|---|
 | F01 | Utworzenie światła statycznego/dynamicznego (`Extern_Light_CreateVob`) | `add_object zCVobLight` + `set_property` | ✅ | S-G house (czerwone, niebieskie, zewnętrzne; kompilacja i zrzut); CL 2026-12-14 C3 (`zCVobLight` wczytany przez silnik) | domyślne wartości ZenKit ≠ silnik (`light_type`=SPOT, `range`=0, `on`=false; w S-G ustawiane jawnie) — zob. G-01 |
-| F02 | Pola światła: zasięg, kolor, typ, jakość, stożek, animacje zasięgu/koloru, `canMove`, lensflare | `set_property` (16/16 pól) | 🟢 | T-OFF "class properties: list, set, validate, undo", "specialised VOb properties…"; S-G (range, colour, type, is_static) | w grze sprawdzone kolor/zasięg/typ/statyczność; animacje nie |
-| F03 | Presety świateł: tworzenie, zmiana, usuwanie, zapis, zastosowanie na VObach, aktualizacja z VOb (`Extern_Light_*`, 12 funkcji) | `light_preset_create/set/delete/from_vob/apply`, `light_presets`, `light_presets_import/export` | 🟢 | T-OFF "light presets: library, apply to users, undo, export/import and verified save"; macierz #13 | biblioteka własna ZenBridge (JSON `zenbridge-light-presets-1`), nie plik silnika `LIGHTPRESETS.ZEN` (zob. sekcja 4) |
-| F04 | Przełączenie światła (`turnedOn`) | `set_property on` | 🟡 | CL 2026-12-13/14 (B1): flaga dociera do silnika (archiwum), efektu na obrazie nie wykryto (próg ok. 1 poziom jasności) | brak potwierdzenia wizualnego |
-| F05 | Ostrzeżenia o światłach (LIGHT_CLOSE_TOGETHER, LIGHT_DYNCOLL, STATIC_LIGHT_NO_PORTAL) | `diagnose_world` (tylko `light_zero_range`) | ⬜ | `world_session.cc:diagnose` | brak trzech reguł Spacera |
-| F06 | Czas doby: presety, ustawienie godziny (`Extern_SetTime`, menu Day time) | brak (tylko `engine_world_time`: zatrzymanie/wznowienie zegara) | ⬜ | `catalog.py` ENGINE `engine_world_time`; `zenbridge_plugin.cc` (`freeze_world`) | brak `set_time`; agent nie obejrzy sceny o innej porze (strefy mgły, sky) |
+| F02 | Pola światła: zasięg, kolor, typ, jakość, stożek, animacje zasięgu/koloru, `canMove`, lensflare | `set_property` (16/16 pól) | ✅ | `scenario_engine_fields` | — |
+| F03 | Presety świateł: tworzenie, zmiana, usuwanie, zapis, zastosowanie na VObach, aktualizacja z VOb (`Extern_Light_*`, 12 funkcji) | `light_preset_*`, `light_presets_import_engine`/`export_engine` | ✅ | `scenario_api_world_edits` (`light_presets_import_engine_applied_range_and_colors`) | — |
+| F04 | Przełączenie światła (`turnedOn`) | `set_property on` | 🟢 | pole dociera do silnika (`scenario_engine_fields`); `scenario_editing_tools` (`engine_ignores_the_switch_of_a_loaded_light`): światło z pliku świeci mimo `on=false` | to zachowanie silnika, nie zapisu |
+| F05 | Ostrzeżenia o światłach (LIGHT_CLOSE_TOGETHER, LIGHT_DYNCOLL, STATIC_LIGHT_NO_PORTAL) | `check_spacer_rules` | ✅ | `diag_light_sectors` (zgodność z silnikiem dla wszystkich świateł statycznych NEWWORLD) | — |
+| F06 | Czas doby: presety, ustawienie godziny (`Extern_SetTime`, menu Day time) | `engine_set_time` | ✅ | `scenario_time_rain` (`set_time_reads_back_*`) | — |
 | F07 | Zatrzymanie czasu (`Extern_FreezeTime`) | `engine_world_time(frozen)` | ✅ | N:FurnishShot (CL 2026-12-14: `freeze_world on` przed zrzutem), S-G (`engine_world_time`); APP.md: podgląd startuje z zatrzymanym zegarem | — |
-| F08 | Deszcz (`Extern_ChangeRain`, menu Rain) | brak | ⬜ | `grep rain` we wtyczce: brak | brak |
-| F09 | Kontroler nieba świata (`zCSkyControler_Outdoor`) | brak (ZenKit czyta `sky_controller`, nie edytowany) | ⬜ | — | niska wartość |
-| F10 | Lens flare (zCVobLensFlare, `lensflareFX`) | `set_property fx / lensflare_fx` | 🟢 | T-OFF "class properties…" | lista efektów (`Lensflare.zen`) niedostępna |
-| F11 | Tryb dynamiczny „Instant compile" po edycji światła (`checkBoxLightVobInstantCompile`) | `compile_lighting` jawnie | 🟡 | S-G | brak kompilacji regionalnej (A15) |
+| F08 | Deszcz (`Extern_ChangeRain`, menu Rain) | `engine_set_rain`, `engine_rain_hold` | ✅ | `scenario_time_rain`, `scenario_rain_hold` | — |
+| F09 | Kontroler nieba świata (`zCSkyControler_Outdoor`) | — | ➖ | `oCWorld` w plikach świata nie ma tej sekcji | w plikach światów nie występuje; kontroler nieba jest tylko w zapisach gry |
+| F10 | Lens flare (zCVobLensFlare, `lensflareFX`) | `set_property fx / lensflare_fx` | ✅ | `scenario_engine_fields` | — |
+| F11 | Tryb dynamiczny „Instant compile" po edycji światła (`checkBoxLightVobInstantCompile`) | `compile_lighting(region)` | ✅ | zob. A15 | uruchamiane poleceniem, nie automatycznie |
 
 ### G. Strefy, dźwięk, muzyka
 
 | ID | Funkcja Spacera | Polecenie ZenBridge | St. | Dowód | Luka |
 |---|---|---|---|---|---|
-| G01 | `zCVobSound` — tworzenie i pola | `add_object zCVobSound`, `set_property` (9 z 11 pól) | 🟡 | CL 2026-12-14 C3 (klasa wczytana przez silnik); CL 2026-12-13 B5 (dźwięk gra w zasięgu gracza: `OW_WINDCAVE3`); T-OFF "type-specific properties…" | brak `sndMode` (pętla/jednorazowy/losowy), `sndVolType`; B11 otwarte: silnik nie czyta `sndRadius`/`sndVolume` z pliku dla `OW_CROW` (2500/100 zamiast 3000/80) |
-| G02 | `zCVobSoundDaytime` | `set_property start_time/end_time/sound_name2` | 🟢 | T-OFF "specialised VOb properties…" | brak kontroli czasu (reguły SOUNDNAMEDAYTIME_*) |
-| G03 | Lista dźwięków z `SFX.DAT`, szukanie regex (`SoundWin`); reguły SOUNDNAME_NOINST | `script_load_dir`, `script_find(C_SFX)`, `script_instance` | 🟡 | T-OFF "stage 8: Daedalus symbol catalog…" | `check_world_scripts` nie sprawdza `sound_name`, `sound_name2`, `sfx_*` movera |
+| G01 | `zCVobSound` — tworzenie i pola | `add_object zCVobSound`, `set_property` (9 z 11 pól) | ✅ | `scenario_engine_fields`, `scenario_api_engine` (`engine_sound_state_by_name_found`) | — |
+| G02 | `zCVobSoundDaytime` | `set_property start_time/end_time/sound_name2` | ✅ | `scenario_engine_fields`; reguły SOUNDNAMEDAYTIME_* | — |
+| G03 | Lista dźwięków z `SFX.DAT`, szukanie regex (`SoundWin`); reguły SOUNDNAME_NOINST | `script_find(C_SFX)`, `check_spacer_rules` | 🟢 | reguły SOUNDNAME, SOUNDNAME_NOINST [test] | — |
 | G04 | Odtwarzanie dźwięku/muzyki, głośność, wyciszenie (`Extern_PlaySound`, `PlayMusic`, `StopAllSounds`) | — | ➖ | — | audio nie dotyczy agenta; `engine_sound_state` daje stan |
-| G05 | Strefy muzyczne `oCZoneMusic` + `Default` | `set_property enabled/priority/ellipsoid/reverb/volume/loop` (6/6) | 🟢 | T-OFF "extended class properties…"; PS B10 (wartości zgodne w silniku) | efekt (muzyka) niesprawdzony |
-| G06 | Strefy mgły `zCZoneZFog` + `Default` | `set_property range_center/inner_range_percentage/color/fade_out_sky/override_color` (5/5) | 🟢 | T-OFF "extended class properties…"; PS B10 (`fogRangeCenter` w silniku; zmiana jasności kadru 4,7 poziomu — kierunek niewyjaśniony) | semantyka `range_center` nieustalona |
-| G07 | Strefy dalekiej płaszczyzny `zCZoneVobFarPlane` + `Default` | `set_property vob_far_plane_z/inner_range_percentage` (2/2) | 🟢 | PS B10 | efekt na obraz nieoceniany |
-| G08 | Reguły stref: dokładnie po jednej `*Default` (FOG/VOB/MUSIC_ZONES), `zCVobStartpoint` 0–1; strefa pogłosu `zCZoneReverb` | brak reguł; `zCZoneReverb` nieznana ZenKit | ⬜ | `ErrorReport*.cpp`; ZenKit `Archive.cc` (mapa klas) | zob. K03 i sekcja 3 |
+| G05 | Strefy muzyczne `oCZoneMusic` + `Default` | `set_property enabled/priority/ellipsoid/reverb/volume/loop` (6/6) | ✅ | `scenario_engine_fields` | efekt słyszalny nieoceniany |
+| G06 | Strefy mgły `zCZoneZFog` + `Default` | `set_property range_center/inner_range_percentage/color/fade_out_sky/override_color` (5/5) | ✅ | `scenario_engine_fields`; przełącznik mgły podglądu `engine_fog` (`scenario_editing_tools`) | — |
+| G07 | Strefy dalekiej płaszczyzny `zCZoneVobFarPlane` + `Default` | `set_property vob_far_plane_z/inner_range_percentage` (2/2) | ✅ | `scenario_view_range` (dalekie obiekty znikają z obrazu) | — |
+| G08 | Reguły stref: dokładnie po jednej `*Default` (FOG/VOB/MUSIC_ZONES), `zCVobStartpoint` 0–1; strefa pogłosu `zCZoneReverb` | `check_spacer_rules`; `zCZoneReverb`: `unknown_objects`, `set_unknown_field` | 🟢 | T-OFF; `test_unknown_classes` | strefy pogłosu nie da się utworzyć, tylko edytować |
 
 ### H. Triggery, movery, kamery, efekty cząsteczkowe
 
 | ID | Funkcja Spacera | Polecenie ZenBridge | St. | Dowód | Luka |
 |---|---|---|---|---|---|
 | H01 | `zCTrigger`/`zCTriggerBase`: cele i zachowanie | `set_property target, start_enabled, send_untrigger, react_to_*, respond_to_*, vob_target, max_activation_count, retrigger_delay_sec, damage_threshold, fire_delay_sec` (14/14) | ✅ | N:TriggerFunctionalTest + CL 2026-12-13 (B2: licznik 1→0, blokada ponownej aktywacji, sygnał do celu); CL 2026-12-14 „Points45" (fire_delay_sec 2,75 i retrigger 4,5 zgodne w silniku) | domyślne wartości nowo utworzonego `zCTrigger` to zera ZenKit (reaguje na nic) — zob. G-01 |
-| H02 | `zCTriggerList`: tryb listy i cele z opóźnieniami | brak (dziedziczone tylko `target`) | ⬜ | `class_properties.cc` — brak `VTriggerList::targets`/`mode` | brak edycji celów listy; ZenKit `VTriggerList` ma `mode`, `targets[name, delay]` |
-| H03 | `oCTriggerScript`, `oCTriggerChangeLevel`, `zCTriggerWorldStart`, `zCTriggerUntouch`, `oCCSTrigger` | `set_property function / level_name, start_vob / target, fire_once / target` | 🟢 | T-OFF "specialised VOb properties can be set…" | brak weryfikacji w grze |
-| H04 | `zCMover` — pola | `set_property` (touch_blocker_damage, stay_open_time_sec, locked, auto_link, auto_rotate, speed, speed_mode, lerp_mode, 8× sfx, keyframes) | 🟡 | T-OFF "mover keyframes: validation and verified save round trip"; PS (ZenKit pomija `speed/lerp/speedType` przy braku klatek) | brak `moverBehavior` (toggle/otwarcie na czas/pętla); domyślnie `locked=true` (ZenKit) vs `FALSE` (silnik) |
-| H05 | Klucze movera: dodaj/wstaw przed-po-nadpisz/usuń/skocz/ustaw VOb na kluczu (zakładka Triggers: `Extern_InsertPosKeyAtIndex`, `SetMoverToKey`, `RemoveAllMoverKeys*`) | `set_property keyframes` (cała tablica pozycja+kwaternion) | 🟡 | T-OFF "mover keyframes follow rotate, set_property, duplicate, group rotate, prefab and copy"; CL 2026-12-16 (klatki podążają za przesunięciem) | brak poleceń na pojedynczym kluczu i „zapisz bieżącą pozę VOb jako klucz" |
+| H02 | `zCTriggerList`: tryb listy i cele z opóźnieniami | `set_property targets, mode` | ✅ | `scenario_engine_fields` | — |
+| H03 | `oCTriggerScript`, `oCTriggerChangeLevel`, `zCTriggerWorldStart`, `zCTriggerUntouch`, `oCCSTrigger` | `set_property function / level_name, start_vob / target, fire_once / target` | ✅ | `scenario_engine_fields` | — |
+| H04 | `zCMover` — pola | `set_property behavior` i pozostałe | ✅ | `scenario_engine_fields`, `scenario_modder` (`mover_moves_after_trigger_fire`) | — |
+| H05 | Klucze movera: dodaj/wstaw przed-po-nadpisz/usuń/skocz/ustaw VOb na kluczu (zakładka Triggers: `Extern_InsertPosKeyAtIndex`, `SetMoverToKey`, `RemoveAllMoverKeys*`) | `mover_edit_key`, `mover_key`, `engine_mover_goto`, `move_object(keep_keyframes)` | ✅ | `scenario_editing_tools` (`mover_goto_puts_the_engine_mover_on_each_key`, `mover_key_keeps_the_recorded_rotation`) | — |
 | H06 | Uruchomienie i odczyt ruchu movera | `engine_mover_trigger`, `engine_mover_state` | ✅ | S-AG `mover_state`, `mover_trigger`; N:MoverFunctionalTest (CL 2026-12-13 B3: 2→1→0, klatka 0→1) | — |
-| H07 | Wyzwolenie triggera w grze (`Extern_SendTrigger`) | `engine_trigger_fire`, `engine_trigger_state` | ✅ | N:TriggerFunctionalTest (CL 2026-12-13); T-APP `test_engine_command_*` (atrapa) | przez API tylko test na atrapie; w grze na poziomie wtyczki |
-| H08 | Filtr wiadomości, mistrz kodu, kontroler movera, obrażenia od dotyku, trzęsienie ziemi | `set_property` (`on_trigger`, `slaves`, `message`, `key`, `damage`, `radius`, `amplitude`, …) | 🟢 | T-OFF "extended class properties: filters, code masters, earthquake, fog, NPC, with verified save" | — |
+| H07 | Wyzwolenie triggera w grze (`Extern_SendTrigger`) | `engine_trigger_fire`, `engine_trigger_state` | ✅ | `scenario_api_engine` (`engine_trigger_fire_changes_state`); przewidywanie dotyku `trigger_test` zgodne z grą (`scenario_editing_tools`) | — |
+| H08 | Filtr wiadomości, mistrz kodu, kontroler movera, obrażenia od dotyku, trzęsienie ziemi | `set_property` (`on_trigger`, `slaves`, `message`, `key`, `damage`, `radius`, `amplitude`, …) | ✅ | `scenario_engine_fields` | — |
 | H09 | Obiekty interaktywne: stan, użycie (`oCMobInter` i pochodne) | `engine_mob_state`, `engine_mob_set_state` | ✅ | N:MobFunctionalTest (koło `MOBNAME_WHEEL`, NEWWORLD; CL 2026-12-13) | nie potwierdzono użycia przez NPC (B6); skrypt `on_state_change` nie wymuszony |
-| H10 | Kamera fabularna `zCCSCamera`: tworzenie, klucze pozycji/celu | `add_object zCCSCamera`, `set_property position_frames/target_frames`, `camera_add_frame/remove_frame` | 🟢 | T-OFF "cutscene cameras: properties, key frames, undo and verified save" | — |
-| H11 | Wstawienie klucza kamery z bieżącego widoku (`Extern_InsertNewCamera/SplineKey/TargetKey`) | brak (`camera_add_frame` z jawną pozycją; macierz obrotu liczy agent) | 🟡 | j.w. | brak `camera_add_frame(from_view=true)` |
-| H12 | Odtwarzanie kamery (`Extern_CameraRun/Stop/GotoKey`) | `engine_cutscene_trigger`, `engine_cutscene_state` | ✅ | N:CutsceneFunctionalTest (CL 2026-12-13 B4: `TIMEDEMO` 0–30 s, błąd średni 0,04) | — |
-| H13 | Presety kamery (`Extern_SendNewKeyPreset`, `ResetKeysDefault`, `DialogCams.zen`) | brak | ⬜ | — | niska wartość |
+| H10 | Kamera fabularna `zCCSCamera`: tworzenie, klucze pozycji/celu | `camera_add_frame`, `camera_set_frame`, `camera_retime`, `camera_path` | ✅ | `scenario_editing_tools` (`camera_path_equals_the_path_flown_by_the_engine`) | — |
+| H11 | Wstawienie klucza kamery z bieżącego widoku (`Extern_InsertNewCamera/SplineKey/TargetKey`) | `camera_frame_from_view` | ✅ | `scenario_cameras` (`engine_camera_stands_where_the_view_was`) | — |
+| H12 | Odtwarzanie kamery (`Extern_CameraRun/Stop/GotoKey`) | `engine_cutscene_trigger`, `camera_view` (skok do klucza albo czasu) | ✅ | `scenario_editing_tools`, `scenario_cameras` | — |
+| H13 | Presety kamery (`Extern_SendNewKeyPreset`, `ResetKeysDefault`, `DialogCams.zen`) | `camera_presets_import`, `camera_presets_export` | ✅ | `scenario_cameras` (`engine_reads_all_cameras_of_the_exported_file`) | — |
 | H14 | Kontroler PFX jako VOb (`zCPFXController`) i wizualizacja `.PFX` | `add_object zCPFXController`, `set_property pfx_name/kill_when_done/initially_running`, `engine_particles_trigger/state` | ✅ | N:PfxFunctionalTest (CL 2026-12-13: 35→545 cząsteczek w 6 s; CL 2026-12-14: `kill_when_done` zgodne w silniku) | — |
-| H15 | Lista i odczyt definicji PFX (`Extern_GetAllPfx`, `GetInstanceProps`) | `script_find(C_PARTICLEFX)`, `script_instance`, `script_instance_to_daedalus` | 🟢 | T-OFF "stage 8: script_instance runs an instance constructor…"; docs/research/2026-12-12-daedalus-i-nieznane-klasy.md | — |
-| H16 | Edytor PFX: edycja pól, podgląd na żywo, „apply on mesh", zapis do pliku, nowy efekt (`PFXEditorWin`, `Extern_UpdatePFXField`, `CreatePFX`) | `script_instance_to_daedalus` (tylko tekst `.d` z nadpisaniami) | 🟡 | j.w. | brak podglądu zmienionych parametrów w silniku, zapisu `.d` i kompilacji `PARTICLEFX.DAT` |
+| H15 | Lista i odczyt definicji PFX (`Extern_GetAllPfx`, `GetInstanceProps`) | `script_find(C_PARTICLEFX)`, `script_instance`, `script_instance_to_daedalus` | ✅ | `scenario_pfx_dat` (`original_fire_readable`) | — |
+| H16 | Edytor PFX: edycja pól, podgląd na żywo, „apply on mesh", zapis do pliku, nowy efekt (`PFXEditorWin`, `Extern_UpdatePFXField`, `CreatePFX`) | `engine_pfx_preview`, `script_patch_dat` (zmiana i nowy efekt: `new_instance`) | ✅ | `scenario_pfx_preview`, `scenario_pfx_dat` (`engine_knows_the_new_effect_with_all_fields`, `new_effect_emits_particles`) | wynik to nowy `.DAT`, a nie źródło `.d` |
 
 ### I. NPC, spawn, przedmioty, obiekty interaktywne
 
 | ID | Funkcja Spacera | Polecenie ZenBridge | St. | Dowód | Luka |
 |---|---|---|---|---|---|
-| I01 | Tworzenie obiektów `oCMOB`/`oCMobInter`/`Container`/`Door`/`Fire`/`Bed`/`Ladder`/`Switch`/`Wheel` | `add_object` + `properties` | 🟢 | T-OFF "every creatable VOb class survives save and reload", "type-specific properties of created classes survive save and reload" | żadna z tych klas nie ma testu wczytania dodanego obiektu w grze (w grze sprawdzono tylko zCVob, zCVobLight, zCVobSound, zCVobStartpoint, zCTrigger, zCMover: CL 2026-12-14 C3) |
-| I02 | Zamek: `locked`, klucz, `pickLockStr` (reguły MOBCONT_*) | `set_property locked/key/pick_string` | 🟢 | j.w. | brak reguł spójności (zamknięte bez klucza itp.) |
-| I03 | Lokalizator przedmiotów (`ItemsLocator`, „Only bad oCItem", „w kontenerze") | `find_objects(type=oCItem)`, `check_world_scripts` | 🟡 | T-OFF "stage 8: Daedalus symbol catalog…" | brak szukania przedmiotów w kontenerach i bez wizualizacji (reguła ITEM_NO_VISUAL) |
-| I04 | Zakładka Spawn: oznaczenie miejsc spawnu NPC wg funkcji skryptowych (`Extern_Spawn_Collect`, `AddInList`, `SetRadius`, `spawnlist_spacernet.txt`) | brak (`script_instance` uruchamia konstruktory, funkcje zewnętrzne są puste) | ⬜ | docs/research/2026-12-12-daedalus-i-nieznane-klasy.md („Spawn pozostaje zablokowany") | brak odczytu `Wld_InsertNpc` ze skryptów startowych |
-| I05 | NPC w uruchomionej grze | `engine_npc_spawn` (instancja + waypoint) | ✅ | N:NpcSpawnTest (CL 2026-12-14: 2/2, `BAU_901_BAUER` na `TOT`), N:NpcListTest (trwałość przez plik `.zbnpc.json`, tylko w skrypcie testowym) | nie trafia do zapisu świata; model/pozycja zależą od skryptu; brak polecenia API zapisującego listę |
-| I06 | VOb `oCNpc` w ZEN (klasa w „All classes") | `add_object oCNpc` (25 pól) | ⬜ | CL 2026-12-14 B6: minimalny `oCNpc` kończy działanie silnika przy wczytaniu; T-OFF "oCNpc: minimal synthetic NPC survives save and reload (experiment)" | oryginalne światy NK nie zawierają `oCNpc` (zliczone 0); użyteczne tylko offline |
+| I01 | Tworzenie obiektów `oCMOB`/`oCMobInter`/`Container`/`Door`/`Fire`/`Bed`/`Ladder`/`Switch`/`Wheel` | `add_object` + `properties` | ✅ | `scenario_modder` (`classes_loaded_by_the_engine`) | — |
+| I02 | Zamek: `locked`, klucz, `pickLockStr` (reguły MOBCONT_*) | `set_property locked/key/pick_string` | 🟢 | reguły MOBCONT_*, KEY_INSTANCE [test]; pola w silniku: `scenario_engine_fields` | — |
+| I03 | Lokalizator przedmiotów (`ItemsLocator`, „Only bad oCItem", „w kontenerze") | `find_objects(contains_item)`, `check_spacer_rules(item_visuals)` | 🟢 | `test_real_tools` | — |
+| I04 | Zakładka Spawn: oznaczenie miejsc spawnu NPC wg funkcji skryptowych (`Extern_Spawn_Collect`, `AddInList`, `SetRadius`, `spawnlist_spacernet.txt`) | `spawn_collect`, `spawn_groups` | 🟢 | testy offline na prawdziwych skryptach; format pliku Spacera zachowany | — |
+| I05 | NPC w uruchomionej grze | `engine_npc_spawn` (instancja + waypoint) | ✅ | `scenario_npc` | NPC wstawiony w grze nie trafia do zapisu; do zapisu służy `add_object oCNpc` (I06) |
+| I06 | VOb `oCNpc` w ZEN (klasa w „All classes") | `add_object oCNpc` | ✅ | `scenario_npc_zen` (21/21) | — |
 | I07 | Sterowanie bohaterem (tryb gry „Play"; `Extern_PlayHero`) | `engine_hero_position`, `engine_hero_teleport`, `engine_hero_walk` | ✅ | S-G (przejście postaci przez drzwi domu); N:NpcSpawnTest (teleport) | — |
-| I08 | Rozsiewacz obiektów (`GrassPlacer`, okno Objects sower: odstęp, losowy obrót, normalna, offset) | `scatter_objects`, `populate_region`, `array_objects` | 🟢 | T-OFF "stage 9: scatter_objects places on the surface…", "stage 10: populate_region builds layered…" | brak testu w grze |
-| I09 | Usuwanie trawy w widoku (`Extern_ToggleNoGrass`) | — | ➖ | — | efekt wizualny edytora |
+| I08 | Rozsiewacz obiektów (`GrassPlacer`, okno Objects sower: odstęp, losowy obrót, normalna, offset) | `scatter_objects`, `populate_region`, `array_objects` | ✅ | `scenario_api_world_edits` (`scatter_objects_on_engine_ground`, `populate_region_on_engine_ground`) | — |
+| I09 | Usuwanie trawy w widoku (`Extern_ToggleNoGrass`) | `engine_vegetation` | ✅ | `scenario_editing_tools` (`vegetation_disappears_from_the_frame`) | — |
 | I10 | Podgląd modelu przedmiotu/obiektu (`RenderItem`, `KillPreviewItem`) | `preview_model`, `asset_thumbnail` | ✅ | S-AG `preview_model_renders`, `preview_model_reports_size` | — |
 
 ### J. Widok, render, kamera
@@ -214,12 +214,12 @@ Kolumny: ID | funkcja Spacera (źródło) | polecenie ZenBridge | status | dowó
 | J02 | Skok do współrzędnych (`Extern_SetCameraPos`, `GetCurrentCameraPos`, okno Camera) | `set_camera`, `observe` (parametry kamery) | ✅ | S-AG `observe_has_camera_and_resolution` | — |
 | J03 | Kadrowanie na obiekt (`VOB_NEAR_CAM`, `CAMERA_SYNC_VOB_MOD`) | `frame_view`, `focus_object` | ✅ | S-AG `frame_view_shows_the_object`, `frame_view_centres_the_area` | — |
 | J04 | (ponad Spacera) zrzut klatki, lista widocznych obiektów, widoczność z pikseli | `screenshot`, `observe`, `object_visibility`, `project_points` | ✅ | S-AG (mapowanie piksel↔punkt: mediana 0,00 px w 3 rozdzielczościach) | — |
-| J05 | Tryby renderowania NORMAL/MATERIAL_WIRE/FLAT/WIRE (`Extern_SetRenderMode`) | brak | ⬜ | `grep SetPolyDrawMode` we wtyczce: brak | brak; siatka w trybie WIRE ułatwiałaby agentowi ocenę geometrii |
-| J06 | Przełączniki widoku: VOby, WayNet, VOby pomocnicze, bbox, VOby niewidoczne (`TOGGLE_*`, `Extern_ToggleVisualVobInfo`) | brak (`object_visibility` wewnętrznie ukrywa obiekt) | ⬜ | — | brak `set_view(hide_classes…)`; niska/średnia wartość |
-| J07 | Zasięg widoku świata/VOb (`rangeWorld`, `rangeVobs`) | brak | ⬜ | `camera_farclip` wtyczki wyłączone jako narzędzie diagnostyczne | niska wartość |
+| J05 | Tryby renderowania NORMAL/MATERIAL_WIRE/FLAT/WIRE (`Extern_SetRenderMode`) | `engine_render_mode` | ✅ | `scenario_render_view` | — |
+| J06 | Przełączniki widoku: VOby, WayNet, VOby pomocnicze, bbox, VOby niewidoczne (`TOGGLE_*`, `Extern_ToggleVisualVobInfo`) | `engine_class_visibility`, `annotate_view` | ✅ | `scenario_render_view`, `scenario_editing_tools` | — |
+| J07 | Zasięg widoku świata/VOb (`rangeWorld`, `rangeVobs`) | strefy `zCZoneVobFarPlane` | ✅ | `scenario_view_range` | — |
 | J08 | Rozdzielczość okna | `set_resolution` | ✅ | S-AG (1600×900, 1280×720, 1024×768) | restart gry |
 | J09 | Nakładki: FPS, tris, współrzędne, odległość do VOb, liczniki (`SettingsMain`) | `status`, `observe` | ➖ | — | — |
-| J10 | Wizualizacja WayNet/freepointów w widoku | w klatce gry (WayNet pokazywany przez silnik) | 🟡 | `engine_waypoint`, `engine_find` | brak wyróżnienia WP/FP w zrzucie na żądanie |
+| J10 | Wizualizacja WayNet/freepointów w widoku | `annotate_view(waynet, freepoints)` | ✅ | `scenario_editing_tools` (`annotation_is_drawn_where_the_engine_projects_the_box`) | — |
 
 ### K. Narzędzia pomocnicze
 
@@ -227,12 +227,12 @@ Kolumny: ID | funkcja Spacera (źródło) | polecenie ZenBridge | status | dowó
 |---|---|---|---|---|---|
 | K01 | Prefaby (VobTree) — eksport/import | `export_prefab`, `export_region_prefab`, `import_prefab` | ✅ | zob. A10/A11 | — |
 | K02 | Makra (`MacrosForm`, `Macros.cpp`: reset, kompilacja, wczytaj/zapisz mesh/ZEN, pliki `macros_spacernet.txt`, `Macros.zmf`) | skrypt agenta po HTTP/stdio; `batch`/`replay` offline wyłączone | ➖ | APP.md („rolę makr pełni skrypt agenta") | nie importuje plików makr |
-| K03 | Raport błędów ZEN: 55 reguł (`Extern_ReportCreateAll`, `SearchErrorsForm`, auto-naprawa) | `validate_world`, `diagnose_world`, `repair_world`, `check_world_scripts`, `dependency_graph`, `waynet_analysis`, `check_world_assets` | 🟡 | T-OFF "stage 9: diagnose_world proposes fixes and repair_world applies them atomically", "stage 10: dependency_graph…" | pokryte w pełni 6 z 55 reguł (BAD_TRIGGER, TRIGGER_SCRIPT_FUNC, BAD_COND_FUNC, BAD_ON_STATE_FUNC, EMPTY_NAME, WP_NO_CONNECTIONS), częściowo 2 (NOT_UNIQ_NAME, istnienie wizualizacji); reszta ⬜ — lista w G-04 |
-| K04 | Lista plików używanych w lokacji (`Extern_SaveVobVisualsUnique`, `SaveVobsVisualToFile`, `CreateFileList`) | `check_world_assets`, `asset_dependencies`, `asset_resolve` | 🟡 | T-OFF "asset catalog mounts a VDF, resolves visuals and checks a world", "stage 11: asset_mount_game…" | brak jednego raportu wszystkich zasobów (wizualizacje + tekstury + dźwięki + PFX) do spakowania moda |
+| K03 | Raport błędów ZEN: 55 reguł (`Extern_ReportCreateAll`, `SearchErrorsForm`, auto-naprawa) | `check_spacer_rules`, `diagnose_world`, `repair_world` | 🟢 | wszystkie reguły, które Spacer naprawdę zgłasza [test]; `scenario_api_world_edits` (`repair_world_engine_*`) | `ITEM_PARENT`, `DECAL_BAD_BLEND`, `TRIGGER_NO_NAME`, `MESH_MAT_COLLISION`, `MAT_NOT_UNIQ_MAT` istnieją w Spacerze tylko z nazwy albo są wyłączone w jego kodzie |
+| K04 | Lista plików używanych w lokacji (`Extern_SaveVobVisualsUnique`, `SaveVobsVisualToFile`, `CreateFileList`) | `world_asset_manifest` | 🟢 | `test_real_tools` | — |
 | K05 | Sprawdzenie, czy wizualizacja jest w VDF (`Extern_VisualIsInVDF`, `Extern_CheckBadVisuals`) | `asset_resolve`, `asset_info`, `asset_mounts`, `check_world_assets` | 🟢 | j.w. | — |
-| K06 | Wyszukiwarka zasobów z podglądem (modele, PFX, dźwięki, przedmioty; regex; „tylko 3DS"; VDF/_WORK) | `asset_list` (fragment nazwy + rozszerzenie), `asset_stats`, `asset_duplicates`, `asset_compare` | 🟢 | T-OFF "asset catalog: priorities, duplicates, archive comparison, safe extraction, dependencies, thumbnails, archive creation" | brak regex |
+| K06 | Wyszukiwarka zasobów z podglądem (modele, PFX, dźwięki, przedmioty; regex; „tylko 3DS"; VDF/_WORK) | `asset_list` (fragment nazwy + rozszerzenie), `asset_stats`, `asset_duplicates`, `asset_compare` | 🟢 | T-OFF | wyszukiwanie po fragmencie nazwy, bez regex |
 | K07 | Zapis wizualizacji jako MSH do Blendera („Save visual as MSH") | `asset_export` (MRM→OBJ, TEX→TGA), `asset_extract` | 🟢 | T-OFF "texture and mesh export, and corrupted assets are reported, not fatal" | MDL/MDM/MMB: tylko surowe bajty |
-| K08 | Tworzenie archiwum VDF z pracy | `asset_create_archive` (eksperymentalne) | 🟢 | T-OFF "asset catalog: … archive creation" | wczytanie takiego VDF przez grę niesprawdzone |
+| K08 | Tworzenie archiwum VDF z pracy | `asset_create_archive`, `mod_build` | ✅ | `scenario_editing_tools` (`engine_loads_the_world_from_the_mod_archive`), `scenario_generated_assets` | — |
 | K09 | Katalog instancji Daedalus: przedmioty, NPC, PFX, SFX, kamery, muzyka | `script_load`, `script_load_dir`, `script_find`, `script_instance`, `check_world_scripts` | 🟢 | T-OFF "stage 8: Daedalus symbol catalog…", "stage 11: several .DAT files are loaded together…" | brak parsera źródeł `.d`; brak `SFX/MUSIC` w kontroli świata (K03) |
 | K10 | Ustawienia Spacera: prędkości, wygląd, język, motyw, czcionki (`spacer_net.ini`, `SettingsMain`) | `config/local.zenbridge.json`, zmienne środowiskowe | ➖ | docs/APP.md | — |
 | K11 | Skróty klawiszowe (67 akcji `KeysManager`) | — (polecenia API zastępują) | ➖ | — | — |
@@ -245,14 +245,14 @@ Kolumny: ID | funkcja Spacera (źródło) | polecenie ZenBridge | status | dowó
 
 | Status | Razem | A | B | C | D | E | F | G | H | I | J | K |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ✅ | 43 | 7 | 6 | 1 | 3 | 9 | 2 | 0 | 6 | 3 | 5 | 1 |
-| 🟢 | 41 | 3 | 8 | 3 | 6 | 2 | 3 | 4 | 4 | 3 | 0 | 5 |
-| 🟡 | 29 | 3 | 6 | 3 | 2 | 3 | 2 | 2 | 4 | 1 | 1 | 2 |
-| ⬜ | 18 | 3 | 1 | 1 | 0 | 1 | 4 | 1 | 2 | 2 | 3 | 0 |
-| ➖ | 12 | 1 | 1 | 1 | 0 | 1 | 0 | 1 | 0 | 1 | 1 | 5 |
+| ✅ | 106 | 15 | 17 | 8 | 6 | 12 | 9 | 5 | 16 | 7 | 9 | 2 |
+| 🟢 | 26 | 1 | 5 | 0 | 5 | 3 | 1 | 2 | 0 | 3 | 0 | 6 |
+| 🟡 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| ⬜ | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| ➖ | 11 | 1 | 0 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | 1 | 5 |
 | razem | 143 | 17 | 22 | 9 | 11 | 16 | 11 | 8 | 16 | 10 | 10 | 13 |
 
-Bez pozycji ➖ (które nie dotyczą agenta) zostaje 131 pozycji: ✅ 33%, 🟢 31%, 🟡 22%, ⬜ 14%. Uwaga metodyczna: ✅ jest przyznane tylko tam, gdzie w repozytorium jest scenariusz w grze, wynik lub wpis CHANGELOG; w wielu wierszach ✅ dotyczy testu na poziomie wtyczki (N:...), a nie wywołania przez API programu — oznaczono to w kolumnie „Dowód". Nie ma też dowodu, że ✅ obejmuje każdą klasę obiektu czy każdy świat.
+Bez pozycji ➖ (które nie dotyczą pracy agenta) zostają 132 pozycje: 106 potwierdzonych w grze (✅) i 26 działających i sprawdzonych testem, ale bez osobnego dowodu w silniku (🟢), bo ich wynik nie zależy od gry albo sprawdzono go tylko na plikach. Status ✅ oznacza, że wskazany scenariusz odczytał skutek z działającego Gothica II. Nie oznacza, że sprawdzono każdy obiekt i każdy świat.
 
 ---
 
@@ -407,11 +407,14 @@ Kolejność: najpierw wysoka wartość i mały koszt. Koszty: mały = godziny/je
 
 ---
 
-## 7. Lista pozycji ⬜ i 🟡 (skrót, wyliczona z tabeli)
+## 7. Pozycje, które nie mają pełnego odpowiednika
 
-⬜ brak (18): A05, A06, A15, B15, C07, E03, F05, F06, F08, F09, G08, H02, H13, I04, I06, J05, J06, J07.
+Żadna z 143 pozycji nie jest już ⬜ ani 🟡. Świadome różnice w działaniu:
 
-🟡 częściowo (29): A04, A07, A13, B05, B07, B11, B14, B17, B21, C02, C03, C06, D05, D11, E01, E08, E15, F04, F11, G01, G03, H04, H05, H11, H16, I03, J10, K03, K04.
+- **Obiektów klas, których ZenKit nie zna** (np. `zCZoneReverb`), nie da się utworzyć. Można je przeglądać, zmieniać, przesuwać i zapisywać bez strat. W oryginalnych światach nie występują.
+- **Eksport 3DS** nie zachowuje podziału na obiekty.
+- **Nowy efekt cząsteczkowy** powstaje jako gotowy plik `.DAT`, a nie jako źródło `.d`.
+- **➖ (11 pozycji)** to ustawienia okien, skróty klawiszowe, makra, odtwarzanie dźwięku i podobne funkcje okienek, które nie zmieniają świata.
 
 ---
 

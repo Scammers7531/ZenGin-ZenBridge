@@ -20,6 +20,9 @@ namespace zenbridge::offline {
 /// a przy zapisie o klasie decyduje typ dynamiczny, więc źródłem prawdy jest get_object_type().
 [[nodiscard]] zenkit::VirtualObjectType vob_type_of(const zenkit::VirtualObject& obj);
 
+/// Czy obiekt jest danej klasy albo klasy od niej pochodnej (dziedziczenie klas ZenKit odpowiada silnikowi).
+[[nodiscard]] bool vob_is_kind_of(const zenkit::VirtualObject& obj, zenkit::VirtualObjectType base);
+
 /// Czy interfejs pozwala tworzyć ten typ (zweryfikowane testem zapisu i odczytu).
 [[nodiscard]] bool vob_type_is_creatable(zenkit::VirtualObjectType type);
 

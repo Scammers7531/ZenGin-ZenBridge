@@ -17,4 +17,8 @@ class BackendLost(Exception):
 
 
 class EngineLost(Exception):
-    """Proces silnika zakończył się albo wtyczka przestała odpowiadać."""
+    """Proces silnika zakończył się albo wtyczka przestała odpowiadać. timed_out: proces działał do końca limitu czasu, więc ponowienie nic nie da."""
+
+    def __init__(self, message, timed_out=False):
+        super().__init__(message)
+        self.timed_out = timed_out

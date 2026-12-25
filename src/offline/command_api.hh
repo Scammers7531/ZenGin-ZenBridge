@@ -116,7 +116,7 @@ public:
 	WorldSession& open_session(const std::filesystem::path& path, bool isolated_check = true);
 	void close_session(const std::string& id);
 	nlohmann::json run_batch(const nlohmann::json& commands, bool stop_on_error, bool atomic,
-	                         const std::optional<std::string>& session_id, bool dry_run);
+	                         const std::optional<std::string>& session_id, bool dry_run, bool single_undo = false);
 	AssetCatalog& assets() { return assets_; }
 	/// Wczytane katalogi skryptów (wiele plików .DAT jednocześnie: GOTHIC.DAT, PARTICLEFX.DAT, ...).
 	[[nodiscard]] const std::vector<ScriptCatalog>& scripts() const { return scripts_; }

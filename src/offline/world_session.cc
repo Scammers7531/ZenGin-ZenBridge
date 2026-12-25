@@ -18,6 +18,9 @@
 #include <zenkit/Logger.hh>
 #include <zenkit/Material.hh>
 #include <zenkit/Stream.hh>
+#include <zenkit/vobs/Zone.hh>
+#include <zenkit/vobs/Sound.hh>
+#include <zenkit/vobs/MovableObject.hh>
 #include <zenkit/vobs/Camera.hh>
 #include <zenkit/vobs/Misc.hh>
 #include <zenkit/world/WayNet.hh>
@@ -32,6 +35,7 @@
 #include <set>
 #include <numeric>
 #include <random>
+#include <regex>
 #include <sstream>
 #include <system_error>
 
@@ -244,6 +248,19 @@ bool text_to_engine(std::string_view utf8, std::string& out) {
 	return true;
 }
 
+json text_in_engine_bytes(json value, bool strict) {
+	if (value.is_string()) {
+		auto& s = value.get_ref<std::string&>();
+		std::string engine;
+		if (!is_valid_utf8(s)) return value;
+		if (text_to_engine(s, engine)) s = engine;
+		else if (strict) throw OfflineError("invalid_params", "tekst zawiera znaki spoza Windows-1250 (gra zapisuje tekst w CP1250)", {{"text", s}});
+	} else if (value.is_array() || value.is_object()) {
+		for (auto& e : value) e = text_in_engine_bytes(std::move(e), strict);
+	}
+	return value;
+}
+
 void sanitize_json_text(json& j) {
 	if (j.is_string()) {
 		auto& s = j.get_ref<std::string&>();
@@ -284,6 +301,7 @@ std::string checked_name(const json& value, const char* field) {
 	}
 	// ZB-14: nazwa trafia do świata w CP1250; znak spoza tej strony kodowej to jawny błąd, a nie cicha zamiana.
 	std::string engine;
+	if (!is_valid_utf8(name)) return name; // bajty świata: nazwa przeniesiona z innego pola albo z tabeli zmian
 	if (!text_to_engine(name, engine)) {
 		throw OfflineError("invalid_params", std::string(field) + " zawiera znaki spoza Windows-1250 (gra zapisuje nazwy w CP1250)", {{"field", field}});
 	}
@@ -1397,7 +1415,14 @@ json material_json(size_t index, const zenkit::Material& m) {
 	             {"disable_collision", m.disable_collision}, {"disable_lightmap", m.disable_lightmap},
 	             {"dont_collapse", m.dont_collapse}, {"force_occluder", m.force_occluder},
 	             {"ignore_sun", m.ignore_sun}, {"detail_object", m.detail_object},
-	             {"group", static_cast<int>(m.group)}};
+	             {"group", static_cast<int>(m.group)},
+	             {"texture_scale", {m.texture_scale.x, m.texture_scale.y}}, {"default_mapping", {m.default_mapping.x, m.default_mapping.y}},
+	             {"texture_anim_map_mode", static_cast<int>(m.texture_anim_map_mode)},
+	             {"texture_anim_map_dir", {m.texture_anim_map_dir.x, m.texture_anim_map_dir.y}},
+	             {"detail_object_scale", m.detail_object_scale}, {"environment_mapping", m.environment_mapping},
+	             {"environment_mapping_strength", m.environment_mapping_strength}, {"wave_mode", static_cast<int>(m.wave_mode)},
+	             {"wave_speed", static_cast<int>(m.wave_speed)}, {"wave_max_amplitude", m.wave_max_amplitude},
+	             {"wave_grid_size", m.wave_grid_size}, {"alpha_func", static_cast<int>(m.alpha_func)}};
 }
 } // namespace
 
@@ -1485,7 +1510,7 @@ json WorldSession::materials() const {
 	return json {{"count", items.size()}, {"items", items}};
 }
 
-json WorldSession::uv_analysis(float extreme_limit, size_t limit) const {
+json WorldSession::uv_analysis(float extreme_limit, size_t limit, const std::optional<UvLimits>& spacer) const {
 	const auto& mesh = world_->world_mesh;
 	size_t non_finite = 0, extreme = 0, flat_uv = 0, bad_feature = 0, checked = 0;
 	json samples = json::array();
@@ -1522,6 +1547,76 @@ json WorldSession::uv_analysis(float extreme_limit, size_t limit) const {
 		if (nf) { ++non_finite; note(pi, "non_finite_uv"); }
 		if (ex) { ++extreme; note(pi, "extreme_uv"); }
 		if (!nf && !bf && all_same && p.index_count >= 3) { ++flat_uv; note(pi, "identical_uv_all_vertices"); }
+	}
+	if (spacer) {
+		// Te same cztery kryteria i ta sama kolejność co MatManager::IsBadUV: na trzech pierwszych wierzchołkach wielokąta.
+		std::map<std::string, size_t> by_reason;
+		json bad = json::array();
+		size_t considered = 0;
+		for (size_t pi = 0; pi < mesh.geometry.size(); ++pi) {
+			auto const& p = mesh.geometry[pi];
+			if (p.index_count < 3 || p.index_offset + 3 > mesh.polygon_feature_indices.size() || p.index_offset + 3 > mesh.polygon_vertex_indices.size()) continue;
+			if (p.flags.is_portal || p.flags.is_occluder) continue; // bez tekstury: UV nic nie znaczą
+			if (spacer->ignore_no_collision && p.material < mesh.materials.size() && mesh.materials[p.material].disable_collision) continue;
+			double v[3][3], uv[3][2];
+			bool valid = true;
+			for (size_t i = 0; i < 3; ++i) {
+				const auto vi = mesh.polygon_vertex_indices[p.index_offset + i], fi = mesh.polygon_feature_indices[p.index_offset + i];
+				if (vi >= mesh.vertices.size() || fi >= mesh.features.size()) { valid = false; break; }
+				auto const& a = mesh.vertices[vi];
+				auto const& t = mesh.features[fi].texture;
+				v[i][0] = a.x; v[i][1] = a.y; v[i][2] = a.z; uv[i][0] = t.x; uv[i][1] = t.y;
+			}
+			if (!valid) continue;
+			++considered;
+			const char* reason = nullptr;
+			double value = 0;
+			double edge3[3], edge2[3]; // boki 01, 02, 12
+			const int pairs[3][2] = {{0, 1}, {0, 2}, {1, 2}};
+			for (int k = 0; k < 3; ++k) {
+				double s3 = 0, s2 = 0;
+				for (int c = 0; c < 3; ++c) s3 += (v[pairs[k][1]][c] - v[pairs[k][0]][c]) * (v[pairs[k][1]][c] - v[pairs[k][0]][c]);
+				for (int c = 0; c < 2; ++c) s2 += (uv[pairs[k][1]][c] - uv[pairs[k][0]][c]) * (uv[pairs[k][1]][c] - uv[pairs[k][0]][c]);
+				edge3[k] = std::sqrt(s3);
+				edge2[k] = std::sqrt(s2);
+			}
+			auto angles = [](const double e[3]) {
+				// kąty z twierdzenia cosinusów, posortowane; NaN dla trójkąta zdegenerowanego
+				auto angle = [](double a, double b, double opposite) { return std::acos(std::clamp((a * a + b * b - opposite * opposite) / (2 * a * b), -1.0, 1.0)); };
+				std::array<double, 3> out {angle(e[0], e[1], e[2]), angle(e[0], e[2], e[1]), angle(e[1], e[2], e[0])};
+				std::sort(out.begin(), out.end());
+				return out;
+			};
+			for (int i = 0; i < 3 && !reason; ++i) for (int c = 0; c < 2; ++c) if (std::fabs(uv[i][c]) > extreme_limit) { reason = "out_of_range"; value = uv[i][c]; }
+			if (!reason) {
+				value = 0.5 * std::fabs((uv[1][0] - uv[0][0]) * (uv[2][1] - uv[0][1]) - (uv[1][1] - uv[0][1]) * (uv[2][0] - uv[0][0]));
+				if (value < spacer->min_area) reason = "area_too_small";
+				else if (value > spacer->max_area) reason = "area_too_large";
+			}
+			if (!reason) {
+				double lo = 999999.0, hi = 0.0;
+				for (int k = 0; k < 3; ++k) if (edge3[k] > 1e-4) { lo = std::min(lo, edge2[k] / edge3[k]); hi = std::max(hi, edge2[k] / edge3[k]); }
+				value = lo > 1e-6 ? hi / lo : 9999.0;
+				if (value > spacer->max_stretch) reason = "stretched";
+			}
+			if (!reason) {
+				const auto a = angles(edge3), b = angles(edge2);
+				double worst = 0;
+				for (int k = 0; k < 3; ++k) if (!std::isnan(a[k]) && !std::isnan(b[k])) worst = std::max(worst, std::fabs(a[k] - b[k]));
+				value = worst * 180.0 / 3.14159265358979323846;
+				if (value > spacer->max_angle_deg) reason = "distorted_angles";
+			}
+			if (!reason) continue;
+			++by_reason[reason];
+			if (bad.size() < limit) {
+				bad.push_back({{"polygon", pi}, {"reason", reason}, {"value", value}, {"material", p.material < mesh.materials.size() ? mesh.materials[p.material].name : ""},
+				               {"center", {(v[0][0] + v[1][0] + v[2][0]) / 3, (v[0][1] + v[1][1] + v[2][1]) / 3, (v[0][2] + v[1][2] + v[2][2]) / 3}}});
+			}
+		}
+		size_t total = 0;
+		for (auto const& r : by_reason) total += r.second;
+		return json {{"polygons_checked", considered}, {"bad_polygons", total}, {"by_reason", by_reason}, {"returned", bad.size()}, {"polygons", bad},
+		             {"limits", {{"max_coordinate", extreme_limit}, {"min_area", spacer->min_area}, {"max_area", spacer->max_area}, {"max_stretch", spacer->max_stretch}, {"max_angle_deg", spacer->max_angle_deg}}}};
 	}
 	return json {{"polygons_checked", checked}, {"non_finite_uv", non_finite}, {"extreme_uv", extreme},
 	             {"identical_uv_polygons", flat_uv}, {"feature_index_out_of_range", bad_feature},
@@ -2106,7 +2201,7 @@ json WorldSession::set_material(size_t index, const std::string& field, const js
 		for (unsigned char ch : v) {
 			if (ch < 0x20 || ch == 0x7f) throw OfflineError("invalid_params", field + ": znaki sterujące");
 		}
-		dst = std::move(v);
+		dst = text_in_engine_bytes(json(v)).get<std::string>();
 	};
 	auto boolean = [&](bool& dst) {
 		if (!value.is_boolean()) throw OfflineError("invalid_params", field + " musi być wartością logiczną");
@@ -2117,6 +2212,18 @@ json WorldSession::set_material(size_t index, const std::string& field, const js
 		double v = value.get<double>();
 		if (!std::isfinite(v) || v < lo || v > hi) throw OfflineError("invalid_params", field + ": wartość poza zakresem");
 		dst = static_cast<float>(v);
+	};
+	auto pair = [&](zenkit::Vec2& dst, float lo, float hi) {
+		if (!value.is_array() || value.size() != 2 || !value[0].is_number() || !value[1].is_number()) throw OfflineError("invalid_params", field + ": wymagane [x,y]");
+		const double x = value[0].get<double>(), y = value[1].get<double>();
+		if (!std::isfinite(x) || !std::isfinite(y) || x < lo || x > hi || y < lo || y > hi) throw OfflineError("invalid_params", field + ": wartość poza zakresem");
+		dst = zenkit::Vec2(static_cast<float>(x), static_cast<float>(y));
+	};
+	auto choice = [&](int count) {
+		if (!value.is_number_integer() || value.get<int>() < 0 || value.get<int>() >= count) {
+			throw OfflineError("invalid_params", field + ": liczba całkowita 0.." + std::to_string(count - 1));
+		}
+		return value.get<int>();
 	};
 	if (field == "name") {
 		str(m.name, false);
@@ -2132,6 +2239,18 @@ json WorldSession::set_material(size_t index, const std::string& field, const js
 	else if (field == "smooth_angle") number(m.smooth_angle, 0.0f, 360.0f);
 	else if (field == "texture_anim_fps") number(m.texture_anim_fps, 0.0f, 1000.0f);
 	else if (field == "group") m.group = material_group_value(value);
+	else if (field == "texture_scale") pair(m.texture_scale, -1.0e6f, 1.0e6f);
+	else if (field == "default_mapping") pair(m.default_mapping, -1.0e6f, 1.0e6f);
+	else if (field == "texture_anim_map_dir") pair(m.texture_anim_map_dir, -1000.0f, 1000.0f);
+	else if (field == "texture_anim_map_mode") m.texture_anim_map_mode = static_cast<zenkit::AnimationMapping>(choice(2));
+	else if (field == "detail_object_scale") number(m.detail_object_scale, 0.0f, 1000.0f);
+	else if (field == "environment_mapping") boolean(m.environment_mapping);
+	else if (field == "environment_mapping_strength") number(m.environment_mapping_strength, 0.0f, 1.0f);
+	else if (field == "wave_mode") m.wave_mode = static_cast<zenkit::WaveMode>(choice(8));
+	else if (field == "wave_speed") m.wave_speed = static_cast<zenkit::WaveSpeed>(choice(4));
+	else if (field == "wave_max_amplitude") number(m.wave_max_amplitude, 0.0f, 10000.0f);
+	else if (field == "wave_grid_size") number(m.wave_grid_size, 0.0f, 100000.0f);
+	else if (field == "alpha_func") m.alpha_func = static_cast<zenkit::AlphaFunction>(choice(7));
 	else if (field == "color") {
 		if (!value.is_array() || value.size() != 4) throw OfflineError("invalid_params", "color: wymagane [r,g,b,a]");
 		for (size_t i = 0; i < 4; ++i) {
@@ -2142,7 +2261,7 @@ json WorldSession::set_material(size_t index, const std::string& field, const js
 		}
 	} else {
 		throw OfflineError("unknown_field", "nieobsługiwane pole materiału",
-		                   {{"field", field}, {"supported", json::array({"name", "texture", "detail_object", "color", "group", "smooth_angle", "texture_anim_fps", "disable_collision", "disable_lightmap", "dont_collapse", "force_occluder", "ignore_sun"})}});
+		                   {{"field", field}, {"supported", json::array({"name", "texture", "detail_object", "color", "group", "smooth_angle", "texture_anim_fps", "disable_collision", "disable_lightmap", "dont_collapse", "force_occluder", "ignore_sun", "texture_scale", "default_mapping", "texture_anim_map_mode", "texture_anim_map_dir", "detail_object_scale", "environment_mapping", "environment_mapping_strength", "wave_mode", "wave_speed", "wave_max_amplitude", "wave_grid_size", "alpha_func"})}});
 	}
 	zenkit::Material after_copy = m;
 	MeshMutationGuard guard(*this);
@@ -2360,6 +2479,12 @@ json WorldSession::redo(size_t steps) {
 		++done;
 	}
 	return json {{"redone_steps", done}, {"remaining_undo", cursor_}, {"available_redo", ops_.size() - cursor_}};
+}
+
+void WorldSession::begin_undo_group() {
+	require_edit("batch");
+	if (active_group_ != 0) throw OfflineError("nested_batch", "grupa cofania jest już otwarta");
+	active_group_ = ++group_counter_;
 }
 
 size_t WorldSession::history_mark() const {
@@ -3189,6 +3314,192 @@ template <class Fn> json WorldSession::atomically(Fn&& fn) {
 
 json WorldSession::run_atomic(const std::function<json()>& fn) { return atomically(fn); }
 
+namespace {
+template <class... T> bool is_any(const VirtualObject& o) { return ((dynamic_cast<const T*>(&o) != nullptr) || ...); }
+
+std::string lower_ascii(std::string s) {
+	for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+	return s;
+}
+
+// Rodzaj obiektu wg filtrów grupowych Spacera (SpacerNET_Union: MultiSelect::MatchesFilter, SpacerSelection::Matches). Dziedziczenie klas
+// ZenKit odpowiada silnikowi, więc rzutowanie obejmuje też klasy pochodne. Waypointy są w WayNecie, a nie wśród VObów.
+struct SpacerKind {
+	bool item, mover, mover_ancestor, freepoint, mob, dynamic_collision, interactive, light, sound, pfx, invisible, decal, trigger, zone, music_zone, exact_vob;
+};
+
+const std::vector<std::pair<std::string, std::function<bool(const SpacerKind&)>>>& spacer_filters() {
+	using K = const SpacerKind&;
+	static const std::vector<std::pair<std::string, std::function<bool(const SpacerKind&)>>> filters {
+	    {"all", [](K) { return true; }},
+	    {"without_movers", [](K k) { return !k.mover && !k.mover_ancestor; }},
+	    {"without_waypoints", [](K k) { return !k.freepoint; }},
+	    {"items", [](K k) { return k.item; }},
+	    {"vobs", [](K k) { return !k.item && !k.mover; }},
+	    {"points", [](K k) { return k.freepoint; }},
+	    {"freepoints", [](K k) { return k.freepoint; }},
+	    {"mobs", [](K k) { return k.mob; }},
+	    {"dynamic_collision", [](K k) { return k.dynamic_collision; }},
+	    {"interactive_mobs", [](K k) { return k.interactive; }},
+	    {"lights", [](K k) { return k.light; }},
+	    {"sounds", [](K k) { return k.sound; }},
+	    {"without_particles", [](K k) { return !k.pfx; }},
+	    {"invisible", [](K k) { return k.invisible; }},
+	    {"without_decals", [](K k) { return !k.decal; }},
+	    {"without_decals_and_particles", [](K k) { return !k.decal && !k.pfx; }},
+	    {"decals", [](K k) { return k.decal; }},
+	    {"particles", [](K k) { return k.pfx; }},
+	    {"triggers", [](K k) { return k.trigger; }},
+	    {"zones", [](K k) { return k.zone; }},
+	    {"music_zones", [](K k) { return k.music_zone; }},
+	    {"only_zcvob", [](K k) { return k.exact_vob; }},
+	    {"zcvob_and_mobs", [](K k) { return k.exact_vob || k.mob; }},
+	    {"movers", [](K k) { return k.mover; }},
+	};
+	return filters;
+}
+} // namespace
+
+std::vector<std::string> WorldSession::selection_filters() {
+	std::vector<std::string> names;
+	for (auto const& f : spacer_filters()) names.push_back(f.first);
+	return names;
+}
+
+std::function<bool(const VirtualObject&)> WorldSession::object_filter(const json& q, bool& filtered) const {
+	std::vector<std::function<bool(const VirtualObject&)>> tests; // od najtańszych; where na końcu
+	auto text = [&](const char* k) -> std::optional<std::string> {
+		if (!q.contains(k)) return std::nullopt;
+		if (!q[k].is_string()) throw OfflineError("invalid_params", std::string(k) + " musi być tekstem");
+		return q[k].get<std::string>();
+	};
+	auto flag = [&](const char* k) -> std::optional<bool> {
+		if (!q.contains(k)) return std::nullopt;
+		if (!q[k].is_boolean()) throw OfflineError("invalid_params", std::string(k) + " musi być wartością logiczną");
+		return q[k].get<bool>();
+	};
+	// ZB-14: szukany tekst w UTF-8 porównujemy z bajtami świata (CP1250); gdy się nie da, zostaje oryginał.
+	auto needle = [](const std::string& s) {
+		std::string engine;
+		return lower_ascii(text_to_engine(s, engine) ? engine : s);
+	};
+	auto pattern = [&](const std::string& s, const char* k) {
+		if (s.size() > 256) throw OfflineError("invalid_params", std::string(k) + ": najwyżej 256 znaków");
+		try {
+			std::string engine;
+			return std::make_shared<std::regex>(text_to_engine(s, engine) ? engine : s, std::regex::ECMAScript | std::regex::icase);
+		} catch (std::regex_error const& e) {
+			throw OfflineError("invalid_params", std::string(k) + ": niepoprawne wyrażenie regularne", {{"error", e.what()}});
+		}
+	};
+	auto visual_name = [](const VirtualObject& o) { return o.visual ? o.visual->name : std::string(); };
+
+	std::vector<std::string> types;
+	if (auto t = text("type")) types.push_back(*t);
+	if (q.contains("types")) {
+		if (!q["types"].is_array() || q["types"].empty()) throw OfflineError("invalid_params", "types musi być niepustą tablicą nazw klas");
+		for (auto const& t : q["types"]) {
+			if (!t.is_string()) throw OfflineError("invalid_params", "types musi zawierać teksty");
+			types.push_back(t.get<std::string>());
+		}
+	}
+	if (!types.empty()) {
+		for (auto const& t : types) if (!vob_type_from_name(t)) throw OfflineError("invalid_params", "nieznany typ VOb", {{"type", t}});
+		if (flag("derived").value_or(false)) {
+			tests.push_back([types](const VirtualObject& o) {
+				return std::any_of(types.begin(), types.end(), [&](const std::string& t) { return vob_is_kind_of(o, *vob_type_from_name(t)); });
+			});
+		} else {
+			tests.push_back([types](const VirtualObject& o) {
+				return std::find(types.begin(), types.end(), vob_type_name(vob_type_of(o))) != types.end();
+			});
+		}
+	} else if (q.contains("derived")) {
+		throw OfflineError("invalid_params", "derived wymaga type albo types");
+	}
+	if (auto s = text("filter")) {
+		auto const& all = spacer_filters();
+		auto it = std::find_if(all.begin(), all.end(), [&](auto const& f) { return f.first == *s; });
+		if (it == all.end()) throw OfflineError("invalid_params", "nieznany filtr", {{"filter", *s}, {"allowed", selection_filters()}});
+		tests.push_back([this, match = it->second](const VirtualObject& o) {
+			if (is_any<zenkit::VLevel>(o)) return false; // Spacer nie pozwala zaznaczyć siatki poziomu
+			bool under_mover = false;
+			for (auto p = parent_of_.find(&o); p != parent_of_.end() && p->second && !under_mover; p = parent_of_.find(p->second)) under_mover = is_any<zenkit::VMover>(*p->second);
+			const auto visual = o.visual ? o.visual->type : zenkit::VisualType::UNKNOWN;
+			const bool has_visual = o.visual && !o.visual->name.empty();
+			SpacerKind k {is_any<zenkit::VItem>(o), is_any<zenkit::VMover>(o), under_mover, is_any<zenkit::VSpot>(o), is_any<zenkit::VMovableObject>(o), o.cd_dynamic,
+			              is_any<zenkit::VInteractiveObject>(o), is_any<zenkit::VLight>(o), is_any<zenkit::VSound>(o), visual == zenkit::VisualType::PARTICLE_EFFECT,
+			              !has_visual || !o.show_visual, visual == zenkit::VisualType::DECAL, is_any<zenkit::VTrigger>(o),
+			              is_any<zenkit::VZoneMusic, zenkit::VZoneFarPlane, zenkit::VZoneFog>(o), is_any<zenkit::VZoneMusic>(o),
+			              vob_type_of(o) == zenkit::VirtualObjectType::zCVob};
+			return match(k);
+		});
+	}
+	if (auto v = flag("has_children")) tests.push_back([want = *v](const VirtualObject& o) { return o.children.empty() != want; });
+	if (auto s = text("name_contains")) tests.push_back([n = needle(*s)](const VirtualObject& o) { return lower_ascii(o.vob_name).find(n) != std::string::npos; });
+	if (auto s = text("visual_contains")) tests.push_back([n = lower_ascii(*s), visual_name](const VirtualObject& o) { return o.visual && lower_ascii(visual_name(o)).find(n) != std::string::npos; });
+	if (auto s = text("name_regex")) tests.push_back([re = pattern(*s, "name_regex")](const VirtualObject& o) { return std::regex_search(o.vob_name, *re); });
+	if (auto s = text("visual_regex")) tests.push_back([re = pattern(*s, "visual_regex"), visual_name](const VirtualObject& o) { return std::regex_search(visual_name(o), *re); });
+	if (auto s = text("contains_item")) {
+		// Przedmiot w skrzyni (ItemsLocator Spacera): "contents" to lista INSTANCJA:ILOSC po przecinku.
+		tests.push_back([n = lower_ascii(*s)](const VirtualObject& o) {
+			auto const* c = dynamic_cast<const zenkit::VContainer*>(&o);
+			if (!c) return false;
+			std::istringstream in(lower_ascii(c->contents));
+			for (std::string part; std::getline(in, part, ',');) if (part.substr(0, part.find(':')).find(n) != std::string::npos) return true;
+			return false;
+		});
+	}
+	if (q.contains("where")) {
+		if (!q["where"].is_array() || q["where"].empty()) throw OfflineError("invalid_params", "where musi być niepustą tablicą warunków {field, op, value}");
+		for (auto const& c : q["where"]) {
+			if (!c.is_object() || !c.contains("field") || !c["field"].is_string() || !c.contains("op") || !c["op"].is_string()) throw OfflineError("invalid_params", "warunek where: {field, op, value}", {{"condition", c}});
+			static const std::set<std::string> ops {"==", "!=", "contains", "regex", ">", "<", ">=", "<="};
+			const auto op = c["op"].get<std::string>();
+			if (!ops.count(op)) throw OfflineError("invalid_params", "operator where: ==, !=, contains, regex, >, <, >=, <=", {{"op", op}});
+			const json value = text_in_engine_bytes(c.contains("value") ? c["value"] : json(nullptr), false); // ZB-14: w świecie są bajty CP1250
+			auto text_of = [](json v) {
+				if (v.is_string()) return v.get<std::string>();
+				sanitize_json_text(v); // dump() wymaga UTF-8
+				return v.dump();
+			};
+			std::shared_ptr<std::regex> re;
+			if (op == "regex") re = pattern(value.is_string() ? value.get<std::string>() : throw OfflineError("invalid_params", "regex wymaga tekstu"), "where.value");
+			tests.push_back([this, field = c["field"].get<std::string>(), op, value, re, text_of](const VirtualObject& o) {
+				const json full = vob_json(o, true);
+				const json* actual = nullptr;
+				if (full.contains("properties") && full["properties"].contains(field)) actual = &full["properties"][field];
+				else if (full.contains(field)) actual = &full[field];
+				if (!actual) return false;
+				if (op == "==") return *actual == value;
+				if (op == "!=") return *actual != value;
+				const auto as_text = text_of(*actual);
+				if (op == "contains") return lower_ascii(as_text).find(lower_ascii(text_of(value))) != std::string::npos;
+				if (op == "regex") return std::regex_search(as_text, *re);
+				if (!actual->is_number() || !value.is_number()) return false;
+				const double a = actual->get<double>(), b = value.get<double>();
+				return op == ">" ? a > b : op == "<" ? a < b : op == ">=" ? a >= b : a <= b;
+			});
+		}
+	}
+	filtered = !tests.empty();
+	return [tests = std::move(tests)](const VirtualObject& o) {
+		return std::all_of(tests.begin(), tests.end(), [&](auto const& t) { return t(o); });
+	};
+}
+
+json WorldSession::query_objects(const json& query, size_t limit, size_t offset) const {
+	const auto ids = resolve_targets(json {{"query", query}});
+	json objects = json::array();
+	for (size_t i = offset; i < ids.size() && objects.size() < limit; ++i) {
+		auto const& o = object(ids[i]);
+		auto item = vob_json(o, false);
+		item["bbox"] = {{"min", vec_json(o.bbox.min)}, {"max", vec_json(o.bbox.max)}};
+		objects.push_back(std::move(item));
+	}
+	return json {{"total_matches", ids.size()}, {"returned", objects.size()}, {"offset", offset}, {"has_more", offset + objects.size() < ids.size()}, {"objects", objects}};
+}
+
 std::vector<std::string> WorldSession::resolve_targets(const json& targets) const {
 	if (!targets.is_object() || targets.size() != 1) {
 		throw OfflineError("invalid_params", "targets musi być obiektem z dokładnie jednym kluczem: ids, selection lub query");
@@ -3218,7 +3529,7 @@ std::vector<std::string> WorldSession::resolve_targets(const json& targets) cons
 		// ZB-01: nieznany klucz (np. literówka name_contain) nie może być pominięty po cichu, bo zapytanie
 		// objęłoby cały świat. Dozwolone klucze są jawnie wymienione.
 		static const std::set<std::string> known_keys {"name_contains", "type", "visual_contains", "box", "sphere",
-			"top_level_only", "all", "expect_count"};
+			"top_level_only", "all", "expect_count", "types", "derived", "filter", "has_children", "name_regex", "visual_regex", "contains_item", "where"};
 		for (auto it = q.begin(); it != q.end(); ++it) {
 			if (!known_keys.count(it.key())) {
 				json allowed = json::array();
@@ -3226,23 +3537,17 @@ std::vector<std::string> WorldSession::resolve_targets(const json& targets) cons
 				throw OfflineError("unknown_query_key", "nieznany klucz zapytania: " + it.key(), {{"key", it.key()}, {"allowed", allowed}});
 			}
 		}
-		auto opt = [&](const char* k) -> std::optional<std::string> {
-			if (!q.contains(k)) return std::nullopt;
-			if (!q[k].is_string()) throw OfflineError("invalid_params", std::string(k) + " musi być tekstem");
-			return q[k].get<std::string>();
-		};
 		if (q.contains("all") && !q["all"].is_boolean()) throw OfflineError("invalid_params", "all musi być wartością logiczną");
 		if (q.contains("expect_count") && (!q["expect_count"].is_number_integer() || q["expect_count"].get<long long>() < 0)) {
 			throw OfflineError("invalid_params", "expect_count musi być nieujemną liczbą całkowitą");
 		}
 		const bool all = q.contains("all") && q["all"].get<bool>();
-		const bool filtered = opt("name_contains") || opt("type") || opt("visual_contains") || q.contains("box") || q.contains("sphere");
+		bool by_field = false;
+		const auto accepts = object_filter(q, by_field);
+		const bool filtered = by_field || q.contains("box") || q.contains("sphere");
 		// Cały świat wymaga jawnego "all": true; pusty filtr nie może oznaczać wszystkich obiektów (ZB-01).
 		if (all && filtered) throw OfflineError("invalid_params", "all: true nie łączy się z filtrami");
 		if (!all && !filtered) throw OfflineError("empty_query", "zapytanie bez warunku; podaj filtr albo \"all\": true dla całego świata");
-		auto found = find_vobs(opt("name_contains"), opt("type"), opt("visual_contains"), 100000);
-		// Niepełny wynik nie może być cichym wyborem: zbyt szerokie zapytanie zgłaszamy przed jakąkolwiek zmianą.
-		if (found.value("has_more", false)) throw OfflineError("query_too_broad", "zapytanie przekracza 100000 obiektów; zawęź warunki");
 		// Filtry przestrzenne (pozycja obiektu): box {min,max} albo sphere {center,radius}; top_level_only pomija obiekty,
 		// których przodek też został wybrany (operacje na fragmencie świata nie przesuwają potomków dwa razy).
 		auto vec = [&](const json& v, const char* what) {
@@ -3266,19 +3571,17 @@ std::vector<std::string> WorldSession::resolve_targets(const json& targets) cons
 		}
 		const bool top_only = q.contains("top_level_only") && q["top_level_only"].is_boolean() && q["top_level_only"].get<bool>();
 		std::vector<std::string> matched;
-		for (auto const& o : found["objects"]) {
-			auto id = o["id"].get<std::string>();
-			const auto& obj = object(id);
+		visit([&](const VirtualObject& obj, const VirtualObject*, int) {
 			if (bmin) {
 				if (obj.position.x < (*bmin)[0] || obj.position.y < (*bmin)[1] || obj.position.z < (*bmin)[2] ||
-				    obj.position.x > (*bmax)[0] || obj.position.y > (*bmax)[1] || obj.position.z > (*bmax)[2]) continue;
+				    obj.position.x > (*bmax)[0] || obj.position.y > (*bmax)[1] || obj.position.z > (*bmax)[2]) return;
 			}
 			if (scenter) {
 				float dx = obj.position.x - (*scenter)[0], dy = obj.position.y - (*scenter)[1], dz = obj.position.z - (*scenter)[2];
-				if (dx * dx + dy * dy + dz * dz > sradius * sradius) continue;
+				if (dx * dx + dy * dy + dz * dz > sradius * sradius) return;
 			}
-			matched.push_back(id);
-		}
+			if (accepts(obj)) matched.push_back(id_of(&obj));
+		});
 		if (top_only) {
 			std::set<const VirtualObject*> chosen;
 			for (auto const& id : matched) chosen.insert(&object(id));
@@ -3797,6 +4100,55 @@ json carry_unknown_objects(const std::filesystem::path& source, const std::files
 }
 } // namespace
 
+std::string WorldSession::source_with_unknown_edits() const {
+	if (unknown_classes_.empty()) return {};
+	if (source_.empty()) throw OfflineError("unknown_objects_not_editable", "świat nie ma pliku źródłowego");
+	std::ifstream in(source_, std::ios::binary);
+	std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	return apply_unknown_edits(text, {unknown_classes_.begin(), unknown_classes_.end()}, unknown_edits_);
+}
+
+json WorldSession::unknown_objects() const {
+	const auto objects = unknown_classes_.empty() ? json::array() : list_unknown_objects(source_with_unknown_edits(), {unknown_classes_.begin(), unknown_classes_.end()});
+	return json {{"count", objects.size()}, {"classes", unknown_classes_}, {"objects", objects}};
+}
+
+json WorldSession::set_unknown_field(size_t object, const std::string& field, size_t occurrence, const json& value) {
+	require_edit("set_unknown_field");
+	if (unknown_classes_.empty()) throw OfflineError("unknown_object", "świat nie ma obiektów nieznanych klas");
+	const std::set<std::string> classes(unknown_classes_.begin(), unknown_classes_.end());
+	const auto text = source_with_unknown_edits();
+	const auto before = unknown_edits_;
+	auto after = before;
+	for (auto& e : encode_unknown_edit(text, classes, object, field, occurrence, text_in_engine_bytes(value))) {
+		std::erase_if(after, [&](const UnknownEdit& x) { return x.object == e.object && x.field == e.field && x.occurrence == e.occurrence; });
+		after.push_back(std::move(e));
+	}
+	unknown_edits_ = after;
+	push_op([this, before]() { unknown_edits_ = before; }, [this, after]() { unknown_edits_ = after; });
+	record({"set_unknown_field", "unknown:" + std::to_string(object), field, nullptr, value});
+	return unknown_objects()["objects"][object];
+}
+
+json WorldSession::carry_unknown(const std::filesystem::path& work) {
+	if (unknown_edits_.empty()) return carry_unknown_objects(source_, work, unknown_classes_, allow_class_loss_, source_vob_ids_, vob_ids_preorder());
+	// Zmienione pola: przenoszenie i niezależny dowód działają na kopii źródła, która już je zawiera.
+	const auto edited = std::filesystem::path(work.string() + ".unknown");
+	struct Remove {
+		std::filesystem::path path;
+		~Remove() { std::error_code ec; std::filesystem::remove(path, ec); }
+	} guard {edited};
+	{
+		std::ofstream out(edited, std::ios::binary);
+		const auto text = source_with_unknown_edits();
+		out.write(text.data(), static_cast<std::streamsize>(text.size()));
+		if (!out.flush()) throw OfflineError("write_failed", "nie można zapisać kopii roboczej nieznanych obiektów");
+	}
+	auto report = carry_unknown_objects(edited, work, unknown_classes_, allow_class_loss_, source_vob_ids_, vob_ids_preorder());
+	report["edited_fields"] = unknown_edits_.size();
+	return report;
+}
+
 json WorldSession::source_integrity() const {
 	json audit = nullptr;
 	if (!source_.empty()) {
@@ -3898,7 +4250,7 @@ json WorldSession::export_preview(const std::filesystem::path& output) {
 	json unknown_objects = nullptr;
 	if (!unknown_classes_.empty()) {
 		try {
-			unknown_objects = carry_unknown_objects(source_, work, unknown_classes_, allow_class_loss_, source_vob_ids_, vob_ids_preorder());
+			unknown_objects = carry_unknown(work);
 		} catch (...) {
 			std::filesystem::remove(work, ec);
 			throw;
@@ -4101,7 +4453,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	json unknown_objects = nullptr;
 	if (!unknown_classes_.empty()) {
 		try {
-			unknown_objects = carry_unknown_objects(source_, work, unknown_classes_, allow_class_loss_, source_vob_ids_, vob_ids_preorder());
+			unknown_objects = carry_unknown(work);
 		} catch (...) {
 			std::filesystem::remove(work, ec);
 			throw;
@@ -4115,7 +4467,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	auto tmp = std::filesystem::path(work.string() + ".fingerprint.tmp");
 	auto verifier_args = verifier_args_;
 	verifier_args.push_back(work.string());
-	auto proc = run_process(verifier_, verifier_args, tmp, verify_timeout_ms_, std::uint64_t(child_memory_mb_) << 20);
+	auto proc = run_process(verifier_, verifier_args, tmp, scaled_timeout_ms(verify_timeout_ms_, work), std::uint64_t(child_memory_mb_) << 20);
 	auto cleanup = [&]() {
 		std::filesystem::remove(tmp, ec);
 	};
@@ -5664,11 +6016,13 @@ json WorldSession::rotate_group(const json& targets, const std::array<float, 3>&
 	});
 }
 
-json WorldSession::replace_in_property(const json& targets, const std::string& field, const std::string& find,
-                                       const std::string& replacement, bool dry_run) {
+json WorldSession::replace_in_property(const json& targets, const std::string& field, const std::string& find_utf8,
+                                       const std::string& replacement_utf8, bool dry_run) {
+	const auto find = text_in_engine_bytes(json(find_utf8)).get<std::string>(), replacement = text_in_engine_bytes(json(replacement_utf8)).get<std::string>();
 	if (find.empty()) throw OfflineError("invalid_params", "find nie może być puste");
 	auto ids = resolve_targets(targets);
 	json planned = json::array();
+	bool known = ids.empty();
 	for (auto const& id : ids) {
 		auto const& o = object(id);
 		json cur;
@@ -5679,6 +6033,7 @@ json WorldSession::replace_in_property(const json& targets, const std::string& f
 		} else {
 			continue;
 		}
+		known = true;
 		auto text = cur.get<std::string>();
 		auto pos = text.find(find);
 		if (pos == std::string::npos) continue;
@@ -5692,6 +6047,8 @@ json WorldSession::replace_in_property(const json& targets, const std::string& f
 		out += text.substr(last);
 		planned.push_back({{"id", id}, {"before", text}, {"after", out}});
 	}
+	// Żaden cel nie ma takiego pola tekstowego: to pomyłka w nazwie, a nie „nic do zamiany”.
+	if (!known) throw OfflineError("unknown_field", "żaden z wybranych obiektów nie ma takiego pola tekstowego", {{"field", field}, {"objects", ids.size()}});
 	if (dry_run) return json {{"dry_run", true}, {"would_change", planned.size()}, {"changes", planned}};
 	require_edit("replace_in_property");
 	return atomically([&]() {

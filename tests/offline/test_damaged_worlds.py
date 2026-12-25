@@ -16,15 +16,24 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import zen_archive as za  # noqa: E402
 
-failures, checks = [], 0
+failures, checks, results = [], 0, []
 
 
 def check(name, passed, detail=""):
     global checks
     checks += 1
+    results.append({"name": name, "passed": bool(passed), "detail": "" if passed else str(detail)[:600]})
     if not passed:
         failures.append(name)
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {detail if not passed else ''}"[:1200])
+
+
+def save_results(folder):
+    """Wynik obok wyników scenariuszy (build/<folder>/<znacznik>/result.json), skąd czyta go scripts/app/command_coverage.py."""
+    import time
+    out = Path(__file__).resolve().parents[2] / "build" / folder / time.strftime("%Y%m%d-%H%M%S")
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "result.json").write_text(json.dumps({"passed": not failures, "checks": results}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 class Backend:
@@ -218,6 +227,7 @@ def main():
     compared = zb.call("compare_worlds", path_a=str(geometry), path_b=str(geometry))
     check("porównanie nie nazywa niepełnego odczytu identycznym", compared.get("identical") is False and compared.get("incomplete_read"), compared)
     zb.close()
+    save_results("app-damaged-worlds")
     print(f"{'FAILED' if failures else 'PASSED'}: {checks - len(failures)}/{checks}")
     return 1 if failures else 0
 

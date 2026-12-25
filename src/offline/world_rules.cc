@@ -62,7 +62,8 @@ const char* level_name(int level) { return level == 2 ? "critical" : level == 1 
 
 } // namespace
 
-json WorldSession::check_rules(const ScriptLookup& lookup, size_t limit) const {
+json WorldSession::check_rules(const ScriptLookup& lookup, size_t limit, const std::function<bool(const std::string&)>& has_texture,
+                               const std::function<bool(const std::string&)>& item_has_visual) const {
 	struct Finding {
 		std::string rule;
 		int level;
@@ -108,6 +109,8 @@ json WorldSession::check_rules(const ScriptLookup& lookup, size_t limit) const {
 			if (auto const* item = dynamic_cast<const zenkit::VItem*>(&o); item && item->instance.empty()) add("ITEM_NO_INSTANCE", CRITICAL, &o, "pusta instancja przedmiotu");
 			if (auto const* item = dynamic_cast<const zenkit::VItem*>(&o); item && scripts && !item->instance.empty() && !lookup(item->instance, "C_ITEM"))
 				add("ITEM_INSTANCE_UNKNOWN", CRITICAL, &o, "brak instancji C_ITEM: " + item->instance);
+			else if (item && item_has_visual && !item->instance.empty() && !item_has_visual(item->instance))
+				add("ITEM_NO_VISUAL", WARNING, &o, "instancja przedmiotu nie ma wizualizacji w skryptach: " + item->instance);
 		} else if (type == VirtualObjectType::zCVob) {
 			if (!o.visual || o.visual->name.empty()) {
 				if (name != "VOB_SPACER_CAMERA_START") add("ZCVOB_EMPTY_VISUAL", INFO, &o, "zCVob bez wizualizacji");
@@ -266,6 +269,24 @@ json WorldSession::check_rules(const ScriptLookup& lookup, size_t limit) const {
 		}
 	}
 
+	{ // Materiały siatki poziomu (ErrorReport_Materials.cpp). Tekstura jest szukana w zamontowanych zasobach jako NAZWA-C.TEX.
+		std::set<std::string> missing;
+		for (auto const& m : world_->world_mesh.materials) {
+			const std::string texture = upper_copy(m.texture), label = "materiał " + m.name + ", tekstura " + m.texture;
+			if (m.name.find(".0") != std::string::npos) add("MESH_MAT_NAME", INFO, nullptr, "nazwa z końcówką .0 (ślad po scalaniu materiałów): " + label);
+			if (texture.find(".TGA.TGA") != std::string::npos || texture.find(".TGA.0") != std::string::npos) add("MESH_MAT_TEXTURE_BAD_NAME", CRITICAL, nullptr, label);
+			if (has_texture && !texture.empty() && missing.count(texture) == 0 && !has_texture(texture)) {
+				missing.insert(texture);
+				add("MESH_MAT_TEXTURE_NOT_FOUND", CRITICAL, nullptr, "brak skompilowanej tekstury: " + label);
+			}
+		}
+	}
+
+	// W pliku ZEN waypointy są tylko w WayNecie; obiekty zCVobWaypoint silnik tworzy w pamięci. Taki obiekt w drzewie VObów pliku to uszkodzony świat.
+	for (auto const& cls : unknown_classes_) {
+		if (cls.rfind("zCVobWaypoint", 0) == 0) { add("WP_NOT_IN_WAYNET", CRITICAL, nullptr, "plik zawiera zCVobWaypoint w drzewie obiektów zamiast w WayNecie"); break; }
+	}
+
 	if (world_->way_net) {
 		auto const& net = *world_->way_net;
 		std::map<std::string, size_t> names, degree;
@@ -300,7 +321,13 @@ json WorldSession::check_rules(const ScriptLookup& lookup, size_t limit) const {
 	for (auto const& [rule, n] : counts) total += n;
 	return json {{"total", total}, {"returned", list.size()}, {"by_rule", rules}, {"returned_by_severity", by_level}, {"findings", list},
 	             {"script_rules", scripts ? "sprawdzone" : "pominięte (najpierw script_load_dir, żeby sprawdzić instancje przedmiotów, dźwięków i funkcje)"},
-	             {"not_covered", json::array({"STATIC_LIGHT_NO_PORTAL (potrzebuje sektorów BSP)", "reguły materiałów siatki (MESH_MAT_*): list_materials, check_world_assets", "WP_NOT_IN_WAYNET i WP_HAS_CHILDREN (w pliku ZEN waypointy są tylko w WayNecie)"})}};
+	             {"not_covered", [&] {
+		              json skipped = json::array();
+		              if (world_->world_bsp_tree.sectors.empty()) skipped.push_back("STATIC_LIGHT_NO_PORTAL: świat nie ma sektorów BSP");
+		              if (!has_texture) skipped.push_back("MESH_MAT_TEXTURE_NOT_FOUND: najpierw asset_mount_game");
+		              if (!item_has_visual) skipped.push_back("ITEM_NO_VISUAL: script_load_dir i item_visuals=true (uruchamia konstruktor każdej instancji)");
+		              return skipped;
+	              }()}};
 }
 
 } // namespace zenbridge::offline

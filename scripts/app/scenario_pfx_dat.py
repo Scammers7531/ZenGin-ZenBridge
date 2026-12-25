@@ -28,6 +28,7 @@ GAME_DLL, NEW_DLL = pp.GAME_DLL, pp.NEW_DLL
 DAT_DIR = ROOT / "sandbox/native-regression/game/_work/Data/Scripts/_compiled"
 GAME_DAT = DAT_DIR / "PARTICLEFX.DAT"
 OVERRIDES = {"ppsValue": 77.5, "lspPartAvg": 2500.0, "velAvg": 0.5, "visSizeStart_S": "55 66"}
+NEW_EFFECT = {"ppsValue": 400.0, "ppsIsLooping": 1, "lspPartAvg": 1500.0, "visSizeStart_S": "150 150", "visTexColorStart_S": "255 0 0", "velAvg": 0.0, "velVar": 0.0, "flyGravity_S": "0 0 0"}
 OTHERS = ("SNOW", "FIRE_BIG", "HUMANBURN")  # inne efekty: nic nie może się zmienić (brakujący w grze pomijamy z odnotowaniem)
 
 
@@ -93,6 +94,11 @@ def main():
         run.check("original_fire_readable", "FIRE" in original and original["FIRE"]["PPSVALUE"] != OVERRIDES["ppsValue"], json.dumps(original.get("FIRE", {}))[:120])
         patched = zb.call("script_patch_dat", instance="FIRE", overrides=OVERRIDES, output=f"fire_ingame_{os.getpid()}.DAT")
         run.check("patch_verified_offline", patched["verified"] is True and len(patched["changes"]) == len(OVERRIDES), json.dumps(patched["changes"])[:300])
+        # nowy efekt dopisany do tego samego pliku, wzorowany na SNOW
+        zb.call("script_load", path=patched["output"])
+        created = zb.call("script_patch_dat", instance="SNOW", new_instance="ZB_NEWFX", overrides=NEW_EFFECT, dat=Path(patched["output"]).name, output=f"fire_new_{os.getpid()}.DAT")
+        run.check("new_effect_verified_offline", created["verified"] is True and len(created["changes"]) >= 5, json.dumps(created["changes"])[:300])
+        patched = {"output": created["output"]}
         shutil.copy2(patched["output"], GAME_DAT)
         run.check("game_dat_replaced_by_patched_file", sa.sha256(GAME_DAT) == sa.sha256(patched["output"]) and sa.sha256(GAME_DAT) != dat_hash)
 
@@ -108,6 +114,24 @@ def main():
         diffs, compared = compare(fire, expected)
         run.measurements["fire_fields_compared"] = compared
         run.check("engine_fire_every_other_field_equals_original_script", not diffs and compared >= 15, f"{compared} pól; różnice: {json.dumps(diffs)[:300]}")
+        made = zb.call("engine_pfx_emitter", name="ZB_NEWFX")["fields"]
+        diffs, compared = compare(made, created["fields"])
+        run.check("engine_knows_the_new_effect_with_all_fields", not diffs and compared >= 15 and numbers(made["visSizeStart"]) == [150.0, 150.0] and abs(float(made["ppsValue"]) - 400.0) < 1e-3, f"{compared} pól; różnice: {json.dumps(diffs)[:300]}")
+        place = sa.Site(zb)
+        site = [place.x, place.ground + 250.0, place.z]
+        zb.call("engine_pfx_preview", name="ZB_NEWFX", position=site)
+        zb.call("set_camera", position=[site[0] - 110.0, site[1], site[2] - 110.0], target=site)  # emiter poza kadrem nie działa
+        time.sleep(4)
+        time.sleep(3)
+        alive = zb.call("engine_pfx_preview_state")
+        zb.call("engine_pfx_preview_stop")
+        run.check("new_effect_emits_particles", any(isinstance(v, (int, float)) and not isinstance(v, bool) and v > 5 for k, v in alive.items() if "particle" in k.lower() or "alive" in k.lower()), json.dumps(alive)[:300])
+        try:
+            zb.call("engine_pfx_emitter", name="ZB_NO_SUCH_EFFECT")
+            known = True
+        except sa.ApiError:
+            known = False
+        run.check("control_unknown_effect_is_not_found", not known)
         for name in OTHERS:
             if name not in original:
                 continue

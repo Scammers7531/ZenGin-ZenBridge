@@ -4,6 +4,28 @@
 
 Stan: 2026-12-22, audyt zakończony. Sekcje 1–3 opisują stan z 2026-12-19. Od tego czasu doszły zakładka **Spawn** i ekran importu 3DS/OBJ w zakładce Geometria, a poleceń jest 214. Wyniki praktyczne: sekcja 4 i „Dokończenie audytu”.
 
+## 0. Stan 2026-12-25 (odpowiedź na A-05)
+
+Sekcje 1–4 opisują wcześniejszy stan i zostają jako historia. Aktualnie:
+
+| Zbiór | Liczba |
+|---|---|
+| polecenia własne programu (`api.ZENBRIDGE`) | 105 |
+| polecenia działającego silnika (`catalog.ENGINE`) | 31 |
+| polecenia offline udostępnione przez API | 105 |
+| **razem w `describe`** | **241** |
+
+**Nowa zakładka „Narzędzia”** (`src/app/zenbridge/web/tools.js`) ma 61 formularzy w 9 grupach: geometria (tworzenie, zmiana, UV), oświetlenie, edycja wielu obiektów, movery i triggery, kamera fabularna, świat w podglądzie, światy i mody. Żaden nie wymaga nazwy polecenia ani JSON:
+
+- pole współrzędnych można wypełnić punktem, na który patrzy kamera, albo pozycją zaznaczonego obiektu,
+- zakres zmiany (obiekty według warunków, ściany według materiału, numerów lub obszaru) można obejrzeć przed wykonaniem przyciskiem „Pokaż, co obejmie”; obiekty są wtedy obrysowane na podglądzie,
+- błędna wartość jest odrzucana z nazwą pola, pusty zakres nie obejmie przypadkiem całego świata, a operacja bez skutku mówi, że nic nie zmieniła,
+- po awarii programu w nagłówku pojawia się „Odzyskaj przerwaną pracę”.
+
+**Sprawdzone w przeglądarce 2026-12-25** na zadaniu z reprodukcji audytora: pusty warsztat, pokój, portal między sektorami, przesunięcie ścian z podglądem zakresu, UV z błędną i poprawną wartością, cofnięcie; przesunięcie wielu obiektów i dokładne cofnięcie; konflikt nazw przy scalaniu i scalenie z przedrostkiem. Ani razu nie trzeba było wpisać polecenia ani JSON. Dla każdego formularza porównano wysyłane parametry z API; tę zgodność pilnuje też test `PanelTools` w CI.
+
+**Nie sprawdzono:** użyteczności z udziałem osoby, która nie zna programu.
+
 ## 1. Skąd biorą się liczby poleceń
 
 Liczby w tym dokumencie pochodzą z kodu, a nie z pamięci. Są różne, bo mierzą różne zbiory:

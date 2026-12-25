@@ -2,7 +2,7 @@
 
 [English version](SPACER_PARITY_MATRIX.en.md)
 
-Stan: 2026-12-22, gałąź robocza po etapach geometrii, kompilacji, deszczu i zapisu transakcyjnego. Audyt 2026-12-20 (E3): wszystkie ścieżki z macierzy istnieją w repozytorium; statusy PL i EN zgodne wiersz po wierszu. Kryterium wydania 1.0: równoważność funkcjonalna ze Spacerem II dla Gothic II Noc Kruka, z dostępem programowym dla agentów AI ([decyzja](DECISIONS.md)). Klasycznego GUI nie odtwarzamy.
+Stan: 2026-12-25, po domknięciu audytu RC. Zgodność cytowanych ścieżek i statusów PL/EN sprawdza `scripts/check_spacer_matrix.py`. Kryterium wydania 1.0: równoważność funkcjonalna ze Spacerem II dla Gothic II Noc Kruka, z dostępem programowym dla agentów AI ([decyzja](DECISIONS.md)). Klasycznego GUI nie odtwarzamy.
 
 Lista obszarów powstała z eksportów `Extern_*` pluginu SpacerNET_Union (`5b83682d`). **Hipoteza:** Spacer.NET pokrywa funkcje Spacera II; lista nie była jeszcze porównana z dokumentacją oryginalnego Spacera.
 
@@ -17,46 +17,46 @@ Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że s
 
 | # | Obszar | Status | Stan |
 |---|---|---|---|
-| 1 | Otwieranie, zapis, scalanie świata | 🟡 | `open_world`, `save_world` z weryfikacją; cykl edycja–zapis–ponowne otwarcie w grze na trzech światach. Kopiowanie obiektów z innego świata: `copy_from_world`. Brak scalania siatek poziomu |
+| 1 | Otwieranie, zapis, scalanie świata | ✅ | Otwieranie, zapis z weryfikacją, zapis bez utraty historii cofania. Scalanie: `merge_world` (obiekty i WayNet), `geometry_import_world` (siatka). W grze: scalony obiekt i waypoint na miejscu, bohater stoi na dołączonej siatce (`scripts/app/scenario_editing_tools.py`) |
 | 2 | Kompilacja świata (BSP, portale) i światła | ✅ | `compile_geometry` i `compile_lighting` na oryginalnym silniku. W grze: modyfikacja OLDWORLD (38/38 sektorów), NEWWORLD (154/154) i ADDONWORLD (74/74), dom z portalami od zera, świat nieskompilowany (`scripts/app/scenario_geometry.py`). Kompilacja regionalna (G-10) potwierdzona w grze (2026-12-20): poza regionem różnica 0,0 (mapy i kolory, w pamięci i po zapisie i ponownym otwarciu) z wyjątkiem rogów, które dzielą cechę z wnętrzem (ok. 0,01% rogów OLDWORLD); na granicy może powstać **widoczna krawędź** (pomiar 2026-12-22, [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)), wnętrze zgodne z pełną kompilacją w granicach szumu silnika, 30 powtórzeń bez wycieku map; **nie jest szybsza od pełnej** (silnik przelicza cały świat, region ogranicza tylko użyte światła i chroni wynik poza pudłem). |
-| 3 | Tworzenie i usuwanie VObów, klasy | 🟡 | Dodawanie i usuwanie wielu klas offline. Obiektów klas nieznanych ZenKit nie da się tworzyć ani edytować (przy zapisie BIN_SAFE są zachowywane, G-07); `oCNpc` w postaci, którą zapisuje silnik (instancja skryptu), wczytany w grze (`scenario_npc_zen.py`) |
-| 4 | Edycja właściwości | 🟡 | `list_properties`, `set_property` dla obsługiwanych klas. Nie każde pole każdej klasy; nie każde sprawdzone w grze |
-| 5 | Zaznaczanie | 🟡 | Zbiory zaznaczeń (`select`) i wskazanie obiektu z obrazu (`pick`, `observe`). Filtry węższe niż w Spacerze |
+| 3 | Tworzenie i usuwanie VObów, klasy | 🟡 | Dodawanie, usuwanie i zmiana klasy; silnik wczytuje tworzone klasy (`scripts/app/scenario_modder.py`), `oCNpc` ma osobny scenariusz (`scenario_npc_zen.py`). Obiekty klas, których ZenKit nie zna, można przeglądać i edytować (`unknown_objects`, `set_unknown_field`). **Brak:** takich obiektów nie da się utworzyć; w oryginalnych światach nie występują |
+| 4 | Edycja właściwości | ✅ | `list_properties`, `set_property`. Każde pole każdej klasy zapisane, wczytane przez silnik i odczytane z niego (`scripts/app/scenario_engine_fields.py`); trzy pola, których silnik nie zachowuje, są w [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) |
+| 5 | Zaznaczanie | ✅ | 24 filtry Spacera, wyrażenia regularne, klasy pochodne, warunki na polach (`find_objects`), zbiory zaznaczeń (`select`), wskazanie z obrazu także obiektów niewidocznych (`pick` z `filter`) |
 | 6 | Przesuwanie, obrót, undo/redo | ✅ | W grze: przesunięcie i obrót z synchronizacją na żywo, undo/redo, zapis i ponowne otwarcie |
-| 7 | Hierarchia | 🟢 | `reparent_object` i operacje na poddrzewach. W grze sprawdzony pojedynczy reparent, bez systematycznego testu głębokich poddrzew |
+| 7 | Hierarchia | ✅ | `reparent_object`, `bulk_reparent` i operacje na poddrzewach; rodzice odczytani z silnika (`scripts/app/scenario_api_world_edits.py`) |
 | 8 | Wyszukiwanie VObów i nazwy | 🟢 | Wyszukiwanie po nazwie, typie, modelu, w promieniu i w prostopadłościanie; referencje, zmiana nazw. Gra niepotrzebna |
-| 9 | BBox | 🟢 | Odczyt i edycja przez właściwości, `measure_object` |
+| 9 | BBox | ✅ | Odczyt i edycja, `measure_object`, `trigger_volume`; ustawiona bryła triggera działa w grze (`scripts/app/scenario_editing_tools.py`) |
 | 10 | WayNet i freepointy | ✅ | Punkty, połączenia, analiza, ścieżki; zapis i odczyt w grze. Silnik koryguje wysokość punktu do podłoża |
-| 11 | Materiały i wybór poligonów | 🟡 | Odczyt i edycja materiałów, wyszukiwanie poligonów, materiał pod pikselem z `pick`. Zmiana materiałów ścian poziomu przez `geometry_set_material` i kompilację; `P:`, `PN:`, `PI:`, `GHOSTOCCLUDER` zachowane. Brak edytora wszystkich właściwości materiału poziomu Grupy materiałów (G-15) potwierdzone w grze: zapis i ponowne wczytanie (2026-12-19). |
-| 12 | Kontrola wizualizacji, VDF | 🟢 | `check_world_assets`, `asset_mount_game`, `asset_list`, `asset_info` |
-| 13 | Światła i presety świateł | 🟡 | Właściwości świateł, własne presety ZenBridge. Presety silnika (`LIGHTPRESETS.ZEN`) można wczytać i zapisać (G-16). Oświetlenie statyczne przelicza `compile_lighting` (obszar 2) |
-| 14 | Efekty cząsteczkowe | 🟡 | VOby z efektem, odczyt definicji z DAT, stan emisji w grze. Definicję efektu zmienia `script_patch_dat` (tylko istniejące pola, bez nowych efektów). GUI: zakładka „Efekty" (podgląd, stan, pola emitera, zatrzymanie) sprawdzona w przeglądarce (2026-12-19); widoczność cząsteczek potwierdzona w grze (`scripts/app/scenario_pfx_preview.py`, 22/22, 2026-12-20: 6312 zmienionych pikseli względem linii bazowej). |
-| 15 | Movery | 🟡 | Klatki kluczowe, podążanie klatek za transformacjami, stan i ruch w grze. Nie wszystkie operacje edytora kluczy |
-| 16 | Kamery i ścieżki kamer | 🟡 | Pełne sterowanie kamerą podglądu; dane `zCCSCamera` i uruchomienie przerywnika. Klatka z bieżącego widoku (`camera_frame_from_view`) i kamery dialogowe `DialogCams.zen` sprawdzone w grze (15/15). Brak pełnego edytora splajnów |
-| 17 | Podgląd 3D, tryby renderowania, zrzuty | 🟡 | Podgląd w oryginalnym silniku, zrzuty, percepcja, podgląd modelu. Tryby rysowania, także siatka (`engine_render_mode`), i ukrywanie klas działają w grze (G-14, 13/13). Brak przełącznika mgły. Podgląd modelu kadruje model na powierzchni przed kamerą (2026-12-20, `scripts/app/scenario_agent.py`, 68/68). |
-| 18 | Triggery | 🟡 | Referencje, wyzwalanie w grze (`engine_trigger_fire`). Brak pełnego zestawu narzędzi kolizji triggerów |
-| 19 | Spawn i NPC | 🟡 | Postawienie NPC w działającej grze (`engine_npc_spawn`), skrypty Daedalus do odczytu. Zakładka Spawn: zbiór miejsc spawnu ze skryptów startowych (`spawn_collect`, `spawn_groups`) i zapis `spawnlist_spacernet.txt` w formacie Spacera (I04, testy offline); `script_patch_dat` zapisuje zmienione pola efektu PFX do nowego `.DAT` (potwierdzone w grze: silnik czyta nowe wartości). `oCNpc` zapisany w ZEN działa w grze (21/21) |
-| 20 | UV i poligony siatki | 🟡 | `geometry_set_uv`, `geometry_move_vertices` i kompilacja; analiza UV offline. Brak narzędzi dopasowywania UV na poziomie Spacera |
-| 21 | Dźwięk, muzyka, czas, deszcz, trawa | 🟡 | Strefy i źródła dźwięku w danych, stan dźwięku w grze. Deszcz pośredni (`engine_rain_hold`) i zanik w sekundach rzeczywistych potwierdzone w grze (G-14, 2026-12-19 i 2026-12-20). Sterowania trawą brak. |
-| 22 | Ustawienia i makra | 🟡 | Rolę makr pełni skrypt agenta oraz operacje złożone jako jedna rewizja. Brak odpowiednika wszystkich opcji Spacera |
+| 11 | Materiały i wybór poligonów | ✅ | Wszystkie właściwości materiału (grupa, przezroczystość, animacja, odbicia, fale, detal), materiał i UV ścian; wartości zapisane przez silnik po kompilacji (`scripts/app/scenario_editing_tools.py`, `scripts/app/scenario_mesh_edits.py`) |
+| 12 | Kontrola wizualizacji, VDF | 🟢 | `check_world_assets`, `check_world_textures`, `world_asset_manifest`, `asset_*` |
+| 13 | Światła i presety świateł | ✅ | Właściwości, presety własne i silnika (`LIGHTPRESETS.ZEN`), zastosowanie w grze (`scripts/app/scenario_api_world_edits.py`). Silnik ignoruje `on=false` światła wczytanego z pliku |
+| 14 | Efekty cząsteczkowe | ✅ | Podgląd z nadpisaniem pól, zmiana efektu i nowy efekt w nowym pliku `.DAT` (`script_patch_dat`, `new_instance`); silnik zna nowy efekt i emituje jego cząsteczki (`scripts/app/scenario_pfx_dat.py`) |
+| 15 | Movery | ✅ | Klucze: wstaw przed i za, nadpisz, usuń (`mover_edit_key`), przesuwanie movera bez ruszania kluczy, ustawienie na kluczu w grze (`engine_mover_goto`), ruch po wyzwoleniu. Obrót kluczy zgodny z oryginalnymi moverami |
+| 16 | Kamery i ścieżki kamer | ✅ | Klatki z widoku, edycja klatki, zmiana czasu, tor z wykrywaniem kolizji (`camera_path`); policzony tor pokrywa się z lotem kamery w silniku (`scripts/app/scenario_editing_tools.py`). Kamery dialogowe: odczyt i zapis |
+| 17 | Podgląd 3D, tryby renderowania, zrzuty | ✅ | Podgląd w oryginalnym silniku, tryby rysowania, ukrywanie klas i roślin, przełącznik mgły (`engine_fog`), zrzut z naniesionymi danymi świata (`annotate_view`) |
+| 18 | Triggery | ✅ | Bryła triggera, kolejność zdarzeń (`trigger_chain`), przewidywanie dotyku (`trigger_test`) zgodne z grą w czterech przypadkach (`scripts/app/scenario_editing_tools.py`), wyzwalanie w grze |
+| 19 | Spawn i NPC | ✅ | NPC w działającej grze i w świecie ZEN (`scripts/app/scenario_npc.py`, `scenario_npc_zen.py`), miejsca spawnu ze skryptów w formacie Spacera (`spawn_collect`, `spawn_groups`) |
+| 20 | UV i poligony siatki | ✅ | Rzut płaski i na sześcian, dopasowanie, wyrównanie, obrót, skala, odbicie, przedłużenie z sąsiedniej ściany (`geometry_map_uv`), raport błędów UV z progami Spacera; UV przeżywa kompilator silnika |
+| 21 | Dźwięk, muzyka, czas, deszcz, trawa | ✅ | Strefy i źródła dźwięku, czas doby, deszcz także pośredni, ukrywanie trawy i krzewów (`engine_vegetation`), rozsiewanie roślin (`scatter_objects`). Efekt słyszalny nie był oceniany |
+| 22 | Ustawienia i makra | 🟢 | Rolę makr pełni skrypt agenta i operacje złożone jako jedna rewizja; ustawienia okienek Spacera nie mają odpowiednika, bo nie ma tych okienek |
 | 23 | Porównanie światów, raporty | 🟢 | `compare_with`, zestawy zmian, walidacja. Gra niepotrzebna |
 | 24 | Prefaby | ✅ | Eksport i import poddrzew; import prefabu światła potwierdzony w grze po zapisie i ponownym otwarciu |
-| 25 | Mody i zasoby | 🟡 | Odczyt archiwów VDF/MOD. Nie ma zarządzania modami. Obiekty klas z modów są zachowywane tylko w zapisie BIN_SAFE (G-07) i nie da się ich edytować |
+| 25 | Mody i zasoby | ✅ | Odczyt i tworzenie archiwów, lista modów, złożenie moda (`mod_build`); silnik wczytał świat z archiwum moda (`scripts/app/scenario_editing_tools.py`). Katalog obiektów Spacera (`vob_catalog`) |
 
 ## Podsumowanie
 
 | Status | Liczba obszarów | Obszary |
 |---|---|---|
-| ✅ | 4 | 2, 6, 10, 24 |
-| 🟢 | 5 | 7, 8, 9, 12, 23 |
-| 🟡 | 16 | 1, 3, 4, 5, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 25 |
+| ✅ | 20 | 1, 2, 4, 5, 6, 7, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 24, 25 |
+| 🟢 | 4 | 8, 12, 22, 23 |
+| 🟡 | 1 | 3 |
 | ⬜ | 0 | — |
 
-Obszary 🟡 nie mają pełnej równoważności ze Spacerem; różnice podaje kolumna „Stan”. Wymagania 1.0 wskazane w [audycie z 2026-12-20](V1_AUDIT_2026-12-20.md) są zamknięte (sekcja 8 audytu). Nieznane pola wewnątrz znanych obiektów nie są wykrywane.
+Jedyny obszar 🟡 to tworzenie klas, których ZenKit nie zna; różnicę podaje kolumna „Stan”. Wymagania 1.0 wskazane w [audycie z 2026-12-20](V1_AUDIT_2026-12-20.md) są zamknięte (sekcja 8 audytu). Nieznane pola wewnątrz znanych obiektów są wykrywane przy otwarciu i blokują zapis (`source_integrity`).
 
 ## Sprostowanie i stan po audycie funkcji (2026-12-17)
 
-**Sprostowanie.** Wiersz „⬜ 0” powyżej dotyczy 25 szerokich obszarów, a nie funkcji. Na poziomie pojedynczych funkcji Spacera jest luka: [audyt](SPACER_PARITY_AUDIT.md) (143 pozycje, tylko po polsku) wykazał ✅ 43, 🟢 41, 🟡 29, ⬜ 18, ➖ 12 (niedotyczące agenta). Te liczby opisują stan z 2026-12-17. Utrata obiektów klas nieznanych ZenKit przy zapisie, wykryta w tym audycie, jest naprawiona (G-07).
+**Sprostowanie.** Wiersz „⬜ 0” powyżej dotyczy 25 szerokich obszarów, a nie funkcji. Na poziomie pojedynczych funkcji Spacera jest luka: [audyt](SPACER_PARITY_AUDIT.md) (143 pozycje, tylko po polsku) wykazał ✅ 43, 🟢 41, 🟡 29, ⬜ 18, ➖ 12 (niedotyczące agenta). Te liczby opisują stan z 2026-12-17; po uzupełnieniach z 2026-12-25 jest ✅ 106, 🟢 26, ➖ 11 i żadnej pozycji 🟡 ani ⬜. Utrata obiektów klas nieznanych ZenKit przy zapisie, wykryta w tym audycie, jest naprawiona (G-07).
 
 **Zamknięte po audycie** ([test] = test automatyczny, [gra] = w Gothic II):
 
@@ -64,19 +64,19 @@ Obszary 🟡 nie mają pełnej równoważności ze Spacerem; różnice podaje ko
 |---|---|
 | G-01 domyślne wartości nowych obiektów | [test] i [gra]: światła z samymi wartościami domyślnymi oświetlają pokoje (scenariusz „dom”, 32/32); nowy trigger i mover przeżywają zapis, a mover rusza po wyzwoleniu (`scenario_modder`) |
 | G-02 wczytanie klas w silniku | [gra]: 43 z 44 klas tworzonych przez `add_object` wczytuje silnik i widzi je po nazwie (`scenario_modder --only classes`); `oCNpc` ma osobny scenariusz (`scenario_npc_zen.py`, 21/21) |
-| G-04 reguły raportu błędów Spacera | `check_spacer_rules`, ok. 40 reguł [test]; bez reguł materiałów i sektorów |
+| G-04 reguły raportu błędów Spacera | `check_spacer_rules`: wszystkie reguły, które Spacer naprawdę zgłasza, także materiały i sektory [test] |
 | G-05 nowy świat od zera | `new_world` [test] |
 | G-06 zapis z nieznanymi klasami | BIN_SAFE: obiekty nieznanych klas zachowane bajt w bajt (patrz G-07) [test]; `allow_class_loss` wymagany tylko przy zmianie struktury, w ASCII/BINARY i bez pliku źródłowego [test] |
 | G-07 klasy nieznane ZenKit (zapis) | `preserve_unknown_objects` (BIN_SAFE): obiekty nieznanych klas z potomkami, referencje i liczniki `childsN` [test]; przy dodaniu i usunięciu znanych VOb-ów jednostki zostają na miejscu (dopasowanie po identyfikatorze sesji, `spliced`) [test]: 3 przypadki `G-07*`, prawdziwy NEWWORLD z dodaniem i usunięciem znanego obiektu (0 różnic). Usunięcie rodzica jednostki jest odrzucane bez zgody na stratę. W grze: nazwane obiekty oraz zmiana struktury (dodanie i usunięcie znanego obiektu) sprawdzone w silniku: `scenario_g07_engine.py --structure` 17/17 (po naprawie liczników, zob. CHANGELOG). Rozliczenie liczby obiektów NEWWORLD: backend 23 288, silnik 23 415, różnica 127 w całości wyjaśniona (`scripts/app/reconcile_counts.py`: +136 efekty `oCVisualFX` tworzone przez silnik, −16 `zCVobLevelCompo` poza drzewem VOb-ów, 0 netto PFX przez inną pisownię `zCPFXControler`, +3 światła, +3 VOby, +1 NPC dodane przy wczytaniu). Dwa wczytania tego samego źródła dają tę samą liczbę; różnią się tylko pozycje animowanych obiektów (wędrujące movery, kamera). Wcześniejsza rozbieżność 15 889–15 892 nie została powtórzona. |
 | G-08 wyszukiwanie po polach | `find_objects(category, types, where)` [test] |
 | G-12 klatki kluczowe movera | `mover_key` [test]; działanie w grze potwierdził tester dla movera skopiowanego z oryginału [gra] |
 | G-13 formaty zapisu | `save_world(format)` i zapis bez siatki `save_world(uncompiled)` (A05) [gra: `scenario_uncompiled_indoor.py`, 25/25] |
-| G-09 kontrola zasobów (część) | `check_world_textures` (tekstury materiałów) [test] i dźwięki/przedmioty w `check_spacer_rules` po `script_load_dir` [test]; brak `world_asset_manifest` |
+| G-09 kontrola zasobów (część) | `check_world_textures` (tekstury materiałów) [test] i dźwięki/przedmioty w `check_spacer_rules` po `script_load_dir` [test]; pełna lista zasobów: `world_asset_manifest` [test] |
 | G-16 presety świateł silnika | `light_presets_import_engine`/`light_presets_export_engine` [test]; oryginalny plik (11 presetów) odczytany |
 | G-17 wygoda | `add_object(at)`, automatyczne nazwy waypointów i łączenie [test]; `bulk_reparent`, `bulk_rename` (wzorzec `{n:0W}`, atomowo) [test]; konwersja klasy (`convert_object`) [test + silnik]: identyfikator, pozycja i poddrzewo zostają, pola, których nowa klasa nie ma, wymagają zgody (`conversion_would_lose_fields`), cofnięcie w sesji edycji; wystawiona w API programu; w silniku `scripts/app/scenario_convert_object.py` 15/15 |
 | G-19 zawartość skrzyni | `container_set_items` [test] |
 | G-03 pola klas (część) | `behavior`, `mode`, `volume_type`, `targets` [test] |
-| G-03 pola podstawowe VOb | `far_clip_scale`, `bias`, `ambient`, `anim_strength`, `sprite_camera_facing_mode`, `anim_mode`, `dynamic_shadows`: zapis, walidacja zakresów i zapis z weryfikacją [test], wartości w silniku zgodne (`scenario_engine_fields.py`, po łatce ZenKit 0018) [gra]; `sound_material` nie występuje w ZenKit; pola dekalu: następny wiersz |
+| G-03 pola podstawowe VOb | `far_clip_scale`, `bias`, `ambient`, `anim_strength`, `sprite_camera_facing_mode`, `anim_mode`, `dynamic_shadows`: zapis, walidacja zakresów i zapis z weryfikacją [test], wartości w silniku zgodne (`scenario_engine_fields.py`, po łatce ZenKit 0018) [gra]; `sound_material` obiektów interaktywnych dodany 2026-12-25; pola dekalu: następny wiersz |
 | G-03 pola dekalu | `decal_dimension`, `decal_offset`, `decal_two_sided`, `decal_ignore_daylight`, `decal_alpha_weight`, `decal_alpha_func`, `decal_tex_ani_fps` (tylko dla zCDecal) [test: zapis z weryfikacją] |
 | G-18 podgląd PFX (część) | `engine_pfx_preview`, `engine_pfx_preview_stop`, `engine_pfx_preview_state`, `engine_pfx_emitter`: efekt presetu z PARTICLEFX.DAT w świecie; 23 pola emitera nadpisywane tylko w podglądzie i przywracane przy zatrzymaniu [gra: `scripts/app/scenario_pfx_preview.py`, 21/21]; zero cząsteczek przy ppsValue 0, przegląd 40 → 0 i 500 → 9 po 12 s [gra]; wizualne potwierdzenie na zrzucie zrobione (2583 czerwone piksele z efektem, 0 bez; `scripts/app/scenario_pfx_preview.py` 22/22, `build/app-pfx-preview-scenario/20261219-061521`; zrzut widoczny w grze); ponowne potwierdzenie 2026-12-20 (`build/app-pfx-preview-scenario/20261220-010535`, 22/22): 6312 pikseli zmienionych względem kadru bazowego, a zrzut obejrzany: świecące cząsteczki w kolorze z nadpisania testowego (`visTexColorRGBAStart` czerwony), kadr bazowy bez nich. Miernik czerwieni zastąpiono zmianą pikseli, bo SNOW nie jest czerwony (przebieg 20261220-122510 zawiódł na mierniku, nie na efekcie). Ciemność sceny nie zależy od pory dnia (diagnostyka `scripts/app/diag_sky_refresh.py`, 2026-12-20, plener w miejscu scenariusza PFX: 12:00 → 3,73/5,12/9,84, północ → 3,76/5,15/9,91; `sky_refresh` nie zmienia wyniku). Kadry wnętrz oświetlone pochodniami też nie zależą od zegara. Świat NEWWORLD w kopii testowej ma zapieczone lightmapy na 10 034 z 461 283 wielokątów i zapisane cechy wierzchołków (711 615) (`geometry_summary`, bez silnika); hipoteza, że plenerowe oświetlenie jest zapisane w pliku i nie zmienia się z zegarem, zgodna z pomiarem, nie potwierdzona w kodzie silnika (otwarte, osobno od efektu), GUI: zakładka „Efekty" (podgląd, stan, pola emitera z nadpisaniami, zatrzymanie z przywróceniem presetu) sprawdzona w przeglądarce na OLDWORLD (SNOW, ppsValue 40 zastosowane); liczby cząsteczek w GUI nie potwierdzono wizualnie; zapis do PARTICLEFX.DAT poza zakresem (kompilator Daedalus) |
 | G-08 wyszukiwanie przestrzenne (rozszerzenie) | `find_in_box(intersect)` i `find_overlaps(area_min/area_max)` [test]: dopasowanie po bboxie i filtr obszaru |

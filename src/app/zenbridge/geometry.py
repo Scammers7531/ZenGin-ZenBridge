@@ -82,7 +82,13 @@ class Face:
 
 # Właściwości materiału, które kompilator może nadać: typ logiczny albo zakres liczby. Koloru tu nie ma: silnik liczy go z tekstury.
 MATERIAL_PROPERTIES = {"disable_collision": bool, "disable_lightmap": bool, "dont_collapse": bool, "force_occluder": bool, "ignore_sun": bool,
-                       "smooth_angle": (0, 360), "texture_anim_fps": (0, 1000), "group": (0, 6)}
+                       "smooth_angle": (0, 360), "texture_anim_fps": (0, 1000), "group": (0, 6), "alpha_func": (0, 6),
+                       "texture_scale": ((-1e6, 1e6), 2), "default_mapping": ((-1e6, 1e6), 2),
+                       "texture_anim_map_mode": (0, 1), "texture_anim_map_dir": ((-1000, 1000), 2),
+                       "environment_mapping": bool, "environment_mapping_strength": (0, 1), "detail_object_scale": (0, 1000), "detail_object": str,
+                       "wave_mode": (0, 7), "wave_speed": (0, 3), "wave_max_amplitude": (0, 10000), "wave_grid_size": (0, 100000)}
+# Pola liczbowe, które silnik trzyma jako wyliczenie: ułamek zostałby po cichu obcięty.
+WHOLE_NUMBERS = {"group", "alpha_func", "texture_anim_map_mode", "wave_mode", "wave_speed"}
 
 # Grupy materiału wg zMAT_GROUP silnika (ZenKit: MaterialGroup); liczba to wartość enum.
 MATERIAL_GROUPS = {"UNDEFINED": 0, "METAL": 1, "STONE": 2, "WOOD": 3, "EARTH": 4, "WATER": 5, "SNOW": 6}
@@ -242,13 +248,19 @@ class SourceMesh:
             properties = {**properties, "group": _material_group(properties["group"])}
         for field, value in properties.items():
             kind = MATERIAL_PROPERTIES.get(field)
-            number = isinstance(value, (int, float)) and not isinstance(value, bool)
+
+            def in_range(v, limits, whole=field in WHOLE_NUMBERS):
+                return isinstance(v, int if whole else (int, float)) and not isinstance(v, bool) and limits[0] <= v <= limits[1]  # NaN nie przechodzi
             if kind is None:
                 raise ZbError("invalid_params", "nieobsługiwana właściwość materiału", {"field": field, "supported": sorted(MATERIAL_PROPERTIES)})
             if kind is bool:
                 valid = isinstance(value, bool)
+            elif kind is str:
+                valid = isinstance(value, str) and len(value) <= 255 and value.isprintable() and "\t" not in value
+            elif isinstance(kind[0], tuple):
+                valid = isinstance(value, (list, tuple)) and len(value) == kind[1] and all(in_range(v, kind[0]) for v in value)
             else:
-                valid = number and kind[0] <= value <= kind[1]
+                valid = in_range(value, kind)
             if not valid:
                 raise ZbError("invalid_params", "niepoprawna wartość właściwości materiału", {"field": field, "value": value})
         key = material.upper()
@@ -258,6 +270,106 @@ class SourceMesh:
         for f in faces:
             uv = planar_uv(f.points, facing_of(f.points) or (0, 1, 0), float(scale)) if scale else list(f.uv)
             self.faces[f.id] = Face(f.id, f.material, f.points, tuple((u + offset[0], v + offset[1]) for u, v in uv))
+
+    def map_uv(self, faces, mode, group="selection", axis=None, scale=None, repeat=None, degrees=0.0, factor=None, flip=None, source=None):
+        """Narzędzia UV. mode:
+        planar: jeden wspólny rzut na płaszczyznę (axis x/y/z albo średni kierunek ścian), scale jednostek na powtórzenie;
+        box: każda ściana rzutowana wzdłuż swojej najbliższej osi, ciągłe między ścianami tej samej orientacji;
+        fit: dopasowanie do repeat [u, v] powtórzeń tekstury, wspólnie (group=selection) albo dla każdej ściany (group=face);
+        align: obrót tak, żeby najdłuższa krawędź ściany biegła wzdłuż U, z zachowaniem gęstości;
+        rotate, scale, flip: przekształcenie obecnych UV wokół ich środka (degrees, factor [u, v], flip "u" albo "v");
+        continue: przedłużenie mapowania ściany source na wskazane ściany leżące w jej płaszczyźnie lub za krawędzią."""
+        if not faces:
+            return 0
+        scale = float(scale) if scale else DEFAULT_UV_SCALE
+        if not math.isfinite(scale) or scale <= 0:
+            raise ZbError("invalid_params", "scale musi być dodatnie")
+        groups = [[f] for f in faces] if group == "face" else [list(faces)]
+        if group not in ("face", "selection"):
+            raise ZbError("invalid_params", "group: selection albo face", {"group": group})
+        new = {}
+
+        def frame(normal):
+            """Dwie osie płaszczyzny o normalnej `normal`: U poziomo (gdy się da), V w dół obrazu."""
+            up = (0.0, 1.0, 0.0) if abs(normal[1]) < 0.999 else (0.0, 0.0, 1.0)
+            u = _cross(up, normal)
+            length = math.sqrt(_dot(u, u))
+            u = tuple(c / length for c in u)
+            v = _cross(normal, u)
+            return u, tuple(-c for c in v)
+
+        def centred(uvs, change):
+            cu = (min(t[0] for t in uvs) + max(t[0] for t in uvs)) / 2
+            cv = (min(t[1] for t in uvs) + max(t[1] for t in uvs)) / 2
+            return [tuple(c + d for c, d in zip((cu, cv), change(t[0] - cu, t[1] - cv))) for t in uvs]
+
+        for members in groups:
+            if mode == "planar":
+                if axis is None:
+                    total = [0.0, 0.0, 0.0]
+                    for f in members:
+                        n = _newell(f.points)
+                        total = [a - b for a, b in zip(total, n)]
+                    length = math.sqrt(_dot(total, total))
+                    if length < 1e-6:
+                        raise ZbError("invalid_params", "ściany patrzą w przeciwne strony, więc nie mają wspólnego kierunku; podaj axis x, y albo z")
+                    normal = tuple(c / length for c in total)
+                elif axis in ("x", "y", "z"):
+                    normal = tuple(1.0 if a == axis else 0.0 for a in "xyz")
+                else:
+                    raise ZbError("invalid_params", "axis: x, y albo z", {"axis": axis})
+                u, v = frame(normal)
+                uvs = {f.id: [(_dot(p, u) / scale, _dot(p, v) / scale) for p in f.points] for f in members}
+            elif mode == "box":
+                uvs = {f.id: planar_uv(f.points, facing_of(f.points) or (0, 1, 0), scale) for f in members}
+            elif mode == "align":
+                uvs = {}
+                for f in members:
+                    pts = f.points
+                    i = max(range(len(pts)), key=lambda k: math.dist(pts[k], pts[(k + 1) % len(pts)]))
+                    edge = _sub(pts[(i + 1) % len(pts)], pts[i])
+                    length = math.sqrt(_dot(edge, edge))
+                    u = tuple(c / length for c in edge)
+                    v = _cross(u, facing_of(pts) or (0.0, 1.0, 0.0))
+                    if v[1] > 1e-6:  # V rośnie w dół obrazu, więc na ścianie ma wskazywać w dół świata
+                        u, v = tuple(-c for c in u), tuple(-c for c in v)
+                    uvs[f.id] = [(_dot(_sub(p, pts[i]), u) / scale, _dot(_sub(p, pts[i]), v) / scale) for p in pts]
+            elif mode == "continue":
+                base = self.faces.get(source)
+                if base is None:
+                    raise ZbError("invalid_params", "continue wymaga source: identyfikatora ściany wzorcowej", {"source": source})
+                uvs = {f.id: _continue_uv(base, f) for f in members if f.id != base.id}
+            elif mode in ("fit", "rotate", "scale", "flip"):
+                flat = [t for f in members for t in f.uv]
+                if mode == "fit":
+                    ru, rv = _pair(repeat if repeat is not None else (1.0, 1.0), "repeat")
+                    lo, hi = [min(t[k] for t in flat) for k in (0, 1)], [max(t[k] for t in flat) for k in (0, 1)]
+                    if hi[0] - lo[0] < 1e-9 or hi[1] - lo[1] < 1e-9:
+                        raise ZbError("invalid_params", "obecne UV nie mają rozmiaru w jednym z kierunków; najpierw planar albo box")
+                    moved = [((t[0] - lo[0]) / (hi[0] - lo[0]) * ru, (t[1] - lo[1]) / (hi[1] - lo[1]) * rv) for t in flat]
+                elif mode == "rotate":
+                    c, s = math.cos(math.radians(float(degrees))), math.sin(math.radians(float(degrees)))
+                    moved = centred(flat, lambda x, y: (x * c - y * s, x * s + y * c))
+                elif mode == "scale":
+                    fu, fv = _pair(factor, "factor")
+                    moved = centred(flat, lambda x, y: (x * fu, y * fv))
+                else:
+                    if flip not in ("u", "v"):
+                        raise ZbError("invalid_params", "flip: u albo v", {"flip": flip})
+                    moved = centred(flat, lambda x, y: (-x, y) if flip == "u" else (x, -y))
+                uvs, k = {}, 0
+                for f in members:
+                    uvs[f.id] = moved[k:k + len(f.uv)]
+                    k += len(f.uv)
+            else:
+                raise ZbError("invalid_params", "mode: planar, box, fit, align, rotate, scale, flip albo continue", {"mode": mode})
+            new.update(uvs)
+        for f in faces:
+            if f.id in new:
+                if any(not math.isfinite(c) or abs(c) > 1e6 for t in new[f.id] for c in t):
+                    raise ZbError("invalid_params", "wynikowe UV są poza zakresem", {"face": f.id})
+                self.faces[f.id] = Face(f.id, f.material, f.points, tuple(tuple(t) for t in new[f.id]))
+        return len(new)
 
     def transform(self, faces, translate=(0.0, 0.0, 0.0), yaw=0.0, scale=1.0, pivot=None):
         if scale <= 0:
@@ -350,6 +462,57 @@ class SourceMesh:
         if not self.faces:
             problems.append({"severity": "error", "problem": "empty_geometry"})
         return problems
+
+
+def _pair(value, label):
+    if not (isinstance(value, (list, tuple)) and len(value) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v != 0 for v in value)):
+        raise ZbError("invalid_params", f"{label}: [u, v], dwie liczby różne od zera", {label: value})
+    return float(value[0]), float(value[1])
+
+
+def _continue_uv(base, face):
+    """UV ściany `face` jako przedłużenie mapowania `base`. Za krawędzią (inna płaszczyzna) ściana jest rozwijana wokół wspólnej krawędzi."""
+    normal = facing_of(base.points)
+    # odwzorowanie afiniczne płaszczyzny base: uv = uv0 + (p - p0)·gu, (p - p0)·gv
+    p0, t0 = base.points[0], base.uv[0]
+    best = max(((i, j) for i in range(1, len(base.points)) for j in range(i + 1, len(base.points))),
+               key=lambda ij: _dot(*(2 * [_cross(_sub(base.points[ij[0]], p0), _sub(base.points[ij[1]], p0))])))
+    a, b = _sub(base.points[best[0]], p0), _sub(base.points[best[1]], p0)
+    aa, ab, bb = _dot(a, a), _dot(a, b), _dot(b, b)
+    det = aa * bb - ab * ab
+    if normal is None or det < 1e-9:
+        raise ZbError("invalid_geometry", "ściana wzorcowa nie ma pola", {"face": base.id})
+
+    def mapped(p):
+        d = _sub(p, p0)
+        x, y = _dot(d, a), _dot(d, b)
+        s, t = (x * bb - y * ab) / det, (y * aa - x * ab) / det
+        return tuple(t0[k] + s * (base.uv[best[0]][k] - t0[k]) + t * (base.uv[best[1]][k] - t0[k]) for k in (0, 1))
+
+    other = facing_of(face.points)
+    if other is not None and _dot(other, normal) < 0.9999:
+        shared = [p for p in face.points if any(math.dist(p, q) < 0.5 for q in base.points)]
+        if len(shared) < 2:
+            raise ZbError("invalid_params", "ściana nie leży w płaszczyźnie wzorca i nie ma z nim wspólnej krawędzi", {"face": face.id, "source": base.id})
+        origin, axis = shared[0], _sub(shared[1], shared[0])
+        length = math.sqrt(_dot(axis, axis))
+        axis = tuple(c / length for c in axis)
+        # składowa prostopadła do krawędzi: w płaszczyźnie face -> ten sam odcinek w płaszczyźnie base, po drugiej stronie krawędzi
+        inward = _cross(other, axis)
+        middle = tuple(sum(p[k] for p in face.points) / len(face.points) for k in range(3))
+        if _dot(_sub(middle, origin), inward) < 0:
+            inward = tuple(-c for c in inward)
+        outward = _cross(normal, axis)
+        centre = tuple(sum(p[k] for p in base.points) / len(base.points) for k in range(3))
+        if _dot(_sub(centre, origin), outward) > 0:
+            outward = tuple(-c for c in outward)
+
+        def unfold(p):
+            d = _sub(p, origin)
+            along, across = _dot(d, axis), _dot(d, inward)
+            return tuple(origin[k] + axis[k] * along + outward[k] * across for k in range(3))
+        return [mapped(unfold(p)) for p in face.points]
+    return [mapped(p) for p in face.points]
 
 
 def _check_material(name):

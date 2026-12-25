@@ -19,7 +19,8 @@ ENGINE_DEFAULTS = {
     "zCTriggerList": dict(_TRIGGER),
     "oCTriggerScript": dict(_TRIGGER),
     "oCTriggerChangeLevel": dict(_TRIGGER),
-    "zCMover": {**_TRIGGER, "locked": False},
+    # speed i stay_open_time_sec jak w konstruktorze zCMover silnika (0x00610D20); ZenKit daje 0, a mover z prędkością 0 nigdy nie rusza
+    "zCMover": {**_TRIGGER, "locked": False, "speed": 0.3, "stay_open_time_sec": 2.0, "speed_mode": 1, "lerp_mode": 1},
     "oCZoneMusic": {"enabled": True, "loop": True, "volume": 100.0, "priority": 0},
     "oCZoneMusicDefault": {"enabled": True, "loop": True, "volume": 100.0, "priority": 0},
     "zCZoneVobFarPlane": {"vob_far_plane_z": 12000.0},

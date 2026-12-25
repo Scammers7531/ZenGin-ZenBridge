@@ -81,10 +81,15 @@ def part_mechanism(run, zb, site):
     run.check("save_with_new_trigger_and_mover_verified", saved.get("verified") is True, json.dumps(saved, ensure_ascii=False)[:200])
     zb.call("refresh_preview", full=True)
     before = zb.call("engine_mover_state", name="ZB_MOVER")
+    height = lambda: zb.call("engine_live_find", name="ZB_MOVER")["objects"][0]["position"][1]  # noqa: E731
+    low = height()
+    zb.call("engine_world_time", frozen=False)
     zb.call("engine_trigger_fire", name="ZB_TRIGGER")
     time.sleep(1.2)
     after = zb.call("engine_mover_state", name="ZB_MOVER")
     run.check("mover_moves_after_trigger_fire", json.dumps(before, sort_keys=True) != json.dumps(after, sort_keys=True), f"before={before} after={after}")
+    time.sleep(2)
+    run.check("mover_with_default_speed_reaches_the_second_key", abs(height() - low - 150.0) < 2, f"{low} -> {height()}")  # sam stan zmieniał się też przy prędkości 0
     rotated = zb.call("rotate_object", id=mover["id"], axis=[0, 1, 0], degrees=30)
     run.check("rotating_a_mover_warns_about_keyframes", any("keyframes" in w for w in rotated.get("warnings", [])))
     zb.call("undo")
@@ -165,7 +170,7 @@ def main():
     run.check("source_world_unchanged", sha256(WORLD) == source_hash)
     run.check("gothic_ini_restored", sha256(INI) == ini_hash)
     failed = [c for c in run.checks if not c["passed"]]
-    result = {"passed": not failed, "seconds": round(time.time() - run.started, 1), "measurements": run.measurements, "checks": run.checks}
+    result = {"passed": not failed, "only": args.only, "seconds": round(time.time() - run.started, 1), "measurements": run.measurements, "checks": run.checks}
     (out_dir / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"{'PASSED' if not failed else 'FAILED'}: {len(run.checks) - len(failed)}/{len(run.checks)} sprawdzeń, {result['seconds']} s -> {out_dir.relative_to(ROOT)}")
     return 1 if failed else 0

@@ -352,7 +352,7 @@ def main():
     run.check("source_world_unchanged", sa.sha256(sa.WORLD) == source_hash)
     run.check("gothic_ini_restored", sa.sha256(sa.INI) == ini_hash)
     failed = [c for c in run.checks if not c["passed"]]
-    result = {"passed": not failed, "seconds": round(time.time() - run.started, 1), "measurements": run.measurements, "checks": run.checks}
+    result = {"passed": not failed, "only": getattr(args, "only", None), "seconds": round(time.time() - run.started, 1), "measurements": run.measurements, "checks": run.checks}
     (out_dir / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"{'PASSED' if not failed else 'FAILED'}: {len(run.checks) - len(failed)}/{len(run.checks)} sprawdzeń, {result['seconds']} s -> {(out_dir / 'result.json').relative_to(ROOT)}")
     return 1 if failed else 0

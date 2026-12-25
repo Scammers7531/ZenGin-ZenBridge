@@ -40,9 +40,44 @@ def yaw_matrix(degrees):
     return [c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c]
 
 
+def quaternion(rotation):
+    """Kwaternion [x, y, z, w] macierzy obrotu podanej wierszami, w konwencji klatek movera.
+
+    Silnik zapisuje w klatce obrót odwrotny (sprzężony) do zwykłego wzoru: na oryginalnych moverach OLDWORLD tak jest w 9 z 9 przypadków."""
+    m = [float(v) for v in rotation]
+    trace = m[0] + m[4] + m[8]
+    if trace > 0:
+        s = math.sqrt(trace + 1.0) * 2
+        q = [(m[7] - m[5]) / s, (m[2] - m[6]) / s, (m[3] - m[1]) / s, s / 4]
+    elif m[0] > m[4] and m[0] > m[8]:
+        s = math.sqrt(1.0 + m[0] - m[4] - m[8]) * 2
+        q = [s / 4, (m[1] + m[3]) / s, (m[2] + m[6]) / s, (m[7] - m[5]) / s]
+    elif m[4] > m[8]:
+        s = math.sqrt(1.0 + m[4] - m[0] - m[8]) * 2
+        q = [(m[1] + m[3]) / s, s / 4, (m[5] + m[7]) / s, (m[2] - m[6]) / s]
+    else:
+        s = math.sqrt(1.0 + m[8] - m[0] - m[4]) * 2
+        q = [(m[2] + m[6]) / s, (m[5] + m[7]) / s, s / 4, (m[3] - m[1]) / s]
+    length = math.sqrt(sum(v * v for v in q))
+    return [-q[0] / length, -q[1] / length, -q[2] / length, q[3] / length]
+
+
 def yaw_of(at):
     """Kąt (stopnie) między osią +Z świata a poziomym rzutem osi `at` obiektu."""
     return math.degrees(math.atan2(at[0], at[2]))
+
+
+def ray_box(origin, direction, low, high):
+    """Odległość wejścia promienia w bryłę [low, high] albo None. Promień zaczynający się wewnątrz bryły nie jest trafieniem."""
+    near, far = -math.inf, math.inf
+    for o, d, lo, hi in zip(origin, direction, low, high):
+        if abs(d) < 1e-9:
+            if not lo <= o <= hi:
+                return None
+            continue
+        a, b = (lo - o) / d, (hi - o) / d
+        near, far = max(near, min(a, b)), min(far, max(a, b))
+    return near if near <= far and near > 0 else None
 
 
 @dataclass(frozen=True)

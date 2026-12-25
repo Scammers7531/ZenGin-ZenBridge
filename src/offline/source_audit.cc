@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <map>
 #include <string_view>
@@ -243,7 +244,8 @@ struct Object {
 
 // Lista obiektów w kolejności pliku, bez jednostek nieznanych klas i bez sekcji MeshAndBsp. `counters`: czy zostawić wpisy childsN.
 // `units`: postać kanoniczna każdej pominiętej jednostki i każdego odwołania do niej.
-std::vector<Object> objects_of(const Archive& a, const std::set<std::string>& unknown, std::size_t& skipped, bool counters, std::vector<std::string>* units = nullptr) {
+std::vector<Object> objects_of(const Archive& a, const std::set<std::string>& unknown, std::size_t& skipped, bool counters, std::vector<std::string>* units = nullptr,
+                               std::vector<std::pair<std::size_t, std::size_t>>* unit_ranges = nullptr) {
 	const auto& t = a.tokens;
 	std::vector<std::size_t> close(t.size(), npos), stack;
 	for (std::size_t i = 0; i < t.size(); ++i) {
@@ -313,6 +315,7 @@ std::vector<Object> objects_of(const Archive& a, const std::set<std::string>& un
 		drop_range(i > 0 && !drop[i - 1] && t[i - 1].kind == Token::Kind::Entry ? i - 1 : i, close[i]);
 	}
 
+	if (unit_ranges) *unit_ranges = ranges;
 	if (units) {
 		std::map<std::uint32_t, std::string> identity; // numer obiektu -> klasa i nazwa: numery zmienia każdy zapis
 		for (std::size_t i = 0; i < t.size(); ++i) {
@@ -588,6 +591,243 @@ json compare_unknown_units(const std::string& source, const std::string& written
 		if (n < 0) extra += static_cast<std::size_t>(-n);
 	}
 	return {{"ok", missing == 0 && extra == 0 && count > 0}, {"units", count}, {"source_only", missing}, {"written_only", extra}};
+}
+
+namespace {
+// Obiekt w nieznanym bloku: token znacznika, obiekt nadrzędny w tym samym bloku i własne wpisy (bez wpisów obiektów zagnieżdżonych).
+struct UnknownObject {
+	std::size_t token = 0;
+	std::size_t parent = npos;
+	bool unit = false;
+	std::vector<std::size_t> entries;
+};
+
+std::vector<UnknownObject> unknown_objects_of(const Archive& a, const std::set<std::string>& unknown) {
+	if (a.format != Format::Binsafe) throw OfflineError("unknown_objects_not_editable", "pola nieznanych klas da się czytać i zmieniać tylko w pliku BIN_SAFE");
+	std::size_t skipped = 0;
+	std::vector<std::pair<std::size_t, std::size_t>> ranges;
+	(void) objects_of(a, unknown, skipped, false, nullptr, &ranges);
+	std::sort(ranges.begin(), ranges.end());
+	std::vector<UnknownObject> out;
+	for (auto const& [first, last] : ranges) {
+		if (a.tokens[first].kind != Token::Kind::Open) continue; // odwołanie do nieznanego obiektu, a nie sam obiekt
+		std::vector<std::size_t> open;
+		bool unit = true;
+		for (std::size_t i = first; i <= last; ++i) {
+			auto const& t = a.tokens[i];
+			if (t.kind == Token::Kind::Close) { open.pop_back(); continue; }
+			if (t.kind == Token::Kind::Entry) {
+				if (!open.empty() && open.back() != npos) out[open.back()].entries.push_back(i);
+				continue;
+			}
+			if (t.type == "%" || t.type == "\xA7") { open.push_back(npos); continue; }
+			UnknownObject o;
+			o.token = i;
+			for (auto it = open.rbegin(); it != open.rend() && o.parent == npos; ++it) o.parent = *it;
+			o.unit = unit;
+			unit = false;
+			open.push_back(out.size());
+			out.push_back(std::move(o));
+		}
+	}
+	return out;
+}
+
+float f32(std::string_view b, std::size_t p) {
+	const auto bits = u32(b, p);
+	float f = 0;
+	std::memcpy(&f, &bits, 4);
+	return f;
+}
+
+std::string bytes_of(std::uint64_t v, std::size_t n) {
+	std::string out;
+	for (std::size_t i = 0; i < n; ++i) out.push_back(static_cast<char>(v >> (8 * i) & 0xFF));
+	return out;
+}
+
+std::string float_bytes(double v) {
+	const auto f = static_cast<float>(v);
+	std::uint32_t bits = 0;
+	std::memcpy(&bits, &f, 4);
+	return bytes_of(bits, 4);
+}
+
+json value_of(const Token& t) {
+	auto const v = t.value;
+	if (t.type == "string") return std::string(v.substr(2));
+	if (t.type == "int" || t.type == "enum") return static_cast<std::int32_t>(u32(v, 0));
+	if (t.type == "bool") return u32(v, 0) != 0;
+	if (t.type == "float") return f32(v, 0);
+	if (t.type == "byte") return static_cast<int>(static_cast<std::uint8_t>(v[0]));
+	if (t.type == "word") return static_cast<int>(u16(v, 0));
+	if (t.type == "vec3") return json::array({f32(v, 0), f32(v, 4), f32(v, 8)});
+	if (t.type == "color") return json::array({static_cast<std::uint8_t>(v[2]), static_cast<std::uint8_t>(v[1]), static_cast<std::uint8_t>(v[0]), static_cast<std::uint8_t>(v[3])});
+	if (t.type == "rawFloat") {
+		json out = json::array();
+		for (std::size_t p = 2; p + 4 <= v.size(); p += 4) out.push_back(f32(v, p));
+		return out;
+	}
+	static const char* hex = "0123456789abcdef";
+	std::string out;
+	for (char c : v.substr(2)) { out.push_back(hex[static_cast<unsigned char>(c) >> 4]); out.push_back(hex[static_cast<unsigned char>(c) & 15]); }
+	return out;
+}
+
+const Token* entry_of(const Archive& a, const UnknownObject& o, std::string_view field, std::size_t occurrence) {
+	for (auto i : o.entries) {
+		if (a.tokens[i].name == field && occurrence-- == 0) return &a.tokens[i];
+	}
+	return nullptr;
+}
+
+// Spakowany VOb: dataRaw zaczyna się od bryły (6 liczb) i pozycji (3 liczby).
+constexpr std::size_t kPackedPosition = 2 + 24;
+bool packed(const Token* t) { return t && t->type == "raw" && t->value.size() >= kPackedPosition + 12; }
+
+json position_of(const Archive& a, const UnknownObject& o) {
+	if (auto const* t = entry_of(a, o, "trafoOSToWSPos", 0); t && t->type == "vec3") return value_of(*t);
+	if (auto const* t = entry_of(a, o, "dataRaw", 0); packed(t)) {
+		return json::array({f32(t->value, kPackedPosition), f32(t->value, kPackedPosition + 4), f32(t->value, kPackedPosition + 8)});
+	}
+	return nullptr;
+}
+
+std::string encode_value(const Token& t, const json& v) {
+	auto refuse = [&](const std::string& expected) {
+		throw OfflineError("invalid_params", "wartość nie pasuje do typu pola zapisanego w pliku", {{"field", t.name}, {"type", t.type}, {"expected", expected}});
+	};
+	auto integer = [&](std::int64_t lo, std::int64_t hi) {
+		if (!v.is_number_integer() || v.get<std::int64_t>() < lo || v.get<std::int64_t>() > hi) refuse("liczba całkowita " + std::to_string(lo) + ".." + std::to_string(hi));
+		return static_cast<std::uint64_t>(v.get<std::int64_t>());
+	};
+	auto number = [&](const json& x) {
+		if (!x.is_number() || !std::isfinite(x.get<double>()) || std::fabs(x.get<double>()) > 3.0e38) refuse("liczba skończona");
+		return float_bytes(x.get<double>());
+	};
+	auto list = [&](std::size_t n) {
+		if (!v.is_array() || v.size() != n) refuse("tablica " + std::to_string(n) + " liczb");
+		std::string out;
+		for (auto const& x : v) out += number(x);
+		return out;
+	};
+	if (t.type == "string") {
+		if (!v.is_string() || v.get_ref<const std::string&>().size() > 65000 || v.get_ref<const std::string&>().find('\0') != std::string::npos) refuse("tekst do 65000 znaków");
+		auto const& s = v.get_ref<const std::string&>();
+		return bytes_of(s.size(), 2) + s;
+	}
+	if (t.type == "int" || t.type == "enum") return bytes_of(integer(INT32_MIN, INT32_MAX), 4);
+	if (t.type == "bool") {
+		if (!v.is_boolean()) refuse("true albo false");
+		return bytes_of(v.get<bool>() ? 1 : 0, 4);
+	}
+	if (t.type == "float") return number(v);
+	if (t.type == "byte") return bytes_of(integer(0, 255), 1);
+	if (t.type == "word") return bytes_of(integer(0, 65535), 2);
+	if (t.type == "vec3") return list(3);
+	if (t.type == "rawFloat") return std::string(t.value.substr(0, 2)) + list((t.value.size() - 2) / 4);
+	if (t.type == "color") {
+		if (!v.is_array() || v.size() != 4) refuse("[r, g, b, a]");
+		std::string rgba;
+		for (auto const& c : v) {
+			if (!c.is_number_integer() || c.get<int>() < 0 || c.get<int>() > 255) refuse("[r, g, b, a] 0..255");
+			rgba.push_back(static_cast<char>(c.get<int>()));
+		}
+		return {rgba[2], rgba[1], rgba[0], rgba[3]};
+	}
+	// Dane surowe: ich znaczenie zna tylko klasa, więc długość nie może się zmienić.
+	const auto n = t.value.size() - 2;
+	if (!v.is_string() || v.get_ref<const std::string&>().size() != 2 * n || v.get_ref<const std::string&>().find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) {
+		refuse("tekst szesnastkowy, " + std::to_string(2 * n) + " znaków");
+	}
+	auto const& s = v.get_ref<const std::string&>();
+	std::string out(t.value.substr(0, 2));
+	for (std::size_t i = 0; i < n; ++i) out.push_back(static_cast<char>(std::stoi(s.substr(2 * i, 2), nullptr, 16)));
+	return out;
+}
+} // namespace
+
+json list_unknown_objects(const std::string& archive, const std::set<std::string>& unknown_classes) {
+	const Archive a = parse(archive);
+	json out = json::array();
+	const auto objects = unknown_objects_of(a, unknown_classes);
+	for (std::size_t i = 0; i < objects.size(); ++i) {
+		auto const& o = objects[i];
+		json fields = json::array();
+		std::map<std::string_view, std::size_t> seen;
+		for (auto e : o.entries) {
+			auto const& t = a.tokens[e];
+			if (is_child_counter(t.name)) continue;
+			fields.push_back({{"field", t.name}, {"occurrence", seen[t.name]++}, {"type", t.type}, {"value", value_of(t)}});
+		}
+		auto const* name = entry_of(a, o, "vobName", 0);
+		out.push_back({{"object", i}, {"class", a.tokens[o.token].type}, {"name", name ? value_of(*name) : json(nullptr)}, {"position", position_of(a, o)},
+		               {"parent_object", o.parent == npos ? json(nullptr) : json(o.parent)}, {"block_root", o.unit}, {"fields", fields}});
+	}
+	return out;
+}
+
+std::vector<UnknownEdit> encode_unknown_edit(const std::string& archive, const std::set<std::string>& unknown_classes, std::size_t object, const std::string& field,
+                                             std::size_t occurrence, const json& value) {
+	const Archive a = parse(archive);
+	const auto objects = unknown_objects_of(a, unknown_classes);
+	if (object >= objects.size()) throw OfflineError("unknown_object", "nie ma obiektu nieznanej klasy o tym numerze (numery: unknown_objects)", {{"object", object}, {"count", objects.size()}});
+	auto const& o = objects[object];
+	if (field == "position") {
+		const auto now = position_of(a, o);
+		if (now.is_null()) throw OfflineError("unknown_field", "ten obiekt nie ma pozycji", {{"object", object}});
+		if (!value.is_array() || value.size() != 3) throw OfflineError("invalid_params", "position: [x, y, z]");
+		float shift[3];
+		for (std::size_t i = 0; i < 3; ++i) {
+			if (!value[i].is_number() || !std::isfinite(value[i].get<double>()) || std::fabs(value[i].get<double>()) > 1.0e9) throw OfflineError("invalid_params", "position: liczby skończone");
+			shift[i] = value[i].get<float>() - now[i].get<float>();
+		}
+		auto moved_box = [&](std::string raw) { // raw: długość i 6 liczb bryły na początku
+			for (std::size_t i = 0; i < 6; ++i) raw.replace(2 + 4 * i, 4, float_bytes(f32(raw, 2 + 4 * i) + shift[i % 3]));
+			return raw;
+		};
+		std::string point;
+		for (auto const& v : value) point += float_bytes(v.get<double>());
+		std::vector<UnknownEdit> out;
+		if (auto const* t = entry_of(a, o, "trafoOSToWSPos", 0); t && t->type == "vec3") {
+			out.push_back({object, "trafoOSToWSPos", 0, point});
+			if (auto const* box = entry_of(a, o, "bbox3DWS", 0); box && box->type == "rawFloat" && box->value.size() == 26) out.push_back({object, "bbox3DWS", 0, moved_box(std::string(box->value))});
+		} else {
+			auto raw = moved_box(std::string(entry_of(a, o, "dataRaw", 0)->value));
+			raw.replace(kPackedPosition, 12, point);
+			out.push_back({object, "dataRaw", 0, raw});
+		}
+		return out;
+	}
+	auto const* t = is_child_counter(field) ? nullptr : entry_of(a, o, field, occurrence);
+	if (!t) throw OfflineError("unknown_field", "ten obiekt nie ma takiego pola", {{"object", object}, {"field", field}, {"occurrence", occurrence}});
+	return {{object, field, occurrence, encode_value(*t, value)}};
+}
+
+std::string apply_unknown_edits(const std::string& archive, const std::set<std::string>& unknown_classes, const std::vector<UnknownEdit>& edits) {
+	if (edits.empty()) return archive;
+	const Archive a = parse(archive);
+	const auto objects = unknown_objects_of(a, unknown_classes);
+	std::map<std::size_t, std::pair<std::size_t, const std::string*>> changes; // początek wartości w pliku -> (długość, nowe bajty); późniejsza zmiana wygrywa
+	for (auto const& e : edits) {
+		auto const* t = e.object < objects.size() ? entry_of(a, objects[e.object], e.field, e.occurrence) : nullptr;
+		if (!t) malformed("zmieniane pole nieznanego obiektu zniknęło");
+		changes[static_cast<std::size_t>(t->value.data() - archive.data())] = {t->value.size(), &e.value};
+	}
+	std::string out;
+	std::size_t at = 0;
+	for (auto const& [offset, change] : changes) {
+		out.append(archive, at, offset - at);
+		out += *change.second;
+		at = offset + change.first;
+	}
+	out.append(archive, at, std::string::npos);
+	std::size_t head = 0;
+	while (next_line(archive, head) != "END") {}
+	const auto table = u32(archive, head + 8) + out.size() - archive.size();
+	out.replace(head + 8, 4, bytes_of(table, 4));
+	(void) parse(out);
+	return out;
 }
 
 } // namespace zenbridge::offline

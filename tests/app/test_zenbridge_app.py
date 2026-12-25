@@ -1503,6 +1503,25 @@ class PreviewSlots(unittest.TestCase):
         self.assertEqual(self.engine._active_slot, 1)
         self.assertEqual(self._present(), [self.live[1]])
 
+    def test_bloated_game_is_restarted_before_the_next_world(self):
+        answers = {"memstat": {"private_mb": 1500.0}}
+        plain = self.engine._call
+        self.engine._call = lambda command, **p: answers.get(command) or plain(command, **p)
+        type(self.engine).running, original = property(lambda e: True), type(self.engine).running
+        self.addCleanup(setattr, type(self.engine), "running", original)
+        self.engine.open_world(self._zen())  # pierwszy świat: nie ma czego sprawdzać
+        self.assertEqual((self.stops, self.engine.memory_restarts), (0, 0))
+        self.engine.open_world(self._zen())
+        self.assertEqual((self.stops, self.engine.memory_restarts, self.engine.memory_mb), (1, 1, 1500.0))
+        self.assertTrue(self.engine._world_loaded)  # nowa gra ma już wczytany świat
+        answers["memstat"] = {"private_mb": 400.0}
+        self.engine.open_world(self._zen())
+        self.assertEqual(self.stops, 1)
+        self.fail["memstat"] = ZbError("engine_unknown_command", "stara wtyczka")
+        answers.clear()
+        self.engine.open_world(self._zen())  # brak pomiaru nie blokuje pracy
+        self.assertEqual(self.stops, 1)
+
     def test_failed_file_move_keeps_the_active_slot_and_its_file(self):
         self.engine.open_world(self._zen("first"))
         with mock.patch("zenbridge.engine_backend.shutil.move", side_effect=OSError("dysk pełny")):
@@ -1912,6 +1931,25 @@ class CompileProgress(unittest.TestCase):
         with self.assertRaises(ZbError) as raised:
             fake._compile_stage("geometry", broken)
         self.assertEqual(raised.exception.code, "compile_failed")
+
+        tries = []
+
+        def too_long():
+            tries.append(1)
+            raise EngineLost("brak odpowiedzi", timed_out=True)
+        with self.assertRaises(ZbError) as raised:
+            fake._compile_stage("lighting", too_long)
+        self.assertEqual((raised.exception.code, len(tries)), ("compile_timeout", 1))  # ponowienie trwałoby tyle samo
+
+    def test_stage_timeout_follows_the_size_of_the_world(self):
+        from zenbridge.geometry_ops import GeometryCommands
+        limit = GeometryCommands._stage_timeout
+        self.assertEqual(limit(None, 12), 900)
+        self.assertGreaterEqual(limit(None, 461283), 86 * 60 * 2)  # NEWWORLD: najdłuższy zmierzony etap 86 minut
+        self.assertEqual(limit(60, 461283), 60)
+        for bad in (0, -5):
+            with self.assertRaises(ZbError):
+                limit(bad, 10)
 
 
 class SingleLeafWorld(CoreTestCase):
@@ -2382,6 +2420,29 @@ class ReconcileCounts(unittest.TestCase):
         self.assertIn("zCMover", result["unexplained"])
 
 
+class PanelTools(unittest.TestCase):
+    """A-05: formularze zakładki Narzędzia nie mogą rozjechać się z API (pełny przebieg w przeglądarce opisuje docs/GUI_AUDIT.md)."""
+
+    def test_every_form_uses_an_existing_command_and_its_parameters(self):
+        import re
+        from zenbridge import api, catalog
+        text = (ROOT / "src/app/zenbridge/web/tools.js").read_text(encoding="utf-8")
+        own = {name: params for group in api.ZENBRIDGE.values() for name, (_, params) in group.items()}
+        engine = {name: spec[2] for name, spec in catalog.ENGINE.items()}
+        entries = re.findall(r'^    "([^"]+)": \{ command: "([a-z_0-9]+)"(.*?)(?=^    "|^  \})', text, re.M | re.S)
+        self.assertGreater(len(entries), 55)
+        for label, command, body in entries:
+            self.assertTrue(command in own or command in engine or command in catalog.offline_exposed(), f"{label}: {command}")
+            params = own.get(command, engine.get(command))
+            if params is None or "build:" in body:
+                continue  # parametry poleceń offline zna backend; przekształcane wartości sprawdza test w przeglądarce
+            keys = set(re.findall(r'F\.(?:vec|num|int|text|flag|pick|pair|points)\("(\w+)"', body)) | ({"id"} if "F.id" in body else set())
+            self.assertLessEqual(keys, set(params), label)
+            fixed = re.search(r"fixed: \{([^}]*)\}", body)
+            given = keys | set(re.findall(r"(\w+):", fixed.group(1)) if fixed else ()) | ({"ids"} if "F.faces" in body else set())
+            self.assertLessEqual({k for k, p in params.items() if p.get("required")}, given, label)
+
+
 class PackageGameData(unittest.TestCase):
     """Publiczny pakiet nie zawiera zasobów Gothic II (scripts/package-portable-app.py, check_no_game_data)."""
 
@@ -2476,6 +2537,19 @@ class PackageGameData(unittest.TestCase):
             (root / "runtime" / "python" / "python312.zip").write_bytes(b"x")
             (root / "runtime" / "python" / "python312.dll").write_bytes(b"x")
             self.pk.check_no_game_data(root)
+
+
+class SpacerAudit(unittest.TestCase):
+    def test_every_row_has_a_known_status_evidence_and_matching_totals(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("check_spacer_audit", ROOT / "scripts" / "check_spacer_audit.py")
+        audit = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(audit)
+        text = (ROOT / "docs" / "SPACER_PARITY_AUDIT.md").read_text(encoding="utf-8")
+        self.assertEqual(audit.problems_in(text), [])
+        row = next(line for line in text.splitlines() if line.startswith("| A01 |"))
+        self.assertTrue(audit.problems_in(text.replace(row, "")))  # kontrola: brakujący wiersz i zły dowód muszą być zauważone
+        self.assertTrue(audit.problems_in(text.replace("`scenario_npc`", "`scenario_nie_ma`")))
 
 
 class SpacerMatrixCheck(unittest.TestCase):

@@ -13,10 +13,11 @@ import threading
 import time
 from pathlib import Path
 
-from . import catalog, datpatch, dialogcams, lightpresets, livesync, spatial
+from . import catalog, datpatch, dialogcams, lightnote, lightpresets, livesync, sessionlog, spatial
 from . import defaults as engine_defaults
 from .binding import Binding, EngineVob
 from .errors import BackendLost, EngineLost, ZbError
+from .editing_tools import EditingTools
 from .geometry_ops import GeometryCommands
 from .perception import Perception
 
@@ -24,7 +25,7 @@ _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _PAGE = 1000
 
 
-class Core(GeometryCommands, Perception):
+class Core(GeometryCommands, EditingTools, Perception):
     def __init__(self, config, offline, engine):
         self.config = config
         self.offline = offline
@@ -33,17 +34,21 @@ class Core(GeometryCommands, Perception):
         self._journal = []            # dziennik poleceń zmieniających świat (współdzielony przez GUI i agentów)
         self._journal_seq = 0
         self._session_dir = Path(config.work_dir) / "session"
+        self._previous_dir = Path(config.work_dir) / "session-previous"
         self._saves_dir = Path(config.work_dir) / "saves"
         self._reset_world()
         self._next_revision = 1
         self.recoveries = 0
+        interrupted = sessionlog.read(self._session_dir)
+        if interrupted and interrupted[2]:  # poprzedni program zostawił niezapisany świat: nowa sesja nie może nadpisać jego plików
+            sessionlog.set_aside(self._session_dir, self._previous_dir)
 
     def _reset_world(self):
         self._npc_spawns = []   # NPC należą do wczytanego świata gry
         self._session = None          # identyfikator sesji backendu offline
         self._source = None           # plik wskazany przez agenta
         self._base = None             # kopia, z której backend odtwarza sesję
-        self._log = []                # polecenia od wczytania _base, do odtworzenia po awarii
+        self._log = sessionlog.SessionLog()  # polecenia od wczytania _base, do odtworzenia po awarii backendu albo programu
         self._revisions = []          # historia numerów rewizji; _revisions[_cursor] jest bieżąca
         self._cursor = 0
         self._saved_revision = None
@@ -132,8 +137,10 @@ class Core(GeometryCommands, Perception):
                     "backends": {"offline": "running" if self.offline.running else "stopped",
                                  "engine": "running" if self.engine.running else "stopped",
                                  "offline_pid": self.offline.pid, "engine_pid": self.engine.pid,
-                                 "engine_starts": self.engine.starts},
-                    "recoveries": self.recoveries}
+                                 "engine_starts": self.engine.starts,
+                                 "engine_memory_mb": getattr(self.engine, "memory_mb", None),
+                                 "engine_memory_restarts": getattr(self.engine, "memory_restarts", 0)},
+                    "recoveries": self.recoveries, "recoverable": self._recoverable()}
 
     # ------------------------------------------- wywołania backendu offline
 
@@ -141,6 +148,9 @@ class Core(GeometryCommands, Perception):
         # Część poleceń backendu (zasoby, skrypty) działa poza sesją świata i nie przyjmuje parametru session.
         if command in self.offline.sessionless():
             return self.offline.call(command, **params)
+        if command == "batch":  # identyfikator sesji zmienia się po odtworzeniu, więc w dzienniku go nie ma
+            commands = [{**c, "params": {"session": self._session, **c["params"]}} for c in params["commands"]]
+            return self.offline.call(command, session=self._session, **{**params, "commands": commands})
         return self.offline.call(command, session=self._session, **params)
 
     def _read(self, command, **params):
@@ -193,10 +203,7 @@ class Core(GeometryCommands, Perception):
             self._session = self.offline.call("open_world", path=str(self._base))["session"]
             self.offline.call("begin_edit", session=self._session)
             for command, params in self._log:
-                if command == "__copy_from_world__":
-                    self._copy_from(**params)
-                else:
-                    self._backend_call(command, params)
+                self._replay(command, params)
         except (BackendLost, ZbError) as e:
             self._session = None
             raise ZbError("recovery_failed", "backend offline uległ awarii, a sesji nie udało się odtworzyć; otwórz świat ponownie",
@@ -266,9 +273,11 @@ class Core(GeometryCommands, Perception):
             self._source, self._base = source, base
             self._revisions = [self._new_revision()]
             self._cursor = 0
+            self._opened_light_regions = lightnote.read(source)
             self._saved_revision = self.revision
+            self._log = sessionlog.SessionLog(self._session_dir, {"source": str(source), "light": self._opened_light_regions, "opened": time.strftime("%Y-%m-%d %H:%M:%S")})
             return {"revision": self.revision, "objects": summary.get("vob_count"), "waypoints": summary.get("waypoints"),
-                    "source": str(source), "source_integrity": self._integrity_note()}
+                    "source": str(source), "source_integrity": self._integrity_note(), "lighting": self._light_note()}
 
     def _integrity_note(self):
         """Krótka informacja przy otwarciu: agent ma wiedzieć o stratach odczytu od razu, a nie dopiero przy zapisie."""
@@ -279,8 +288,58 @@ class Core(GeometryCommands, Perception):
                         hint="zapis, podgląd i kompilacja są zablokowane, żeby nie zgubić tych danych; napraw plik albo wywołaj accept_source_losses z tym skrótem")
         return note
 
+    def _recoverable(self):
+        found = sessionlog.read(self._previous_dir)
+        if not found or not found[2]:
+            return None
+        header, entries, _ = found
+        return {"source": header.get("source"), "opened": header.get("opened"), "changes": sum(e.get("revision", True) for e in entries)}
+
+    def recover_session(self, discard=False):
+        """Odtwarza niezapisaną sesję przerwaną razem z programem: kopię świata, zmiany i historię cofania."""
+        with self._lock:
+            found = sessionlog.read(self._previous_dir)
+            if not found or not found[2]:
+                raise ZbError("nothing_to_recover", "nie ma przerwanej sesji z niezapisanymi zmianami")
+            header, entries, _ = found
+            opened = self.open_world(str(self._previous_dir / "base.ZEN"), discard=discard)
+            self._opened_light_regions = header.get("light") or []
+            restored = 0
+            try:
+                for entry in entries:
+                    command, params = entry["command"], dict(entry["params"])
+                    for key, value in params.items():  # pliki robocze (wynik kompilacji, kamery dialogowe) zostały odłożone razem z sesją
+                        if isinstance(value, str) and Path(value).parent == self._session_dir:
+                            moved = self._geometry_file("recovered")
+                            shutil.copyfile(self._previous_dir / Path(value).name, moved)
+                            params[key] = str(moved)
+                    if command in ("undo", "redo"):
+                        getattr(self, command)()
+                        continue
+                    self._replay(command, params)
+                    self._log.append((command, params), revision=entry.get("revision", True), light=entry.get("light"))
+                    if entry.get("revision", True):
+                        self._advance(None)
+                        restored += 1
+                        if command == "replace_world_geometry":
+                            self._geometry_of[self.revision] = self.revision
+                            self._light_regions_of[self.revision] = entry.get("light") or []
+            except (BackendLost, ZbError, OSError) as e:
+                raise ZbError("recovery_incomplete", "odtworzono tylko część zmian; otwarty świat zawiera to, co się udało", {"restored": restored, "of": len(entries), "error": str(e)})
+            self._source = Path(header.get("source") or self._source)
+            shutil.rmtree(self._previous_dir, ignore_errors=True)
+            return {**opened, "source": str(self._source), "restored_changes": restored, "revision": self.revision, "unsaved_changes": self.revision != self._saved_revision}
+
+    def _replay(self, command, params):
+        if command == "__copy_from_world__":
+            return self._copy_from(**params)
+        if command == "__merge_world__":
+            return self._merge_world(**params)
+        return self._backend_call(command, params)
+
     def _close_session(self):
         session = self._session
+        self._log.close()
         self._reset_world()
         if session is not None and self.offline.running:
             try:
@@ -324,9 +383,12 @@ class Core(GeometryCommands, Perception):
                           {"command": command, "revision": self.revision})
         self._log.append((command, {}))
 
-    def save_world(self, name, format="binsafe", allow_class_loss=False, uncompiled=False):
+    def save_world(self, name, format="binsafe", allow_class_loss=False, uncompiled=False, final=False):
         with self._lock:
             self._require_world()
+            lighting = self._light_note()
+            if final and not lighting["final"]:
+                raise ZbError("light_not_final", "świat ma oświetlenie przeliczone tylko regionalnie; wywołaj compile_lighting bez region i zapisz ponownie", {"regions": lighting["regions"]})
             if format not in ("binsafe", "binary", "ascii"):
                 raise ZbError("invalid_params", "format: binsafe (jak oryginalne światy), binary albo ascii", {"format": format})
             if not _NAME_RE.match(name or ""):
@@ -344,8 +406,11 @@ class Core(GeometryCommands, Perception):
                 self._recover(str(e))
                 raise ZbError("save_failed", "backend offline uległ awarii podczas zapisu; stan świata został odtworzony wraz z historią Undo, plik nie jest zapisany")
             self._saved_revision = self.revision
+            self._log.mark_saved()
+            if not lighting["final"]:
+                lightnote.write(output, lighting["regions"])
             verification = result.get("verification", {})
-            return {"path": str(output), "revision": self.revision, "verified": verification.get("differences") == 0,
+            return {"path": str(output), "revision": self.revision, "verified": verification.get("differences") == 0, "lighting": lighting,
                     "verification": verification, **({"accepted_losses": self._accepted_losses} if self._accepted_losses else {})}
 
     def source_integrity(self):
@@ -357,7 +422,7 @@ class Core(GeometryCommands, Perception):
         """Zgoda na utratę dokładnie tych danych, które wymienia source_integrity."""
         with self._lock:
             result = self._call_changing("accept_source_losses", {"accept_loss": accept_loss})
-            self._log.append(("accept_source_losses", {"accept_loss": accept_loss}))
+            self._log.append(("accept_source_losses", {"accept_loss": accept_loss}), revision=False)
             self._accepted_losses = result["losses"]
             return result
 
@@ -375,8 +440,13 @@ class Core(GeometryCommands, Perception):
     }
     WHERE_LIMIT = 3000
 
-    def find_objects(self, name_contains=None, type=None, visual_contains=None, limit=100, offset=0, types=None, category=None, where=None):
+    def find_objects(self, name_contains=None, type=None, visual_contains=None, limit=100, offset=0, types=None, category=None, where=None, **advanced):
         with self._lock:
+            if any(v is not None for v in advanced.values()):
+                if category is not None:
+                    raise ZbError("invalid_params", "category nie łączy się z filter, wyrażeniami regularnymi ani obszarem; użyj filter", {"category": category})
+                query = {"name_contains": name_contains, "type": type, "types": types, "visual_contains": visual_contains, "where": where, **advanced}
+                return self._read("query_objects", query={k: v for k, v in query.items() if v is not None}, limit=max(1, min(int(limit), 1000)), offset=int(offset))
             base = {}
             for key, value in (("name_contains", name_contains), ("visual_contains", visual_contains)):
                 if value:
@@ -531,13 +601,26 @@ class Core(GeometryCommands, Perception):
             return {"id": result["id"], "object": result.get("object"), "revision": self.revision,
                     "warnings": result.get("warnings", []) + engine_defaults.hints(type, properties), "defaults_applied": applied}
 
-    def move_object(self, id, position, relative=False, with_children=False):
+    def _keep_keyframes(self, id, command, params):
+        """Przesuwa albo obraca sam mover: jego klatki zostają na miejscu, więc nowe położenie można zapisać jako kolejny klucz."""
+        mover = self._read("get_object", id=id)
+        if mover.get("type") != "zCMover":
+            raise ZbError("not_a_mover", "keep_keyframes dotyczy tylko moverów (zCMover)", {"id": id})
+        result = self._atomic([{"command": command, "params": {"id": id, **params}},
+                               {"command": "set_property", "params": {"id": id, "field": "keyframes", "value": mover["properties"]["keyframes"]}}])[0]
+        return {**result, "keyframes_kept": len(mover["properties"]["keyframes"]), "revision": self.revision}
+
+    def move_object(self, id, position, relative=False, with_children=False, keep_keyframes=False):
         with self._lock:
+            if keep_keyframes:
+                return self._keep_keyframes(id, "move_object", {"position": position, "relative": bool(relative), "with_children": bool(with_children)})
             result = self._mutate("move_object", id=id, position=position, relative=bool(relative), with_children=bool(with_children))
             return {**result, "revision": self.revision}
 
-    def rotate_object(self, id, axis, degrees):
+    def rotate_object(self, id, axis, degrees, keep_keyframes=False):
         with self._lock:
+            if keep_keyframes:
+                return self._keep_keyframes(id, "rotate_object", {"axis": axis, "degrees": degrees})
             mover = False
             try:
                 mover = self._read("get_object", id=id).get("type") == "zCMover"
@@ -704,7 +787,7 @@ class Core(GeometryCommands, Perception):
             result = self._read("script_collect_spawns", **params)
             return {"group": group, **result}
 
-    def script_patch_dat(self, instance, overrides, output=None, dat="PARTICLEFX.DAT"):
+    def script_patch_dat(self, instance, overrides=None, output=None, dat="PARTICLEFX.DAT", new_instance=None):
         """Zapisuje zmienione pola instancji skryptu (np. efektu C_PARTICLEFX) do NOWEGO pliku .DAT w katalogu exports.
 
         Bez kompilatora Daedalus: podmienia operandy liczb i teksty stałych w konstruktorze instancji (zob. datpatch.py). Wynik jest
@@ -720,13 +803,15 @@ class Core(GeometryCommands, Perception):
                 raise ZbError("script_not_loaded", "skrypt nie jest wczytany; najpierw script_load albo script_load_dir", {"dat": wanted, "loaded": [Path(f["path"]).name for f in loaded]})
             source = Path(match[0]["path"])
             if output is None:
-                output = f"{source.stem}_{instance}_patched.DAT"
+                output = f"{source.stem}_{new_instance or instance}_patched.DAT"
             target = self._export_path(output)
             if target.name.upper() == source.name.upper():
                 raise ZbError("invalid_params", "nazwa pliku wyjściowego musi różnić się od nazwy skryptu źródłowego (weryfikacja wczytuje oba)", {"output": str(output)})
             if target.exists():
                 raise ZbError("output_exists", "plik wyjściowy już istnieje; nie nadpisujemy", {"output": str(target)})
             parsed = datpatch.DatScript(source.read_bytes())
+            if new_instance is not None:
+                return self._new_dat_instance(parsed, source, target, instance, new_instance, overrides or {})
             data, report = parsed.patched(instance, overrides)
             target.write_bytes(data)
             try:
@@ -746,6 +831,36 @@ class Core(GeometryCommands, Perception):
             return {"output": str(target), "bytes": len(data), "source": str(source), "instance": instance, "verified": True,
                     "changes": report["changes"], "side_effects": side_effects, "unsupported_instructions": report["unsupported_instructions"],
                     "note": "zweryfikowano maszyną wirtualną ZenKit; zgodność w grze: skopiuj plik do kopii testowej pod nazwą oryginału i sprawdź engine_pfx_emitter"}
+
+    def _new_dat_instance(self, parsed, source, target, base, name, overrides):
+        """Nowa instancja wzorowana na istniejącej. Sprawdzian: maszyna skryptów czyta z nowego pliku wzorzec bez zmian, a nową instancję z żądanymi polami."""
+        if not isinstance(overrides, dict):
+            raise ZbError("invalid_params", "overrides: obiekt {pole: wartość}")
+        before = self._read("script_instance", name=base, dat=source.name)["fields"]
+        spelling = {k.upper(): k for k in before}
+        unknown = sorted(k for k in overrides if str(k).upper() not in spelling)
+        if unknown:
+            raise ZbError("invalid_params", "klasa nie ma takich pól", {"unknown": unknown, "fields": sorted(before)})
+        wanted = {**before, **{spelling[str(k).upper()]: v for k, v in overrides.items()}}
+        data = parsed.with_instance(name, base, wanted)
+        target.write_bytes(data)
+        try:
+            self.backend_command("script_load", {"path": str(target)})
+            try:
+                same = self._read("script_instance", name=base, dat=target.name)["fields"]
+                made = self._read("script_instance", name=name.upper(), dat=target.name)["fields"]
+            finally:
+                self.backend_command("script_unload", {"path": str(target)})
+            wrong = [{"field": k, "expected": v, "got": made.get(k)} for k, v in wanted.items()
+                     if not (made.get(k) == v or (isinstance(v, (int, float)) and isinstance(made.get(k), (int, float)) and math.isclose(made[k], v, rel_tol=1e-6, abs_tol=1e-6)))]
+            if same != before or wrong or set(made) != set(before):
+                raise ZbError("verification_failed", "nowy skrypt czyta się inaczej, niż zapisano; plik usunięty", {"base_unchanged": same == before, "problems": wrong[:20]})
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        return {"output": str(target), "bytes": len(data), "source": str(source), "instance": name.upper(), "based_on": base, "verified": True, "fields": made,
+                "changes": [{"field": k, "before": before[k], "after": made[k]} for k in before if made[k] != before[k]],
+                "note": "zweryfikowano maszyną wirtualną ZenKit; w grze: skopiuj plik do kopii testowej pod nazwą oryginału i użyj wizualizacji " + name.upper() + ".PFX"}
 
     def light_presets_import_engine(self, path=None, overwrite=False):
         """Wczytuje presety świateł z LIGHTPRESETS.ZEN silnika (domyślnie z kopii gry w config.game_dir) do biblioteki presetów sesji."""
@@ -1244,7 +1359,7 @@ class Core(GeometryCommands, Perception):
                 return self._read(command, **params)
             if command in catalog.STATE:
                 result = self._call_changing(command, params)
-                self._log.append((command, params))
+                self._log.append((command, params), revision=False)
                 return result
             assert command in catalog.MUTATE, command
             before = self._change_count()
@@ -1351,6 +1466,16 @@ class Core(GeometryCommands, Perception):
             plugin_command, _, spec, simulates = catalog.ENGINE[command]
             if command == "engine_world_time":
                 args = ["on" if params["frozen"] else "off"]
+            elif command == "engine_fog":
+                args = ["on" if params["enabled"] else "off"]
+            elif command == "engine_vegetation":
+                percent = params.get("percent", 100)
+                if not 0 <= percent <= 100:
+                    raise ZbError("invalid_params", "percent: 0..100", {"percent": percent})
+                patterns = params.get("visuals") or list(catalog.VEGETATION)
+                if any(not isinstance(p, str) or len(p.strip()) < 3 or not p.isprintable() for p in patterns):
+                    raise ZbError("invalid_params", "visuals: teksty o długości co najmniej 3 znaków", {"visuals": patterns})
+                args = [1] if params["visible"] else [0, int(percent), self.engine.write_list("zenbridge-visuals.txt", patterns)]
             elif command == "engine_class_visibility":
                 classes = str(params["classes"])
                 if not re.fullmatch(r"[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*", classes) or len(classes) > 400:
@@ -1399,6 +1524,8 @@ class Core(GeometryCommands, Perception):
 
     def shutdown(self):
         with self._lock:
+            if self._session is not None and self.revision != self._saved_revision:
+                self._log.path = None  # niezapisane zmiany: dziennik zostaje na dysku, a następny program zaproponuje recover_session
             self._close_session()
             self.offline.stop()
             self.engine.stop()

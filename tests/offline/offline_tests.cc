@@ -2500,6 +2500,29 @@ void run_python_test(const std::vector<std::string>& args, const std::string& na
 	INFO(failed.substr(0, 6000));
 	CHECK(res.exit_code == 0);
 }
+
+/// Podłoga z siatką; with_bsp dodaje najmniejsze poprawne drzewo BSP, potrzebne do podmiany geometrii.
+fs::path floor_file(const std::string& name, bool with_bsp) {
+	auto world = make_floor_world();
+	if (with_bsp) {
+		auto& bsp = world->world_bsp_tree;
+		bsp.nodes.emplace_back();
+		bsp.nodes[0].parent_index = -1;
+		bsp.nodes[0].polygon_index = 0;
+		bsp.nodes[0].polygon_count = 1;
+		bsp.polygon_indices = {0};
+		bsp.leaf_node_indices = {0};
+		bsp.leaf_polygons = {0};
+		bsp.light_points.emplace_back();
+	}
+	auto path = temp_dir() / name;
+	auto out = zenkit::Write::to(path);
+	auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINSAFE);
+	std::shared_ptr<zenkit::Object> root(world.get(), [](zenkit::Object*) {});
+	ar->write_object(root, zenkit::GameVersion::GOTHIC_2);
+	ar->write_header();
+	return path;
+}
 } // namespace
 
 TEST_CASE("G-07 with A-02: complete blocks of unknown classes are kept, real losses next to them are refused (independent archives)") {
@@ -2566,6 +2589,14 @@ TEST_CASE("A-02: reading an intact file adds nothing to its fingerprint and an i
 		noticed = e.code() == "world_parse_failed";
 	}
 	CHECK(noticed);
+}
+
+TEST_CASE("A-01, A-04: editing tools, provisional lighting, parallel clients and recovery of a killed program (real backend)") {
+	run_python_test({ZENBRIDGE_TOOLS_TEST, ZENBRIDGE_VERIFIER_EXE, floor_file("tools_mesh.zen", false).string(), floor_file("tools_bsp.zen", true).string()}, "tools_py");
+}
+
+TEST_CASE("A-06: every world-changing command has the expected effect in the file, survives reopening, is undone and refuses bad input") {
+	run_python_test({ZENBRIDGE_EFFECTS_TEST, floor_file("effects_mesh.zen", false).string(), ZENBRIDGE_VERIFIER_EXE}, "effects_py");
 }
 
 TEST_CASE("app: the ZenBridge program edits, survives a backend crash, saves and reopens through the real backend") {

@@ -17,6 +17,7 @@ Wykonuje listę poleceń. atomic=true (z session) cofa wszystko po pierwszym bł
 - `stop_on_error` (boolean): Zatrzymaj po błędzie (domyślnie true)
 - `atomic` (boolean): Wszystko albo nic (wymaga session i aktywnej sesji edycji)
 - `session` (string): Sesja dla atomic/dry_run
+- `single_undo` (boolean): Cały wsad atomowy to jeden krok undo (domyślnie: jeden krok na polecenie)
 - `dry_run` (boolean): Wykonaj i cofnij, zwracając planowane zmiany
 
 ## `journal`
@@ -69,6 +70,22 @@ Czy plik źródłowy świata odczytano bez strat: błędy parsera, klasy odczyta
 
 - `session`* (string): Identyfikator sesji
 
+## `unknown_objects`
+
+Obiekty klas, których ZenKit nie zna (np. zCZoneReverb, zCTriggerTeleport): klasa, nazwa, pozycja i wszystkie pola z typami, prosto z pliku BIN_SAFE.
+
+- `session`* (string): Identyfikator sesji
+
+## `set_unknown_field` [E]
+
+Zmienia pole obiektu nieznanej klasy. Typ pola jest brany z pliku i sprawdzany; dane surowe (raw) nie mogą zmienić długości. Pole position przesuwa obiekt razem z bryłą.
+
+- `session`* (string): Identyfikator sesji
+- `object`* (integer): Numer obiektu z unknown_objects
+- `field`* (string): Nazwa pola albo position
+- `value`* (any): Nowa wartość
+- `occurrence` (integer): Które wystąpienie pola o tej nazwie (domyślnie 0)
+
 ## `accept_source_losses`
 
 Świadoma zgoda na utratę dokładnie tych danych, które wymienia source_integrity. Bez niej zapis, podgląd, kompilacja i kopiowanie są odrzucane.
@@ -92,6 +109,15 @@ Wyszukuje VOby po fragmencie nazwy, typie i wizualizacji.
 - `visual_contains` (string): Fragment nazwy wizualizacji
 - `limit` (integer): Maksymalna liczba zwracanych obiektów (domyślnie 100, maks. 1000)
 - `offset` (integer): Liczba pominiętych wyników (stronicowanie)
+
+## `query_objects`
+
+Wyszukuje obiekty tymi samymi warunkami, które przyjmują operacje masowe w targets.query, więc wynik można obejrzeć przed zmianą. query: name_contains, name_regex, type, types, derived (z klasami pochodnymi), filter (24 filtry Spacera), visual_contains, visual_regex, has_children, contains_item (przedmiot w skrzyni), where [{field, op, value}], box, sphere, top_level_only, expect_count.
+
+- `session`* (string): Identyfikator sesji
+- `query`* (object): Warunki; filter: all, without_movers, without_waypoints, items, vobs, points, freepoints, mobs, dynamic_collision, interactive_mobs, lights, sounds, without_particles, invisible, without_decals, without_decals_and_particles, decals, particles, triggers, zones, music_zones, only_zcvob, zcvob_and_mobs, movers
+- `limit` (integer): Maksymalna liczba zwracanych obiektów (domyślnie 100, maks. 1000)
+- `offset` (integer): Liczba pominiętych wyników
 
 ## `get_hierarchy`
 
@@ -360,7 +386,7 @@ Sprawdza, czy wizualizacje VOb świata istnieją w zamontowanym katalogu zasobó
 
 ## `set_material` [E]
 
-Edytuje materiał siatki świata (indeks z list_materials): name, texture, color, smooth_angle, group, flagi.
+Edytuje materiał siatki świata (indeks z list_materials). Pola: name, texture, color, smooth_angle, group, flagi, mapowanie i animacja tekstury (texture_scale, texture_anim_fps, texture_anim_map_mode 0..1, texture_anim_map_dir), alpha_func 0..6, odbicia (environment_mapping, _strength), fale (wave_mode 0..7, wave_speed 0..3, wave_max_amplitude, wave_grid_size), detail_object i jego skala.
 
 - `session`* (string): Identyfikator sesji
 - `index`* (integer): Indeks materiału
@@ -842,6 +868,7 @@ Analiza UV siatki: wartości NaN/skrajne, wielokąty o jednakowych UV, błędne 
 - `session`* (string): Identyfikator sesji
 - `extreme_limit` (number): Próg skrajnej wartości UV (domyślnie 1000)
 - `limit` (integer): Maks. liczba przykładów (domyślnie 50)
+- `spacer` (object): Raport błędnych UV z kryteriami Spacera: {min_area 0.001, max_area 5, max_stretch 15, max_angle_deg 35, ignore_no_collision false}; {} = wartości domyślne
 
 ## `geometry_analysis`
 
@@ -851,7 +878,7 @@ Analiza siatki świata: pole powierzchni, materiały, portale, wielokąty zdegen
 
 ## `select`
 
-Zapisuje nazwane zaznaczenie. targets: {ids:[...]} | {selection:"nazwa"} | {query:{name_contains,type,visual_contains}}.
+Zapisuje nazwane zaznaczenie. targets: {ids:[...]} | {selection:"nazwa"} | {query:{warunki jak w query_objects}}.
 
 - `session`* (string): Identyfikator sesji
 - `name`* (string): Nazwa zaznaczenia
@@ -1073,6 +1100,7 @@ EKSPERYMENTALNY zapis do NOWEGO pliku (przez plik tymczasowy, weryfikacja w osob
 - `format` (string): binsafe (domyślnie; BIN_SAFE jak oryginalne światy; wartości zastane zachowane), binary (format BINARY ZenKit; bez nagłówka BIN_SAFE) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)
 - `allow_class_loss` (boolean): Zezwól na zapis bez obiektów nieznanych klas, których nie da się zachować bajt w bajt (zmieniona struktura świata, format inny niż BIN_SAFE); obiekty nieznanych klas z pliku BIN_SAFE są zachowywane bez tej zgody. Domyślnie false
 - `keep_failed` (boolean): Przy niezgodnym odczycie zachowaj plik jako <output>.verification_failed do diagnozy (domyślnie false; błąd zawiera differences_by_field i listę różnic z typem/nazwą obiektu)
+- `during_edit` (boolean): Zapisz bieżący stan trwającej sesji edycji bez jej zatwierdzania; historia undo i redo zostaje. Domyślnie false (otwarta sesja edycji blokuje zapis)
 - `uncompiled` (boolean): Zapisz sam świat VObów bez siatki i BSP (jak SAVE_ZEN_UC w Spacerze; plik wczytywany dalej przez geometry_open i compile_geometry). Domyślnie false
 - `allow_mesh_reserialization` (boolean): Zgoda na zapis siatki/BSP w postaci niesprawdzonej w grze (zmieniona siatka w ASCII lub BINARY, świat bez skompilowanej sekcji silnika). Świat bez siatki, z niezmienioną siatką albo ze zmienionymi materiałami i UV w BIN_SAFE zapisuje się bez zgody; domyślnie false
 
@@ -1142,12 +1170,13 @@ Sprawdza referencje świata do skryptów: instancje przedmiotów/NPC, funkcje wy
 
 ## `check_spacer_rules`
 
-Kontrola świata jak raport błędów Spacera II (ok. 40 reguł: nazwy, strefy domyślne, skrzynie i klucze, dźwięki, wyzwalacze, światła, WayNet). Reguły zależne od skryptów działają po script_load_dir.
+Kontrola świata jak raport błędów Spacera II (wszystkie działające reguły Spacera: nazwy, strefy domyślne, skrzynie i klucze, dźwięki, wyzwalacze, światła, WayNet, materiały siatki). Reguły zależne od skryptów działają po script_load_dir, brakujące tekstury po asset_mount_game; not_covered mówi, co pominięto.
 
 - `session`* (string): Identyfikator sesji
 - `limit` (integer): Limit zwracanych zgłoszeń (domyślnie 300); liczby by_rule dotyczą wszystkich
 - `severity` (string): Tylko ta waga: critical | warning | info
 - `rules` (any): Tylko te reguły: tablica nazw, np. ["BAD_TRIGGER","SOUNDNAME"]
+- `item_visuals` (boolean): Sprawdź też ITEM_NO_VISUAL: uruchamia konstruktor każdej użytej instancji przedmiotu (wolniejsze; domyślnie false)
 
 ## `compare_worlds`
 

@@ -126,7 +126,11 @@ def _close_modal_dialogs(pid):
 
 
 class EngineBackend:
-    def __init__(self, game_dir, plugin_dll, original_game_dir, start_timeout=180, command_timeout=240):
+    # Gra jest 32-bitowa. Po poprawkach wtyczki NEWWORLD zajmuje ok. 360 MB i nie rośnie przy podmianach świata; limit chroni przed wyciekami,
+    # których nie znamy (np. pluginy moda), zanim zabraknie pamięci w środku kompilacji.
+    MEMORY_LIMIT_MB = 1200
+
+    def __init__(self, game_dir, plugin_dll, original_game_dir, start_timeout=180, command_timeout=240, memory_limit_mb=MEMORY_LIMIT_MB):
         self.game_dir = Path(game_dir)
         self.system = self.game_dir / "System"
         self.plugin_dll = Path(plugin_dll)
@@ -144,6 +148,9 @@ class EngineBackend:
         self._menu_ready = False
         self.dialogs_closed = 0
         self.starts = 0
+        self.memory_limit_mb = memory_limit_mb
+        self.memory_mb = None  # ostatni pomiar pamięci prywatnej gry
+        self.memory_restarts = 0
         self.resolution = None  # (szerokość, wysokość) albo None = ustawienie kopii testowej
         self.leftover_ini_error = None
         # Po zabiciu serwera w trakcie pracy Gothic.ini kopii testowej zostaje zmieniony; przywracamy go od razu,
@@ -302,7 +309,7 @@ class EngineBackend:
         if process is not None:
             self._restore_ini()
             for name in ("zenbridge-command.txt", "zenbridge-response.json", "zenbridge-patch.tsv",
-                         "zenbridge-patch-result.tsv", "zenbridge-scan.tsv"):
+                         "zenbridge-patch-result.tsv", "zenbridge-scan.tsv", "zenbridge-visuals.txt"):
                 self._remove(self.system / name)
             for name in (*LIVE_WORLDS, _COMPILE_OUTPUT):
                 self._remove_after_exit(self.game_dir / "_work" / "Data" / "Worlds" / name)
@@ -320,7 +327,8 @@ class EngineBackend:
     def _call(self, command, **params):
         if not self.running:
             raise EngineLost("proces gry nie działa")
-        deadline = time.time() + self.command_timeout
+        started = time.time()
+        deadline = started + self.command_timeout
         box = {}
 
         def work():
@@ -344,11 +352,13 @@ class EngineBackend:
             return box["result"]
         if isinstance(error, zenbridge_client.ZenBridgeError):
             raise ZbError("engine_" + error.code, f"silnik odrzucił polecenie {command}: {error.message}")
+        timed_out = self.running and time.time() - started >= self.command_timeout - 1
         self.stop()
-        raise EngineLost(f"brak odpowiedzi wtyczki na polecenie {command}: {error}")
+        raise EngineLost(f"brak odpowiedzi wtyczki na polecenie {command} w ciągu {round(time.time() - started)} s: {error}", timed_out=timed_out)
 
     def open_world(self, zen_path, _retry=True):
         """Wczytuje plik jako świat podglądu. Plik jest przenoszony do katalogu światów kopii testowej."""
+        self._refresh_bloated_process()
         self.start()
         folder = self.game_dir / "_work" / "Data" / "Worlds"
         folder.mkdir(parents=True, exist_ok=True)
@@ -418,6 +428,20 @@ class EngineBackend:
             # Mały świat wczytuje się szybciej, niż silnik rysuje klatkę po ukryciu menu; bez tej chwili pierwszy zrzut pokazywał menu gry.
             time.sleep(1.0)
 
+    def _refresh_bloated_process(self):
+        """Przed wczytaniem świata sprawdza pamięć gry i powyżej limitu zamyka ją; start() uruchomi nową.
+
+        To jedyny moment, w którym restart nic nie kosztuje: stary świat i tak znika, a dane i historia zmian są w backendzie offline."""
+        if not self.running or not self._world_loaded:
+            return
+        try:
+            self.memory_mb = float(self._call("memstat")["private_mb"])
+        except (ZbError, EngineLost, KeyError, TypeError, ValueError):
+            return  # brak pomiaru nie może zablokować pracy
+        if self.memory_limit_mb and self.memory_mb > self.memory_limit_mb:
+            self.memory_restarts += 1
+            self.stop()
+
     def _remove_quietly(self, path):
         try:
             self._remove(path)
@@ -441,6 +465,8 @@ class EngineBackend:
             lines = []
             for name, fields in properties.items():
                 for field, value in fields.items():
+                    if isinstance(value, (list, tuple)):
+                        value = " ".join(str(float(v)) for v in value)
                     lines.append(f"{name}\t{field} {int(value) if isinstance(value, bool) else value}")
             overrides.write_text("\n".join(lines) + "\n", encoding="latin-1", newline="\n")
         shutil.copyfile(mesh_file, meshes / _COMPILE_MESH)
@@ -459,7 +485,7 @@ class EngineBackend:
         shutil.move(str(produced), str(output))
         return report
 
-    def compile_lighting(self, world, quality, output, timeout, box=None, light_box=None):
+    def compile_lighting(self, world, quality, output, timeout, box=None, light_box=None, feather=0):
         """Liczy oświetlenie statyczne skompilowanego świata (plik jest przenoszony) i zapisuje wynik do output.
         box: ((x0, y0, z0), (x1, y1, z1)) ogranicza przeliczenie do pudła; None = cały świat."""
         produced = self.game_dir / "_work" / "Data" / "Worlds" / _COMPILE_OUTPUT
@@ -473,7 +499,7 @@ class EngineBackend:
                 corners = [f"{v:.4f}" for v in (*box[0], *box[1])]
                 if light_box is not None:
                     corners += [f"{v:.4f}" for v in (*light_box[0], *light_box[1])]
-                report = self._call("compile_light_region", args=[*corners, quality])
+                report = self._call("compile_light_region", args=[*corners, quality, *([f"feather={feather:.4f}"] if feather else [])])
             self._call("save_world_compiled", args=[_COMPILE_OUTPUT])
         finally:
             self.command_timeout = previous
@@ -572,6 +598,11 @@ class EngineBackend:
             out.append({"op": f[0], "position": n[0:3], "right": n[3:6], "up": n[6:9], "at": n[9:12],
                         "local_min": n[12:15], "local_max": n[15:18]})
         return out
+
+    def write_list(self, name, lines):
+        """Lista dla wtyczki w katalogu System kopii testowej (nazwy mogą zawierać spacje, których nie wolno podać w poleceniu)."""
+        (self.system / name).write_text("\n".join(lines) + "\n", encoding="cp1250", errors="strict", newline="\n")
+        return name
 
     def runtime(self, command, args):
         """Polecenie symulacji (triggery, movery, dźwięki, ...) w wczytanym świecie."""

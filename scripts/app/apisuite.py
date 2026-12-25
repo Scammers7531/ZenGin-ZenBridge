@@ -70,10 +70,12 @@ class Suite:
         self.core = Core(config, OfflineBackend(OFFLINE_EXE, timeout=300), NoEngine())
         self.api = Dispatcher(self.core)
         self.commands_called = set()
+        self._since, self._refused = set(), set()  # polecenia od poprzedniego sprawdzenia (poziomy dowodów w command_coverage.py)
 
     # ---- wywołania
     def call(self, command, /, **params):
         self.commands_called.add(command)
+        self._since.add(command)
         response = self.api.handle({"command": command, "params": params}, client="suite")
         if not response["ok"]:
             raise ApiFail(command, response["error"])
@@ -83,11 +85,14 @@ class Suite:
         """Kod błędu polecenia albo None, gdy polecenie się udało (do przypadków odwrotnych)."""
         self.commands_called.add(command)
         response = self.api.handle({"command": command, "params": params}, client="suite")
+        if not response["ok"]:
+            self._refused.add(command)
         return None if response["ok"] else response["error"].get("code")
 
     # ---- sprawdzenia
     def check(self, name, passed, detail=""):
-        self.checks.append({"name": name, "passed": bool(passed), "detail": str(detail)[:600]})
+        self.checks.append({"name": name, "passed": bool(passed), "detail": str(detail)[:600], "after": sorted(self._since), "refused": sorted(self._refused)})
+        self._since, self._refused = set(), set()
         print(f"  {'PASS' if passed else 'FAIL'}  {name}  {str(detail)[:200]}", flush=True)
 
     def step(self, title):

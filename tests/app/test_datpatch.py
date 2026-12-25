@@ -76,7 +76,7 @@ def build(second_user_of_text=False, with_prototype=False):
         syms.append(("PROTO", PROTOTYPE, CONST, 0, None, start_other, 0, False))                      # 11
         syms.append(("CHILD", INSTANCE, CONST, 0, None, start_other, 11, False))                      # 12
     body = b"".join(symbol(*s) for s in syms)
-    head = struct.pack("<BI", 2, len(syms)) + struct.pack(f"<{len(syms)}I", *range(len(syms)))
+    head = struct.pack("<BI", 2, len(syms)) + struct.pack(f"<{len(syms)}I", *sorted(range(len(syms)), key=lambda i: (b"\xff" if syms[i][7] else b"") + syms[i][0].encode()))
     return head + body + struct.pack("<I", len(code)) + bytes(code)
 
 
@@ -98,6 +98,44 @@ class Parse(unittest.TestCase):
         self.assertEqual(sorted(fields), ["A", "B", "N", "S"])
         self.assertEqual([fields[k]["kind"] for k in ("A", "B", "N", "S")], ["int", "float", "int", "string"])
         self.assertEqual(unsupported, [])
+
+
+class NewInstance(unittest.TestCase):
+    FIELDS = {"A": 3, "B": -0.5, "S": "żółty", "N": 9, "UNUSED": 1}
+
+    def made(self, base="INST", **build_args):
+        data = build(**build_args)
+        return data, datpatch.DatScript(datpatch.DatScript(data).with_instance("Nowa_1", base, self.FIELDS))
+
+    def test_new_instance_has_every_field_and_old_code_is_untouched(self):
+        data, script = self.made()
+        old = datpatch.DatScript(data)
+        fields, unsupported = script.assignments("NOWA_1")
+        self.assertEqual((sorted(fields), unsupported), (sorted(self.FIELDS), []))
+        self.assertEqual([fields[k]["value"] for k in ("A", "N", "UNUSED")], [3, 9, 1])
+        self.assertEqual(struct.unpack("<f", struct.pack("<i", fields["B"]["value"]))[0], -0.5)
+        self.assertEqual(script.string_value(fields["S"]["const"]), "żółty")
+        self.assertEqual(script.code[:len(old.code)], old.code)
+        for a, b in zip(old.symbols, script.symbols):
+            self.assertEqual((a.name, a.type, a.flags, a.count, a.parent, a.address), (b.name, b.type, b.flags, b.count, b.parent, b.address))
+
+    def test_sort_table_stays_sorted_and_complete(self):
+        _, script = self.made()
+        order = struct.unpack_from(f"<{len(script.symbols)}I", script.data, 5)
+        self.assertEqual(sorted(order), list(range(len(script.symbols))))
+        names = [script.symbols[i].raw_name for i in order]
+        self.assertEqual(names, sorted(names))
+
+    def test_pattern_with_a_prototype_leads_to_the_class(self):
+        _, script = self.made(base="CHILD", with_prototype=True)
+        self.assertEqual(script.symbols[script.find("NOWA_1").parent].name, "C_X")
+
+    def test_refusals(self):
+        script = datpatch.DatScript(build())
+        for name, base, fields in (("INST", "INST", self.FIELDS), ("1x", "INST", self.FIELDS), ("ŻÓŁW", "INST", self.FIELDS), ("OK", "BRAK", self.FIELDS), ("OK", "INST", {"A": 1}),
+                                   ("OK", "INST", {**self.FIELDS, "Z": 1}), ("OK", "INST", {**self.FIELDS, "A": "x"}), ("OK", "INST", {**self.FIELDS, "S": "a\nb"}), ("OK", "INST", {**self.FIELDS, "S": "漢"})):
+            with self.assertRaises(ZbError):
+                script.with_instance(name, base, fields)
 
 
 class Patch(unittest.TestCase):

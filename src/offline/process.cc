@@ -438,4 +438,11 @@ std::filesystem::path current_executable_path() {
 
 #endif
 
+unsigned scaled_timeout_ms(unsigned base_ms, const std::filesystem::path& file) {
+	std::error_code ec;
+	const auto size = std::filesystem::file_size(file, ec);
+	if (ec || size <= (10u << 20)) return base_ms;
+	return base_ms + static_cast<unsigned>((std::min<std::uintmax_t>(size, 1u << 30) - (10u << 20)) >> 20) * 4000u;
+}
+
 } // namespace zenbridge::offline

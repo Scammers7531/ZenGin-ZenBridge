@@ -161,6 +161,34 @@ static std::size_t ForgetMaterials() {
   }
   return old.size();
 }
+// Pamiec, ktora silnik gubi przy kazdej podmianie swiata (audyt A-03, 2026-12-25; ok. 14 MB na wczytanie OLDWORLD albo NEWWORLD):
+//  1. ~zCTex_D3D (0x00653930) zwalnia dane tylko przez zCResource::CacheOut (0x005DC7F0), a ta nic nie robi dla tekstury z cacheOutLock.
+//     Maja go atlasy lightmap, wiec ich powierzchnie DirectDraw (256x256 RGB565, 128 KB) zostawaly po kazdej podmianie swiata i po kazdym
+//     przeliczeniu swiatla. Hak na destruktor (ZenBridgeTextureDtor) wola najpierw ReleaseData. Powierzchnie trafiaja wtedy do
+//     global_surfaceCache (0x009D3240) na ponowne uzycie; ClearCache (0x006532D0), funkcja samego silnika, oproznia ja po wczytaniu swiata.
+//  2. ~oCInfoManager (0x00702720) zwalnia wezly listy, ale nie obiekty oCInfo (ok. 4100 informacji dialogowych z opisami).
+// g_reclaim=false odtwarza zachowanie silnika: kontrola negatywna testu scenario_world_reloads.py.
+static bool g_reclaim = true;
+static std::size_t g_surfacesReleased = 0;  // tekstury, ktorych powierzchnie zwolnila wtyczka zamiast silnika
+static std::vector<oCInfo*> CollectInfos() {
+  std::vector<oCInfo*> infos;
+  if (!ogame || !ogame->infoman) return infos;
+  for (zCListSort<oCInfo>* n = ogame->infoman->infoList.next; n; n = n->next) if (n->data) infos.push_back(n->data);
+  return infos;
+}
+static std::size_t ReclaimAfterWorldChange(oCInfoManager* before, const std::vector<oCInfo*>& infos) {
+  if (!g_reclaim) return 0;
+  reinterpret_cast<void(__thiscall*)(void*)>(0x006532D0)(reinterpret_cast<void*>(0x009D3240));
+  // Tylko gdy silnik naprawde zalozyl nowego menedzera, a nowy ma wlasne obiekty: wtedy starych nikt juz nie zna.
+  if (!ogame || !ogame->infoman || (ogame->infoman == before && !infos.empty() && ogame->infoman->infoList.next && ogame->infoman->infoList.next->data == infos.front())) return 0;
+  const std::vector<oCInfo*> now = CollectInfos();
+  const std::set<oCInfo*> living(now.begin(), now.end());
+  if (now.size() < infos.size()) return 0;
+  std::size_t freed = 0;
+  for (oCInfo* info : infos)
+    if (!living.count(info)) { delete info; ++freed; }
+  return freed;
+}
 // zCFile3DS tworzy material z refCtr 1 (0x0055C6FE) i nigdy tego odwolania nie zwalnia: po kazdej kompilacji zostawal komplet
 // materialow poziomu. Zwalniamy je tylko, gdy licznik zgadza sie co do sztuki: wielokaty wszystkich siatek + 1.
 static std::set<zCMaterial*> LivingMaterials() {
@@ -225,6 +253,115 @@ static std::string JsonText(const zSTRING& s) {
   }
   return out;
 }
+// mem_report <plik> [blocks]: skad bierze sie pamiec procesu (audyt A-03). Rozdziela to, co widac z zewnatrz jako jedna liczbe:
+// zajete bloki stert, zatwierdzone a wolne strony stert (fragmentacja), pamieci podreczne zasobow silnika i zywe obiekty klas.
+// "blocks" dodaje histogram zajetych blokow wedlug pierwszego slowa: adres w obrazie Gothic2.exe to tablica wirtualna, czyli typ obiektu.
+static bool MemoryReport(const std::string& path, bool blocks) {
+  FILE* f = std::fopen(path.c_str(), "w");
+  if (!f) return false;
+  PROCESS_MEMORY_COUNTERS_EX pmc;
+  std::memset(&pmc, 0, sizeof(pmc));
+  pmc.cb = sizeof(pmc);
+  GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pmc), sizeof(pmc));
+  std::fprintf(f, "{\"kind\":\"process\",\"private\":%zu,\"working_set\":%zu,\"handles\":", static_cast<std::size_t>(pmc.PrivateUsage), static_cast<std::size_t>(pmc.WorkingSetSize));
+  DWORD handles = 0;
+  GetProcessHandleCount(GetCurrentProcess(), &handles);
+  std::size_t freeTotal = 0, freeLargest = 0, privateCommit = 0, mapped = 0, image = 0;
+  MEMORY_BASIC_INFORMATION mbi;
+  for (char* at = nullptr; VirtualQuery(at, &mbi, sizeof(mbi)) == sizeof(mbi);) {
+    if (mbi.State == MEM_FREE) { freeTotal += mbi.RegionSize; freeLargest = (std::max)(freeLargest, static_cast<std::size_t>(mbi.RegionSize)); }
+    else if (mbi.State == MEM_COMMIT) (mbi.Type == MEM_PRIVATE ? privateCommit : mbi.Type == MEM_IMAGE ? image : mapped) += mbi.RegionSize;
+    char* next = static_cast<char*>(mbi.BaseAddress) + mbi.RegionSize;
+    if (next <= at) break;
+    at = next;
+  }
+  std::fprintf(f, "%lu,\"free\":%zu,\"free_largest\":%zu,\"private_commit\":%zu,\"mapped\":%zu,\"image\":%zu}\n", static_cast<unsigned long>(handles),
+               freeTotal, freeLargest, privateCommit, mapped, image);
+  HANDLE heaps[256];
+  const DWORD count = (std::min)(GetProcessHeaps(256, heaps), static_cast<DWORD>(256));
+  const std::uintptr_t exeBegin = reinterpret_cast<std::uintptr_t>(GetModuleHandleA(nullptr)), exeEnd = exeBegin + 0x800000;
+  struct Entry { std::uintptr_t type; std::size_t size, count; };
+  std::vector<Entry> table;
+  if (blocks) table.resize(1u << 18);  // stala tablica: w trakcie przegladania sterty nie wolno z niej przydzielac
+  std::size_t overflow = 0;
+  for (DWORD i = 0; i < count; ++i) {
+    std::size_t busy = 0, busyBlocks = 0, freeInside = 0, overhead = 0, largestBusy = 0, committed = 0;
+    if (!HeapLock(heaps[i])) continue;
+    PROCESS_HEAP_ENTRY e;
+    e.lpData = nullptr;
+    while (HeapWalk(heaps[i], &e)) {
+      overhead += e.cbOverhead;
+      if (e.wFlags & PROCESS_HEAP_REGION) committed += e.Region.dwCommittedSize;
+      else if (e.wFlags & PROCESS_HEAP_ENTRY_BUSY) {
+        busy += e.cbData;
+        ++busyBlocks;
+        largestBusy = (std::max)(largestBusy, static_cast<std::size_t>(e.cbData));
+        if (blocks) {
+          std::uintptr_t first = 0;
+          if (e.cbData >= 4) std::memcpy(&first, e.lpData, 4);
+          const std::uintptr_t type = first >= exeBegin && first < exeEnd ? first : 0;
+          std::size_t slot = (type * 2654435761u ^ static_cast<std::size_t>(e.cbData) * 40503u) & (table.size() - 1), tries = 0;
+          while (table[slot].count && (table[slot].type != type || table[slot].size != e.cbData) && ++tries < 4096) slot = (slot + 1) & (table.size() - 1);
+          if (tries >= 4096) ++overflow;
+          else { table[slot].type = type; table[slot].size = e.cbData; ++table[slot].count; }
+        }
+      } else if (!(e.wFlags & PROCESS_HEAP_UNCOMMITTED_RANGE)) {
+        freeInside += e.cbData;
+      }
+    }
+    HeapUnlock(heaps[i]);
+    std::fprintf(f, "{\"kind\":\"heap\",\"index\":%lu,\"busy\":%zu,\"busy_blocks\":%zu,\"free_inside\":%zu,\"overhead\":%zu,\"region_committed\":%zu,\"largest_busy\":%zu}\n",
+                 static_cast<unsigned long>(i), busy, busyBlocks, freeInside, overhead, committed, largestBusy);
+  }
+  if (blocks) {
+    std::fprintf(f, "{\"kind\":\"blocks_overflow\",\"count\":%zu}\n", overflow);
+    for (const Entry& x : table)
+      if (x.count) std::fprintf(f, "{\"kind\":\"block\",\"vtable\":\"%08zX\",\"size\":%zu,\"count\":%zu}\n", static_cast<std::size_t>(x.type), x.size, x.count);
+  }
+  for (int i = 0; zresMan && i < zresMan->classCacheList.GetNumInList(); ++i) {
+    auto& c = zresMan->classCacheList[i];
+    std::fprintf(f, "{\"kind\":\"cache\",\"class\":\"%s\",\"resources\":%lu,\"bytes\":%d,\"max_bytes\":%d,\"out_time_ms\":%lu}\n",
+                 c.resClassDef ? c.resClassDef->className.ToChar() : "", c.numRes, c.cacheSizeBytes, c.cacheSizeMaxBytes, c.cacheOutTimeMSec);
+  }
+  zCArraySort<zCClassDef*>* classes = zCClassDef::classDefList;
+  for (int i = 0; classes && i < classes->GetNumInList(); ++i) {
+    zCClassDef* d = (*classes)[i];
+    if (d->numLivingObjects) std::fprintf(f, "{\"kind\":\"class\",\"class\":\"%s\",\"living\":%d,\"size\":%d}\n", d->className.ToChar(), d->numLivingObjects, d->classSize);
+  }
+  const bool ok = std::ferror(f) == 0;
+  return std::fclose(f) == 0 && ok;
+}
+
+// mem_sample <rozmiar> <plik>: poczatek i srodek zajetych blokow o podanym rozmiarze (ostatnie 24), do rozpoznania ich zawartosci.
+static int SampleBlocks(std::size_t size, const std::string& path) {
+  static const int kKeep = 24;
+  void* found[kKeep] = {};
+  int total = 0;
+  HANDLE heaps[256];
+  const DWORD count = (std::min)(GetProcessHeaps(256, heaps), static_cast<DWORD>(256));
+  for (DWORD i = 0; i < count; ++i) {
+    if (!HeapLock(heaps[i])) continue;
+    PROCESS_HEAP_ENTRY e;
+    e.lpData = nullptr;
+    while (HeapWalk(heaps[i], &e))
+      if ((e.wFlags & PROCESS_HEAP_ENTRY_BUSY) && e.cbData == size) found[total++ % kKeep] = e.lpData;
+    HeapUnlock(heaps[i]);
+  }
+  FILE* f = std::fopen(path.c_str(), "w");
+  if (!f) return -1;
+  for (void* block : found) {
+    if (!block) continue;
+    std::fprintf(f, "{\"address\":\"%08zX\",\"head\":\"", reinterpret_cast<std::size_t>(block));
+    const auto* b = static_cast<const unsigned char*>(block);
+    for (std::size_t k = 0; k < (std::min)(size, static_cast<std::size_t>(512)); ++k) std::fprintf(f, "%02x", b[k]);
+    std::fprintf(f, "\",\"middle\":\"");
+    for (std::size_t k = size / 2 / 4 * 4; k < size && k < size / 2 / 4 * 4 + 256; ++k) std::fprintf(f, "%02x", b[k]);
+    std::fprintf(f, "\"}\n");
+  }
+  std::fclose(f);
+  return total;
+}
+
 static bool DumpMaterials(const std::string& path, int& materials, int& stale, int& dangling) {
   FILE* f = std::fopen(path.c_str(), "w");
   if (!f) return false;
@@ -488,6 +625,13 @@ std::string fieldJson(const Field& f, zCParticleEmitter* e) {
 } // namespace pfx_preview
 
 int g_checkInsertNpcsCalls = 0;
+// Przelacznik mgly podgladu (menu Fogging Spacera II). Niebo i strefy wlaczaja mgle co klatke, wiec dziala hak na zCRnd_D3D::SetFog.
+bool g_fogOff = false;
+int g_fogSaved = 0;          // stan sprzed wylaczenia. Silnik przed rysowaniem czyta GetFog i potem go odtwarza, wiec sam do niego nie wroci
+void ApplyFogSwitch();
+std::size_t g_fogCalls = 0;  // wywolania SetFog od zmiany przelacznika: dowod, ze silnik w ogole rysuje przez ten hak
+// VOby, ktorym ukrylismy wizualizacje poleceniem visual_visibility; przywracamy tylko te.
+std::set<zCVob*> g_hiddenVisuals;
 float g_savedInsertRange = -1.0f;  // zasieg przed npc_spawn (do przywrocenia)
 float g_savedRemoveRange = -1.0f;
 // Wlasny VOb kamery (uspiony, bez AI) i swiat, w ktorym zostal dodany. Wzor: AST-World-Editor CEditCamera.
@@ -829,6 +973,307 @@ static unsigned long long texels_hash(const std::vector<unsigned char>& bytes) {
   return h;
 }
 
+// A-04: pas przejściowy oświetlenia regionalnego. Pudło przeliczenia jest większe od regionu o szerokość pasa. W regionie zostaje
+// światło nowe, a w pasie przechodzi płynnie w stare; na ścianie pudła i poza nią jest dokładnie stare, więc nie ma gdzie powstać szew.
+// Dotyczy rogów (lightStat) i tekseli map świateł. Stan sprzed przeliczenia jest kopiowany, żaden wskaźnik mapy nie jest przechowywany do użycia.
+// Bajtow na piksel z formatu tekstury. Dzielenie wiersza przez szerokosc zawodzi dla malych tekstur: karta wyrownuje wiersz do 8 bajtow.
+static int texture_pixel_bytes(zCTexture* tex) {
+  switch (tex->GetTextureInfo().texFormat) {
+    case zRND_TEX_FORMAT_RGB_565: return 2;
+    case zRND_TEX_FORMAT_RGB_888: case zRND_TEX_FORMAT_BGR_888: return 3;
+    case zRND_TEX_FORMAT_ARGB_8888: case zRND_TEX_FORMAT_BGRA_8888: return 4;
+    default: return 0;
+  }
+}
+
+struct LightFeather {
+  struct OldMap {
+    zVEC3 origin, up, right;
+    int w = 0, h = 0, pitch = 0, bytes = 0;
+    const std::vector<unsigned char>* texels = nullptr;
+    float u0 = 1e30f, v0 = 1e30f, u1 = -1e30f, v1 = -1e30f;  // zakres wielokata na starej mapie: dalej sa teksele cudzych map
+  };
+  float lo[3] = {0, 0, 0}, hi[3] = {0, 0, 0}, width = 0;
+  std::map<zCTexture*, std::vector<unsigned char>> atlases;
+  std::map<zCTexture*, OldMap> atlasInfo;
+  std::map<zCPolygon*, OldMap> maps;
+  std::map<zCPolygon*, std::vector<zCOLOR>> corners;
+  std::set<zCPolygon*> unreadableOld;
+  std::map<zCPolygon*, zCLightMap*> oldMaps;                      // wskaznik wazny dzieki referencji w `held`
+  std::vector<zCLightMap*> held;
+  std::map<zCTexture*, std::vector<unsigned char>> newAtlases;    // kopie: nowe tekstury znikaja razem z podmienionymi mapami
+  std::map<zCPolygon*, OldMap> newMaps;
+  std::map<zCPolygon*, std::vector<zCOLOR>> newCorners;
+  std::size_t blendedCorners = 0, blendedTexels = 0, blendedMaps = 0, fromCorners = 0, lostMaps = 0, oldUnreadable = 0, newUnreadable = 0, notWritten = 0;
+
+  float Weight(const zVEC3& p) const {
+    float d = 1e30f;
+    for (int a = 0; a < 3; ++a) d = (std::min)(d, (std::min)(p.n[a] - lo[a], hi[a] - p.n[a]));
+    const float t = d <= 0 ? 0.0f : d >= width ? 1.0f : d / width;
+    return t * t * (3 - 2 * t);
+  }
+  static float Dot(const zVEC3& a, const zVEC3& b) { return a.n[0] * b.n[0] + a.n[1] * b.n[1] + a.n[2] * b.n[2]; }
+  static zVEC3 Sub(const zVEC3& a, const zVEC3& b) { return zVEC3(a.n[0] - b.n[0], a.n[1] - b.n[1], a.n[2] - b.n[2]); }
+
+  static void Decode(const unsigned char* p, int bytes, float out[3]) {
+    if (bytes == 2) {
+      const unsigned v = p[0] | p[1] << 8;
+      out[0] = (v >> 11 & 31) * 255.0f / 31; out[1] = (v >> 5 & 63) * 255.0f / 63; out[2] = (v & 31) * 255.0f / 31;
+    } else { out[0] = p[2]; out[1] = p[1]; out[2] = p[0]; }
+  }
+  static void Encode(unsigned char* p, int bytes, const float c[3]) {
+    if (bytes == 2) {
+      const unsigned v = static_cast<unsigned>(c[0] * 31 / 255 + 0.5f) << 11 | static_cast<unsigned>(c[1] * 63 / 255 + 0.5f) << 5 | static_cast<unsigned>(c[2] * 31 / 255 + 0.5f);
+      p[0] = static_cast<unsigned char>(v); p[1] = static_cast<unsigned char>(v >> 8);
+    } else { p[2] = static_cast<unsigned char>(c[0] + 0.5f); p[1] = static_cast<unsigned char>(c[1] + 0.5f); p[0] = static_cast<unsigned char>(c[2] + 0.5f); }
+  }
+  // Kolor starej mapy w punkcie UV, z tą samą interpolacją dwuliniową, z jaką rysuje ją karta.
+  static void SampleUv(const OldMap& m, float u, float v, float out[3]) {
+    const float x = u * m.w - 0.5f, y = v * m.h - 0.5f;
+    const int x0 = static_cast<int>(std::floor(x)), y0 = static_cast<int>(std::floor(y)), bytes = m.bytes;
+    const float fx = x - x0, fy = y - y0;
+    out[0] = out[1] = out[2] = 0;
+    for (int j = 0; j < 2; ++j) for (int i = 0; i < 2; ++i) {
+      const int xx = (std::min)((std::max)(x0 + i, 0), m.w - 1), yy = (std::min)((std::max)(y0 + j, 0), m.h - 1);
+      float c[3];
+      Decode(m.texels->data() + yy * m.pitch + xx * bytes, bytes, c);
+      const float k = (i ? fx : 1 - fx) * (j ? fy : 1 - fy);
+      for (int a = 0; a < 3; ++a) out[a] += c[a] * k;
+    }
+  }
+
+  // Teksel marginesu lezy poza wielokatem, a na starej mapie sa tam teksele sasiada. Jego wartosc jest odbiciem wartosci zza krawedzi,
+  // wiec interpolacja na samej krawedzi daje dokladnie stary kolor krawedzi.
+  static void Sample(const OldMap& m, const zVEC3& p, float out[3]) {
+    const zVEC3 d = Sub(p, m.origin);
+    const float u = Dot(d, m.right), v = Dot(d, m.up);
+    const float eu = (std::min)((std::max)(u, m.u0), m.u1), ev = (std::min)((std::max)(v, m.v0), m.v1);
+    SampleUv(m, eu, ev, out);
+    if (eu == u && ev == v) return;
+    float inner[3];
+    SampleUv(m, (std::min)((std::max)(2 * eu - u, m.u0), m.u1), (std::min)((std::max)(2 * ev - v, m.v0), m.v1), inner);
+    for (int a = 0; a < 3; ++a) out[a] = (std::min)((std::max)(2 * out[a] - inner[a], 0.0f), 255.0f);
+  }
+
+  // Wielokat, ktory dotad nie mial mapy: jego stare swiatlo to kolory rogow, interpolowane jak na karcie (wachlarz trojkatow).
+  static void FromCorners(const zCPolygon* poly, const std::vector<zCOLOR>& colors, const zVEC3& p, float out[3]) {
+    float best = -1e30f;
+    const std::size_t n = (std::min)(static_cast<std::size_t>(poly->polyNumVert), colors.size());
+    for (std::size_t i = 1; i + 1 < n; ++i) {
+      const std::size_t id[3] = {0, i, i + 1};
+      const zVEC3 a = poly->vertex[0]->position, e1 = Sub(poly->vertex[id[1]]->position, a), e2 = Sub(poly->vertex[id[2]]->position, a), q = Sub(p, a);
+      const float d11 = Dot(e1, e1), d12 = Dot(e1, e2), d22 = Dot(e2, e2), q1 = Dot(q, e1), q2 = Dot(q, e2), det = d11 * d22 - d12 * d12;
+      if (det <= 1e-6f) continue;
+      float k[3];
+      k[1] = (d22 * q1 - d12 * q2) / det;
+      k[2] = (d11 * q2 - d12 * q1) / det;
+      k[0] = 1 - k[1] - k[2];
+      const float inside = (std::min)(k[0], (std::min)(k[1], k[2]));
+      if (inside <= best) continue;
+      best = inside;
+      for (int c = 0; c < 3; ++c) {
+        float v = 0;
+        for (int j = 0; j < 3; ++j) v += k[j] * (colors[id[j]].dword >> (16 - 8 * c) & 255);
+        out[c] = (std::min)((std::max)(v, 0.0f), 255.0f);
+      }
+    }
+    if (best <= -1e30f) for (int c = 0; c < 3; ++c) out[c] = static_cast<float>(colors.empty() ? 0 : colors[0].dword >> (16 - 8 * c) & 255);
+  }
+
+  void Remember(const std::vector<zCPolygon*>& polys) {
+    for (zCPolygon* poly : std::set<zCPolygon*>(polys.begin(), polys.end())) {
+      if (!poly || !poly->vertex || !poly->feature) continue;
+      std::vector<zCOLOR>& colors = corners[poly];
+      for (int c = 0; c < poly->polyNumVert; ++c) colors.push_back(poly->feature[c] ? poly->feature[c]->lightStat : zCOLOR());
+      zCLightMap* lm = poly->lightmap;
+      if (!lm || !lm->tex) continue;
+      OldMap m;
+      if (!View(poly, atlases, atlasInfo, m)) { ++oldUnreadable; unreadableOld.insert(poly); continue; }
+      maps[poly] = m;
+      oldMaps[poly] = lm;
+      if (std::find(held.begin(), held.end(), lm) == held.end()) { lm->AddRef(); held.push_back(lm); }
+    }
+  }
+
+  // Mapa wielokata razem z kopia jej tekstury i zakresem wielokata na niej.
+  static bool View(zCPolygon* poly, std::map<zCTexture*, std::vector<unsigned char>>& copies, std::map<zCTexture*, OldMap>& infos, OldMap& m) {
+      zCLightMap* lm = poly->lightmap;
+      auto info = infos.find(lm->tex);
+      if (info == infos.end()) {
+        OldMap a;
+        std::vector<unsigned char>& bytes = copies[lm->tex];
+        if (read_texture_surface(lm->tex, bytes, a.w, a.h, a.pitch) && a.w > 0 && (a.bytes = texture_pixel_bytes(lm->tex)) > 0 && a.w * a.bytes <= a.pitch) a.texels = &bytes;
+        else Unreadable(lm->tex, a.w, a.h, a.pitch);
+        info = infos.emplace(lm->tex, a).first;
+      }
+      if (!info->second.texels) return false;
+      m = info->second;
+      m.origin = lm->lightmapOrigin; m.up = lm->lightmapUVUp; m.right = lm->lightmapUVRight;
+      for (int c = 0; c < poly->polyNumVert; ++c) {
+        const zVEC3 d = Sub(poly->vertex[c]->position, m.origin);
+        const float u = Dot(d, m.right), v = Dot(d, m.up);
+        m.u0 = (std::min)(m.u0, u); m.u1 = (std::max)(m.u1, u); m.v0 = (std::min)(m.v0, v); m.v1 = (std::max)(m.v1, v);
+      }
+      return true;
+  }
+
+  static void Unreadable(zCTexture* tex, int w, int h, int pitch) {
+    char line[160];
+    std::snprintf(line, sizeof(line), "zenbridge-native: light_feather unreadable texture format=%d size=%dx%d pitch=%d", static_cast<int>(tex->GetTextureInfo().texFormat), w, h, pitch);
+    AppendLog(line);
+  }
+
+  bool InBand(const zCPolygon* poly) const {
+    for (int c = 0; c < poly->polyNumVert; ++c) if (Weight(poly->vertex[c]->position) < 1) return true;
+    return false;
+  }
+
+  // Wielokat w pasie wraca do swojej STAREJ mapy, a nowe swiatlo jest dopisywane do jej tekseli. Stara i nowa mapa maja inna siatke tekseli
+  // (inna jakosc, inne pakowanie), wiec stare swiatlo przepisane na nowa siatke roznilo sie od sasiada za granica nawet przy wadze 0.
+  void RestoreOldMaps() {
+    std::map<zCTexture*, OldMap> infos;
+    for (auto& entry : corners) {
+      zCPolygon* poly = entry.first;
+      if (!InBand(poly)) continue;
+      std::vector<zCOLOR>& colors = newCorners[poly];
+      for (int c = 0; c < poly->polyNumVert; ++c) colors.push_back(poly->feature[c] ? poly->feature[c]->lightStat : zCOLOR());
+      auto old = oldMaps.find(poly);
+      if (old == oldMaps.end() || old->second == poly->lightmap) continue;
+      if (poly->lightmap) {
+        OldMap m;
+        if (!poly->lightmap->tex || !View(poly, newAtlases, infos, m)) { ++newUnreadable; continue; }
+        newMaps[poly] = m;
+      } else ++lostMaps;
+      poly->lightmap = old->second;
+      old->second->AddRef();
+    }
+    for (zCLightMap* m : held) m->Release();
+    held.clear();
+  }
+
+  void BlendCorners() {
+    std::set<zCVertFeature*> done;
+    for (auto& entry : corners) {
+      zCPolygon* poly = entry.first;
+      for (int c = 0; c < poly->polyNumVert && c < static_cast<int>(entry.second.size()); ++c) {
+        zCVertFeature* f = poly->feature[c];
+        if (!f || !done.insert(f).second) continue;
+        const float w = Weight(poly->vertex[c]->position);
+        if (w >= 1) continue;
+        const DWORD before = entry.second[c].dword, now = f->lightStat.dword;
+        DWORD mixed = now & 0xFF000000;
+        for (int s = 0; s < 24; s += 8) mixed |= static_cast<DWORD>((before >> s & 255) * (1 - w) + (now >> s & 255) * w + 0.5f) << s;
+        f->lightStat.dword = mixed;
+        ++blendedCorners;
+      }
+    }
+  }
+
+  void BlendMaps(const std::vector<zCPolygon*>& world) {
+    struct Face { zCPolygon* poly; std::vector<std::pair<float, float>> uv; };
+    struct Target { std::vector<Face> faces; float u0 = 1e30f, v0 = 1e30f, u1 = -1e30f, v1 = -1e30f; };
+    std::map<zCTexture*, std::map<zCLightMap*, Target>> byTexture, used;  // used: wszystkie mapy na zmienianych teksturach
+    auto add = [](Target& t, zCPolygon* poly, bool face) {
+      Face f{poly, {}};
+      for (int c = 0; c < poly->polyNumVert; ++c) {
+        const zVEC3 d = Sub(poly->vertex[c]->position, poly->lightmap->lightmapOrigin);
+        const float u = Dot(d, poly->lightmap->lightmapUVRight), v = Dot(d, poly->lightmap->lightmapUVUp);
+        f.uv.push_back({u, v});
+        t.u0 = (std::min)(t.u0, u); t.u1 = (std::max)(t.u1, u); t.v0 = (std::min)(t.v0, v); t.v1 = (std::max)(t.v1, v);
+      }
+      if (face) t.faces.push_back(f);
+    };
+    for (auto& entry : corners) {
+      zCPolygon* poly = entry.first;
+      if (poly->lightmap && poly->lightmap->tex && InBand(poly) && !unreadableOld.count(poly)) add(byTexture[poly->lightmap->tex][poly->lightmap], poly, true);
+    }
+    for (zCPolygon* poly : world) {
+      if (poly && poly->vertex && poly->lightmap && byTexture.count(poly->lightmap->tex)) add(used[poly->lightmap->tex][poly->lightmap], poly, false);
+    }
+    for (auto& tex : byTexture) {
+      std::vector<unsigned char> pixels;
+      int w = 0, h = 0, pitch = 0, bytes = 0;
+      if (!read_texture_surface(tex.first, pixels, w, h, pitch) || w <= 0 || (bytes = texture_pixel_bytes(tex.first)) == 0 || w * bytes > pitch) { newUnreadable += tex.second.size(); Unreadable(tex.first, w, h, pitch); continue; }
+      // Teksel należy do mapy, w której ścianach leży; margines (potrzebny interpolacji) zmieniamy tylko tam, gdzie nie ma cudzych tekseli.
+      std::vector<zCLightMap*> owner(static_cast<std::size_t>(w) * h, nullptr);
+      auto range = [&](const Target& t, int margin, int& x0, int& y0, int& x1, int& y1) {
+        x0 = (std::max)(static_cast<int>(std::floor(t.u0 * w)) - margin, 0); x1 = (std::min)(static_cast<int>(std::ceil(t.u1 * w)) - 1 + margin, w - 1);
+        y0 = (std::max)(static_cast<int>(std::floor(t.v0 * h)) - margin, 0); y1 = (std::min)(static_cast<int>(std::ceil(t.v1 * h)) - 1 + margin, h - 1);
+      };
+      int x0, y0, x1, y1;
+      for (auto& m : used[tex.first]) {
+        range(m.second, 0, x0, y0, x1, y1);
+        for (int y = y0; y <= y1; ++y) for (int x = x0; x <= x1; ++x) owner[y * w + x] = m.first;
+      }
+      bool dirty = false;
+      for (auto& m : tex.second) {
+        const zVEC3 right = m.first->lightmapUVRight, up = m.first->lightmapUVUp;
+        const float rr = Dot(right, right), uu = Dot(up, up);
+        if (rr <= 0 || uu <= 0) continue;
+        bool touched = false, corner = false;
+        range(m.second, 1, x0, y0, x1, y1);
+        for (int y = y0; y <= y1; ++y) for (int x = x0; x <= x1; ++x) {
+          zCLightMap*& mine = owner[y * w + x];
+          if (mine && mine != m.first) continue;
+          const float u = (x + 0.5f) / w, v = (y + 0.5f) / h;
+          const Face* face = nullptr;
+          float best = 1e30f;
+          for (const Face& f : m.second.faces) {  // ściana, w której leży teksel, a dla marginesu najbliższa
+            bool inside = false;
+            float nearest = 1e30f;
+            for (std::size_t i = 0, j = f.uv.size() - 1; i < f.uv.size(); j = i++) {
+              const float ax = f.uv[j].first, ay = f.uv[j].second, ex = f.uv[i].first - ax, ey = f.uv[i].second - ay;
+              if ((f.uv[i].second > v) != (ay > v) && u < ex * (v - ay) / ey + ax) inside = !inside;
+              const float len = ex * ex + ey * ey;
+              float k = len > 0 ? ((u - ax) * ex + (v - ay) * ey) / len : 0;
+              k = (std::min)((std::max)(k, 0.0f), 1.0f);
+              const float qx = u - ax - k * ex, qy = v - ay - k * ey;
+              nearest = (std::min)(nearest, qx * qx + qy * qy);
+            }
+            if (inside) nearest = 0;
+            if (nearest < best) { best = nearest; face = &f; }
+          }
+          if (!face) continue;
+          zVEC3 p;
+          for (int a = 0; a < 3; ++a) p.n[a] = m.first->lightmapOrigin.n[a] + right.n[a] * (u / rr) + up.n[a] * (v / uu);
+          const zVEC3 normal = face->poly->polyPlane.normal;  // początek mapy nie musi leżeć na ścianie
+          const float off = Dot(Sub(face->poly->vertex[0]->position, p), normal);
+          for (int a = 0; a < 3; ++a) p.n[a] += normal.n[a] * off;
+          const float k = Weight(p);
+          unsigned char* at = pixels.data() + y * pitch + x * bytes;
+          float before[3] = {0, 0, 0}, now[3] = {0, 0, 0};
+          if (maps.count(face->poly)) {  // na tej teksturze jest stare swiatlo: dokladamy nowe
+            if (k <= 0) continue;
+            Decode(at, bytes, before);
+            auto fresh = newMaps.find(face->poly);
+            if (fresh != newMaps.end()) Sample(fresh->second, p, now);
+            else FromCorners(face->poly, newCorners[face->poly], p, now);
+          } else {  // wielokat dostal mape dopiero teraz: na nowej teksturze dokladamy stare swiatlo z rogow
+            if (k >= 1) continue;
+            Decode(at, bytes, now);
+            FromCorners(face->poly, corners[face->poly], p, before);
+            corner = true;
+          }
+          for (int a = 0; a < 3; ++a) now[a] = before[a] * (1 - k) + now[a] * k;
+          Encode(at, bytes, now);
+          mine = m.first;
+          touched = true;
+          ++blendedTexels;
+        }
+        if (touched) { ++blendedMaps; dirty = true; }
+        if (corner) ++fromCorners;
+      }
+      if (!dirty) continue;
+      tex.first->Lock(zTEX_LOCK_WRITE);
+      void* buf = nullptr;
+      int row = 0;
+      if (tex.first->GetTextureBuffer(0, buf, row) && buf && row == pitch) std::memcpy(buf, pixels.data(), pixels.size());
+      else ++notWritten;
+      tex.first->Unlock();
+    }
+  }
+};
+
 // G-10: kopia mapy świateł poza pudłem (wskaźniki i dane pikseli) na czas przeliczenia.
 struct LightmapSnapshot {
   zCPolygon* poly = nullptr;
@@ -1103,6 +1548,7 @@ void ProcessCommandOnEngineThread() {
       RetireOwnCamera();
       g_ownCamWorld = nullptr;
       g_addedVob = nullptr;
+      g_hiddenVisuals.clear();
       zoptions->ChangeDir(DIR_WORLD);
       AppendLog("zenbridge-native: open ChangeDir(DIR_WORLD) returned");
       zSTRING worldFile(name.c_str());
@@ -1114,17 +1560,22 @@ void ProcessCommandOnEngineThread() {
         if (poly && poly->material && held.insert(poly->material).second) poly->material->AddRef();
       }
       const std::size_t forgotten = keep ? 0 : ForgetMaterials();
+      oCInfoManager* const infomanBefore = ogame->infoman;
+      const std::vector<oCInfo*> infosBefore = CollectInfos();
       AppendLog("zenbridge-native: open LoadGame enter");
       ogame->LoadGame(-2, worldFile);
       AppendLog("zenbridge-native: open LoadGame exit");
       for (zCMaterial* m : held) m->Release();
       ReleaseRetiredCameras();
-      std::snprintf(logBuf, sizeof(logBuf), "zenbridge-native: open materials forgotten=%zu still_alive=%zu", forgotten, NamedMaterials(true).size());
+      const std::size_t infosFreed = ReclaimAfterWorldChange(infomanBefore, infosBefore);
+      std::snprintf(logBuf, sizeof(logBuf), "zenbridge-native: open materials forgotten=%zu still_alive=%zu infos_freed=%zu surfaces_released=%zu", forgotten, NamedMaterials(true).size(), infosFreed, g_surfacesReleased);
       AppendLog(logBuf);
       g_inCommand = false;
       const std::string loaded = CurrentWorldName();
+      std::string requested;  // nazwa swiata z podkatalogu ma ukosnik wsteczny, ktory w JSON trzeba zabezpieczyc
+      for (char ch : name) { if (ch == '\\' || ch == '"') requested += '\\'; requested += ch; }
       wsprintfA(resp, "{\"ok\":true,\"command\":\"open\",\"requested\":\"%s\",\"loaded_world\":\"%s\"}",
-                name.c_str(), loaded.c_str());
+                requested.c_str(), loaded.c_str());
     }
   } else if (cmd == "render") {
     // Same guard as SpacerNET_Union Spacer_Loop.cpp: a game session, a world and a camera
@@ -1404,10 +1855,19 @@ void ProcessCommandOnEngineThread() {
             auto found = overrides.find(baseName(m));
             if (found == overrides.end()) continue;
             for (const std::string& row : found->second) {
-              char field[32] = {};
-              float value = 0.0f;
-              if (sscanf(row.c_str(), "%31s %f", field, &value) != 2) continue;
+              char field[48] = {};
+              float value = 0.0f, second = 0.0f;
+              const size_t space = row.find(' ');
+              if (space == std::string::npos) continue;
+              if (row.compare(0, space, "detail_object") == 0) {  // tekst; pusty usuwa obiekt szczegolow
+                m->SetDetailObjectVisual(zSTRING(row.c_str() + space + 1));
+                ++materialsOverridden;
+                continue;
+              }
+              const int numbers = sscanf(row.c_str(), "%47s %f %f", field, &value, &second);
+              if (numbers < 2) continue;
               const std::string f = field;
+              const bool two = numbers == 3;
               const bool on = value != 0.0f;
               if (f == "disable_collision") m->noCollDet = on;
               else if (f == "disable_lightmap") m->dontUseLightmaps = on;
@@ -1418,6 +1878,18 @@ void ProcessCommandOnEngineThread() {
               else if (f == "remove_texture") { if (on && m->texture) m->RemoveTexture(); }
               else if (f == "texture_anim_fps") m->texAniCtrl.aniFPS = value / 1000.0f;
               else if (f == "group") m->matGroup = static_cast<zTMat_Group>(static_cast<int>(value));
+              else if (f == "alpha_func") m->rndAlphaBlendFunc = static_cast<zTRnd_AlphaBlendFunc>(static_cast<int>(value));
+              else if (f == "texture_scale" && two) m->SetTexScale(zVEC2(value, second));
+              else if (f == "default_mapping" && two) m->default_mapping = zVEC2(value, second);
+              else if (f == "texture_anim_map_mode") m->texAniMap = on;
+              else if (f == "texture_anim_map_dir" && two) m->SetTexAniMappingDir(zVEC2(value, second));
+              else if (f == "environment_mapping") m->m_bEnvironmentalMapping = on;
+              else if (f == "environment_mapping_strength") m->m_bEnvironmentalMappingStrength = value;
+              else if (f == "detail_object_scale") m->detailTextureScale = value;
+              else if (f == "wave_mode") m->m_enuWaveMode = static_cast<zTWaveAniMode>(static_cast<int>(value));
+              else if (f == "wave_speed") m->m_enuWaveSpeed = static_cast<zTFFT>(static_cast<int>(value));
+              else if (f == "wave_max_amplitude") m->m_fWaveMaxAmplitude = value;
+              else if (f == "wave_grid_size") m->m_fWaveGridSize = value;
               else continue;
               ++materialsOverridden;
             }
@@ -1641,6 +2113,9 @@ void ProcessCommandOnEngineThread() {
         if (lb[a + 3] < b[a + 3]) lb[a + 3] = b[a + 3];
       }
       const bool vertexOnly = cmd.find("vertex") != std::string::npos;
+      LightFeather feather;  // "feather=<szerokość>": pas przejściowy wewnątrz pudła, 0 = ostra granica
+      if (const std::size_t at = cmd.find("feather="); at != std::string::npos) feather.width = (std::max)(0.0f, std::strtof(cmd.c_str() + at + 8, nullptr));
+      for (int a = 0; a < 3; ++a) { feather.lo[a] = b[a]; feather.hi[a] = b[a + 3]; }
       // Kontrola negatywna diagnostyki G-10: "norestore" pomija przywracanie kolorow, map i rozdzielanie cech, zeby wykazac,
       // ze diagnostyka wykrywa zmiany silnika poza pudlem. Zostawia swiat w stanie uszkodzonym: tylko do odczytu light_dump.
       const bool noRestore = cmd.find("norestore") != std::string::npos;
@@ -1745,7 +2220,8 @@ void ProcessCommandOnEngineThread() {
       }
       // G-10 eksperyment (2026-12-20): silnik przelicza caly swiat jak przy pelnym przeliczeniu (bez przestawiania listy
       // wielokatow); poza pudlem stan przywracany po przeliczeniu (kolory i mapy), wiec wynik poza pudlem nie zmienia sie.
-      (void)inside_list; (void)outside_list;
+      if (noRestore) feather.width = 0;
+      if (feather.width > 0) feather.Remember(inside_list);
       // G-10 diagnostyka (2026-12-19): liczniki referencji map poza pudlem przed i po przeliczeniu. Kazda mapa dostaje
       // dodatkowa referencje, zeby silnik jej nie zwolnil w trakcie; po odczycie jej NIE zwalniamy (pomiar; wyciek celowy do usuniecia).
       std::set<zCLightMap*> diag_maps;
@@ -1779,6 +2255,7 @@ void ProcessCommandOnEngineThread() {
           zCVertFeature* f = k.poly->feature ? k.poly->feature[k.corner] : nullptr;
           zCVertex* v = k.poly->vertex ? k.poly->vertex[k.corner] : nullptr;
           if (!f || !v) continue;
+          if (feather.width > 0) break;  // z pasem przejściowym rogi na granicy i tak mają stary kolor po obu stronach
           auto it = inside_at_vertex.find(v);
           if (it == inside_at_vertex.end()) continue;
           for (zCVertFeature* g : it->second) {
@@ -1875,6 +2352,7 @@ void ProcessCommandOnEngineThread() {
         r.original->AddRef();
         ++restored_refs;
       }
+      if (feather.width > 0) feather.RestoreOldMaps();
       for (const auto& pr : diag_before) pr.first->Release();
       // G-10 (2026-12-20): zwalnianie map osieroconych. Liczymy prawdziwe wskazania: ile ROZNYCH wielokatow calego swiata
       // wskazuje na mape po przywroceniu (2026-12-24: ten sam wielokat bywa na liscie drzewa kilka razy; silnik zwalnia mape raz
@@ -1935,15 +2413,24 @@ void ProcessCommandOnEngineThread() {
           ++restored;
         }
       }
+      if (feather.width > 0 && !noRestore) {
+        feather.BlendCorners();
+        feather.BlendMaps(saved_order);
+        char featherLog[320];
+        std::snprintf(featherLog, sizeof(featherLog), "zenbridge-native: light_feather width=%.1f corners=%zu texels=%zu maps=%zu from_corners=%zu lost_maps=%zu old_unreadable=%zu new_unreadable=%zu not_written=%zu",
+                      feather.width, feather.blendedCorners, feather.blendedTexels, feather.blendedMaps, feather.fromCorners, feather.lostMaps, feather.oldUnreadable, feather.newUnreadable, feather.notWritten);
+        AppendLog(featherLog);
+      }
       std::size_t remaining_corners = 0;
       for (const auto& k : kept) {
         if (k.follow) continue;
         if (k.poly->feature && k.poly->feature[k.corner] && k.poly->feature[k.corner]->lightStat.dword != k.color.dword) ++remaining_corners;
       }
-      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"compile_light_region\",\"compiled\":%d,\"vertex_only\":%s,\"kept_corners\":%zu,\"restored_corners\":%zu,\"remaining_changed_corners\":%zu,\"outside_candidates\":%zu,\"changed_outside_corners\":%zu,\"outside_map_refs\":%zu,\"outside_lightmaps\":%zu,\"changed_outside_lightmaps\":%zu,\"restored_lightmaps\":%zu,\"remaining_changed_lightmaps\":%zu,\"lightmap_pointer_changes\":%zu,\"skipped_shared_refs\":%zu,\"unrestorable_refs\":%zu,\"shared_outside_inside_before\":%zu,\"inside_maps_after\":%zu,\"reason_unreadable\":%zu,\"reason_no_texture\":%zu,\"reason_target_unreadable\":%zu,\"reason_size_mismatch\":%zu,\"sample_target_bytes\":%zu,\"sample_original_bytes\":%zu,\"boundary_followed_corners\":%zu}",
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"compile_light_region\",\"compiled\":%d,\"vertex_only\":%s,\"kept_corners\":%zu,\"restored_corners\":%zu,\"remaining_changed_corners\":%zu,\"outside_candidates\":%zu,\"changed_outside_corners\":%zu,\"outside_map_refs\":%zu,\"outside_lightmaps\":%zu,\"changed_outside_lightmaps\":%zu,\"restored_lightmaps\":%zu,\"remaining_changed_lightmaps\":%zu,\"lightmap_pointer_changes\":%zu,\"skipped_shared_refs\":%zu,\"unrestorable_refs\":%zu,\"shared_outside_inside_before\":%zu,\"inside_maps_after\":%zu,\"reason_unreadable\":%zu,\"reason_no_texture\":%zu,\"reason_target_unreadable\":%zu,\"reason_size_mismatch\":%zu,\"sample_target_bytes\":%zu,\"sample_original_bytes\":%zu,\"boundary_followed_corners\":%zu,\"feather\":{\"width\":%.1f,\"corners\":%zu,\"texels\":%zu,\"maps\":%zu,\"from_corners\":%zu,\"lost_maps\":%zu,\"unreadable\":%zu}}",
                     regionWorld->compiled, vertexOnly ? "true" : "false", kept.size(), restored, remaining_corners, candidate_count, changed_corners,
                     refs.size(), data.size(), changed_refs, restored_refs, remaining_refs, pointer_changes, skipped_shared, unrestorable, shared_before, inside_maps_after.size(),
-                    reason_unreadable, reason_no_texture, reason_target_unreadable, reason_size_mismatch, sample_sizes >> 20, sample_sizes & 0xFFFFF, boundary_followed);
+                    reason_unreadable, reason_no_texture, reason_target_unreadable, reason_size_mismatch, sample_sizes >> 20, sample_sizes & 0xFFFFF, boundary_followed, feather.width, feather.blendedCorners, feather.blendedTexels,
+                    feather.blendedMaps, feather.fromCorners, feather.lostMaps, feather.oldUnreadable + feather.newUnreadable + feather.notWritten);
     }
   } else if (cmd.rfind("export_bsp_3ds ", 0) == 0) {
     // export_bsp_3ds <name.3DS> : zCWorld::SaveBspTreeMesh3DS writes the static world mesh of the BSP tree as a 3DS file
@@ -2957,6 +3444,87 @@ void ProcessCommandOnEngineThread() {
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"render_mode\",\"mode\":\"%s\",\"engine_mode\":%d}",
                     pfx_preview::jsonSafe(want).c_str(), now);
     }
+  } else if (cmd == "fog on" || cmd == "fog off" || cmd == "fog state") {
+    if (cmd != "fog state" && g_fogOff != (cmd == "fog off")) {
+      g_fogOff = !g_fogOff;
+      g_fogCalls = 0;
+      ApplyFogSwitch();
+    }
+    std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"fog\",\"enabled\":%s,\"renderer_fog\":%d,\"set_fog_calls\":%zu}",
+                  g_fogOff ? "false" : "true", zrenderer ? zrenderer->GetFog() : -1, g_fogCalls);
+  } else if (cmd.rfind("visual_visibility ", 0) == 0) {
+    // visual_visibility <0|1> <procent> <plik>: plik w System ma po jednym fragmencie nazwy wizualizacji w wierszu (nazwy moga miec spacje).
+    // 0 ukrywa podany procent pasujacych VObow (rownomiernie), 1 przywraca wszystkie ukryte tym poleceniem. Tylko podglad.
+    int on = -1, percent = 100;
+    char fileBuf[128] = {};
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    const int parsed = std::sscanf(cmd.c_str() + 18, "%d %d %127s", &on, &percent, fileBuf);
+    if (!world || parsed < 1 || (on != 0 && on != 1) || (on == 0 && parsed != 3) || percent < 0 || percent > 100 || std::strpbrk(fileBuf, "\\/:")) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"visual_visibility\",\"error\":\"%s\"}", world ? "bad_args" : "no_world");
+    } else {
+      std::vector<std::string> patterns;
+      if (on == 0) {
+        std::ifstream list(PluginFolderFile(fileBuf));
+        for (std::string line; std::getline(list, line);) {
+          while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+          for (char& c : line) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+          if (!line.empty()) patterns.push_back(line);
+        }
+      }
+      std::vector<zCVob*> matching;
+      std::set<zCVob*> living;
+      std::vector<zCTree<zCVob>*> stack;
+      if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+      while (!stack.empty()) {
+        zCTree<zCVob>* node = stack.back();
+        stack.pop_back();
+        for (zCTree<zCVob>* n = node; n; n = n->next) {
+          if (n->firstChild) stack.push_back(n->firstChild);
+          if (!n->data) continue;
+          living.insert(n->data);
+          if (on != 0 || !n->data->visual || !n->data->showVisual) continue;
+          std::string name = n->data->visual->GetVisualName().ToChar() ? n->data->visual->GetVisualName().ToChar() : "";
+          for (char& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+          if (std::any_of(patterns.begin(), patterns.end(), [&](const std::string& p) { return name.find(p) != std::string::npos; })) matching.push_back(n->data);
+        }
+      }
+      int changed = 0;
+      if (on == 1) {
+        for (zCVob* v : g_hiddenVisuals) if (living.count(v)) { v->showVisual = 1; ++changed; }  // po podmianie swiata wskazniki sa nieaktualne
+        g_hiddenVisuals.clear();
+      } else {
+        int share = 0;
+        for (zCVob* v : matching) {
+          share += percent;
+          if (share < 100) continue;
+          share -= 100;
+          v->showVisual = 0;
+          g_hiddenVisuals.insert(v);
+          ++changed;
+        }
+      }
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"visual_visibility\",\"visible\":%s,\"matched\":%zu,\"changed\":%d,\"hidden\":%zu}",
+                    on ? "true" : "false", on ? static_cast<std::size_t>(changed) : matching.size(), changed, g_hiddenVisuals.size());
+    }
+  } else if (cmd.rfind("mover_goto ", 0) == 0) {
+    // mover_goto <nazwa> <klucz>: stawia movera na kluczu (SpacerApp::SetToKeyPos: SetToKeyframe). Tylko podglad.
+    char nameBuf[256] = {};
+    float key = -1.0f;
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    const bool parsed = std::sscanf(cmd.c_str() + 11, "%255s %f", nameBuf, &key) == 2;
+    zCMover* mov = world && parsed ? dynamic_cast<zCMover*>(FindVobByName(world, nameBuf)) : nullptr;
+    const int keys = mov ? mov->keyframeList.GetNumInList() : 0;
+    if (!mov) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":%s,\"command\":\"mover_goto\",%s}", parsed && world ? "true" : "false", parsed && world ? "\"found\":false" : "\"error\":\"bad_args\"");
+    } else if (!(key >= 0.0f) || key > static_cast<float>(keys - 1) || key != std::floor(key)) {  // silnik zaokragla polozenie posrednie w gore
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"mover_goto\",\"error\":\"key_out_of_range\",\"keyframes\":%d}", keys);
+    } else {
+      mov->SetToKeyframe(key, 0.0f);
+      float px = 0, py = 0, pz = 0;
+      mov->GetPositionWorld(px, py, pz);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"mover_goto\",\"found\":true,\"key\":%.3f,\"act_keyframe_f\":%.4f,\"keyframes\":%d,\"position\":[%.3f,%.3f,%.3f]}",
+                    key, mov->actKeyframeF, keys, px, py, pz);
+    }
   } else if (cmd.rfind("class_visibility ", 0) == 0) {
     // class_visibility <Klasa,Klasa,...> <0|1>: showVisual wszystkich VObow o podanych klasach silnika (tylko podglad, kopia testowa).
     char listBuf[512] = {};
@@ -3842,6 +4410,24 @@ void ProcessCommandOnEngineThread() {
         std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"light_dump\",\"polys\":%d,\"corners\":%zu,\"lightmaps\":%zu,\"unreadable_lightmaps\":%zu,\"features\":%zu}", dumpPolys, dumpCorners, dumpLightmaps, dumpUnreadable, featureIds.size());
       }
     }
+  } else if (cmd.rfind("mem_report ", 0) == 0) {
+    std::string file = cmd.substr(11);
+    const bool blocks = file.size() > 7 && file.compare(file.size() - 7, 7, " blocks") == 0;
+    if (blocks) file.resize(file.size() - 7);
+    if (MemoryReport(file, blocks)) std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"mem_report\"}");
+    else std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"mem_report\",\"error\":\"cannot_write_file\"}");
+  } else if (cmd.rfind("mem_sample ", 0) == 0) {
+    char* rest = nullptr;
+    const unsigned long size = std::strtoul(cmd.c_str() + 11, &rest, 10);
+    const int blocks = rest && *rest == ' ' ? SampleBlocks(size, rest + 1) : -1;
+    std::snprintf(resp, sizeof(resp), "{\"ok\":%s,\"command\":\"mem_sample\",\"blocks\":%d}", blocks >= 0 ? "true" : "false", blocks);
+  } else if (cmd == "mem_reclaim on" || cmd == "mem_reclaim off") {
+    g_reclaim = cmd == "mem_reclaim on";
+    std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"mem_reclaim\",\"on\":%s}", g_reclaim ? "true" : "false");
+  } else if (cmd == "mem_purge") {
+    // Oproznia pamieci podreczne zasobow silnika (tekstury, siatki, animacje); wczyta je ponownie, gdy beda potrzebne.
+    if (zresMan) zresMan->PurgeCaches(nullptr);
+    std::snprintf(resp, sizeof(resp), "{\"ok\":%s,\"command\":\"mem_purge\"}", zresMan ? "true" : "false");
   } else if (cmd == "memstat") {
     // Diagnostyka G-10 (2026-12-20, tylko odczyt): pamiec prywatna (commit) i working set PROCESU OBSLUGUJACEGO polecenia.
     // Pomiar z zewnatrz wybieral proces po sciezce i trafial na inna instancje gry; tu liczy sie proces, w ktorym
@@ -4091,6 +4677,34 @@ void __fastcall ZenBridgeLightMapDtor(zCLightMap* self, void* edx) {
   g_liveLightmaps.erase(self);
   ++g_lightmapDtors;
   LightMapDtorHook(self, edx);
+}
+
+// A-03: tekstura z cacheOutLock (atlas lightmap) oddaje powierzchnie DirectDraw przed zniszczeniem; silnik sam tego nie robi.
+// Pola zCTex_D3D (G2 Addon): 4Ch bit 2 = cacheOutLock, 8Ch = 0xDEADFACE dla poprawnego obiektu, D4h = pierwsza powierzchnia.
+void __fastcall ZenBridgeTextureDtor(void* self, void* edx);
+auto TextureDtorHook = Union::CreateHook(reinterpret_cast<void*>(0x00653930), &ZenBridgeTextureDtor, Union::HookType::Hook_Detours);
+void __fastcall ZenBridgeTextureDtor(void* self, void* edx) {
+  const auto* bytes = static_cast<const unsigned char*>(self);
+  const auto word = [&](std::size_t at) { return *reinterpret_cast<const std::uint32_t*>(bytes + at); };
+  if (g_reclaim && (bytes[0x4C] & 4) && word(0x8C) == 0xDEADFACEu && word(0xD4) != 0 && zrenderer) {
+    reinterpret_cast<void(__thiscall*)(void*)>(0x00653990)(self);  // zCTex_D3D::ReleaseData
+    ++g_surfacesReleased;
+  }
+  TextureDtorHook(self, edx);
+}
+
+// Przelacznik mgly podgladu: silnik wlacza mgle w kazdej klatce, wiec zmieniamy argument, a nie stan.
+void __fastcall ZenBridgeSetFog(void* self, void* edx, int on);
+auto SetFogHook = Union::CreateHook(reinterpret_cast<void*>(0x00651E80), &ZenBridgeSetFog, Union::HookType::Hook_Detours);
+void __fastcall ZenBridgeSetFog(void* self, void* edx, int on) {
+  ++g_fogCalls;
+  if (g_fogOff && on) g_fogSaved = on;
+  SetFogHook(self, edx, g_fogOff ? 0 : on);
+}
+void ApplyFogSwitch() {
+  if (!zrenderer) return;
+  if (g_fogOff) g_fogSaved = zrenderer->GetFog();
+  SetFogHook(zrenderer, nullptr, g_fogOff ? 0 : g_fogSaved);
 }
 
 // Pre-gameplay hook: CGameManager::InitScreen_Menu (gothic-api signature).

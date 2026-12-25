@@ -49,6 +49,7 @@ public:
 	                                 size_t offset = 0) const;
 	/// Rozmiar i, dla TEX/MRM/MDL, dane odczytane przez ZenKit (błąd odczytu zgłaszany w polu parse_error).
 	[[nodiscard]] nlohmann::json info(const std::string& name) const;
+	[[nodiscard]] bool has(const std::string& name) const;
 	/// Zapisuje zasób do NOWEGO pliku: TEX -> TGA (mip_level), MRM -> OBJ, pozostałe: surowe bajty.
 	[[nodiscard]] nlohmann::json export_asset(const std::string& name, const std::filesystem::path& output,
 	                                          std::uint32_t mip_level) const;

@@ -76,6 +76,8 @@ class AppServer:
                 if not self._host_ok():
                     return self._json(HTTPStatus.FORBIDDEN, {"error": "bad_host"})
                 url = urlsplit(self.path)
+                if url.path == "/tools.js":
+                    return self._send(HTTPStatus.OK, "text/javascript; charset=utf-8", (_WEB / "tools.js").read_bytes())
                 if url.path in ("/", "/index.html"):
                     return self._send(HTTPStatus.OK, "text/html; charset=utf-8", (_WEB / "index.html").read_bytes())
                 if url.path == "/view.png":

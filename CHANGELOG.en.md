@@ -6,6 +6,38 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-25 — Closing the RC audit: Spacer functions, regional lighting, memory, panel, evidence (A-01, A-03–A-06)
+
+**New**
+
+- Merging worlds: `merge_world` (objects and WayNet), `geometry_import_world` (mesh).
+- Cameras: `camera_path` (path and collisions), `camera_set_frame`, `camera_retime`, `camera_view`. Movers: `mover_edit_key`, `engine_mover_goto`, `keep_keyframes`. Triggers: `trigger_volume`, `trigger_test`, `trigger_chain`.
+- `find_objects` has the 24 Spacer filters, regular expressions, derived classes and container contents. `pick` accepts an object kind and also hits invisible objects.
+- `geometry_map_uv` (8 modes), 3DS export, all material properties, UV report and the missing rules of the Spacer error report.
+- Preview: `engine_fog`, `engine_vegetation`, `annotate_view`.
+- Mods and assets: `mod_list`, `mod_build`, `world_asset_manifest`, `vob_catalog`; a new particle effect with `script_patch_dat new_instance`.
+- Objects of classes unknown to ZenKit: `unknown_objects`, `set_unknown_field`.
+- `recover_session` restores an unsaved world with its undo history after the program was killed.
+- Panel: the "Narzędzia" (Tools) tab, 61 forms without JSON.
+
+**Regional lighting (A-04)**
+
+- A region has a transition band (`feather`) and there is no seam at the border: 0 difference on 170 lightmap edges, before up to 128 levels.
+- The result is marked as provisional; `save_world final=true` and `mod_build` require a full relight.
+
+**Fixed**
+
+- **Preview memory (A-03):** two engine leaks are released after every load; 100 swaps of large worlds without growth.
+- **Movers:** a new mover had speed 0 and never moved. It now gets the engine defaults.
+- **Polish letters in class fields** were saved in another encoding than names, so for example a trigger target did not match its object.
+- **One undo after `repair_world`** reverted only part of the repairs.
+- `replace_in_property` with a field that does not exist answered "ok"; it now refuses.
+- Time limits grow with the size of the world, and exceeding one gives its own error instead of a retry.
+
+**Evidence (A-06)**
+
+- `command_coverage.py` shows separately: called, effect, persistence, undo, engine, refusal. `suite_effects.py` checks 49 world-changing commands with an independent file reader.
+
 ### 2026-12-25 — Correction to A-02: unknown classes are saved again without consent to losses (G-07)
 
 - **Regression from the previous entry fixed:** a world with an object of an unknown class was refused on save and in the preview although its data was kept in full. The check left out child counters on one side of the comparison only. It now compares the number of kept children of every object, so a changed hierarchy is still detected.

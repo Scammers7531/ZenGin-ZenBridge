@@ -4,6 +4,28 @@
 
 Status: 2026-12-22, audit completed. Sections 1–3 describe the state of 2026-12-19. Since then the **Spawn** tab and a 3DS/OBJ import screen in the Geometry tab were added, and there are 214 commands. Practical results: section 4 and "Audit completed".
 
+## 0. State of 2026-12-25 (answer to A-05)
+
+Sections 1–4 describe the earlier state and remain as history. Currently:
+
+| Set | Number |
+|---|---|
+| the program's own commands (`api.ZENBRIDGE`) | 105 |
+| commands of the running engine (`catalog.ENGINE`) | 31 |
+| offline commands exposed through the API | 105 |
+| **total in `describe`** | **241** |
+
+**The new "Narzędzia" (Tools) tab** (`src/app/zenbridge/web/tools.js`) has 61 forms in 9 groups: geometry (creating, changing, UV), lighting, editing many objects, movers and triggers, cutscene camera, world in the preview, worlds and mods. None needs a command name or JSON:
+
+- a coordinate field can be filled with the point the camera looks at or with the position of the selected object,
+- the scope of a change (objects by conditions, faces by material, numbers or area) can be viewed before running it with "Pokaż, co obejmie"; objects are then outlined in the preview,
+- a wrong value is refused with the field name, an empty scope cannot cover the whole world by accident, and an operation without effect says that nothing changed,
+- after a crash of the program the header offers "Odzyskaj przerwaną pracę" (recover interrupted work).
+
+**Checked in the browser on 2026-12-25** with the auditor's reproduction task: empty workshop, room, portal between sectors, moving faces with a scope preview, UV with a wrong and a correct value, undo; moving many objects and an exact undo; a name conflict when merging and merging with a prefix. No command or JSON had to be typed. For every form the parameters it sends were compared with the API; the `PanelTools` test in CI also guards this.
+
+**Not checked:** usability with a person who does not know the program.
+
 ## 1. Where the command counts come from
 
 The figures in this document come from the code, not from memory. They differ because they measure different sets:

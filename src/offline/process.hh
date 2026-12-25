@@ -30,6 +30,10 @@ struct ProcessResult {
                                         unsigned timeout_ms,
                                         std::uint64_t memory_limit_bytes = 0);
 
+/// Limit czasu odczytu pliku w procesie potomnym: `base_ms` i dodatkowo 4 s na każdy MB powyżej 10 MB. Duży świat na wolnym, zajętym
+/// dysku nie może zostać uznany za uszkodzony tylko dlatego, że czyta się dłużej niż mały.
+[[nodiscard]] unsigned scaled_timeout_ms(unsigned base_ms, const std::filesystem::path& file);
+
 /// Proces potomny z potokami stdin/stdout (linia po linii) — podstawa nadzorcy: świat jest trzymany i edytowany w procesie
 /// roboczym, więc awaria parsera nie zabija procesu, z którym rozmawia agent.
 class WorkerProcess {

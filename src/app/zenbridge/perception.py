@@ -103,12 +103,14 @@ class Perception:
 
     # ------------------------------------------------- piksel -> obiekt i geometria
 
-    def pick(self, x, y):
+    def pick(self, x, y, filter=None):
         with self._lock:
             self._require_preview()
             camera = self._camera_model()
             if not (0 <= x < camera.width and 0 <= y < camera.height):
                 raise ZbError("invalid_params", "piksel leży poza klatką", {"width": camera.width, "height": camera.height})
+            if filter is not None:
+                return self._pick_filtered(camera, x, y, filter)
             hit = self._engine(self.engine.pick, x, y)
             out = {"kind": "none", "hit": bool(hit.get("hit")), "point": None, "distance": None, "id": None,
                    "engine": None, "surface": None, "current": self._preview_state()["current"]}
@@ -127,6 +129,24 @@ class Perception:
                 if ray.get("hit"):
                     out["surface"] = {k: v for k, v in ray.items() if k != "hit"}
             return out
+
+    def _pick_filtered(self, camera, x, y, filter):
+        """Obiekty wybranego rodzaju pod pikselem, od najbliższego, także niewidoczne (światła, triggery) i zasłonięte. Trafienie liczone w bryłę obiektu."""
+        origin, direction = list(camera.position), camera.ray(x + 0.5, y + 0.5)
+        hits, found = [], self._find_all(filter=filter)
+        boxes = self._boxes(found)
+        for o in found:
+            entry = spatial.ray_box(origin, direction, *boxes[o["id"]])
+            if entry is not None:
+                hits.append((entry, o))
+        hits.sort(key=lambda h: h[0])
+        wall = self._read("raycast", origin=origin, direction=direction)
+        limit = wall["distance"] if wall.get("hit") else math.inf
+        objects = [{"id": o["id"], "type": o["type"], "name": o["name"], "distance": round(d, 2), "point": [round(p + d * v, 3) for p, v in zip(origin, direction)],
+                    "behind_world": d > limit} for d, o in hits[:20]]
+        first = objects[0] if objects else None
+        return {"kind": "object" if first else "none", "hit": bool(first), "id": first and first["id"], "point": first and first["point"], "distance": first and first["distance"],
+                "filter": filter, "objects": objects, "current": self._preview_state()["current"]}
 
     def project_points(self, points):
         with self._lock:
@@ -156,6 +176,24 @@ class Perception:
         if entry["status"] != "matched":
             raise ZbError("not_addressable", "obiektu nie da się jednoznacznie wskazać w silniku", {"id": id, "status": entry["status"]})
         return entry["engine"]
+
+    def _boxes(self, objects):
+        """{id: (min, max)} w świecie. Nowy obiekt ma w danych pustą bryłę (liczy ją dopiero silnik), więc bierzemy ją wtedy z silnika."""
+        out, ask = {}, []
+        for o in objects:
+            lo, hi = o["bbox"]["min"], o["bbox"]["max"]
+            if any(b - a > 1e-3 for a, b in zip(lo, hi)):
+                out[o["id"]] = (lo, hi)
+                continue
+            found = self._binding.lookup(o["id"]) if self._binding is not None else {"status": None}
+            if found["status"] == "matched":
+                ask.append((o["id"], found["engine"]))
+            else:
+                out[o["id"]] = tuple([v + d for v in o["position"]] for d in (-10.0, 10.0))
+        if ask:
+            for (id, _), q in zip(ask, self._engine(self.engine.sync, [["Q", v["class"], v["name"], *v["position"]] for _, v in ask])):
+                out[id] = spatial.bounds(spatial.box_corners(q["position"], q["right"], q["up"], q["at"], q["local_min"], q["local_max"]))
+        return out
 
     def _query(self, id):
         vob = self._engine_entry(id)

@@ -4,6 +4,8 @@
 #include <unordered_map>
 #include "offline/class_properties.hh"
 
+#include "offline/world_session.hh"
+
 #include "offline/errors.hh"
 
 #include <zenkit/vobs/Camera.hh>
@@ -491,8 +493,17 @@ ClassProperty decal_property(const char* name, PropKind kind, std::function<json
 	return p;
 }
 
+// ZB-14: tekst w polach klas zapisujemy tak samo jak nazwy, w CP1250; inaczej np. cel triggera nie trafi w grze w obiekt o tej nazwie.
+std::vector<ClassProperty> with_engine_text(std::vector<ClassProperty> all) {
+	for (auto& p : all) {
+		if (p.kind != PropKind::String && p.kind != PropKind::Json) continue;
+		p.set = [set = std::move(p.set)](VirtualObject& o, const json& v) { set(o, text_in_engine_bytes(v)); };
+	}
+	return all;
+}
+
 const std::vector<ClassProperty>& registry() {
-	static const std::vector<ClassProperty> all = {
+	static const std::vector<ClassProperty> all = with_engine_text({
 	    // Pola wspólne dla każdego VOba (zCVob); ZenKit zapisuje je w każdym VObie (G-03).
 	    ZB_P(VirtualObject, far_clip_scale),
 	    ZB_P(VirtualObject, bias),
@@ -614,6 +625,8 @@ const std::vector<ClassProperty>& registry() {
 	    ZB_P(VMovableObject, movable),
 	    ZB_P(VMovableObject, takable),
 	    ZB_P(VMovableObject, focus_override),
+	    // Dźwięk uderzenia: 0 drewno, 1 kamień, 2 metal, 3 skóra, 4 glina, 5 szkło.
+	    make_enum<zenkit::VMovableObject, zenkit::SoundMaterialType>("VMovableObject", "sound_material", &zenkit::VMovableObject::material, 5),
 	    ZB_P(VMovableObject, visual_destroyed),
 	    ZB_P(VMovableObject, owner),
 	    ZB_P(VMovableObject, owner_guild),
@@ -728,7 +741,7 @@ const std::vector<ClassProperty>& registry() {
 		                   if (!v.is_number_integer() || v.get<int64_t>() < 0 || v.get<int64_t>() > 6) bad("decal_alpha_func", "0..6 (AlphaFunction)");
 		                   d.alpha_func = static_cast<zenkit::AlphaFunction>(v.get<int64_t>());
 	                   }),
-	};
+	});
 	return all;
 }
 

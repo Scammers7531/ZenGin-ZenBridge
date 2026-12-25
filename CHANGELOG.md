@@ -6,6 +6,38 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-25 — Domknięcie audytu RC: funkcje Spacera, światło regionalne, pamięć, panel, dowody (A-01, A-03–A-06)
+
+**Nowe**
+
+- Scalanie światów: `merge_world` (obiekty i WayNet), `geometry_import_world` (siatka).
+- Kamery: `camera_path` (tor i kolizje), `camera_set_frame`, `camera_retime`, `camera_view`. Movery: `mover_edit_key`, `engine_mover_goto`, `keep_keyframes`. Triggery: `trigger_volume`, `trigger_test`, `trigger_chain`.
+- `find_objects` ma 24 filtry Spacera, wyrażenia regularne, klasy pochodne i zawartość skrzyń. `pick` przyjmuje rodzaj obiektu i trafia także w niewidoczne.
+- `geometry_map_uv` (8 trybów), eksport 3DS, wszystkie właściwości materiału, raport UV i brakujące reguły raportu błędów Spacera.
+- Podgląd: `engine_fog`, `engine_vegetation`, `annotate_view`.
+- Mody i zasoby: `mod_list`, `mod_build`, `world_asset_manifest`, `vob_catalog`; nowy efekt cząsteczkowy przez `script_patch_dat new_instance`.
+- Obiekty klas nieznanych ZenKit: `unknown_objects`, `set_unknown_field`.
+- `recover_session` odtwarza niezapisany świat z historią cofania po zabiciu programu.
+- Panel: zakładka „Narzędzia”, 61 formularzy bez JSON.
+
+**Światło regionalne (A-04)**
+
+- Region ma pas przejściowy (`feather`), a na granicy nie ma szwu: 0 różnic na 170 krawędziach map świateł, wcześniej do 128 poziomów.
+- Wynik jest oznaczony jako roboczy; `save_world final=true` i `mod_build` wymagają pełnego przeliczenia.
+
+**Naprawione**
+
+- **Pamięć podglądu (A-03):** dwa wycieki silnika zwalniane po każdym wczytaniu; 100 podmian dużych światów bez wzrostu.
+- **Movery:** nowy mover miał prędkość 0 i nigdy nie ruszał. Dostaje teraz wartości domyślne silnika.
+- **Polskie znaki w polach klas** zapisywały się w innym kodowaniu niż nazwy, więc np. cel triggera nie pasował do obiektu.
+- **Jedno cofnięcie po `repair_world`** wycofywało tylko część napraw.
+- `replace_in_property` z nieistniejącym polem odpowiadało „ok”; teraz odmawia.
+- Limity czasu rosną z wielkością świata, a po przekroczeniu jest osobny błąd zamiast ponowienia.
+
+**Dowody (A-06)**
+
+- `command_coverage.py` pokazuje osobno: wywołane, skutek, trwałość, cofnięcie, silnik, odmowa. `suite_effects.py` sprawdza 49 poleceń zmieniających świat niezależnym czytnikiem plików.
+
 ### 2026-12-25 — Poprawka do A-02: nieznane klasy znowu zapisują się bez zgody na straty (G-07)
 
 - **Naprawiona regresja z poprzedniego wpisu:** świat z obiektem nieznanej klasy był odrzucany przy zapisie i w podglądzie, choć jego dane były zachowywane w całości. Kontrola pomijała liczniki dzieci tylko po jednej stronie porównania. Teraz porównuje liczbę zachowanych dzieci każdego obiektu, więc zmiana hierarchii nadal jest wykrywana.
