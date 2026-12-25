@@ -185,7 +185,7 @@ Khorinis (over 23,000 objects), one development machine, single runs of `scripts
 - Objects of classes unknown to ZenKit (e.g. from mods) are kept in the default save format but cannot be edited. When keeping them is not possible, the program refuses to save rather than lose data.
 - Only simple changes sync live; the rest need a full preview reload (about 22 s on Khorinis).
 - About 0.3% of Khorinis objects cannot be unambiguously matched to an object in the engine; `pick` returns no id for them.
-- One open world at a time. Saving clears the `undo` history.
+- One open world at a time. The `undo` history survives saving.
 - The 3D preview needs Windows, your own game and Union. The package contains the plugin and an installer that creates a separate game copy; when working from the repository you build the plugin yourself.
 
 Full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (Polish).

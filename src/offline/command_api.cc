@@ -270,6 +270,13 @@ std::vector<CommandSpec> build_commands() {
 		    return json {{"closed", p.str("session")}};
 	    });
 
+	add("source_integrity", "Czy plik źródłowy świata odczytano bez strat: błędy parsera, klasy odczytane częściowo i niezależne porównanie surowych pól. Przy stratach podaje ich listę i skrót accept_loss.",
+	    {req("session", S, "Identyfikator sesji")}, false, false, [](CommandApi& api, const Params& p) { return api.session(p).source_integrity(); });
+
+	add("accept_source_losses", "Świadoma zgoda na utratę dokładnie tych danych, które wymienia source_integrity. Bez niej zapis, podgląd, kompilacja i kopiowanie są odrzucane.",
+	    {req("session", S, "Identyfikator sesji"), req("accept_loss", S, "Skrót accept_loss z source_integrity albo z błędu odmowy")}, false, false,
+	    [](CommandApi& api, const Params& p) { return api.session(p).accept_source_losses(p.str("accept_loss")); });
+
 	add("world_summary", "Liczności i stan sesji.", {req("session", S, "Identyfikator sesji")}, false, false,
 	    [](CommandApi& api, const Params& p) { return api.session(p).summary(); });
 
@@ -1404,6 +1411,7 @@ std::vector<CommandSpec> build_commands() {
 	     opt("format", S, "binsafe (domyślnie; BIN_SAFE jak oryginalne światy; wartości zastane zachowane), binary (format BINARY ZenKit; bez nagłówka BIN_SAFE) albo ascii (eksperymentalne; liczby zaokrąglone do 6 miejsc)"),
 	     opt("allow_class_loss", B, "Zezwól na zapis bez obiektów nieznanych klas, których nie da się zachować bajt w bajt (zmieniona struktura świata, format inny niż BIN_SAFE); obiekty nieznanych klas z pliku BIN_SAFE są zachowywane bez tej zgody. Domyślnie false"),
 	     opt("keep_failed", B, "Przy niezgodnym odczycie zachowaj plik jako <output>.verification_failed do diagnozy (domyślnie false; błąd zawiera differences_by_field i listę różnic z typem/nazwą obiektu)"),
+	     opt("during_edit", B, "Zapisz bieżący stan trwającej sesji edycji bez jej zatwierdzania; historia undo i redo zostaje. Domyślnie false (otwarta sesja edycji blokuje zapis)"),
 	     opt("uncompiled", B, "Zapisz sam świat VObów bez siatki i BSP (jak SAVE_ZEN_UC w Spacerze; plik wczytywany dalej przez geometry_open i compile_geometry). Domyślnie false"),
 	     opt("allow_mesh_reserialization", B, "Zgoda na zapis siatki/BSP w postaci niesprawdzonej w grze (zmieniona siatka w ASCII lub BINARY, świat bez skompilowanej sekcji silnika). Świat bez siatki, z niezmienioną siatką albo ze zmienionymi materiałami i UV w BIN_SAFE zapisuje się bez zgody; domyślnie false")},
 	    false, true, [](CommandApi& api, const Params& p) {
@@ -1416,7 +1424,8 @@ std::vector<CommandSpec> build_commands() {
 		    auto fmt = p.opt_str("format").value_or("binsafe");
 		    if (fmt != "binary" && fmt != "binsafe" && fmt != "ascii") throw OfflineError("invalid_params", "format: binary, binsafe albo ascii");
 		    return api.session(p).save_experimental(p.str("output"), bd, fmt == "ascii", p.boolean("keep_failed", false), fmt == "binsafe",
-		                                            p.boolean("allow_mesh_reserialization", false), p.boolean("uncompiled", false));
+		                                            p.boolean("allow_mesh_reserialization", false), p.boolean("uncompiled", false),
+		                                            p.boolean("during_edit", false));
 	    });
 
 	add("script_load", "Wczytuje symbole skryptów Daedalus z jednego lub wielu plików .DAT (path albo paths; GOTHIC.DAT, PARTICLEFX.DAT, ...); pliki są dodawane do już wczytanych (ta sama ścieżka zastępuje). Tylko odczyt.",
@@ -1794,6 +1803,7 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 	if (want_check && !verifier_.empty() && !std::filesystem::exists(verifier_, ec0)) {
 		throw OfflineError("verifier_unavailable", "wskazany program weryfikujący nie istnieje", {{"verifier", verifier_.string()}});
 	}
+	json child_audit = nullptr; // niezależna kontrola pól pliku źródłowego (A-02)
 	auto stamp_size = want_check ? std::filesystem::file_size(path, ec0) : 0;
 	auto stamp_time = want_check ? std::filesystem::last_write_time(path, ec0) : std::filesystem::file_time_type {};
 	// Obcięte pliki ZEN potrafią zawiesić odczyt w ZenKit (pętla na końcu pliku), a uszkodzone mogą zakończyć proces
@@ -1805,6 +1815,7 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 		// Komunikat procesu potomnego (przyczyna z ZenKit albo brak pliku) zamiast ogólnego zgadywania o uszkodzeniu.
 		std::string child_code;
 		std::string child_message;
+		child_audit = nullptr;
 		{
 			std::ifstream in(tmp);
 			std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -1812,6 +1823,8 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 			if (!parsed.is_discarded() && parsed.is_object() && parsed.contains("error")) {
 				child_code = parsed["error"].value("code", std::string());
 				child_message = parsed["error"].value("message", std::string());
+			} else if (!parsed.is_discarded() && parsed.is_object() && parsed.contains("losses")) {
+				child_audit = std::move(parsed);
 			}
 		}
 		std::filesystem::remove(tmp, ec);
@@ -1846,6 +1859,7 @@ WorldSession& CommandApi::open_session(const std::filesystem::path& path, bool i
 		}
 	}
 	if (!verifier_.empty()) s->set_verifier(verifier_);
+	if (!child_audit.is_null()) s->set_source_audit(std::move(child_audit));
 	s->set_child_memory_limit_mb(child_memory_mb_);
 	auto [it, inserted] = sessions_.emplace(id, std::move(s));
 	return *it->second;

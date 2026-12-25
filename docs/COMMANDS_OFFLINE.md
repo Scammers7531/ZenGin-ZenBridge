@@ -63,6 +63,19 @@ Zamyka sesję świata.
 
 - `session`* (string): Identyfikator sesji
 
+## `source_integrity`
+
+Czy plik źródłowy świata odczytano bez strat: błędy parsera, klasy odczytane częściowo i niezależne porównanie surowych pól. Przy stratach podaje ich listę i skrót accept_loss.
+
+- `session`* (string): Identyfikator sesji
+
+## `accept_source_losses`
+
+Świadoma zgoda na utratę dokładnie tych danych, które wymienia source_integrity. Bez niej zapis, podgląd, kompilacja i kopiowanie są odrzucane.
+
+- `session`* (string): Identyfikator sesji
+- `accept_loss`* (string): Skrót accept_loss z source_integrity albo z błędu odmowy
+
 ## `world_summary`
 
 Liczności i stan sesji.

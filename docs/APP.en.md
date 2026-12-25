@@ -145,7 +145,7 @@ The engine does not know ZenBridge identifiers. After a full reload the program 
 ## Limitations
 
 - One open world at a time.
-- `save_world` clears the `undo` history.
+- `save_world` keeps the `undo` history; closing the world clears it.
 - The first preview takes about 45 s (game start and world load), a full reload about 22 s. For the time of a verified Khorinis save see the measurements in [CHANGELOG.en.md](../CHANGELOG.en.md).
 - `evaluate_placement` computes overlaps on bounding boxes, not on model triangles: it will also report an overlap with the empty inside of a box (e.g. under a table top).
 - `observe` samples the frame with a grid of rays (96×54 by default), so very small or see-through objects may be missing from it. `object_visibility` is the authority.

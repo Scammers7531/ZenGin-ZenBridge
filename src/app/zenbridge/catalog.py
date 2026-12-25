@@ -74,6 +74,8 @@ OFFLINE_EXCLUDED = {
     "undo": "polecenie ZenBridge undo (śledzi rewizje)",
     "redo": "polecenie ZenBridge redo (śledzi rewizje)",
     "export_preview": "używane przez refresh_preview",
+    "source_integrity": "polecenie ZenBridge source_integrity",
+    "accept_source_losses": "polecenie ZenBridge accept_source_losses (zgoda jest odtwarzana po awarii backendu)",
     "save_experimental": "polecenie ZenBridge save_world (kopia zapasowa, weryfikacja, katalog saves)",
     "changeset_create": "polecenie ZenBridge compare_with (druga sesja jest otwierana i zamykana automatycznie)",
     "copy_objects": "polecenie ZenBridge copy_from_world (druga sesja jest otwierana i zamykana automatycznie)",

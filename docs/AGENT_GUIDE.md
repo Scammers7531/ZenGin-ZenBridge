@@ -18,7 +18,7 @@ Przed pierwszym użyciem uruchom `Install-ZenBridge.cmd` (zob. [USER_GUIDE.md](U
 
 - Pracujesz na **kopii**: `open_world` kopiuje plik do sesji, a wynik zapisujesz poleceniem `save_world` (nowy plik w `work/saves/`, zweryfikowany ponownym odczytem). Oryginałów w `worlds/` i instalacji gry nie zmieniasz.
 - Nie uruchamiaj Gothica ani edytorów ręcznie i nie edytuj plików gry poza ZenBridge. Podgląd obsługuje `refresh_preview`.
-- Każda zmiana jest rewizją; `undo`/`redo` ją cofa. `save_world` zeruje historię `undo`, więc zapisuj po sprawdzeniu, nie przed.
+- Każda zmiana jest rewizją; `undo`/`redo` ją cofa. Zapis nie czyści historii `undo`, więc możesz zapisywać etapami.
 - Nie zgaduj: gdy polecenie zwróci błąd, przeczytaj `message` i `details`; nie powtarzaj go bez zmiany parametrów.
 
 ## 3. Odkrywanie poleceń

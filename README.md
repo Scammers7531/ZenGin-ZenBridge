@@ -185,7 +185,7 @@ Khorinis (ponad 23 000 obiektów), jeden komputer deweloperski, pojedyncze przeb
 - Obiekty klas nieznanych ZenKit (np. z modów) są zachowywane w domyślnym formacie zapisu, ale nie da się ich edytować. Gdy zachowanie nie jest możliwe, program odmawia zapisu, zamiast zgubić dane.
 - Na żywo synchronizują się tylko proste zmiany; pozostałe wymagają pełnego wczytania podglądu (ok. 22 s na Khorinis).
 - Około 0,3% obiektów Khorinis nie da się jednoznacznie powiązać z obiektem w silniku; `pick` nie zwraca dla nich identyfikatora.
-- Jeden otwarty świat naraz. Zapis zeruje historię `undo`.
+- Jeden otwarty świat naraz. Historia `undo` przeżywa zapis.
 - Podgląd 3D wymaga Windows, własnej gry i Union. Paczka zawiera wtyczkę i instalator, który tworzy osobną kopię gry; przy pracy z repozytorium wtyczkę buduje się samodzielnie.
 
 Pełna lista: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).

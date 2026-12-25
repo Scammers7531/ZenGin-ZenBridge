@@ -145,7 +145,7 @@ Silnik nie zna identyfikatorów ZenBridge. Po pełnym wczytaniu program pobiera 
 ## Ograniczenia
 
 - Jeden otwarty świat naraz.
-- `save_world` zeruje historię `undo`.
+- `save_world` zostawia historię `undo`; czyści ją dopiero zamknięcie świata.
 - Pierwszy podgląd trwa ok. 45 s (uruchomienie gry i wczytanie świata), pełne wczytanie ok. 22 s. Zapis Khorinis z weryfikacją: zob. pomiary w [CHANGELOG.md](../CHANGELOG.md).
 - `evaluate_placement` liczy kolizje na bryłach otaczających obiekty, nie na trójkątach modeli: zgłosi też przecięcie z pustym wnętrzem bryły (np. pod blatem stołu).
 - `observe` próbkuje kadr siatką promieni (domyślnie 96×54), więc bardzo małe albo ażurowe obiekty mogą w nim nie wystąpić. Rozstrzyga `object_visibility`.

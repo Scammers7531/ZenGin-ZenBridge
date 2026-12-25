@@ -6,6 +6,18 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-25 — RC audit: saving no longer loses data silently (A-02), matrix and package checks (A-07, A-08)
+
+- **Silent data loss fixed (A-02):** the program saved worlds with an unknown section, a field under another name or swapped fields, and truncated BINARY files, although part of the data had not been read. Every unexplained parser error or warning now blocks saving, preview, compiling, copying and prefab import.
+- **Independent check on opening:** the file is written back in memory at once and compared with the original field by field on raw bytes (`source_integrity`, also reported by `open_world`). Ten worlds from the game: 0 differences, NEWWORLD 180,965 fields in about 6 s.
+- **Consent to a loss** covers only the list shown: `accept_source_losses` needs its digest. `allow_class_loss` no longer covers lost fields.
+- **Fixed, ASCII saves:** empty `visual` and `ai` sections were missing, so the file was read with errors (ZenKit patch 0019). Verification after saving now rejects a file that is read with an error.
+- **Fixed, damaged files:** a mesh with a wrong section size and a truncated file hung the reader until the 120 s limit; now there is an error at once (patch 0020).
+- **Behaviour change, `save_world`:** saving no longer clears the undo history.
+- New `tests/offline/test_damaged_worlds.py` (215 checks) with its own ZEN writer and reader, without ZenKit; it fails on the backend of the previous RC.
+- **A-08:** packages no longer have an exception for `.ZEN` in `examples`. Game assets are also recognised by content, and the finished ZIP is checked separately (`scripts/package_guard.py`).
+- **A-07:** `check_spacer_matrix.py` gives the same result in a fresh clone and is part of the tests in CI.
+
 ### 2026-12-25 — Full regression after the material fix
 
 - 46 of 46 tests passed at the first attempt on commit `1d578bc`, including compiling OLDWORLD, NEWWORLD and ADDONWORLD in the game. Results and the failed runs of 24 December: [docs/RC_REPORT.en.md](docs/RC_REPORT.en.md).

@@ -6,9 +6,9 @@ set -euo pipefail
 
 ZENKIT_URL="https://github.com/GothicKit/ZenKit.git"
 ZENKIT_COMMIT="b2fb9e190ba81fa7bc8a2ac6cefe8083623d8d89"
-# Drzewo git po nałożeniu wszystkich łatek patches/zenkit/*.patch (0001–0018). Przy każdej zmianie łatek
+# Drzewo git po nałożeniu wszystkich łatek patches/zenkit/*.patch (0001–0020). Przy każdej zmianie łatek
 # trzeba je przeliczyć (kolejne git apply --cached na ZENKIT_COMMIT) i wpisać tutaj; kontrola poniżej zostaje.
-ZENKIT_TREE_WITH_PATCHES="39929cc0dd7b2344d40380492bfa56eec4541ae5"
+ZENKIT_TREE_WITH_PATCHES="29e539dabb22a7fa184124ae243df793e2666ce8"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="${1:-$ROOT/reference/ZenKit}"

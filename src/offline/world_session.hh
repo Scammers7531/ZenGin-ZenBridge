@@ -321,14 +321,26 @@ public:
 	[[nodiscard]] const std::vector<std::string>& unknown_classes() const noexcept { return unknown_classes_; }
 	/// ZB-11: klasy z polami, których ZenKit nie odczytał; zapis je zgubi, dopóki allow_class_loss nie jest włączone.
 	[[nodiscard]] const std::vector<std::string>& partial_classes() const noexcept { return partial_classes_; }
+	/// A-02: czy plik źródłowy odczytano bez strat. Łączy komunikaty parsera (błędy i ostrzeżenia), klasy odczytane częściowo
+	/// i niezależne porównanie surowych pól (source_audit). Wynik: ok, losses, accept_loss (skrót dokładnie tej listy strat).
+	[[nodiscard]] nlohmann::json source_integrity() const;
+	/// Świadoma zgoda na straty z source_integrity(). `token` musi być skrótem aktualnej listy; inna lista = odmowa.
+	nlohmann::json accept_source_losses(const std::string& token);
+	/// Rzuca OfflineError, gdy plik źródłowy ma niezaakceptowane straty. `purpose` trafia do komunikatu.
+	void require_source_integrity(const std::string& purpose) const;
+	/// Wynik audytu policzony już w procesie potomnym przy otwarciu (oszczędza drugi odczyt).
+	void set_source_audit(nlohmann::json audit) { source_audit_ = std::move(audit); }
+	/// Wczytuje plik, od razu zapisuje go w pamięci w tym samym formacie i porównuje surowe pola z oryginałem.
+	static nlohmann::json audit_source(const std::filesystem::path& path);
 	/// `ascii`=true: zapis w wariancie ASCII (VObe niespakowane jak w plikach Spacera; liczby zaokrąglone do 6 miejsc,
 	/// weryfikacja z tolerancją 1e-5). Wymaga poprawki ZenKit 0004.
 	/// Szybki eksport bieżącego stanu (także w trakcie edycji) do nowego pliku dla podglądu w silniku.
 	/// Bez weryfikacji, kopii zapasowej i tabeli ID: to nie jest zapis świata.
 	nlohmann::json export_preview(const std::filesystem::path& output);
+	/// `during_edit`=true: zapisuje bieżący stan trwającej sesji edycji i niczego w niej nie zmienia (stos Undo/Redo zostaje).
 	nlohmann::json save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir = {},
 	                                 bool ascii = false, bool keep_failed = false, bool binsafe = true,
-	                                 bool allow_mesh_reserialization = false, bool uncompiled = false);
+	                                 bool allow_mesh_reserialization = false, bool uncompiled = false, bool during_edit = false);
 
 	/// `binsafe`=true: zapis w wariancie BIN_SAFE (format oryginalnych światów; enumy 32-bitowe, wartości zastane
 	/// zachowane bez zmian). Nie łączy się z `ascii`.
@@ -349,7 +361,7 @@ public:
 	/// Włącza/wyłącza indeks siatki dla raycast na dużych siatkach (wyłączenie = pełne przeszukanie; do porównań i diagnostyki).
 	void set_spatial_index(bool enabled) { use_grid_ = enabled; }
 	/// Wstepna kontrola otwarcia w procesie potomnym: ten sam odczyt co open(), bez liczenia odcisku. Rzuca przy bledzie.
-	static void check_file_loads(const std::filesystem::path& path);
+	static nlohmann::json check_file_loads(const std::filesystem::path& path);
 	static nlohmann::json fingerprint_file(const std::filesystem::path& path);
 
 	// --- Porównanie (tylko odczyt obu plików) ---
@@ -438,7 +450,13 @@ private:
 	[[nodiscard]] std::vector<std::string> vob_ids_preorder() const;
 	/// ZB-11: klasy, których obiekty nie zostały odczytane w całości (nieznane pola znikną przy zapisie).
 	std::vector<std::string> partial_classes_;
+	/// Komunikaty parsera (ERROR i WARNING) poza tymi, które nie oznaczają żadnej straty.
 	std::vector<std::string> reader_errors_;
+	mutable nlohmann::json source_audit_;
+	std::string accepted_losses_;
+	/// Odrzuca plik pomocniczy (prefab, geometria), którego odczyt zgłosił straty.
+	static void require_clean_read(const std::filesystem::path& path, const std::vector<std::string>& unknown, const std::vector<std::string>& partial,
+	                               const std::vector<std::string>& errors, const std::string& purpose);
 	bool allow_class_loss_ = false;
 	std::map<std::string, std::shared_ptr<zenkit::VLight>> light_presets_;
 	using UvEdits = std::vector<std::pair<size_t, std::vector<std::array<float, 2>>>>;

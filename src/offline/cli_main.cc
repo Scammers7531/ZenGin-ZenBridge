@@ -51,7 +51,8 @@ int main(int argc, char** argv) {
 	// Tryb potomny otwierania świata: tylko odczyt pliku (awaria lub zawieszenie parsera dotyczy tego procesu).
 	if (argc >= 3 && std::string(argv[1]) == "--check-load") {
 		try {
-			zenbridge::offline::WorldSession::check_file_loads(argv[2]);
+			// Wynik: niezależna kontrola, czy plik odczytano bez strat (A-02).
+			std::cout << dump_utf8(zenbridge::offline::WorldSession::check_file_loads(argv[2])) << '\n';
 			return 0;
 		} catch (zenbridge::offline::OfflineError const& e) {
 			// Przyczyna trafia na stdout (plik wyjściowy procesu), żeby rodzic mógł ją podać zamiast zgadywania.

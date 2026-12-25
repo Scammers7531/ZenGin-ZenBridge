@@ -18,6 +18,8 @@ add_library(zenbridge_offline
   world_session.cc
   binsafe_raw.hh
   binsafe_raw.cc
+  source_audit.hh
+  source_audit.cc
   sha256.hh
   sha256.cc
   world_navigation.cc

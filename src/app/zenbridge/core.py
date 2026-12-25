@@ -47,6 +47,7 @@ class Core(GeometryCommands, Perception):
         self._revisions = []          # historia numerów rewizji; _revisions[_cursor] jest bieżąca
         self._cursor = 0
         self._saved_revision = None
+        self._accepted_losses = None  # straty odczytu, na które agent się zgodził (accept_source_losses)
         self._preview_revision = None
         self._preview_error = None
         self._binding = None
@@ -201,14 +202,6 @@ class Core(GeometryCommands, Perception):
             raise ZbError("recovery_failed", "backend offline uległ awarii, a sesji nie udało się odtworzyć; otwórz świat ponownie",
                           {"reason": reason, "recovery_error": str(e)})
 
-    def _reopen_after_failed_save(self, error):
-        """Po nieudanym zapisie backend już zatwierdził sesję; odtwarzamy sesję edycji wraz z historią Undo."""
-        try:
-            self._rebuild_session(f"zapis nieudany: {error.code}")
-        except ZbError as rebuild_error:
-            raise ZbError(error.code, error.message,
-                          {**error.details, "reopen": rebuild_error.code, "reopen_details": rebuild_error.details}) from rebuild_error
-
     # ------------------------------------------------------- świat i historia
 
     EMPTY_WORLD = ("ZenGin Archive\nver 1\nzCArchiverGeneric\nASCII\nsaveGame 0\ndate 1.1.2000 0:00:00\nuser ZenBridge\nEND\nobjects 2        \nEND\n\n"
@@ -275,7 +268,16 @@ class Core(GeometryCommands, Perception):
             self._cursor = 0
             self._saved_revision = self.revision
             return {"revision": self.revision, "objects": summary.get("vob_count"), "waypoints": summary.get("waypoints"),
-                    "source": str(source)}
+                    "source": str(source), "source_integrity": self._integrity_note()}
+
+    def _integrity_note(self):
+        """Krótka informacja przy otwarciu: agent ma wiedzieć o stratach odczytu od razu, a nie dopiero przy zapisie."""
+        report = self.offline.call("source_integrity", session=self._session)
+        note = {"ok": report["ok"], "unknown_classes": report.get("unknown_classes", [])}
+        if not report["ok"]:
+            note.update(losses=report["losses"][:20], loss_count=len(report["losses"]), accept_loss=report["accept_loss"],
+                        hint="zapis, podgląd i kompilacja są zablokowane, żeby nie zgubić tych danych; napraw plik albo wywołaj accept_source_losses z tym skrótem")
+        return note
 
     def _close_session(self):
         session = self._session
@@ -333,40 +335,31 @@ class Core(GeometryCommands, Perception):
             output = self._saves_dir / f"{name}.ZEN"
             if output.exists():
                 raise ZbError("output_exists", "zapis o tej nazwie już istnieje; wybierz inną nazwę", {"path": str(output)})
+            # Zapis nie zatwierdza sesji edycji backendu, więc historia Undo/Redo zostaje, a nieudany zapis niczego nie zmienia.
             try:
-                self.offline.call("commit_edit", session=self._session)
-            except BackendLost as e:
-                self._recover(str(e))
-                raise ZbError("backend_recovered", "backend offline uległ awarii przed zapisem i został odtworzony; powtórz zapis")
-            # commit_edit zatwierdza sesję i czyści stos Undo backendu, a save_experimental odrzuca otwartą sesję edycji,
-            # więc zatwierdzenie musi poprzedzać zapis. Historii ZenBridge nie czyścimy przed zapisem: po nieudanym zapisie
-            # sesja edycji jest odtwarzana z dziennika razem ze stosem Undo, a bieżąca rewizja i _saved_revision zostają.
-            self._log.append(("commit_edit", {}))
-            try:
-                result = self.offline.call("save_experimental", session=self._session, output=str(output), enabled=True,
+                result = self.offline.call("save_experimental", session=self._session, output=str(output), enabled=True, during_edit=True,
                                            format=format, allow_class_loss=bool(allow_class_loss), uncompiled=bool(uncompiled),
                                            backup_dir=str(Path(self.config.work_dir) / "backups"))
             except BackendLost as e:
-                self._log.pop()
                 self._recover(str(e))
                 raise ZbError("save_failed", "backend offline uległ awarii podczas zapisu; stan świata został odtworzony wraz z historią Undo, plik nie jest zapisany")
-            except ZbError as e:
-                self._log.pop()
-                self._reopen_after_failed_save(e)
-                raise
-            # Zapis udany: plik odpowiada bieżącej rewizji, więc historia Undo zaczyna się od niej.
-            self._geometry_of[self.revision] = self._geometry_id()
-            self._revisions = [self.revision]
-            self._cursor = 0
-            self._log.append(("begin_edit", {}))
-            try:
-                self.offline.call("begin_edit", session=self._session)
-            except BackendLost as e:
-                self._recover(str(e))
             self._saved_revision = self.revision
             verification = result.get("verification", {})
             return {"path": str(output), "revision": self.revision, "verified": verification.get("differences") == 0,
-                    "verification": verification}
+                    "verification": verification, **({"accepted_losses": self._accepted_losses} if self._accepted_losses else {})}
+
+    def source_integrity(self):
+        """Czy plik świata odczytano bez strat (błędy parsera, klasy częściowe, porównanie surowych pól)."""
+        with self._lock:
+            return self._read("source_integrity")
+
+    def accept_source_losses(self, accept_loss):
+        """Zgoda na utratę dokładnie tych danych, które wymienia source_integrity."""
+        with self._lock:
+            result = self._call_changing("accept_source_losses", {"accept_loss": accept_loss})
+            self._log.append(("accept_source_losses", {"accept_loss": accept_loss}))
+            self._accepted_losses = result["losses"]
+            return result
 
     # ---------------------------------------------------------------- obiekty
 

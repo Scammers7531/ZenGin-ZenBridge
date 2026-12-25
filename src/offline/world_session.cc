@@ -6,6 +6,7 @@
 #include "offline/world_session.hh"
 
 #include "offline/binsafe_raw.hh"
+#include "offline/source_audit.hh"
 #include "offline/class_properties.hh"
 #include "offline/fingerprint.hh"
 #include "offline/process.hh"
@@ -429,8 +430,11 @@ std::unique_ptr<zenkit::World> WorldSession::load_world(const std::filesystem::p
 				if (pos != std::string::npos) sink->insert(m.substr(pos + key.size()));
 				auto ppos = m.find(partial_key);
 				if (ppos != std::string::npos) partial_sink->insert(m.substr(ppos + partial_key.size()));
-				// ZB-11: bledy parsera (ERROR) nie moga zniknac po cichu; zbieramy je wszystkie z kodem poziomu.
-				if (errors && lvl == zenkit::LogLevel::ERROR && std::find(errors->begin(), errors->end(), m) == errors->end()) errors->push_back(m);
+				// ZB-11, A-02: błędy parsera nie mogą zniknąć po cichu. ZenKit część strat zgłasza tylko jako ostrzeżenia
+				// (pominięta sekcja świata, nierozwiązana referencja, nadmiarowe bajty), więc zbieramy oba poziomy.
+				if (!errors || (lvl != zenkit::LogLevel::ERROR && lvl != zenkit::LogLevel::WARNING) || ppos != std::string::npos) return;
+				if (m.find("No MeshAndBsp section; assuming Gothic 2") != std::string::npos) return; // świat nieskompilowany: żadnej straty
+				if (std::find(errors->begin(), errors->end(), m) == errors->end()) errors->push_back(m);
 			});
 		}
 		~LogGuard() { zenkit::Logger::set_default(zenkit::LogLevel::ERROR); }
@@ -454,9 +458,52 @@ std::unique_ptr<zenkit::World> WorldSession::load_world(const std::filesystem::p
 	}
 }
 
-void WorldSession::check_file_loads(const std::filesystem::path& path) {
+json WorldSession::check_file_loads(const std::filesystem::path& path) {
+	return audit_source(path);
+}
+
+json WorldSession::audit_source(const std::filesystem::path& path) {
 	zenkit::GameVersion version {};
-	(void)load_world(path, version);
+	std::vector<std::string> unknown;
+	auto world = load_world(path, version, &unknown);
+	std::string source;
+	{
+		std::ifstream in(path, std::ios::binary);
+		source.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+		if (!in && !in.eof()) throw OfflineError("source_audit_failed", "nie można odczytać pliku źródłowego", {{"path", path.string()}});
+	}
+	const auto head = std::string_view(source).substr(0, 256);
+	const bool ascii = head.find("\nASCII") != std::string_view::npos;
+	const bool binsafe = head.find("\nBIN_SAFE") != std::string_view::npos;
+	if (!ascii && !binsafe) return compare_archives(source, {}, {});
+	// Siatki nie porównujemy (zapis zachowuje jej bajty), więc nie zajmuje pamięci w zapisie kontrolnym.
+	world->world_mesh = {};
+	world->world_bsp_tree = {};
+	world->raw_mesh_and_bsp.clear();
+	world->raw_mesh_and_bsp.shrink_to_fit();
+	auto write = [&](bool packed) {
+		struct Restore { ~Restore() { zenkit::VirtualObject::enable_packed_save(true); } } restore;
+		zenkit::VirtualObject::enable_packed_save(packed);
+		std::vector<std::byte> bytes;
+		{
+			auto out = zenkit::Write::to(&bytes);
+			auto ar = zenkit::WriteArchive::to(out.get(), ascii ? zenkit::ArchiveFormat::ASCII : zenkit::ArchiveFormat::BINSAFE);
+			std::shared_ptr<zenkit::Object> root(world.get(), [](zenkit::Object*) {});
+			ar->write_object(root, version);
+			if (binsafe) ar->write_header();
+		}
+		return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+	};
+	const std::set<std::string> classes(unknown.begin(), unknown.end());
+	// Oryginalne światy BIN_SAFE mają VOby spakowane, a ASCII ze Spacera niespakowane. Drugi wariant liczymy tylko, gdy pierwszy się nie zgadza.
+	std::vector<std::string> variants;
+	variants.push_back(write(!ascii));
+	auto result = compare_archives(source, variants, classes);
+	if (!result["ok"].get<bool>()) {
+		variants.push_back(write(ascii));
+		result = compare_archives(source, variants, classes);
+	}
+	return result;
 }
 
 std::unique_ptr<WorldSession> WorldSession::open(std::string session_id, const std::filesystem::path& path) {
@@ -907,7 +954,9 @@ json WorldSession::replace_world_geometry(const std::filesystem::path& path) {
 	std::error_code ec;
 	if (!std::filesystem::is_regular_file(path, ec)) throw OfflineError("file_not_found", "plik zrodlowy geometrii nie istnieje", {{"source", path.string()}});
 	zenkit::GameVersion donor_version {};
-	auto donor = load_world(path, donor_version);
+	std::vector<std::string> unknown, partial, errors;
+	auto donor = load_world(path, donor_version, &unknown, &partial, &errors);
+	require_clean_read(path, unknown, partial, errors, "podmiana geometrii");
 	if (donor->raw_mesh_and_bsp.empty() || donor->world_mesh.geometry.empty() || donor->world_bsp_tree.nodes.empty()) {
 		throw OfflineError("no_compiled_geometry", "plik nie zawiera skompilowanej geometrii (MeshAndBsp z siatka i drzewem BSP)",
 		                   {{"source", path.string()}, {"polygons", donor->world_mesh.geometry.size()}, {"bsp_nodes", donor->world_bsp_tree.nodes.size()}});
@@ -3720,6 +3769,73 @@ json carry_unknown_objects(const std::filesystem::path& source, const std::files
 }
 } // namespace
 
+json WorldSession::source_integrity() const {
+	const auto partial = partial_without_unknown(partial_classes_, unknown_classes_);
+	json losses = json::array();
+	for (auto const& c : partial) losses.push_back({{"kind", "partial_object"}, {"class", c}});
+	for (auto const& m : reader_errors_) {
+		// Skutki pominięcia nieznanej klasy rozlicza osobno unknown_classes; tu zostają błędy bez takiego wyjaśnienia.
+		if (m.find("Unknown object type: ") != std::string::npos) continue;
+		if (!unknown_classes_.empty() && (m.find("Failed to parse root VOb") != std::string::npos || m.find("Unresolved reference: ") != std::string::npos)) continue;
+		losses.push_back({{"kind", "parser_message"}, {"message", m}});
+	}
+	json audit = nullptr;
+	if (!source_.empty()) {
+		if (source_audit_.is_null()) {
+			try {
+				source_audit_ = audit_source(source_);
+			} catch (OfflineError const& e) {
+				source_audit_ = {{"ok", false}, {"method", "failed"}, {"losses", json::array({{{"kind", "audit_failed"}, {"message", e.what()}}})}};
+			}
+		}
+		audit = source_audit_;
+		for (auto const& l : audit["losses"]) losses.push_back(l);
+	}
+	json out = {{"ok", losses.empty()}, {"losses", losses}, {"unknown_classes", unknown_classes_}, {"audit", audit}};
+	if (!losses.empty()) {
+		auto text = losses;
+		sanitize_json_text(text);
+		const auto token = sha256_hex(text.dump()).substr(0, 16);
+		out["accept_loss"] = token;
+		out["accepted"] = token == accepted_losses_;
+	}
+	return out;
+}
+
+json WorldSession::accept_source_losses(const std::string& token) {
+	const auto report = source_integrity();
+	if (report["ok"].get<bool>()) throw OfflineError("nothing_to_accept", "plik źródłowy odczytano bez strat; nie ma czego akceptować");
+	if (token != report["accept_loss"].get<std::string>()) {
+		throw OfflineError("loss_token_mismatch", "podany skrót nie odpowiada aktualnej liście strat; przeczytaj source_integrity i podaj jego accept_loss",
+		                   {{"losses", report["losses"]}, {"accept_loss", report["accept_loss"]}});
+	}
+	accepted_losses_ = token;
+	return source_integrity();
+}
+
+void WorldSession::require_source_integrity(const std::string& purpose) const {
+	const auto report = source_integrity();
+	if (report["ok"].get<bool>() || report["accepted"].get<bool>()) return;
+	bool fields = false;
+	for (auto const& l : report["losses"]) fields = fields || l["kind"] != "parser_message";
+	throw OfflineError(fields ? "fields_would_be_lost" : "reader_errors_unresolved",
+	                   purpose + ": plik źródłowy nie został odczytany w całości, więc wynik zgubiłby dane z listy losses. "
+	                   "Napraw plik albo świadomie zaakceptuj dokładnie te straty (accept_source_losses z podanym accept_loss)",
+	                   {{"losses", report["losses"]}, {"accept_loss", report["accept_loss"]}});
+}
+
+void WorldSession::require_clean_read(const std::filesystem::path& path, const std::vector<std::string>& unknown, const std::vector<std::string>& partial,
+                                      const std::vector<std::string>& errors, const std::string& purpose) {
+	const auto real = partial_without_unknown(partial, unknown);
+	std::vector<std::string> messages;
+	for (auto const& m : errors) {
+		if (m.find("Unknown object type: ") == std::string::npos) messages.push_back(m);
+	}
+	if (real.empty() && messages.empty()) return;
+	throw OfflineError("reader_errors_unresolved", purpose + ": plik nie został odczytany w całości",
+	                   {{"path", path.string()}, {"partial_classes", real}, {"reader_errors", messages}});
+}
+
 json WorldSession::export_preview(const std::filesystem::path& output) {
 	std::error_code ec;
 	if (std::filesystem::exists(output, ec)) {
@@ -3728,12 +3844,8 @@ json WorldSession::export_preview(const std::filesystem::path& output) {
 	if (!source_.empty() && std::filesystem::weakly_canonical(output, ec) == std::filesystem::weakly_canonical(source_, ec)) {
 		throw OfflineError("output_is_source", "eksport podglądu nie może nadpisać pliku źródłowego");
 	}
-	// Obiekty nieznanych klas trafiają do podglądu bajt w bajt (G-07); brakujące pola (partial) nadal wymagają zgody.
-	const auto partial_real = partial_without_unknown(partial_classes_, unknown_classes_);
-	if (!partial_real.empty() && !allow_class_loss_) {
-		throw OfflineError("unknown_classes_would_be_lost", "świat zawiera dane, których ZenKit nie odczytał; podgląd pokazywałby niepełny świat",
-		                   {{"partial_classes", partial_real}});
-	}
+	// Obiekty nieznanych klas trafiają do podglądu bajt w bajt (G-07); inne straty odczytu wymagają zgody (A-02).
+	require_source_integrity("podgląd");
 	auto pre = validate();
 	if (!pre["ok"].get<bool>()) throw OfflineError("invalid_world", "stan świata w pamięci nie przechodzi walidacji", pre);
 	// Te same warunki co przy zapisie bez allow_mesh_reserialization.
@@ -3794,8 +3906,18 @@ json WorldSession::fingerprint() const { return world_fingerprint(*world_); }
 
 json WorldSession::fingerprint_file(const std::filesystem::path& path) {
 	zenkit::GameVersion version = zenkit::GameVersion::GOTHIC_2;
-	auto world = load_world(path, version);
-	return world_fingerprint(*world);
+	std::vector<std::string> unknown, partial, errors;
+	auto world = load_world(path, version, &unknown, &partial, &errors);
+	auto out = world_fingerprint(*world);
+	json issues = json::array();
+	for (auto const& c : partial_without_unknown(partial, unknown)) issues.push_back("Object not fully loaded: " + c);
+	for (auto const& m : errors) {
+		if (m.find("Unknown object type: ") != std::string::npos) continue;
+		if (!unknown.empty() && (m.find("Failed to parse root VOb") != std::string::npos || m.find("Unresolved reference: ") != std::string::npos)) continue;
+		issues.push_back(m);
+	}
+	out["reader_issues"] = issues;
+	return out;
 }
 
 namespace {
@@ -3822,8 +3944,8 @@ bool fnv1a64_file(const std::filesystem::path& path, std::uint64_t& out, std::ui
 
 
 json WorldSession::save_experimental(const std::filesystem::path& output, std::filesystem::path backup_dir, bool ascii, bool keep_failed, bool binsafe,
-                                     bool allow_mesh_reserialization, bool uncompiled) {
-	if (edit_active_) {
+                                     bool allow_mesh_reserialization, bool uncompiled, bool during_edit) {
+	if (edit_active_ && !during_edit) {
 		throw OfflineError("edit_active", "zapis wymaga zatwierdzenia lub wycofania sesji edycji (commit_edit / rollback_edit)");
 	}
 	std::error_code ec;
@@ -3840,13 +3962,8 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 		                   "brak programu weryfikującego (zenbridge-offline); zapis wymaga izolowanej weryfikacji",
 		                   {{"verifier", verifier_.string()}});
 	}
-	// Nieznane klasy maja pierwszenstwo: ich brak zwykle powoduje tez czesciowe odczyty rodzicow.
-	const auto partial_real = partial_without_unknown(partial_classes_, unknown_classes_);
-	if (!partial_real.empty() && !allow_class_loss_) {
-		throw OfflineError("fields_would_be_lost",
-		                   "plik zawiera pola, ktorych ZenKit nie odczytal; zapis zgubilby je (set allow_class_loss=true, aby swiadomie zapisac bez nich)",
-		                   {{"classes", partial_real}});
-	}
+	// A-02: każda strata odczytu (błąd parsera, częściowy obiekt, pole wykryte tylko w surowych danych) blokuje zapis.
+	require_source_integrity("zapis");
 	// G-07: obiekty klas nieznanych ZenKit przenoszone są bajt w bajt tylko w BIN_SAFE z pliku źródłowego.
 	if (!unknown_classes_.empty() && !allow_class_loss_ && (!binsafe || source_.empty())) {
 		throw OfflineError("unknown_classes_would_be_lost",
@@ -4018,6 +4135,10 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 		fail("verification_failed", "nie udało się odczytać odcisku świata; plik usunięto", {{"detail", e.what()}});
 	}
 	cleanup();
+	// A-02: zapisany plik musi się odczytać bez błędów. Nieznane klasy przeniesione bajt w bajt są rozliczone osobno.
+	if (const auto issues = actual.value("reader_issues", json::array()); !issues.empty()) {
+		fail("verification_failed", "ponowny odczyt zapisanego pliku zgłosił błędy; plik usunięto", {{"reader_errors", issues}});
+	}
 
 	json expected;
 	try {
@@ -4141,8 +4262,9 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 json WorldSession::compare(const std::filesystem::path& a, const std::filesystem::path& b) {
 	zenkit::GameVersion va_version = zenkit::GameVersion::GOTHIC_2;
 	zenkit::GameVersion vb_version = zenkit::GameVersion::GOTHIC_2;
-	auto wa = load_world(a, va_version);
-	auto wb = load_world(b, vb_version);
+	std::vector<std::string> unknown[2], partial[2], errors[2];
+	auto wa = load_world(a, va_version, &unknown[0], &partial[0], &errors[0]);
+	auto wb = load_world(b, vb_version, &unknown[1], &partial[1], &errors[1]);
 
 	auto signatures = [](const zenkit::World& w) -> std::map<std::string, int> {
 		std::map<std::string, int> sig;
@@ -4193,11 +4315,20 @@ json WorldSession::compare(const std::filesystem::path& a, const std::filesystem
 	size_t ma = wa->world_mesh.materials.size(), mb = wb->world_mesh.materials.size();
 
 	size_t na = count_vobs(wa->world_vobs), nb = count_vobs(wb->world_vobs);
-	bool identical = only_a.empty() && only_b.empty() && pa == pb && va == vb && ga == gb && ma == mb;
+	json incomplete = json::object(); // plik odczytany ze stratami: "identyczne" dotyczyłoby tylko tego, co ZenKit zrozumiał
+	for (int i = 0; i < 2; ++i) {
+		json issues = json::array();
+		for (auto const& c : unknown[i]) issues.push_back("Unknown object type: " + c);
+		for (auto const& c : partial_without_unknown(partial[i], unknown[i])) issues.push_back("Object not fully loaded: " + c);
+		for (auto const& m : errors[i]) if (m.find("Unknown object type: ") == std::string::npos) issues.push_back(m);
+		if (!issues.empty()) incomplete[i == 0 ? "a" : "b"] = issues;
+	}
+	bool identical = incomplete.empty() && only_a.empty() && only_b.empty() && pa == pb && va == vb && ga == gb && ma == mb;
 	return json {
 	    {"a", a.string()},
 	    {"b", b.string()},
 	    {"identical", identical},
+	    {"incomplete_read", incomplete},
 	    {"vob_count", {{"a", na}, {"b", nb}}},
 	    {"waypoints", {{"a", pa}, {"b", pb}}},
 	    {"vertices", {{"a", va}, {"b", vb}}},
@@ -4311,7 +4442,12 @@ json WorldSession::import_prefab(const std::filesystem::path& path, std::optiona
 	zenkit::GameVersion v = version_;
 	std::vector<std::string> prefab_unknown;
 	std::vector<std::string> prefab_partial;
-	auto prefab = load_world(path, v, &prefab_unknown, &prefab_partial);
+	std::vector<std::string> prefab_errors;
+	auto prefab = load_world(path, v, &prefab_unknown, &prefab_partial, &prefab_errors);
+	require_clean_read(path, prefab_unknown, prefab_partial, prefab_unknown.empty() ? prefab_errors : std::vector<std::string> {}, "import prefabu");
+	if (const auto audit = audit_source(path); !audit["ok"].get<bool>()) {
+		throw OfflineError("fields_would_be_lost", "import prefabu: plik zawiera dane, których nie da się odczytać bez strat", {{"path", path.string()}, {"losses", audit["losses"]}});
+	}
 	// ZB-12: prefab z klasami nieznanymi ZenKit to niepełna hierarchia; bez zgody nie wolno jej dołączyć po cichu.
 	if ((!prefab_unknown.empty() || !prefab_partial.empty()) && !allow_class_loss_) {
 		throw OfflineError("unknown_classes_would_be_lost",
@@ -5547,6 +5683,7 @@ json WorldSession::replace_in_property(const json& targets, const std::string& f
 json WorldSession::copy_objects_from(const WorldSession& source, const std::vector<std::string>& ids,
                                      const std::optional<std::string>& parent_id, const std::array<float, 3>& offset) {
 	require_edit("copy_objects_from");
+	source.require_source_integrity("kopiowanie z innego świata");
 	if (&source == this) throw OfflineError("invalid_params", "źródło i cel to ta sama sesja; użyj duplicate_object");
 	zenkit::Vec3 off = to_vec3(offset);
 	require_finite(off, "offset");

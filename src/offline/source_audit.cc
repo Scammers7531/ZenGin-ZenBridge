@@ -1,0 +1,523 @@
+// ZenBridge offline – niezależna kontrola, czy plik źródłowy ZEN został odczytany bez strat (audyt A-02).
+#include "offline/source_audit.hh"
+
+#include "offline/errors.hh"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <functional>
+#include <map>
+#include <string_view>
+#include <tuple>
+
+namespace zenbridge::offline {
+namespace {
+
+using json = nlohmann::json;
+constexpr std::size_t npos = static_cast<std::size_t>(-1);
+
+[[noreturn]] void malformed(const std::string& why) {
+	throw OfflineError("source_audit_failed", "nie udało się niezależnie odczytać archiwum ZEN: " + why, {{"detail", why}});
+}
+
+enum class Format { Ascii, Binsafe, Binary };
+
+struct Token {
+	enum class Kind : std::uint8_t { Open, Close, Entry };
+	Kind kind = Kind::Entry;
+	std::string_view name; // Open: nazwa obiektu, Entry: klucz
+	std::string_view type; // Open: klasa, Entry: typ
+	std::string_view value;
+	std::uint32_t version = 0;
+	std::uint32_t index = 0;
+};
+
+struct Archive {
+	Format format = Format::Binsafe;
+	std::vector<Token> tokens;
+};
+
+std::uint32_t u32(std::string_view b, std::size_t p) {
+	if (p + 4 > b.size()) malformed("odczyt poza końcem pliku");
+	std::uint32_t v = 0;
+	for (int i = 3; i >= 0; --i) v = (v << 8) | static_cast<std::uint8_t>(b[p + static_cast<std::size_t>(i)]);
+	return v;
+}
+
+std::uint16_t u16(std::string_view b, std::size_t p) {
+	if (p + 2 > b.size()) malformed("odczyt poza końcem pliku");
+	return static_cast<std::uint16_t>(static_cast<std::uint8_t>(b[p]) | (static_cast<std::uint8_t>(b[p + 1]) << 8));
+}
+
+std::string_view next_line(std::string_view b, std::size_t& pos) {
+	const auto nl = b.find('\n', pos);
+	if (nl == std::string_view::npos) malformed("nieoczekiwany koniec pliku");
+	auto line = b.substr(pos, nl - pos);
+	pos = nl + 1;
+	while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.remove_prefix(1);
+	if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+	return line;
+}
+
+// "[nazwa klasa wersja indeks]"
+bool parse_marker(std::string_view s, Token& t) {
+	if (s.size() < 3 || s.front() != '[' || s.back() != ']') return false;
+	s = s.substr(1, s.size() - 2);
+	std::string_view f[4];
+	std::size_t n = 0, p = 0;
+	while (p < s.size()) {
+		while (p < s.size() && s[p] == ' ') ++p;
+		if (p >= s.size()) break;
+		auto e = s.find(' ', p);
+		if (e == std::string_view::npos) e = s.size();
+		if (n == 4) return false;
+		f[n++] = s.substr(p, e - p);
+		p = e;
+	}
+	if (n != 4) return false;
+	auto number = [](std::string_view v, std::uint32_t& out) {
+		if (v.empty() || v.size() > 10) return false;
+		std::uint64_t x = 0;
+		for (char c : v) {
+			if (c < '0' || c > '9') return false;
+			x = x * 10 + static_cast<std::uint64_t>(c - '0');
+		}
+		out = static_cast<std::uint32_t>(x);
+		return x <= 0xFFFFFFFFull;
+	};
+	t.kind = Token::Kind::Open;
+	t.name = f[0];
+	t.type = f[1];
+	return number(f[2], t.version) && number(f[3], t.index);
+}
+
+constexpr std::string_view kTypeNames[] = {"", "string", "int", "float", "byte", "word", "bool", "vec3", "color", "raw"};
+
+std::string_view type_name(std::uint8_t t) {
+	if (t >= 1 && t <= 9) return kTypeNames[t];
+	if (t == 0x10) return "rawFloat";
+	if (t == 0x11) return "enum";
+	malformed("nieznany typ wartości " + std::to_string(t));
+}
+
+std::size_t payload_size(std::string_view b, std::size_t p, std::uint8_t type) {
+	switch (type) {
+	case 0x01: case 0x09: case 0x10: return 2 + static_cast<std::size_t>(u16(b, p));
+	case 0x04: return 1;
+	case 0x05: return 2;
+	case 0x07: return 12;
+	default: return 4;
+	}
+}
+
+Archive parse(std::string_view b) {
+	Archive a;
+	std::size_t pos = 0;
+	if (next_line(b, pos) != "ZenGin Archive") malformed("brak nagłówka ZenGin Archive");
+	(void) next_line(b, pos);
+	(void) next_line(b, pos);
+	const auto format = next_line(b, pos);
+	if (format == "ASCII") a.format = Format::Ascii;
+	else if (format == "BIN_SAFE") a.format = Format::Binsafe;
+	else if (format == "BINARY") { a.format = Format::Binary; return a; }
+	else malformed("nieznany format archiwum");
+	while (next_line(b, pos) != "END") {}
+
+	if (a.format == Format::Ascii) {
+		while (next_line(b, pos) != "END") {}
+		while (pos < b.size()) {
+			if (b.find('\n', pos) == std::string_view::npos) {
+				for (auto p = pos; p < b.size(); ++p) {
+					if (b[p] != ' ' && b[p] != '\t' && b[p] != '\r' && b[p] != '\0') malformed("plik kończy się w środku wiersza");
+				}
+				break;
+			}
+			const auto line = next_line(b, pos);
+			if (line.empty()) continue;
+			Token t;
+			if (line == "[]") {
+				t.kind = Token::Kind::Close;
+			} else if (parse_marker(line, t)) {
+				if (t.name == "MeshAndBsp") {
+					const auto size = static_cast<std::size_t>(u32(b, pos + 4));
+					if (pos + 8 + size > b.size()) malformed("blok MeshAndBsp poza plikiem");
+					pos += 8 + size;
+				}
+			} else {
+				const auto eq = line.find('=');
+				const auto colon = eq == std::string_view::npos ? eq : line.find(':', eq);
+				if (colon == std::string_view::npos) malformed("wiersz nie jest wpisem ani znacznikiem: " + std::string(line.substr(0, 60)));
+				t.name = line.substr(0, eq);
+				t.type = line.substr(eq + 1, colon - eq - 1);
+				t.value = line.substr(colon + 1);
+			}
+			a.tokens.push_back(t);
+		}
+		return a;
+	}
+
+	const std::size_t start = pos + 12;
+	const std::size_t table = u32(b, pos + 8);
+	if (table < start || table > b.size()) malformed("tabela kluczy poza plikiem");
+	std::vector<std::string_view> keys;
+	{
+		std::size_t p = table;
+		const auto count = u32(b, p);
+		p += 4;
+		if (count > b.size() / 8) malformed("liczba kluczy");
+		keys.resize(count);
+		for (std::uint32_t i = 0; i < count; ++i) {
+			const auto len = u16(b, p);
+			const auto id = u16(b, p + 2);
+			p += 8;
+			if (id >= count || p + len > b.size()) malformed("uszkodzona tabela kluczy");
+			keys[id] = b.substr(p, len);
+			p += len;
+		}
+	}
+	std::size_t p = start;
+	while (p < table) {
+		Token t;
+		const auto tag = static_cast<std::uint8_t>(b[p]);
+		if (tag == 0x12) {
+			const auto key = u32(b, p + 1);
+			if (key >= keys.size() || p + 6 > table) malformed("wpis poza tabelą kluczy");
+			const auto type = static_cast<std::uint8_t>(b[p + 5]);
+			t.name = keys[key];
+			t.type = type_name(type);
+			const auto size = payload_size(b, p + 6, type);
+			if (p + 6 + size > table) malformed("wartość poza strumieniem");
+			t.value = b.substr(p + 6, size);
+			p += 6 + size;
+		} else if (tag == 0x01) {
+			const auto len = u16(b, p + 1);
+			if (p + 3 + len > table) malformed("znacznik poza strumieniem");
+			const auto s = b.substr(p + 3, len);
+			p += 3 + len;
+			if (s == "[]") t.kind = Token::Kind::Close;
+			else if (!parse_marker(s, t)) malformed("ciąg w strumieniu nie jest znacznikiem");
+			if (t.kind == Token::Kind::Open && t.name == "MeshAndBsp") {
+				const auto size = static_cast<std::size_t>(u32(b, p + 4));
+				if (p + 8 + size > table) malformed("blok MeshAndBsp poza strumieniem");
+				p += 8 + size;
+			}
+		} else {
+			malformed("nieoczekiwany bajt w strumieniu");
+		}
+		a.tokens.push_back(t);
+	}
+	return a;
+}
+
+// BINARY: ZenKit uznaje koniec pliku za koniec obiektu, więc ucięty plik czyta bez komunikatu. Obiekt główny podaje swój rozmiar.
+json audit_binary(std::string_view b) {
+	std::size_t pos = 0;
+	while (next_line(b, pos) != "END") {}
+	while (next_line(b, pos) != "END") {}
+	if (pos < b.size() && b[pos] == '\n') ++pos;
+	json losses = json::array();
+	const auto available = b.size() - pos;
+	const auto size = static_cast<std::size_t>(u32(b, pos));
+	if (size != available) {
+		losses.push_back({{"kind", size > available ? "truncated_file" : "trailing_data"}, {"class", "oCWorld"}, {"field", ""}, {"count", 1},
+		                  {"example", {{"object", ""}, {"source", std::to_string(size)}, {"written", std::to_string(available)}}}});
+	}
+	return {{"format", "binary"}, {"method", "object_sizes"}, {"ok", losses.empty()}, {"differences", losses.size()}, {"losses", losses}};
+}
+
+bool is_child_counter(std::string_view key) {
+	return key.size() > 6 && key.substr(0, 6) == "childs" && key.find_first_not_of("0123456789", 6) == std::string_view::npos;
+}
+
+struct Object {
+	std::string_view name;
+	std::string_view cls;
+	std::uint32_t version = 0;
+	std::size_t depth = 0;
+	std::size_t target = npos; // referencja: numer kolejny wskazanego obiektu
+	std::vector<const Token*> entries;
+};
+
+// Lista obiektów w kolejności pliku, bez jednostek nieznanych klas i bez sekcji MeshAndBsp.
+std::vector<Object> objects_of(const Archive& a, const std::set<std::string>& unknown, std::size_t& skipped) {
+	const auto& t = a.tokens;
+	std::vector<std::size_t> close(t.size(), npos), stack;
+	for (std::size_t i = 0; i < t.size(); ++i) {
+		if (t[i].kind == Token::Kind::Open) stack.push_back(i);
+		else if (t[i].kind == Token::Kind::Close) {
+			if (stack.empty()) malformed("zamknięcie bez otwarcia");
+			close[stack.back()] = i;
+			stack.pop_back();
+		}
+	}
+	if (!stack.empty()) malformed("obiekt bez zamknięcia");
+
+	std::vector<bool> drop(t.size(), false);
+	auto drop_range = [&](std::size_t first, std::size_t last) {
+		for (std::size_t i = first; i <= last; ++i) drop[i] = true;
+	};
+	auto is_unknown = [&](const Token& x) { return !unknown.empty() && x.type != "%" && x.type != "\xA7" && unknown.count(std::string(x.type)) > 0; };
+	auto count_of = [&](const Token& x) -> std::int64_t {
+		if (a.format == Format::Ascii) return std::strtoll(std::string(x.value).c_str(), nullptr, 10);
+		return x.value.size() == 4 ? static_cast<std::int32_t>(u32(x.value, 0)) : -1;
+	};
+	// Węzeł VobTree: obiekt, wpis childsN z liczbą dzieci, dzieci. ZenKit pomija nieznany obiekt razem z dziećmi.
+	std::function<std::size_t(std::size_t, bool)> walk = [&](std::size_t j, bool inside) -> std::size_t {
+		if (j >= t.size() || t[j].kind != Token::Kind::Open) malformed("węzeł VobTree nie zaczyna się obiektem");
+		const bool top = !inside && is_unknown(t[j]);
+		auto k = close[j] + 1;
+		if (k >= t.size() || t[k].kind != Token::Kind::Entry || !is_child_counter(t[k].name)) malformed("brak licznika dzieci po obiekcie VobTree");
+		const auto n = count_of(t[k]);
+		if (n < 0 || n > static_cast<std::int64_t>(t.size())) malformed("niepoprawna liczba dzieci");
+		++k;
+		for (std::int64_t c = 0; c < n; ++c) k = walk(k, inside || top);
+		if (top) { drop_range(j, k - 1); ++skipped; }
+		return k;
+	};
+	for (std::size_t i = 0; i < t.size(); ++i) {
+		if (t[i].kind != Token::Kind::Open) continue;
+		if (t[i].name == "MeshAndBsp") drop_range(i, close[i]);
+		if (t[i].name != "VobTree" || t[i].type != "%") continue;
+		auto k = i + 1;
+		if (k >= close[i] || t[k].kind != Token::Kind::Entry || !is_child_counter(t[k].name)) malformed("VobTree bez licznika");
+		const auto n = count_of(t[k]);
+		if (n < 0 || n > static_cast<std::int64_t>(t.size())) malformed("niepoprawna liczba korzeni");
+		++k;
+		for (std::int64_t c = 0; c < n; ++c) k = walk(k, false);
+		if (k != close[i]) malformed("VobTree zawiera dane za ostatnim korzeniem");
+	}
+	std::set<std::uint32_t> dropped;
+	for (std::size_t i = 0; i < t.size(); ++i) {
+		if (!drop[i] && t[i].kind == Token::Kind::Open && is_unknown(t[i])) { drop_range(i, close[i]); ++skipped; }
+		if (drop[i] && t[i].kind == Token::Kind::Open && t[i].type != "%" && t[i].type != "\xA7" && t[i].name != "MeshAndBsp") dropped.insert(t[i].index);
+	}
+	for (std::size_t i = 0; i < t.size(); ++i) { // referencje do pominiętych obiektów pomija też ZenKit, razem z wpisem przed nimi
+		if (drop[i] || t[i].kind != Token::Kind::Open || t[i].type != "\xA7" || !dropped.count(t[i].index)) continue;
+		drop_range(i > 0 && !drop[i - 1] && t[i - 1].kind == Token::Kind::Entry ? i - 1 : i, close[i]);
+	}
+
+	std::vector<Object> out;
+	std::map<std::uint32_t, std::size_t> ordinal;
+	std::vector<std::size_t> open;
+	for (std::size_t i = 0; i < t.size(); ++i) {
+		if (drop[i]) continue;
+		if (t[i].kind == Token::Kind::Open) {
+			Object o;
+			o.name = t[i].name;
+			o.cls = t[i].type;
+			o.version = t[i].version;
+			o.depth = open.size();
+			if (o.cls == "\xA7") {
+				auto it = ordinal.find(t[i].index);
+				o.target = it == ordinal.end() ? npos - 1 : it->second;
+			} else if (o.cls != "%") {
+				ordinal[t[i].index] = out.size();
+			}
+			open.push_back(out.size());
+			out.push_back(std::move(o));
+		} else if (t[i].kind == Token::Kind::Close) {
+			open.pop_back();
+		} else if (open.empty()) {
+			malformed("wpis poza obiektem");
+		} else if (!(is_child_counter(t[i].name) && !unknown.empty())) { // liczniki poprawia moduł przenoszący nieznane klasy
+			out[open.back()].entries.push_back(&t[i]);
+		}
+	}
+	return out;
+}
+
+bool same_numbers(std::string_view a, std::string_view b) {
+	const std::string sa(a), sb(b);
+	const char *pa = sa.c_str(), *pb = sb.c_str();
+	for (;;) {
+		char *ea = nullptr, *eb = nullptr;
+		const double x = std::strtod(pa, &ea), y = std::strtod(pb, &eb);
+		const bool na = ea != pa, nb = eb != pb;
+		if (na != nb) return false;
+		if (!na) return true;
+		if (!(x == y) && !(std::fabs(x - y) <= 1.0e-6 + 1.0e-6 * std::max(std::fabs(x), std::fabs(y)))) return false;
+		pa = ea;
+		pb = eb;
+	}
+}
+
+bool is_true(Format format, const Token& t) {
+	if (format == Format::Ascii) return std::strtol(std::string(t.value).c_str(), nullptr, 10) != 0;
+	return t.value.find_first_not_of('\0') != std::string_view::npos;
+}
+
+// Lista kolorów światła: silnik zapisuje szary skrótem "192", ZenKit pełnym "(192 192 192)". To ta sama wartość.
+std::string expand_colours(std::string_view s) {
+	std::string out;
+	for (std::size_t i = 0; i < s.size();) {
+		if (s[i] == ' ') { ++i; continue; }
+		const auto end = s[i] == '(' ? s.find(')', i) : s.find(' ', i);
+		if (s[i] == '(') {
+			if (end == std::string_view::npos) return std::string(s);
+			out += s.substr(i, end + 1 - i);
+			i = end + 1;
+		} else {
+			const auto v = std::string(s.substr(i, end == std::string_view::npos ? end : end - i));
+			out += "(" + v + " " + v + " " + v + ")";
+			i = end == std::string_view::npos ? s.size() : end;
+		}
+	}
+	return out;
+}
+
+bool same_value(Format format, const Token& a, const Token& b) {
+	if (a.value == b.value) return true;
+	if (a.type == "bool") return is_true(format, a) == is_true(format, b); // silnik zapisuje prawdę jako 1 albo -1
+	if (a.type == "string" && a.name == "colorAniList") {
+		const std::size_t skip = format == Format::Ascii ? 0 : 2; // BIN_SAFE: długość przed tekstem
+		return expand_colours(a.value.substr(std::min(skip, a.value.size()))) == expand_colours(b.value.substr(std::min(skip, b.value.size())));
+	}
+	if (format != Format::Ascii) return false;
+	if (a.type == "float" || a.type == "vec3" || a.type == "rawFloat" || a.type == "int" || a.type == "color" || a.type == "enum") {
+		return same_numbers(a.value, b.value);
+	}
+	if (a.type == "raw") {
+		return a.value.size() == b.value.size() && std::equal(a.value.begin(), a.value.end(), b.value.begin(), [](char x, char y) {
+			return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+		});
+	}
+	return false;
+}
+
+std::string readable(Format format, const Token& t) {
+	std::string out;
+	if (format == Format::Ascii || t.type == "string") {
+		out = std::string(format == Format::Ascii ? t.value : t.value.substr(std::min<std::size_t>(2, t.value.size())));
+	} else {
+		static const char* hex = "0123456789abcdef";
+		for (char c : t.value.substr(0, 48)) {
+			out.push_back(hex[static_cast<unsigned char>(c) >> 4]);
+			out.push_back(hex[static_cast<unsigned char>(c) & 15]);
+		}
+	}
+	if (out.size() > 120) out.resize(120);
+	return out;
+}
+
+struct Difference {
+	std::string kind, field, source, written;
+};
+
+std::vector<Difference> compare_object(Format format, const Object& a, const Object& b) {
+	std::vector<Difference> out;
+	if (a.version != b.version) out.push_back({"changed_version", "", std::to_string(a.version), std::to_string(b.version)});
+	if (a.target != b.target) out.push_back({"changed_reference", std::string(a.name), std::to_string(a.target), std::to_string(b.target)});
+	const bool same_keys = a.entries.size() == b.entries.size() && std::equal(a.entries.begin(), a.entries.end(), b.entries.begin(), [](const Token* x, const Token* y) {
+		return x->type == y->type && (x->name == y->name || (is_child_counter(x->name) && is_child_counter(y->name)));
+	});
+	if (same_keys) {
+		for (std::size_t i = 0; i < a.entries.size(); ++i) {
+			if (!same_value(format, *a.entries[i], *b.entries[i])) {
+				out.push_back({"changed_value", std::string(a.entries[i]->name), readable(format, *a.entries[i]), readable(format, *b.entries[i])});
+			}
+		}
+		return out;
+	}
+	std::map<std::pair<std::string_view, std::string_view>, int> count;
+	for (auto const* e : b.entries) ++count[{e->name, e->type}];
+	for (auto const* e : a.entries) {
+		if (--count[{e->name, e->type}] < 0) out.push_back({"lost_field", std::string(e->name), readable(format, *e), ""});
+	}
+	if (out.empty()) {
+		for (auto const& [key, n] : count) {
+			if (n > 0) out.push_back({"added_field", std::string(key.first), "", ""});
+		}
+	}
+	if (out.empty()) out.push_back({"reordered_fields", "", "", ""});
+	return out;
+}
+
+} // namespace
+
+json compare_archives(const std::string& source, const std::vector<std::string>& written, const std::set<std::string>& unknown_classes) {
+	const Archive a = parse(source);
+	if (a.format == Format::Binary) return audit_binary(source);
+	std::size_t skipped = 0, ignored = 0;
+	const auto left = objects_of(a, unknown_classes, skipped);
+
+	std::vector<Archive> archives; // Token wskazuje w `written`, więc archiwa muszą żyć do końca funkcji
+	archives.reserve(written.size());
+	std::vector<std::vector<Object>> right;
+	for (auto const& w : written) {
+		archives.push_back(parse(w));
+		if (archives.back().format != a.format) malformed("zapis kontrolny ma inny format niż źródło");
+		right.push_back(objects_of(archives.back(), {}, ignored));
+		// Prefab Spacera nie ma sekcji WayNet, a ZenKit zapisuje wtedy pustą. Dopisana pusta sekcja niczego nie gubi.
+		const auto is_waynet = [](const Object& o) { return o.name == "WayNet" && o.cls == "%"; };
+		auto& objects = right.back();
+		auto it = std::find_if(objects.begin(), objects.end(), is_waynet);
+		if (it != objects.end() && std::none_of(left.begin(), left.end(), is_waynet) && it + 1 != objects.end() && (it + 1)->cls == "%" && (it + 1)->depth == it->depth + 1) {
+			objects.erase(it, it + 2);
+		}
+	}
+
+	struct Group {
+		std::size_t count = 0;
+		std::string object, source, written;
+	};
+	std::map<std::tuple<std::string, std::string, std::string>, Group> groups; // (rodzaj, klasa, pole)
+	auto add = [&](const std::string& kind, std::string_view cls, const std::string& field, const std::string& object, const std::string& src, const std::string& dst) {
+		auto& g = groups[{kind, std::string(cls), field}];
+		if (g.count++ == 0) g = {1, object, src, dst};
+	};
+	auto label = [&](const Object& o) {
+		for (auto const* e : o.entries) {
+			if (e->name == "vobName" || e->name == "wpName" || e->name == "name") return readable(a.format, *e);
+		}
+		return std::string(o.name);
+	};
+
+	std::size_t fields = 0;
+	bool aligned = false;
+	for (auto const& r : right) {
+		aligned = left.size() == r.size() && std::equal(left.begin(), left.end(), r.begin(), [](const Object& x, const Object& y) {
+			return x.cls == y.cls && x.name == y.name && x.depth == y.depth;
+		});
+		if (aligned) break;
+	}
+	if (!aligned) {
+		// Zgubione albo przestawione obiekty: rozliczenie liczby obiektów każdej klasy.
+		std::map<std::string_view, std::int64_t> balance;
+		for (auto const& o : left) ++balance[o.cls == "%" ? o.name : o.cls];
+		for (auto const& o : right.front()) --balance[o.cls == "%" ? o.name : o.cls];
+		for (auto const& [cls, n] : balance) {
+			if (n != 0) groups[{n > 0 ? "lost_object" : "added_object", std::string(cls), ""}].count = static_cast<std::size_t>(std::llabs(n));
+		}
+		if (groups.empty()) add("reordered_objects", "", "", "", "", "");
+	} else {
+		for (std::size_t i = 0; i < left.size(); ++i) {
+			fields += left[i].entries.size();
+			std::vector<Difference> best;
+			bool first = true;
+			for (auto const& r : right) {
+				if (i >= r.size() || r[i].cls != left[i].cls) continue;
+				auto d = compare_object(a.format, left[i], r[i]);
+				if (first || d.size() < best.size()) best = std::move(d);
+				first = false;
+				if (best.empty()) break;
+			}
+			for (auto const& d : best) add(d.kind, left[i].cls == "%" ? left[i].name : left[i].cls, d.field, label(left[i]), d.source, d.written);
+		}
+	}
+
+	json losses = json::array();
+	std::size_t total = 0;
+	for (auto const& [key, g] : groups) {
+		total += g.count;
+		if (losses.size() < 200) {
+			losses.push_back({{"kind", std::get<0>(key)}, {"class", std::get<1>(key)}, {"field", std::get<2>(key)}, {"count", g.count},
+			                  {"example", {{"object", g.object}, {"source", g.source}, {"written", g.written}}}});
+		}
+	}
+	return {{"format", a.format == Format::Ascii ? "ascii" : "binsafe"}, {"method", "raw_fields"}, {"ok", total == 0}, {"objects", left.size()}, {"fields", fields},
+	        {"unknown_units_skipped", skipped}, {"differences", total}, {"groups", groups.size()}, {"losses", losses}};
+}
+
+} // namespace zenbridge::offline

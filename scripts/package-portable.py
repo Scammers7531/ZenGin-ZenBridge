@@ -9,6 +9,7 @@ Nie dołącza danych gry, tajnych danych ani plików spoza repozytorium. Zapisuj
 import argparse, hashlib, json, os, shutil, subprocess, sys, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import package_guard
 import package_output
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -146,6 +147,7 @@ def main():
         f.write(rev + "\n")
     with open(os.path.join(stage, "README_PORTABLE.txt"), "w", encoding="utf-8") as f:
         f.write(README + "Revision / Rewizja: " + rev + "\n")
+    package_guard.refuse_game_data(package_guard.scan_folder(stage), "folder pakietu")
     sums = []
     for base, _, files in os.walk(stage):
         for fn in sorted(files):
@@ -159,6 +161,7 @@ def main():
             for fn in files:
                 p = os.path.join(base, fn)
                 z.write(p, os.path.join(args.name, os.path.relpath(p, stage)))
+    package_guard.refuse_game_data(package_guard.scan_zip(zip_path, args.name), "archiwum ZIP")
     print(zip_path, sha256(zip_path))
     return 0
 

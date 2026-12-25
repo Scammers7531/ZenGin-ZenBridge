@@ -6,9 +6,9 @@ Stan: 2026-12-25, kandydat RC 1.0 na gałęzi roboczej (Public Beta na `main` ni
 
 - **Zapis jest eksperymentalny.** `save_world` tworzy nowy plik i weryfikuje go ponownym odczytem. W grze sprawdzono cykl edycja–zapis–ponowne otwarcie na trzech oryginalnych światach; nie sprawdzono wszystkich klas VObów, światów z modów ani długich sesji.
 - Zapis nie jest zgodny z oryginałem bajt w bajt.
-- **Obiekty klas nieznanych ZenKit** są przy zapisie BIN_SAFE przenoszone bajt w bajt razem z potomkami, także po dodaniu i usunięciu innych obiektów, ale nie da się ich edytować. Zapis jest odrzucany (`unknown_classes_would_be_lost`), gdy nie da się ich zachować: w formacie ASCII i BINARY, bez pliku źródłowego albo po usunięciu obiektu nadrzędnego. `allow_class_loss=true` to świadoma zgoda na ich utratę. Nieznane pole wewnątrz obiektu, którego ZenKit nie zgłasza, nie jest wykrywane.
-- Komunikaty ERROR ZenKit z wczytania świata są zbierane (`reader_errors`), ale same nie blokują zapisu; błędy odczytu MSH odrzucają plik.
-- `save_world` zeruje historię `undo`. Jeden otwarty świat naraz.
+- **Obiekty klas nieznanych ZenKit** są przy zapisie BIN_SAFE przenoszone bajt w bajt razem z potomkami, także po dodaniu i usunięciu innych obiektów, ale nie da się ich edytować. Zapis jest odrzucany (`unknown_classes_would_be_lost`), gdy nie da się ich zachować: w formacie ASCII i BINARY, bez pliku źródłowego albo po usunięciu obiektu nadrzędnego. `allow_class_loss=true` to świadoma zgoda na ich utratę.
+- **Świat odczytany ze stratami nie da się zapisać, obejrzeć ani skompilować**, dopóki nie zaakceptujesz dokładnej listy strat (`source_integrity`, `accept_source_losses`). Wykrywane są błędy i ostrzeżenia parsera oraz, w ASCII i BIN_SAFE, każde pole, którego nazwa, typ, kolejność lub wartość zmieniłaby się po zapisie. Format BINARY nie zawiera nazw pól, więc tam widać tylko niezgodny rozmiar obiektu, a nie pole o innej nazwie.
+- Jeden otwarty świat naraz. Historia `undo` przeżywa zapis, ale nie zamknięcie świata.
 
 ## Geometria i kompilacja
 

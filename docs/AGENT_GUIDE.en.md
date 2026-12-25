@@ -18,7 +18,7 @@ Run `Install-ZenBridge.cmd` before first use (see [USER_GUIDE.en.md](USER_GUIDE.
 
 - You work on a **copy**: `open_world` copies the file into the session, and you store the result with `save_world` (a new file in `work/saves/`, verified by re-reading). You never change the originals in `worlds/` or the game installation.
 - Do not start Gothic or editors by hand and do not edit game files outside ZenBridge. `refresh_preview` runs the preview.
-- Every change is a revision; `undo`/`redo` reverts it. `save_world` clears the `undo` history, so save after checking, not before.
+- Every change is a revision; `undo`/`redo` reverts it. Saving does not clear the `undo` history, so you can save in stages.
 - Do not guess: when a command returns an error, read `message` and `details`; do not repeat it without changing the parameters.
 
 ## 3. Discovering commands

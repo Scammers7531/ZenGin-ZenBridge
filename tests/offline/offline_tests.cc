@@ -2460,6 +2460,31 @@ TEST_CASE("export_preview writes the current state during an edit session and le
 	CHECK(refused["error"]["code"] == "not_allowed_in_atomic_batch");
 }
 
+TEST_CASE("A-02: worlds read with errors or lost fields are never saved silently (independent archives in all three formats)") {
+	const std::string py = ZENBRIDGE_PYTHON;
+	REQUIRE_MESSAGE(!py.empty(), "Python 3 nie znaleziony podczas konfiguracji CMake");
+	// Świat ZenKit służy tylko jako źródło poprawnej sekcji MeshAndBsp; resztę plików test tworzy sam.
+	auto fixture = temp_dir() / "a02_mesh.zen";
+	{
+		auto world = make_floor_world();
+		auto out = zenkit::Write::to(fixture);
+		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINSAFE);
+		std::shared_ptr<zenkit::Object> root(world.get(), [](zenkit::Object*) {});
+		ar->write_object(root, zenkit::GameVersion::GOTHIC_2);
+		ar->write_header();
+	}
+	auto res = zenbridge::offline::run_process(py, {ZENBRIDGE_DAMAGED_TEST, ZENBRIDGE_VERIFIER_EXE, fixture.string()}, temp_dir() / "a02_py.out", 600000, 0);
+	REQUIRE(res.started);
+	std::ifstream in(temp_dir() / "a02_py.out");
+	std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	std::string failed;
+	std::istringstream lines(text);
+	for (std::string line; std::getline(lines, line);) if (line.rfind("PASS", 0) != 0) failed += line + "\n";
+	INFO(failed.substr(0, 6000));
+	CHECK(res.exit_code == 0);
+	CHECK(text.find("PASSED: ") != std::string::npos);
+}
+
 TEST_CASE("app: the ZenBridge program edits, survives a backend crash, saves and reopens through the real backend") {
 	const std::string py = ZENBRIDGE_PYTHON;
 	REQUIRE_MESSAGE(!py.empty(), "Python 3 nie znaleziony podczas konfiguracji CMake");

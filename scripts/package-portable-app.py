@@ -17,6 +17,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import package_guard
 import package_output
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,31 +34,9 @@ DOCS = [
 OPTIONAL_DOCS = {"docs/USER_GUIDE.md", "docs/USER_GUIDE.en.md", "docs/AGENT_GUIDE.md", "docs/AGENT_GUIDE.en.md"}  # do czasu napisania
 
 
-FORBIDDEN_NAMES = {"game-copy", "_work", "Data", "System", "launcher"}  # katalogi instalacji gry
-FORBIDDEN_FILES = {"gothic2.exe", "gothic.exe", "zenbridge-native.log"}
-
-
 def check_no_game_data(out):
-    """Publiczny pakiet nie może zawierać oryginalnych zasobów Gothic II (VDF, EXE gry, światów gry).
-
-    Gra jest kopiowana z instalacji użytkownika przez Install-ZenBridge.ps1 do jego folderu game-copy; pakiet tego
-    nie dołącza. Kontrola działa po zebraniu plików, przed sumami kontrolnymi.
-    """
-    problems = []
-    for path in out.rglob("*"):
-        rel = path.relative_to(out)
-        parts = set(rel.parts)
-        if parts & FORBIDDEN_NAMES and path.is_dir() and path.name in FORBIDDEN_NAMES:
-            problems.append(f"katalog gry: {rel.as_posix()}")
-        if path.is_file():
-            low = path.name.lower()
-            if low.endswith(".vdf") or low in FORBIDDEN_FILES:
-                problems.append(f"zasób gry: {rel.as_posix()}")
-            if low.endswith(".zen") and "examples" not in parts:
-                problems.append(f"świat: {rel.as_posix()}")
-    if problems:
-        sys.exit("pakiet zawiera zasoby gry (niedopuszczalne): " + "; ".join(problems[:10]))
-    print("kontrola zasobów gry: brak (pakiet nie zawiera Gothica)")
+    """Publiczny pakiet nie może zawierać zasobów Gothic II. Grę kopiuje z instalacji użytkownika Install-ZenBridge.ps1."""
+    package_guard.refuse_game_data(package_guard.scan_folder(out), "folder pakietu")
 
 
 def sha256(path):
@@ -154,6 +133,7 @@ def main():
             for path in sorted(out.rglob("*")):
                 if path.is_file():
                     z.write(path, Path(args.name) / path.relative_to(out))
+        package_guard.refuse_game_data(package_guard.scan_zip(archive, args.name), "archiwum ZIP")
         print(f"archiwum: {archive} ({archive.stat().st_size / 1048576:.1f} MB)")
 
 

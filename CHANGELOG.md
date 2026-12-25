@@ -6,6 +6,18 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-25 — Audyt RC: zapis nie gubi już danych po cichu (A-02), kontrole macierzy i pakietu (A-07, A-08)
+
+- **Naprawiona cicha utrata danych (A-02):** program zapisywał światy z nieznaną sekcją, z polem o innej nazwie albo zamienionymi polami oraz ucięte pliki BINARY, choć część danych nie została odczytana. Teraz każdy niewyjaśniony błąd i ostrzeżenie parsera blokuje zapis, podgląd, kompilację, kopiowanie i import prefabu.
+- **Niezależna kontrola przy otwarciu:** plik jest od razu zapisywany w pamięci i porównywany z oryginałem pole po polu na surowych bajtach (`source_integrity`, wynik także w `open_world`). Dziesięć światów z gry: 0 różnic, NEWWORLD 180 965 pól w ok. 6 s.
+- **Zgoda na stratę** dotyczy tylko pokazanej listy: `accept_source_losses` wymaga jej skrótu. `allow_class_loss` nie obejmuje już zgubionych pól.
+- **Naprawione, zapis ASCII:** brakowało pustych sekcji `visual` i `ai`, więc plik odczytywał się z błędami (łatka ZenKit 0019). Weryfikacja po zapisie odrzuca teraz plik, który czyta się z błędem.
+- **Naprawione, uszkodzone pliki:** siatka ze złym rozmiarem sekcji i ucięty plik wieszały odczyt do limitu 120 s; teraz od razu jest błąd (łatka 0020).
+- **Zmiana zachowania, `save_world`:** zapis nie czyści już historii cofania.
+- Nowy `tests/offline/test_damaged_worlds.py` (215 sprawdzeń) z własnym zapisem i odczytem ZEN, bez ZenKit; na silniku z poprzedniego RC nie przechodzi.
+- **A-08:** pakiety nie mają już wyjątku dla `.ZEN` w `examples`. Zasoby gry są rozpoznawane także po treści, a gotowy ZIP jest sprawdzany osobno (`scripts/package_guard.py`).
+- **A-07:** `check_spacer_matrix.py` daje ten sam wynik w świeżym klonie i jest częścią testów w CI.
+
 ### 2026-12-25 — Pełna regresja po naprawie materiałów
 
 - 46 z 46 testów zaliczonych za pierwszym razem na commicie `1d578bc`, w tym kompilacja OLDWORLD, NEWWORLD i ADDONWORLD w grze. Wyniki i nieudane przebiegi z 24 grudnia: [docs/RC_REPORT.md](docs/RC_REPORT.md).

@@ -1,0 +1,44 @@
+From bb73785ab43f5e8421fa7cbf4ab312b24de589ea Mon Sep 17 00:00:00 2001
+From: zenbridge <zenbridge@localhost>
+Date: Fri, 25 Dec 2026 13:09:10 +0100
+Subject: [PATCH] fix(world): damaged mesh sections and truncated archives end
+ with an error
+
+The search for the end chunk of the mesh followed any chunk size and the search
+for the end of an object went on after the end of the file. Both never ended.
+---
+ src/Archive.cc | 3 +++
+ src/World.cc   | 5 +++++
+ 2 files changed, 8 insertions(+)
+
+diff --git a/src/Archive.cc b/src/Archive.cc
+index d0ec046..ccdb2fc 100644
+--- a/src/Archive.cc
++++ b/src/Archive.cc
+@@ -536,6 +536,9 @@ namespace zenkit {
+ 				++level;
+ 			} else if (read_object_end()) {
+ 				--level;
++			} else if (this->read->eof()) {
++				// A truncated archive has no more object ends to find.
++				throw ParserError {"ReadArchive", "unexpected end of the archive inside of an object"};
+ 			} else {
+ 				skip_entry();
+ 			}
+diff --git a/src/World.cc b/src/World.cc
+index 2d2334b..21dee3a 100644
+--- a/src/World.cc
++++ b/src/World.cc
+@@ -98,7 +98,12 @@ namespace zenkit {
+ 				std::uint16_t chunk_type;
+ 				auto mesh_offset = raw->tell();
+ 
++				// A damaged chunk size leads outside of the section; without this check the search never ends.
++				auto const section_end = static_cast<std::uint64_t>(blob_start) + 8u + blob_size;
+ 				do {
++					if (static_cast<std::uint64_t>(raw->tell()) + 6u > section_end || raw->eof()) {
++						throw ParserError {"World", "MeshAndBsp: the mesh has no end chunk inside of the section"};
++					}
+ 					chunk_type = raw->read_ushort();
+ 					raw->seek(raw->read_uint(), Whence::CUR);
+ 				} while (chunk_type != 0xB060);

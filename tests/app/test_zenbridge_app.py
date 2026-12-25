@@ -57,6 +57,7 @@ class FakeOffline:
         self.crash_on = None
         self.calls = []
         self.pid = None
+        self.losses, self.accepted = [], None  # straty odczytu pliku źródłowego
 
     def sessionless(self):
         return frozenset({"open_world"})
@@ -95,11 +96,19 @@ class FakeOffline:
             self.doc = json.loads(Path(p["path"]).read_text(encoding="utf-8"))
             self.counter += 1
             self.session = f"ses_{self.counter}"
+            self.accepted = None
             self.editing = False
             self.undo_stack, self.redo_stack = [], []
             return {"session": self.session, "vob_count": len(self.doc["objects"]), "waypoints": len(self.doc["waypoints"])}
         if p.get("session") != self.session:
             raise BackendLost("unknown_session")
+        if command in ("source_integrity", "accept_source_losses"):
+            if command == "accept_source_losses":
+                if p["accept_loss"] != "token":
+                    raise ZbError("loss_token_mismatch", "inna lista strat")
+                self.accepted = p["accept_loss"]
+            report = {"ok": not self.losses, "losses": self.losses, "unknown_classes": []}
+            return {**report, "accept_loss": "token", "accepted": self.accepted == "token"} if self.losses else report
         if command == "begin_edit":
             self.editing = True
             self.undo_stack, self.redo_stack = [], []
@@ -218,8 +227,8 @@ class FakeOffline:
             Path(p["output"]).write_text(json.dumps(self.doc), encoding="utf-8")
             return {}
         if command == "save_experimental":
-            if self.editing:
-                raise ZbError("edit_active", "zapis wymaga zatwierdzenia")
+            if self.editing and not p.get("during_edit"):
+                raise ZbError("edit_active", "zapis wymaga zatwierdzenia")  # during_edit=true zapisuje bez zatwierdzania
             Path(p["output"]).write_text(json.dumps(self.doc), encoding="utf-8")
             return {"verification": {"differences": 0}}
         raise AssertionError(f"nieobsłużone polecenie atrapy: {command}")
@@ -443,7 +452,7 @@ class OpenSaveClose(CoreTestCase):
         saved = self.core.save_world("result")
         self.assertTrue(saved["verified"])
         self.assertFalse(self.core.status()["world"]["unsaved_changes"])
-        self.assertFalse(self.core.status()["world"]["can_undo"])
+        self.assertTrue(self.core.status()["world"]["can_undo"])  # zapis nie odbiera historii
         self.core.open_world(saved["path"])
         self.assertEqual(self.core.get_object(added)["name"], "NEW")
 
@@ -502,7 +511,7 @@ class OpenSaveClose(CoreTestCase):
 
 
 class SaveHistory(CoreTestCase):
-    """Transakcyjność zapisu: nieudany zapis nie usuwa historii Undo/Redo, udany ją zaczyna od bieżącej rewizji."""
+    """Transakcyjność zapisu: ani nieudany, ani udany zapis nie usuwa historii Undo/Redo."""
 
     def names(self):
         return {o["name"] for o in self.core.find_objects()["objects"]}
@@ -562,13 +571,12 @@ class SaveHistory(CoreTestCase):
         self.assertEqual(self.state(), (second, True, True, False))
         self.assert_history_intact(first, second)
 
-    def test_backend_lost_during_commit_keeps_undo_chain(self):
+    def test_save_never_commits_the_edit_session(self):
         first, second = self.two_edits()
-        self.offline.crash_on = "commit_edit"
-        self.assertCode("backend_recovered", self.core.save_world, "w3")
-        self.assertEqual(self.core.recoveries, 1)
-        self.assertEqual(self.state(), (second, True, True, False))
-        self.assert_history_intact(first, second)
+        before = len(self.offline.calls)
+        self.core.save_world("w3")
+        self.assertNotIn("commit_edit", self.offline.calls[before:])
+        self.assertTrue(self.offline.last_params["save_experimental"]["during_edit"])
 
     def test_backend_lost_during_save_keeps_undo_chain(self):
         first, second = self.two_edits()
@@ -578,16 +586,29 @@ class SaveHistory(CoreTestCase):
         self.assertEqual(self.state(), (second, True, True, False))
         self.assert_history_intact(first, second)
 
-    def test_successful_save_starts_history_at_saved_revision(self):
+    def test_successful_save_keeps_undo_and_tracks_the_saved_revision(self):
         first, second = self.two_edits()
         result = self.core.save_world("w5")
         self.assertTrue(result["verified"])
-        self.assertEqual(self.state(), (second, False, False, False))
-        self.assertCode("nothing_to_undo", self.core.undo)
-        self.core.add_object("zCVob", "THREE", [7, 8, 9])
-        self.assertEqual(self.state()[1:3], (True, True))
+        self.assertEqual(self.state(), (second, False, True, False))
         self.core.undo()
-        self.assertEqual(self.state(), (second, False, False, True))
+        self.assertEqual(self.state(), (first, True, True, True))  # cofnięta zmiana jest niezapisana względem pliku
+        self.core.redo()
+        self.assertEqual(self.state(), (second, False, True, False))
+        self.assert_history_intact(first, second)
+
+    def test_undo_across_a_save_survives_a_backend_crash(self):
+        first, second = self.two_edits()
+        self.core.save_world("w8")
+        self.core.add_object("zCVob", "THREE", [7, 8, 9])
+        self.core.undo()
+        self.offline.crash_on = "find_vobs"
+        self.assertEqual(self.names() & {"ONE", "TWO", "THREE"}, {"ONE", "TWO"})
+        self.assertEqual(self.core.recoveries, 1)
+        self.core.redo()
+        self.assertIn("THREE", self.names())
+        self.core.undo()
+        self.assert_history_intact(first, second)
 
     def test_failed_save_after_successful_save_keeps_post_save_edits(self):
         self.core.add_object("zCVob", "ONE", [1, 2, 3])
@@ -601,9 +622,36 @@ class SaveHistory(CoreTestCase):
         self.core.undo()
         self.assertEqual(self.core.revision, saved)
         self.assertFalse(self.core.status()["world"]["unsaved_changes"])
-        self.assertCode("nothing_to_undo", self.core.undo)
         self.assertNotIn("TWO", self.names())
         self.assertIn("ONE", self.names())
+        self.core.undo()
+        self.assertNotIn("ONE", self.names())
+
+
+class SourceIntegrity(CoreTestCase):
+    """A-02: agent dowiaduje się o stratach odczytu przy otwarciu, a zgoda jest jawna i przeżywa awarię backendu."""
+
+    LOSS = {"kind": "lost_field", "class": "zCVob", "field": "modFlags", "count": 1}
+
+    def test_clean_world_reports_no_losses(self):
+        self.assertEqual(self.core.open_world(str(self.source), discard=True)["source_integrity"], {"ok": True, "unknown_classes": []})
+
+    def test_open_lists_the_losses_and_how_to_accept_them(self):
+        self.offline.losses = [self.LOSS]
+        note = self.core.open_world(str(self.source), discard=True)["source_integrity"]
+        self.assertFalse(note["ok"])
+        self.assertEqual((note["losses"], note["accept_loss"]), ([self.LOSS], "token"))
+
+    def test_consent_is_explicit_reported_and_replayed_after_a_crash(self):
+        self.offline.losses = [self.LOSS]
+        self.core.open_world(str(self.source), discard=True)
+        self.assertCode("loss_token_mismatch", self.core.accept_source_losses, "wrong")
+        self.assertIsNone(self.offline.accepted)
+        self.core.accept_source_losses("token")
+        self.offline.crash_on = "find_vobs"
+        self.core.find_objects()
+        self.assertEqual(self.offline.accepted, "token")
+        self.assertEqual(self.core.save_world("lossy")["accepted_losses"], [self.LOSS])
 
 
 class OfflineRecovery(CoreTestCase):
@@ -2344,14 +2392,52 @@ class PackageGameData(unittest.TestCase):
         cls.pk = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.pk)
 
+    def refused(self, rel, content=b"x"):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+            try:
+                self.pk.check_no_game_data(Path(tmp))
+            except SystemExit as e:
+                self.assertIn(Path(rel).name, str(e))
+                return True
+            return False
+
     def test_refuses_vdf_and_game_folders(self):
-        for rel in ("Data/Textures.vdf", "game-copy/System/Gothic2.exe", "bin/Gothic2.exe", "work/world/NEWWORLD.ZEN"):
-            with tempfile.TemporaryDirectory() as tmp:
-                target = Path(tmp) / rel
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(b"x")
-                with self.assertRaises(SystemExit, msg=rel):
-                    self.pk.check_no_game_data(Path(tmp))
+        for rel in ("Data/Textures.vdf", "game-copy/System/Gothic2.exe", "bin/Gothic2.exe", "work/world/NEWWORLD.ZEN", "union/Union.patch",
+                    "bin/shw32.dll", "docs/OUTDOOR.TEX", "examples/agent/world.zip", "src/app/GOTHIC.DAT"):
+            self.assertTrue(self.refused(rel), rel)
+
+    def test_examples_have_no_exception_for_worlds(self):
+        # A-08: dawny wyjątek przepuszczał każdy .ZEN pod examples.
+        for rel in ("examples/agent/NEWWORLD.ZEN", "examples/sample.zen", "examples/agent/deep/er/X.3DS"):
+            self.assertTrue(self.refused(rel), rel)
+
+    def test_game_content_is_recognised_under_any_name(self):
+        world = b"ZenGin Archive\nver 1\nzCArchiverGeneric\nBIN_SAFE\n"
+        volume = b" " * 256 + b"PSVDSC_V2.00\n\r\n\r"
+        for rel, content in (("examples/agent/notes.txt", world), ("docs/readme.md", volume), ("examples/agent/skin", b"ZTEX\0\0\0\0")):
+            self.assertTrue(self.refused(rel, content), rel)
+
+    def test_listed_synthetic_world_needs_the_exact_checksum(self):
+        import hashlib
+        import package_guard
+        content = b"ZenGin Archive synthetic"
+        with mock.patch.dict(package_guard.SYNTHETIC, {"examples/agent/tiny.zen": (hashlib.sha256(content).hexdigest(), "test")}):
+            self.assertFalse(self.refused("examples/agent/tiny.zen", content))
+            self.assertTrue(self.refused("examples/agent/tiny.zen", content + b"!"))
+            self.assertTrue(self.refused("examples/agent/other.zen", content))
+
+    def test_finished_archive_is_checked_too(self):
+        import zipfile
+        import package_guard
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "p.zip"
+            with zipfile.ZipFile(archive, "w") as z:
+                z.writestr("pkg/README.md", "x")
+                z.writestr("pkg/examples/agent/hidden.txt", b"ZenGin Archive\n")
+            self.assertEqual([p.split(":")[0] for p in package_guard.scan_zip(archive, "pkg")], ["examples/agent/hidden.txt"])
 
     def test_accepts_program_files_and_examples(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2359,8 +2445,36 @@ class PackageGameData(unittest.TestCase):
             (root / "bin").mkdir()
             (root / "bin" / "zenbridge-offline.exe").write_bytes(b"x")
             (root / "examples").mkdir()
-            (root / "examples" / "sample.ZEN").write_bytes(b"x")
+            (root / "examples" / "sample.py").write_bytes(b"x")
+            (root / "runtime" / "python").mkdir(parents=True)
+            (root / "runtime" / "python" / "python312.zip").write_bytes(b"x")
+            (root / "runtime" / "python" / "python312.dll").write_bytes(b"x")
             self.pk.check_no_game_data(root)
+
+
+class SpacerMatrixCheck(unittest.TestCase):
+    """A-07: kontrola macierzy daje ten sam wynik w świeżym klonie i w katalogu z pozostawionymi wynikami."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("check_spacer_matrix", ROOT / "scripts" / "check_spacer_matrix.py")
+        cls.check = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.check)
+
+    def test_the_repository_matrix_passes(self):
+        self.assertEqual(self.check.main(), 0)
+
+    def test_paths_are_resolved_and_real_gaps_are_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in ("scripts/app/one.py", "scripts/app/twice.py", "tests/app/twice.py", "docs/A.md"):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text("x")
+            problems, artefacts = self.check.classify(["one.py", "scripts/app/one.py", "docs/A.md", "spawnlist_spacernet.txt", "build/run/20261220",
+                                                       "twice.py", "gone.py", "scripts/app/gone.py"], root)
+            self.assertEqual([p.split(":")[0] for p in problems], ["twice.py", "gone.py", "scripts/app/gone.py"])
+            self.assertEqual(artefacts, ["build/run/20261220"])
 
 
 class EngineLeftoverIni(unittest.TestCase):

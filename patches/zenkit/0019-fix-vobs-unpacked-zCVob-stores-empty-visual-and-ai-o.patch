@@ -1,0 +1,36 @@
+From 0ec02e43a8345d24669030c9c302a37772cd0dc5 Mon Sep 17 00:00:00 2001
+From: zenbridge <zenbridge@localhost>
+Date: Fri, 25 Dec 2026 12:50:07 +0100
+Subject: [PATCH] fix(vobs): unpacked zCVob stores empty visual and ai objects
+
+The packed form has flags telling whether a visual and an ai object follow. The
+unpacked form (ASCII worlds of the Spacer) has none and its reader always reads
+both. The writer skipped missing ones, so every vob without a visual or an ai
+object could only be read with errors.
+---
+ src/vobs/VirtualObject.cc | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/src/vobs/VirtualObject.cc b/src/vobs/VirtualObject.cc
+index d08308f..e503fbe 100644
+--- a/src/vobs/VirtualObject.cc
++++ b/src/vobs/VirtualObject.cc
+@@ -299,10 +299,18 @@ namespace zenkit {
+ 
+ 		if (this->visual && this->visual->type != VisualType::UNKNOWN) {
+ 			w.write_object("visual", this->visual, version);
++		} else if (!pack) {
++			// The unpacked form has no flags telling which objects follow, so readers always expect both of them;
++			// a missing one is stored as an empty object.
++			w.write_object_begin("visual", "", 0);
++			w.write_object_end();
+ 		}
+ 
+ 		if (this->ai) {
+ 			w.write_object("ai", this->ai, version);
++		} else if (!pack) {
++			w.write_object_begin("ai", "", 0);
++			w.write_object_end();
+ 		}
+ 
+ 		if (this->event_manager) {
