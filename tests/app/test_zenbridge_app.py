@@ -2420,6 +2420,32 @@ class PackageGameData(unittest.TestCase):
         for rel, content in (("examples/agent/notes.txt", world), ("docs/readme.md", volume), ("examples/agent/skin", b"ZTEX\0\0\0\0")):
             self.assertTrue(self.refused(rel, content), rel)
 
+    def test_patch_extension_is_judged_by_content(self):
+        # Union i łatki kodu mają to samo rozszerzenie: przechodzi tylko tekstowy diff w źródłach.
+        diff, plugin = b"diff -ruN a/x b/x\n--- a/x\n", b"MZ\x90\0\3\0\0\0"
+        self.assertFalse(self.refused("source/research/probe/fix.patch", diff))
+        self.assertFalse(self.refused("source/patches/zenkit/1.patch", b"From 04888e4 Mon Sep 17\nSubject: x\n"))
+        for rel, content in (("source/patches/Union.patch", plugin), ("source/research/Union.patch", b"VDFS plugin"), ("bin/fix.patch", diff), ("source/tools/readme.txt", plugin)):
+            self.assertTrue(self.refused(rel, content), rel)
+
+    def test_every_tracked_file_can_be_packaged_as_source(self):
+        # Pakiet offline zawiera całe repozytorium w source/: ta kontrola ma zawieść tutaj, a nie dopiero w kroku pakowania w CI.
+        import hashlib
+        import subprocess
+        import package_guard
+        listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True)
+        if listed.returncode or not listed.stdout:
+            self.skipTest("brak repozytorium git")
+        bad = []
+        for rel in listed.stdout.decode("utf-8").split("\0"):
+            path = ROOT / rel
+            if rel and path.is_file():
+                data = path.read_bytes()
+                why = package_guard.problem_with("source/" + rel, data[:512], lambda d=data: hashlib.sha256(d).hexdigest())
+                if why:
+                    bad.append(f"{rel}: {why}")
+        self.assertEqual(bad, [])
+
     def test_listed_synthetic_world_needs_the_exact_checksum(self):
         import hashlib
         import package_guard

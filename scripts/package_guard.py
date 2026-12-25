@@ -21,7 +21,7 @@ BINARIES = {"bin/zenbridge-offline.exe", "bin/zenbridgenative.dll", "zenbridge-o
 BINARY_SUFFIXES = {".exe", ".dll", ".asi", ".patch", ".sys", ".ocx"}
 ARCHIVE_SUFFIXES = {".zip", ".7z", ".rar", ".cab", ".msi", ".gz", ".xz", ".tar", ".iso"}
 PYTHON_DIR = "runtime/python/"
-SOURCE_PATCHES = ("source/patches/", "patches/")
+SOURCES = ("source/", "patches/")  # tu .patch może być łatką kodu; tego samego rozszerzenia używają wtyczki Union
 
 
 def _signature(head):
@@ -37,6 +37,10 @@ def _signature(head):
     return None
 
 
+def _is_text_diff(head):
+    return head.startswith((b"From ", b"diff ", b"--- ")) and b"\0" not in head
+
+
 def problem_with(rel, head, digest):
     """Powód odrzucenia pliku (tekst) albo None. rel: ścieżka z ukośnikami, digest: funkcja zwracająca SHA-256."""
     path = PurePosixPath(rel)
@@ -49,8 +53,10 @@ def problem_with(rel, head, digest):
         return "katalog instalacji gry"
     if suffix in GAME_SUFFIXES:
         return "format zasobu gry"
-    if suffix in BINARY_SUFFIXES and not in_python and low not in BINARIES and not (suffix == ".patch" and low.startswith(SOURCE_PATCHES)):
+    if suffix in BINARY_SUFFIXES and not in_python and low not in BINARIES and not (suffix == ".patch" and low.startswith(SOURCES) and _is_text_diff(head)):
         return "program albo biblioteka spoza listy"
+    if head.startswith(b"MZ") and not in_python and low not in BINARIES:
+        return "program Windows pod inną nazwą"
     if suffix in ARCHIVE_SUFFIXES and not (in_python and path.name.lower().startswith("python")):
         return "zagnieżdżone archiwum (nie da się sprawdzić zawartości)"
     if low.endswith("zenbridge-native.log"):
