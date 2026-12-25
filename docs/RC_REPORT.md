@@ -2,13 +2,11 @@
 
 [English version](RC_REPORT.en.md)
 
-Stan: 2026-12-24, gałąź `claude/project-thread-yuynq2`. To **kandydat**, nie wydanie: nie ma tagu, wydania na GitHubie ani scalenia do `main`. Oznaczenia dowodów: **[gra]** — prawdziwy Gothic II NK na kopii testowej; **[pakiet]** — prawdziwy backend offline bez gry; **[test]** — testy jednostkowe.
+Stan: 2026-12-25, gałąź `claude/project-thread-yuynq2`. To **kandydat**, nie wydanie: nie ma tagu, wydania na GitHubie ani scalenia do `main`. Oznaczenia dowodów: **[gra]** — prawdziwy Gothic II NK na kopii testowej; **[pakiet]** — prawdziwy backend offline bez gry; **[test]** — testy jednostkowe.
 
 ## 1. Ocena
 
-**Raport w trakcie aktualizacji (2026-12-24).** Po regresji z sekcji 3 zmienił się kod programu, więc jej wyniki i paczka z sekcji o pakiecie dotyczą starszej wersji. Nie przekazuj ich do audytu; nowa pełna regresja i nowa paczka są w toku.
-
-Po ich zakończeniu kandydat ma być gotowy do niezależnego audytu kodu i do testu praktycznego na kopii GO3. Nie jest gotowy do wydania 1.0: najpierw audyt, test na GO3 i decyzja właściciela. Otwarte ograniczenia są w sekcji 4.
+Kandydat jest gotowy do niezależnego audytu kodu i do testu praktycznego na kopii GO3. Nie jest gotowy do wydania 1.0: najpierw audyt, test na GO3 i decyzja właściciela. Otwarte ograniczenia są w sekcji 4.
 
 **Nie używaj wcześniejszych paczek z `-Recreate`:** ich instalator mógł skasować oryginalną grę (błąd P1, naprawiony 2026-12-22, [INSTALLER_SAFETY.md](INSTALLER_SAFETY.md)).
 
@@ -24,7 +22,10 @@ Po ich zakończeniu kandydat ma być gotowy do niezależnego audytu kodu i do te
 | H16 zapis PFX (`script_patch_dat`) | działa bez kompilatora Daedalus, z ograniczeniami z sekcji 4 | `scenario_pfx_dat.py` 12/12 **[gra]** |
 | G-14 czas, deszcz, renderowanie, zasięg | powtórzone | 15/15, 14/14, 13/13, 9/9 **[gra]** |
 | G-18 podgląd PFX | powtórzone | 22/22 **[gra]** |
-| P2 trwałość kompilacji regionalnej | potwierdzona | dom 220/220, siatka 292/292 **[gra]** |
+| P1 kompilacja po cichu cofała zmiany materiałów | naprawione. Wszystkie 12 pól materiału przechodzi kolejne kompilacje, podmiany świata, zapis, otwarcie i restart; odwołania siatek, modeli, dekali i efektów są poprawne, liczby obiektów nie rosną po kompilacjach, a nazwy w zapisie się nie zmieniają. Kontrola negatywna odtwarza pierwotny błąd i test go wykrywa | `scenario_material_state.py` 49/49 **[gra]** |
+| Materiały bez tekstury | kompilacja nie dopisuje im nieistniejącej tekstury, a `texture=""` naprawdę ją usuwa | jw. |
+| Wycieki wtyczki (lightmapy regionu, kamera, bohater) | naprawione | `diag_region_polygons.py`, `scenario_material_state.py` **[gra]** |
+| P2 trwałość kompilacji regionalnej | potwierdzona | dom 226/226, siatka 300/300 **[gra]** |
 | Skutki poleceń API w silniku | potwierdzone | `scenario_api_engine.py` 52/52 **[gra]** |
 | H11, H13, B07: klatka kamery z widoku, kamery dialogowe, wyrównanie do podłoża | działa | `suite_world.py` **[pakiet]**, scenariusz kamer 24/24 **[gra]** |
 | Opcjonalne parametry poleceń, których nic nie testowało | sprawdzone, znalezione błędy programu naprawione | `suite_params.py` 81/81 **[pakiet]**, scenariusz kamer **[gra]** |
@@ -42,28 +43,32 @@ Po ich zakończeniu kandydat ma być gotowy do niezależnego audytu kodu i do te
 
 ## 3. Regresja na kodzie kandydata
 
-Pełna regresja, 40 testów po kolei, od 2026-12-23 18:35 do 2026-12-24 04:49, na commicie `63d5eb2`. Program, wtyczka i backend offline były te same przez cały przebieg (sumy SHA-256 pobrane na początku i na końcu) i są tymi samymi plikami, które zawiera pakiet. Późniejsze commity zmieniają tylko dokumentację i skrypt jednego testu.
+Pełna regresja, 46 testów po kolei, od 2026-12-24 22:46 do 2026-12-25 06:08, na commicie `1d578bc`. **Wszystkie przeszły za pierwszym razem.** Program, wtyczka (`dd593460…`), backend offline (`5b0babae…`), źródła i oryginalne światy były na końcu takie same jak na początku (SHA-256). Późniejsze commity zmieniają tylko dokumentację.
 
-**39 testów przeszło od razu, jeden nie:** `scenario_cameras.py`, 21/22. Test szukał stoku promieniem, który trafiał w liść drzewa bez kolizji. Wcześniej przechodził, bo program popełniał ten sam błąd i stawiał obiekt w koronie drzewa. Po naprawie programu obiekt stanął na gruncie, a test nadal oczekiwał liścia. Test poprawiono i rozszerzono (obiekt pod drzewem ma stać na gruncie wskazanym przez silnik): 24/24, a na programie sprzed naprawy nie przechodzi. Powtórzono tylko ten test.
+Kolejka raz się zatrzymała, o 03:13, bo zabezpieczenie wykryło mało miejsca na dysku. Po usunięciu odtwarzalnych plików testowych ruszyła od następnego testu, na tych samych plikach.
 
-Poprzednia pełna regresja (38 testów na `0265081`, 2026-12-22/23) przeszła w całości, ale nie wykryła dwóch błędów naprawionych w `63d5eb2`. Zielony wynik nie dowodzi więc braku błędów.
+Zielony wynik nie dowodzi braku błędów. Pełna regresja z 2026-12-23/24 na `63d5eb2` skończyła się powodzeniem (jeden test po poprawieniu jego własnego błędu), a dzień później nowe testy wykryły błąd P1 z materiałami i trzy wycieki wtyczki. Dlatego po naprawach powtórzono całość.
 
 | Test | Wynik |
 |---|---|
-| `scenario_geometry.py`: OLDWORLD, dom, edycje, materiały, occluder | 98/98 **[gra]** |
+| `scenario_geometry.py`: OLDWORLD, dom, edycje, materiały, occluder | 99/99 **[gra]** |
 | `scenario_geometry.py --only newworld,addonworld` | 34/34 **[gra]** |
+| `scenario_material_state.py`: materiały po kompilacjach i podmianach świata, z kontrolą negatywną | 49/49 **[gra]** |
+| `scenario_mesh_edits.py`: materiały i UV skompilowanej siatki, lightmapy, OLDWORLD i NEWWORLD | 71/71 **[gra]** |
+| `scenario_generated_assets.py` | 11/11 **[gra]** |
+| `scenario.py`: podstawowy przebieg edycji, podglądu i zapisu | 54/54 **[gra]** |
 | `acceptance-real-worlds.py` (OLDWORLD, NEWWORLD, ADDONWORLD) | 3/3 **[pakiet]** |
-| `scenario_region_light.py` | 10/10 **[gra]** |
+| `scenario_region_light.py`, `diag_region_world.py` (OLDWORLD) | 10/10, 65/65 **[gra]** |
 | `diag_region_memory.py` (30 powtórzeń w jednym procesie) | 163/163 **[gra]** |
-| `diag_region_polygons.py`, siatka płytek, z kontrolą negatywną | 292/292 **[gra]** |
-| `diag_region_polygons.py`, dom, z kontrolą negatywną | 220/220 **[gra]** |
+| `diag_region_polygons.py`, siatka płytek, z kontrolą negatywną | 300/300 **[gra]** |
+| `diag_region_polygons.py`, dom, z kontrolą negatywną | 226/226 **[gra]** |
 | `diag_region_boundary.py` (pomiar granicy na OLDWORLD, zob. sekcja 4) | 10/10 **[gra]** |
 | `scenario_g07_engine.py` (nieznane klasy), z `--structure` | 14/14, 17/17 **[gra]** |
 | `scenario_agent.py` (praca agenta na NEWWORLD, undo/redo, zapis) | 68/68 **[gra]** |
 | `scenario_api_engine.py` | 52/52 **[gra]** |
-| `scenario_cameras.py`: kamery dialogowe, klatki, obiekt wskazany pikselem, wyrównanie do stoku, obiekt pod drzewem | 24/24 **[gra]** (po poprawieniu testu) |
+| `scenario_cameras.py`: kamery dialogowe, klatki, obiekt wskazany pikselem, wyrównanie do stoku, obiekt pod drzewem | 24/24 **[gra]** |
 | `scenario_engine_fields.py`: każde pole każdej klasy w pamięci gry | 8/8 **[gra]** |
-| `scenario_api_world_edits.py`: skutki poleceń edycji, undo, redo, zapis i otwarcie | 89/89 **[gra]** |
+| `scenario_api_world_edits.py`: skutki poleceń edycji, undo, redo, zapis i otwarcie | 83/83 **[gra]** (wcześniej 89: sześć sprawdzeń pilnowało zniesionej odmowy, edycje te sprawdza teraz `scenario_mesh_edits.py`) |
 | `scenario_stability.py` (awarie gry i serwera, `Gothic.ini`) | 26/26 **[gra]** |
 | `scenario_modder.py` | 13/13 **[gra]** |
 | `scenario_convert_object.py`, `scenario_material_group.py` | 15/15, 6/6 **[gra]** |
@@ -72,12 +77,12 @@ Poprzednia pełna regresja (38 testów na `0265081`, 2026-12-22/23) przeszła w 
 | `scenario_npc_zen.py`, `scenario_npc.py`, `scenario_pfx_dat.py` | 21/21, 13/13, 12/12 **[gra]** |
 | `scenario_time_rain.py`, `scenario_rain_hold.py`, `scenario_render_view.py`, `scenario_view_range.py`, `scenario_pfx_preview.py` | 15/15, 14/14, 13/13, 9/9, 22/22 **[gra]** |
 | Siedem pakietów API: queries, editing, assets, world, scripts, geometry, params | 113, 243, 84, 109, 78, 100, 81 **[pakiet]** |
-| `ctest` (backend offline: 165 przypadków, klasy nieznane, zapis transakcyjny; program: 221 testów) | 2/2 **[test]** |
-| Wszystkie testy `tests/app` (PowerShell 5.1), przebieg z 2026-12-24 | 397, 1 pominięty **[test]** |
+| `ctest` (backend offline: 166 przypadków, klasy nieznane, zapis transakcyjny; program: 223 testy) | 2/2 **[test]** |
+| Wszystkie testy `tests/app` (PowerShell 5.1) | 407, 1 pominięty **[test]** |
 | Bezpieczeństwo instalatora, PowerShell 7 | 49 testów, 1 pominięty (symlinki wymagają uprawnień); w CI 49/49 w wersjach 5.1 i 7 **[test]** |
-| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, pakiet Windows | zielone dla commitów `63d5eb2` i `115efda` |
+| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, pakiet Windows | zielone dla commita `1d578bc` |
 
-Pokrycie: 214 poleceń API, 151 wywołanych w scenariuszach w grze, 63 tylko w pakietach bez gry (`scripts/app/command_coverage.py`): odczyty, eksporty, zasoby, skrypty oraz trzy polecenia siatki z punktu 14 sekcji 4. To liczenie po nazwie polecenia; opcjonalne parametry sprawdza `suite_params.py`.
+Pokrycie: 214 poleceń API, 159 wywołanych w scenariuszach w grze, 55 tylko w pakietach bez gry (`scripts/app/command_coverage.py`): głównie odczyty, eksporty, zasoby i skrypty. To liczenie po nazwie polecenia; opcjonalne parametry sprawdza `suite_params.py`.
 
 ### Gdzie sprawdzane są wymagane obszary
 
@@ -89,7 +94,7 @@ Pokrycie: 214 poleceń API, 151 wywołanych w scenariuszach w grze, 63 tylko w p
 | Kolizje | `scenario_geometry.py`: postać zatrzymuje się na ścianie i na nowej bryle, przechodzi po usunięciu bryły i przez materiał bez kolizji | `ctest`, pakiet `params` |
 | Nieznane klasy | `scenario_g07_engine.py`, także `--structure` | `ctest` |
 | Zapis transakcyjny | każdy scenariusz z zapisem i ponownym otwarciem, `scenario_stability.py` (awarie) | `ctest`, `acceptance-real-worlds.py` |
-| Pamięć | `diag_region_memory.py` (30 kompilacji w jednym procesie) | CI: ASan/UBSan |
+| Pamięć | `diag_region_memory.py` (30 kompilacji w jednym procesie), `scenario_material_state.py` (liczby obiektów wszystkich klas silnika po kompilacjach i podmianach świata) | CI: ASan/UBSan |
 
 ### Nieudane przebiegi z 2026-12-22
 
@@ -111,7 +116,13 @@ Wszystkie są w katalogach wyników razem z zaliczonymi powtórkami.
 | `scenario_engine_fields.py`, pierwsze przebiegi | najpierw 307 z 377 pól | błąd programu: `anim_mode`, `bias`, `ambient` o jeden bit za nisko; reszta to błędy nowego testu i zachowania silnika | łatka ZenKit 0018, wyjątki sprawdzane i opisane, 8/8 |
 | `scenario_api_world_edits.py`, pierwsze przebiegi | 2/3 do 88/89 | błąd programu: podłoże na liściach drzew; reszta to błędy nowego testu (wysokość waypointów, animowany kolor światła, punkt na pniu z kolizją) | naprawione, 89/89 |
 | `suite_world.py` | 108/109 | test oczekiwał waypointu na podłożu, a nie podłoże + 50 | oczekiwanie poprawione, 109/109 |
-| `scenario_cameras.py` | 21/22, 23/24 | błędy testu opisane na początku tej sekcji; drugi to zbyt duży próg wysokości drzewa | 24/24 |
+| `scenario_cameras.py` | 21/22, 23/24 | błąd testu: za stok brał liść drzewa bez kolizji; drugi to zbyt duży próg wysokości drzewa | 24/24 |
+| `scenario.py` | 50/54 | błąd środowiska testów: pliki podglądu tylko do odczytu, więc każde wczytanie restartowało grę | naprawione narzędzie, 54/54; testy powtórzone od nowa |
+| `scenario_geometry.py` | 97/98 | **P1, błąd programu:** kompilacja przywracała stare właściwości materiału | naprawione (`8f9ac73`), 99/99 |
+| `diag_region_polygons.py`, dom i siatka | 212/220, 280/292 | błąd wtyczki: 1–3 lightmapy na kompilację zostawały w pamięci. Starszy, słabszy warunek testu to przepuszczał | naprawione (`8f9ac73`), 226/226 i 300/300 |
+| `scenario_material_state.py`, pierwsze przebiegi | 1/3 do 48/49 | błędy programu: materiały bez tekstury, wycieki kamery i bohatera; reszta to błędy nowego testu | naprawione, 49/49 |
+| `scenario_mesh_edits.py`, `scenario_generated_assets.py`, pierwsze przebiegi | 2/3 do 43/49, 4/10 do 7/11 | błędy nowych testów i ich założeń (kolor liczony przez silnik, `.MSH` nie nadaje się na zwykły obiekt) | poprawione, 71/71 i 11/11 |
+| CI dla `8f9ac73` | czerwone | dwa nowe polecenia diagnostyczne wtyczki bez klasyfikacji w katalogu | `1d578bc`, zielone |
 
 ### Przywracanie `Gothic.ini`
 
@@ -143,7 +154,10 @@ Jednej niezgodności, z pierwszego przebiegu scenariusza NPC, nie udało się od
 12. **Zapis dużego świata po oświetleniu bywa bardzo wolny.** W regresji z 2026-12-23 zapis NEWWORLD trwał 79 minut zamiast kilku, a 2026-12-24 cała kompilacja z zapisem 54 minuty; oba pliki poprawne. Czas pochłania wyszukiwanie w silniku. Szczegóły i zalecany `timeout`: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 13. **Pola, które silnik pomija albo wczytuje częściowo:** `preset_name`, `zCCSCamera.ease_last`, `zCVobLight.range_animation_scale` (tylko pierwsza wartość).
 14. **Edycje skompilowanej siatki:** zapis zmienionej siatki w `ascii` i `binary` jest odmawiany; materiałów portali, sektorów i `GHOSTOCCLUDER` nie zmienia się tymi poleceniami, tylko w warsztacie i przez `compile_geometry`. Program tworzy modele `.MSH`, nie `.MRM`, więc nie nadają się wprost na zwykłe obiekty świata.
-15. Pozostałe ograniczenia: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+15. **Pamięć podglądu rośnie z każdym wczytaniem świata:** ok. 0,5 MB dla małego, średnio 11–15 MB dla OLDWORLD i NEWWORLD. Część to błąd silnika (bohater zostaje w pamięci). Po kilkudziesięciu wczytaniach dużego świata warto zrestartować program.
+16. **Kolor materiału** działa tylko bez tekstury; z teksturą silnik liczy go z obrazu.
+17. **Materiał o nazwie używanej też przez siatkę efektu** (np. `NW_MONASTERY_WALL_82`): zwykła gra wczytuje siatki efektów wcześniej i może użyć ich wersji. Wynika to z kodu silnika, nie sprawdzono tego w zwykłej grze.
+18. Pozostałe ograniczenia: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## 5. Pakiet
 

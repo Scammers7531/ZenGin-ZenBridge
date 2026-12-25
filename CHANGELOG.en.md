@@ -6,6 +6,10 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-25 — Full regression after the material fix
+
+- 46 of 46 tests passed at the first attempt on commit `1d578bc`, including compiling OLDWORLD, NEWWORLD and ADDONWORLD in the game. Results and the failed runs of 24 December: [docs/RC_REPORT.en.md](docs/RC_REPORT.en.md).
+
 ### 2026-12-24 — P1: compilation silently reverted material property changes
 
 - **Fixed (P1), lost edits:** after a geometry compilation, a changed material property (for example smoothing angle 12) went back to its old value (60) at the next compilation and was written into the world without a warning. The engine looks materials up by name and, when it finds a living object, skips the data in the file; every compilation left a full set of old materials in memory (`Load3DS` never releases one reference). The plugin now releases that reference and, before loading a world, takes old materials out of the name lookup. Requires the new `ZenBridgeNative.dll`.

@@ -2,14 +2,15 @@
 
 **Cel nadrzędny: ukończenie ZenBridge 1.0 ([GOAL.md](../GOAL.md)). Wydanie 1.0 nie ogłoszone.** Etapy 1–5 wg GOAL.md; stan każdego poniżej. Znane błędy i plan: [HANDOVER_PL.md](HANDOVER_PL.md) oraz kolejka [ROADMAP.md](ROADMAP.md). Macierz zgodności: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
 
-## Stan na 2026-12-23 (kandydat RC 1.0; wydanie nie ogłoszone)
+## Stan na 2026-12-25 (kandydat RC 1.0; wydanie nie ogłoszone)
 
 Pełny raport gotowości z wynikami i instrukcją dla audytora: [RC_REPORT.md](RC_REPORT.md).
 
 - **Zamknięte od 2026-12-21 [gra]:** A05 i A13 (`scenario_uncompiled_indoor.py` 25/25), F05 (`diag_light_sectors.py` 19/19), I06 (`oCNpc` w ZEN, `scenario_npc_zen.py` 21/21), zapis PFX do `.DAT` (`scenario_pfx_dat.py` 12/12), skutki poleceń API w silniku (`scenario_api_engine.py` 52/52), G-14 i G-18 powtórzone (15, 14, 13, 9 i 22 sprawdzenia).
 - **Po pierwszej regresji naprawiono dwa błędy programu** (pola `anim_mode`, `bias`, `ambient`; podłoże liczone na liściach drzew, [CHANGELOG.md](../CHANGELOG.md)). Dlatego powtórzono ją w całości.
 - **GUI:** audyt wszystkich zakładek dokończony ([GUI_AUDIT.md](GUI_AUDIT.md)), postęp długich operacji, otwarcie warsztatu NEWWORLD 46 s.
-- **Pełna regresja 2026-12-23/24 na commicie `63d5eb2`:** 40 testów, 39 zaliczonych od razu; `scenario_cameras.py` po poprawieniu błędu w samym teście 24/24. Obejmuje kompilację OLDWORLD, NEWWORLD i ADDONWORLD w grze.
+- **P1 materiałów naprawione [gra]:** kompilacja nie cofa już zmienionych właściwości materiałów; test z kontrolą negatywną `scenario_material_state.py` 49/49. Naprawione też trzy wycieki wtyczki i materiały bez tekstury ([CHANGELOG.md](../CHANGELOG.md)).
+- **Pełna regresja 2026-12-24/25 na commicie `1d578bc`:** 46 testów, wszystkie zaliczone za pierwszym razem. Obejmuje kompilację OLDWORLD, NEWWORLD i ADDONWORLD w grze.
 - **Pokrycie:** 214 poleceń API, każde ma dowód w grze (159) albo w pakiecie testów (55) (`scripts/app/command_coverage.py`). Każde edytowalne pole obiektów porównano z pamięcią gry (`scenario_engine_fields.py`: 383 z 386 zgodne, wyjątki w [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)). Opcjonalne parametry sprawdza `suite_params.py` (81); znalezione przez niego błędy programu są naprawione.
 - **P1 naprawione:** instalator nie może już skasować gry ani cudzych danych ([INSTALLER_SAFETY.md](INSTALLER_SAFETY.md)), bramka w CI dla PowerShella 5.1 i 7.
 - **G-10:** na granicy regionu może powstać widoczna krawędź; świat do wydania przeliczaj w całości ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)).

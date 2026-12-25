@@ -1,6 +1,6 @@
 # Znane ograniczenia
 
-Stan: 2026-12-22, kandydat RC 1.0 na gałęzi roboczej (Public Beta na `main` nie zawiera jeszcze geometrii). Obszary funkcjonalne porównane ze Spacerem II: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Starsze ustalenia: [CHANGELOG.md](../CHANGELOG.md) i historia Git.
+Stan: 2026-12-25, kandydat RC 1.0 na gałęzi roboczej (Public Beta na `main` nie zawiera jeszcze geometrii). Obszary funkcjonalne porównane ze Spacerem II: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Starsze ustalenia: [CHANGELOG.md](../CHANGELOG.md) i historia Git.
 
 ## Zapis światów
 

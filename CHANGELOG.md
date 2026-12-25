@@ -6,6 +6,10 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-25 — Pełna regresja po naprawie materiałów
+
+- 46 z 46 testów zaliczonych za pierwszym razem na commicie `1d578bc`, w tym kompilacja OLDWORLD, NEWWORLD i ADDONWORLD w grze. Wyniki i nieudane przebiegi z 24 grudnia: [docs/RC_REPORT.md](docs/RC_REPORT.md).
+
 ### 2026-12-24 — P1: kompilacja po cichu cofała zmiany właściwości materiałów
 
 - **Naprawiony błąd (P1), utrata zmian:** po kompilacji geometrii zmieniona właściwość materiału (np. kąt wygładzania 12) wracała przy następnej kompilacji do starej wartości (60) i trafiała do świata bez ostrzeżenia. Silnik szuka materiału po nazwie i gdy znajdzie żywy obiekt, pomija dane z pliku, a po każdej kompilacji zostawał w pamięci komplet starych materiałów (`Load3DS` nie zwalnia jednego odwołania). Wtyczka zwalnia teraz to odwołanie, a przed wczytaniem świata usuwa stare materiały z wyszukiwania po nazwie. Wymaga nowej `ZenBridgeNative.dll`.
