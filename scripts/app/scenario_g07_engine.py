@@ -121,6 +121,10 @@ def offline_part(run, out_dir):
                     off.call("remove_object", session=opened["session"], id=obj["id"], recursive=False)
                     removed_name = obj["name"]
                     break
+            target = next(o for o in off.call("unknown_objects", session=opened["session"])["objects"] if o["name"] in names and o["position"])
+            moved = [target["position"][0], target["position"][1] + 777.0, target["position"][2]]
+            off.call("set_unknown_field", session=opened["session"], object=target["object"], field="position", value=moved)
+            run.measurements["moved_unknown"] = {"name": target["name"], "from": target["position"], "to": moved}
             off.call("commit_edit", session=opened["session"])
             run.check("structure_changed_before_save", removed_name is not None, f"usunięty liść: {removed_name}")
         saved = off.call("save_experimental", session=opened["session"], output=str(out_path), enabled=True,
@@ -164,6 +168,10 @@ def engine_part(run, names, out_path, removed_name=None):
             for name in names:
                 found[name] = zb.call("engine_find", name=name)["count"]
             if STRUCTURAL:
+                edited = run.measurements["moved_unknown"]
+                spots = [o["position"] for o in zb.call("engine_find", name=edited["name"])["objects"]]
+                near = lambda p: any(max(abs(a - b) for a, b in zip(p, q)) < 1.0 for q in spots)  # noqa: E731
+                run.check(f"engine_position_of_the_edited_unknown_object_{label}", near(edited["to"]) == (label == "saved") and near(edited["from"]) == (label == "source"), f"{edited} {spots[:4]}")
                 for name in extra:
                     found[name] = zb.call("engine_find", name=name)["count"]
             counts[label] = found

@@ -2599,6 +2599,10 @@ TEST_CASE("A-06: every world-changing command has the expected effect in the fil
 	run_python_test({ZENBRIDGE_EFFECTS_TEST, floor_file("effects_mesh.zen", false).string(), ZENBRIDGE_VERIFIER_EXE}, "effects_py");
 }
 
+TEST_CASE("A-06: every public command refuses unknown, missing and mistyped parameters and leaves the world unchanged") {
+	run_python_test({ZENBRIDGE_REFUSALS_TEST, floor_file("refusals_mesh.zen", false).string(), ZENBRIDGE_VERIFIER_EXE}, "refusals_py");
+}
+
 TEST_CASE("app: the ZenBridge program edits, survives a backend crash, saves and reopens through the real backend") {
 	const std::string py = ZENBRIDGE_PYTHON;
 	REQUIRE_MESSAGE(!py.empty(), "Python 3 nie znaleziony podczas konfiguracji CMake");

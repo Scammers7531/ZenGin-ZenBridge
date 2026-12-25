@@ -105,6 +105,16 @@ def main():
                                "shot": str(dest_a.relative_to(ROOT))}
         run.measurements["rain_hold"] = {str(w): results[w] for w in WEIGHTS}
 
+        # Wyłączenie utrzymywania: silnik wraca do własnej wagi (pełny deszcz = 1), a bez wyłączenia trzyma 0,3 przez ten sam czas.
+        zb.call("engine_rain_hold", weight=0.3)
+        time.sleep(3)
+        held = raw("rain_state")
+        zb.call("engine_rain_hold_off")
+        time.sleep(3)
+        free = raw("rain_state")
+        run.check("hold_keeps_the_weight_until_switched_off", abs(held["weight_now"] - 0.3) < 0.01, json.dumps(held))
+        run.check("hold_off_returns_the_rain_to_the_engine", free["raining"] == 1 and free["weight_now"] > 0.95, json.dumps(free))
+
         # Pośrednia waga widoczna w klatce: niebo szarzeje stopniowo (błękit minus czerwień w paśmie nieba maleje z wagą).
         # Odsetek zmienionych pikseli między klatkami (ruch cząsteczek) jest tylko pomiarem: emisja cząsteczek silnika
         # jest nieliniowa (przy 0,3 prawie brak kropli, przy 1,0 pełny deszcz) i nie jest kryterium zaliczenia.

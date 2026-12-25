@@ -24,6 +24,8 @@ Sections 1–4 describe the earlier state and remain as history. Currently:
 
 **Checked in the browser on 2026-12-25** with the auditor's reproduction task: empty workshop, room, portal between sectors, moving faces with a scope preview, UV with a wrong and a correct value, undo; moving many objects and an exact undo; a name conflict when merging and merging with a prefix. No command or JSON had to be typed. For every form the parameters it sends were compared with the API; the `PanelTools` test in CI also guards this.
 
+**Checked with the running game (Khorinis, 2026-12-25):** a screenshot with boxes and the WayNet, the scope preview (4 objects outlined in the frame), moving them by 60 units, refreshing the preview and undo. The difference report showed exactly these 4 objects and, after the undo, no difference.
+
 **Not checked:** usability with a person who does not know the program.
 
 ## 1. Where the command counts come from

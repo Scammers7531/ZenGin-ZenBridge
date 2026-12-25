@@ -28,8 +28,8 @@ State: 2026-12-22. The earlier audit was based on Spacer.NET. This comparison co
 | Position, Goto Origin, Toggle Camera-Position | `set_camera`, `move_camera`, `status` | present |
 | Wireframe | `engine_render_mode` | present |
 | Toggle Invisible Vobs | `engine_class_visibility` (by class) | partial |
-| Boundingboxes, Waynet, Cam-Splines | data and position on the frame (`observe`, `project_points`, `measure_object`), no overlay drawn on the screenshot | partial |
-| **Fogging** | **no fog switch in the preview** | **missing** |
+| Boundingboxes, Waynet, Cam-Splines | data and position on the frame (`observe`, `project_points`, `measure_object`), and `annotate_view` draws them on the screenshot (since 2026-12-25) | present |
+| Fogging | `engine_fog` (since 2026-12-25, preview only) | present |
 | Bilinear Filtering, Toggle Sound | none; does not change the world and does not help an agent | missing |
 | Presets, object conversion, vob container | light presets, dialogue cameras, `convert_object`, `select` and the `bulk_*` commands | present |
 | Let fall down | `place_on_ground` (geometry instead of physics) | present |
@@ -37,4 +37,4 @@ State: 2026-12-22. The earlier audit was based on Spacer.NET. This comparison co
 | Cutscene-Sequencer, OutputUnits | outside location editing | out of scope |
 | Windows, console, panel layout | the classic interface, which we do not recreate ([DECISIONS.en.md](DECISIONS.en.md)) | not applicable |
 
-**Conclusion:** the comparison found no gap in editing or in world data. The only new, previously unrecorded gap is the fog switch in the preview. It does not affect the saved world.
+**Conclusion:** the comparison found no gap in editing or in world data. The only new gap, the fog switch in the preview, was closed on 2026-12-25 (`engine_fog`).

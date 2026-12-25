@@ -156,7 +156,7 @@ def main():
             for name, (lo, hi) in BOXES.items():
                 run.step(f"region {name} {quality}")
                 original()
-                zb.call("compile_lighting", quality=quality, region={"min": lo, "max": hi}, timeout=5400)
+                zb.call("compile_lighting", quality=quality, region={"min": lo, "max": hi}, feather=0, timeout=5400)
                 zb.call("refresh_preview")
                 region = dump(f"{name}_{quality}")
                 region_shots = shots(f"{name}_{quality}_region", views[name])

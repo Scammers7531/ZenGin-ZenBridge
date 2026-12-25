@@ -260,7 +260,7 @@ def main():
                 print(json.dumps(step, ensure_ascii=False)[:3000], flush=True)
                 continue
             started = time.time()
-            region_report = zb.call("compile_lighting", quality=args.quality, region=box)
+            region_report = zb.call("compile_lighting", quality=args.quality, region=box, feather=0)
             region_seconds = round(time.time() - started, 1)
             region_inproc = dump(f"{name}_region_inproc")
             zb.call("refresh_preview")

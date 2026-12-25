@@ -99,7 +99,7 @@ The mesh of a compiled world is cut up by the BSP, so geometry is edited in a **
 4. `compile_geometry` compiles the mesh, BSP, portals and sectors, computes lighting from the world's lights (`lighting`: `none`, `vertex`, `low`, `mid`, `hi`) and replaces only the MeshAndBsp section in the session. VObs and the WayNet do not change. The whole thing is one revision: `undo` brings the previous geometry back.
 5. `refresh_preview`, `screenshot`, `raycast`, `engine_hero_walk` to check the result, then `save_world`.
 
-After changing only lights, `compile_lighting` is enough.
+After changing only lights, `compile_lighting` is enough. With `region` it relights only the given area with a transition band `feather`; the result is provisional (`lighting.final=false`), and `save_world final=true` and `mod_build` then require a full relight.
 
 Rules the engine's compiler requires:
 
@@ -140,7 +140,7 @@ The engine does not know ZenBridge identifiers. After a full reload the program 
 
 - **Offline backend:** the session is rebuilt from the working copy and the command log, including unsaved changes. Queries are retried automatically. A change that was in flight during the crash is **not** retried: the agent gets `backend_recovered` and decides.
 - **Engine:** `status` reports `engine_down`, preview commands return the same code, and `refresh_preview` starts the game again. Editing and saving work without the engine.
-- **Program:** the game is attached to a Windows job object and ends with the program, also if the program crashes.
+- **Program:** the game is attached to a Windows job object and ends with the program, also if the program crashes. An unsaved world is restored by `recover_session` (in the panel "Odzyskaj przerwaną pracę"), together with the `undo` history; only the last interrupted session is available.
 
 ## Limitations
 

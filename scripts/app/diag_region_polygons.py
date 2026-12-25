@@ -170,7 +170,7 @@ def persistence_phase(zb, run, args, names, light_ids, noise, out_dir):
             for light_id in light_ids.values():
                 zb.call("set_property", id=light_id, field="color", value=colour)
             calls_start, log_start = len(CALLS), log_size()
-            report = zb.call("compile_lighting", quality=args.quality, region=region)  # (3) tylko region
+            report = zb.call("compile_lighting", quality=args.quality, region=region, feather=0)  # (3) tylko region
             inproc = dump(f"{tag}_inproc")  # stan w procesie gry tuz przed zapisem
             if inject_full:
                 zb.call("compile_lighting", quality=args.quality)  # tylko w kontroli negatywnej wykrywalnosci
@@ -331,7 +331,7 @@ def main():
             tag = f"{index}_{name}"
             for light_id in light_ids.values():
                 zb.call("set_property", id=light_id, field="color", value=colour)
-            region_report = zb.call("compile_lighting", quality=args.quality, region=region)
+            region_report = zb.call("compile_lighting", quality=args.quality, region=region, feather=0)
             region_inproc, _ = dump(f"{tag}_region_inproc")
             region_memory = memory(f"{tag}_after_region")
             zb.call("refresh_preview")

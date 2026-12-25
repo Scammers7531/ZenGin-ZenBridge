@@ -36,6 +36,8 @@ No release has been published yet.
 
 **Evidence (A-06)**
 
+- `world_asset_manifest` without mounted assets reported everything as missing; it now refuses (`assets_not_mounted`).
+- `suite_refusals.py`: each of the 241 commands refuses wrong input without changing the world (1086 requests). `scenario_acceptance.py`: a continuous agent task in the game, with the program killed in the middle (22/22).
 - `command_coverage.py` shows separately: called, effect, persistence, undo, engine, refusal. `suite_effects.py` checks 49 world-changing commands with an independent file reader.
 
 ### 2026-12-25 — Correction to A-02: unknown classes are saved again without consent to losses (G-07)

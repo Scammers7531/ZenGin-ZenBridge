@@ -399,7 +399,7 @@ def part_house(run, zb):
     # Region obejmuje CALY pokoj 1 razem ze scianami (x = 30, z = 1770) i sufitem (y = 420). Wielokaty poza regionem zostaja
     # ze starym oswietleniem, wiec region zostawiajacy sciany na zewnatrz dawalby w kadrze pokoju mieszanke nowego i starego
     # swiatla. To nie jest blad kompilacji; taki byl wymiar G-10 w tym tescie do 2026-12-20.
-    region = zb.call("compile_lighting", quality="low", region={"min": [0, 0, 1000], "max": [1014, 430, 1800]})
+    region = zb.call("compile_lighting", quality="low", region={"min": [0, 0, 1000], "max": [1014, 430, 1800]}, feather=0)
     run.measurements["house_region_relight"] = region
     run.check("house_region_reports_box", region.get("region", {}).get("min") == [0.0, 0.0, 1000.0], json.dumps(region)[:200])
     zb.call("refresh_preview")

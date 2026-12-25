@@ -99,7 +99,7 @@ Siatka skompilowanego świata jest pocięta przez BSP, dlatego geometrię edytuj
 4. `compile_geometry` kompiluje siatkę, BSP, portale i sektory, liczy oświetlenie ze świateł świata (`lighting`: `none`, `vertex`, `low`, `mid`, `hi`) i podmienia w sesji wyłącznie sekcję MeshAndBsp. VOby i WayNet się nie zmieniają. Całość jest jedną rewizją: `undo` przywraca poprzednią geometrię.
 5. `refresh_preview`, `screenshot`, `raycast`, `engine_hero_walk` do sprawdzenia wyniku, potem `save_world`.
 
-Po samej zmianie świateł wystarcza `compile_lighting`.
+Po samej zmianie świateł wystarcza `compile_lighting`. Z `region` przelicza tylko wskazany obszar z pasem przejściowym `feather`; wynik jest roboczy (`lighting.final=false`), a `save_world final=true` i `mod_build` wymagają potem pełnego przeliczenia.
 
 Zasady, których wymaga kompilator silnika:
 
@@ -140,7 +140,7 @@ Silnik nie zna identyfikatorów ZenBridge. Po pełnym wczytaniu program pobiera 
 
 - **Backend offline:** sesja jest odtwarzana z kopii roboczej i dziennika poleceń, razem z niezapisanymi zmianami. Zapytania są powtarzane automatycznie. Zmiana, podczas której nastąpiła awaria, **nie** jest powtarzana: agent dostaje błąd `backend_recovered` i sam decyduje.
 - **Silnik:** `status` zgłasza `engine_down`, polecenia podglądu zwracają ten sam kod, a `refresh_preview` uruchamia grę ponownie. Edycja i zapis działają bez silnika.
-- **Program:** gra jest przypięta do obiektu zadania Windows i kończy się razem z programem, także po jego awarii.
+- **Program:** gra jest przypięta do obiektu zadania Windows i kończy się razem z programem, także po jego awarii. Niezapisany świat odtwarza `recover_session` (w panelu „Odzyskaj przerwaną pracę”), razem z historią `undo`; dostępna jest tylko ostatnia przerwana sesja.
 
 ## Ograniczenia
 

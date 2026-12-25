@@ -25,8 +25,27 @@ Run from the repository root (`build\tools-python\python.exe -I scripts\app\suit
 | `suite_scripts.py` | `.DAT` loading, symbol search, instances, Daedalus generator, `check_world_scripts`, Spacer rules, Spawn tab, `script_patch_dat` | 78 |
 | `suite_geometry.py` | offline geometry workshop: 3DS and OBJ import, export, portals, validation, refusals | 100 |
 | `suite_params.py` | optional parameters used by no other suite or scenario; sloped terrain on the original OLDWORLD (read only) | 81 |
+| `suite_effects.py` | 49 world-changing commands: effect in the saved file read independently of ZenKit, persistence after opening, undo and refusal; runs in CI on a synthetic world | 201 |
+| `suite_refusals.py` | every command from `describe`: unknown, missing and mistyped parameters (1086 requests), objects that do not exist, no open world and the game switched off; the world stays unchanged; runs in CI | 247 |
 
-Result of the last run (2026-12-23, commit `63d5eb2`): all suites green **[suite]**. Command coverage: `scripts/app/command_coverage.py` (a table per group; shows which commands have proof in the game, which in a suite, which only in static tests). It counts by command name, so it does not show parameters without a test. State on 2026-12-24: 214 commands, 159 called in game scenarios, 55 only in the suites (reads, exports, assets and scripts; every command that changes the world has a game scenario).
+Result of the last run: 2026-12-25, all suites green **[suite]**.
+
+## Evidence levels (A-06)
+
+Calling a command does not prove that it works. `scripts/app/command_coverage.py` therefore counts six levels separately and uses only passed checks of the latest runs:
+
+| Level | Meaning | Confirmed / applicable |
+|---|---|---|
+| called | the command is used in a test | 241 / 241 |
+| effect | the result was compared with an independent source | 241 / 241 |
+| persisted | the effect is in the file after saving and opening | 56 / 56 |
+| undo | `undo` restores the state | 50 / 50 |
+| engine | the effect was read from the running Gothic II | 100 / 100 |
+| refusal | wrong input is refused and the world does not change | 235 / 235 |
+
+All 59 critical operations, that is those which change, save or open a world, have every level. The assignments are in `tests/command_evidence.json`; an entry pointing to a missing or failed check is an error.
+
+Limits of these numbers: for some read commands the effect and the refusal are assigned automatically (`~` in the report), and there a refusal only means that wrong parameters are rejected. Image and sound are judged by measurement, not by a human eye or ear.
 
 ## What the suites already found (examples)
 
@@ -56,6 +75,10 @@ Scenarios in `scripts/app/scenario_*.py` and `diag_*.py` run the real Gothic II 
 | `scenario_generated_assets.py` | `.MSH` from `generate_model` (loose file) and `import_obj_model` (in an archive from `asset_create_archive`) as the shape of a particle effect: every particle comes from a triangle of the right model. Control: the game's own meshes and the other model do not match | 11/11 **[game]** |
 | `scenario_npc_zen.py` | I06: two `oCNpc` stored in ZEN by ZenBridge are loaded by the engine (NPC list +2, body from the script, position, object after the NPCs intact), save and reopen, refusals, negative control | 21/21 **[game]** |
 | `scenario_cameras.py` | H11, H13, B07: the cutscene camera stands where the view was, the object's axis equals the ground normal, the engine loads the exported dialogue camera file with the change; B11: an object placed by pixel lands where the engine's ray hits | 24/24 **[game]** |
+| `scenario_acceptance.py` | one continuous agent task: image and data, plan, editing, an error and its correction, limits, the hero walking, undo, killing the program and the game, recovery, saving, a new process, difference report | 22/22 **[game]** |
+| `scenario_editing_tools.py` | cameras, movers, triggers, materials, merging, screenshot overlay, light switch, picking, fog and plants, mod | 45 checks **[game]** |
+| `scenario_region_seam.py` | regional lighting: no seam at the border, the rest of the world unchanged | 23/23 **[game]** |
+| `scenario_world_reloads.py` | game memory over 100 swaps of large worlds, with a control that detects a leak | 10/10 **[game]** |
 | `scenario_pfx_dat.py` | `script_patch_dat`: the engine reads the new FIRE fields from the replaced `PARTICLEFX.DAT`, and the other FIRE and SNOW fields equal the original | 12/12 **[game]** |
 | `scenario_uncompiled_indoor.py` | A05 (`save_world uncompiled`), A13 (`mode=indoor`: opens in the game, save, reopen, VObs and WayNet equal to the compiled world), F05 on the outdoor house | 25/25 **[game]** |
 | `diag_light_sectors.py` | F05: the `STATIC_LIGHT_NO_PORTAL` rule against `zCVob::GetSectorNameVobIsIn` for every static light of the outdoor house, the indoor house and NEWWORLD | 19/19 **[game]** |

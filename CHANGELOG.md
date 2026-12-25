@@ -36,6 +36,8 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 **Dowody (A-06)**
 
+- `world_asset_manifest` bez zamontowanych zasobów zgłaszał, że brakuje wszystkiego; teraz odmawia (`assets_not_mounted`).
+- `suite_refusals.py`: każde z 241 poleceń odrzuca złe dane bez zmiany świata (1086 żądań). `scenario_acceptance.py`: ciągłe zadanie agenta w grze, z zabiciem programu w trakcie (22/22).
 - `command_coverage.py` pokazuje osobno: wywołane, skutek, trwałość, cofnięcie, silnik, odmowa. `suite_effects.py` sprawdza 49 poleceń zmieniających świat niezależnym czytnikiem plików.
 
 ### 2026-12-25 — Poprawka do A-02: nieznane klasy znowu zapisują się bez zgody na straty (G-07)

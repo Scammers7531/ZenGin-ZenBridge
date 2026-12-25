@@ -277,6 +277,40 @@ def packaging(zb, tmp, exe):
     check("lista modów", [m["title"] for m in listed["mods"]] == ["Test ąę"] and listed["mods"][0]["archives"][0]["present"] is False and listed["archives_without_ini"] == ["lost.mod"], listed)
 
 
+def asset_manifest(zb, tmp):
+    before = zb("status")["world"]["revision"]
+    zb("add_object", type="zCVob", name="A1", position=[0, 0, 0], visual="ZBCHAIR.3DS")
+    zb("add_object", type="zCVob", name="A2", position=[5, 0, 0], visual="zbchair.3ds")
+    zb("add_object", type="zCVob", name="A3", position=[9, 0, 0], visual="ZBGONE.3DS")
+    zb("add_object", type="zCVob", name="A4", position=[9, 0, 9], visual="ZBSMOKE.PFX")
+    zb("add_object", type="zCVobSound", name="A5", position=[9, 9, 9], properties={"sound_name": "ZBWIND"})
+    zb("set_material", index=0, field="texture", value="ZBWALL.TGA")
+    folder = tmp / "assets"
+    folder.mkdir()
+    (folder / "ZBCHAIR.MRM").write_bytes(b"model")
+    zb("asset_mount", path=str(folder))
+    result = zb("world_asset_manifest")
+    rows = {(e["kind"], e["name"]): e for e in result["assets"]}
+    mine = {k: (e["users"], e["found"]) for k, e in rows.items() if k[1].startswith("ZB")}
+    check("lista zasobów: użycia, obecne i brakujące", mine == {("model", "ZBCHAIR.3DS"): (2, True), ("model", "ZBGONE.3DS"): (1, False), ("effect", "ZBSMOKE.PFX"): (1, None), ("sound", "ZBWIND"): (1, None), ("texture", "ZBWALL.TGA"): (1, False)}, mine)
+    textures = {str(m["texture"]).upper() for m in zb("list_materials")["items"] if m["texture"]}
+    check("lista zasobów: tekstury materiałów", textures and textures <= {n for k, n in rows if k == "texture"}, (sorted(rows), sorted(textures)))
+    while zb("status")["world"]["revision"] != before and zb("undo"):
+        pass
+    left = [e["name"] for e in zb("world_asset_manifest")["assets"] if e["name"].startswith("ZB")]
+    check("po cofnięciu lista nie ma cofniętych zasobów", left == [], left)
+
+
+def described(zb):
+    from zenbridge import api, catalog
+    summary = zb("describe")
+    listed = {c["command"] for g in summary["groups"] for c in zb("describe", group=g["group"])["commands"]}
+    own = {n for g in api.ZENBRIDGE.values() for n in g} | set(catalog.ENGINE)
+    offline = {c["name"] if isinstance(c, dict) else c for c in zb.core.offline.catalog()}
+    check("opis zawiera wszystkie polecenia programu, silnika i backendu poza nimi nic", own <= listed and listed - own <= offline and len(listed) == summary["command_count"], (len(listed), summary["command_count"], sorted(listed - own - offline)[:5]))
+    zb.refused("opis nieistniejącego polecenia", "unknown_command", "describe", command="nie_ma")
+
+
 def materials(zb, fixture):
     zb("open_world", path=str(fixture), discard=True)
     wanted = {"texture_scale": [128.0, 64.0], "default_mapping": [2.5, 2.5], "texture_anim_map_mode": 1, "texture_anim_map_dir": [0.5, -0.25], "detail_object_scale": 1.5, "environment_mapping": True,
@@ -475,7 +509,10 @@ import os; os._exit(7)
     check("historia cofania działa po odzyskaniu", near(zb("get_object", id=kept["id"])["position"], [1, 2, 3]))
     check("nie ma już czego odzyskiwać", zb("status")["recoverable"] is None)
     zb.refused("drugie odzyskanie odrzucone", "nothing_to_recover", "recover_session")
+    zb("move_object", id=kept["id"], position=[3, 3, 3])
+    zb.refused("zamknięcie z niezapisanymi zmianami odrzucone", "unsaved_changes", "close_world")
     zb("close_world", discard=True)
+    check("po zamknięciu nie ma otwartego świata", zb("status")["world"] is None, zb("status")["world"])
     zb.core.shutdown()
     again = Program(exe, work)
     check("świadome zamknięcie nie zostawia sesji do odzyskania", again("status")["recoverable"] is None)
@@ -497,7 +534,10 @@ def main():
     triggers(zb)
     merging(zb, tmp, mesh)
     packaging(zb, tmp, exe)
+    zb.refused("lista zasobów bez zamontowanych archiwów", "assets_not_mounted", "world_asset_manifest")
+    described(zb)
     materials(zb, fixture)
+    asset_manifest(zb, tmp)
     workshop_uv(zb)
     annotations()
     light_state(zb, compiled)

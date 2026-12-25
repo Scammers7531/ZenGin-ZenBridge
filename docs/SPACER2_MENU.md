@@ -28,8 +28,8 @@ Stan: 2026-12-22. Dotychczasowy audyt opierał się na Spacer.NET. To porównani
 | Position, Goto Origin, Toggle Camera-Position | `set_camera`, `move_camera`, `status` | jest |
 | Wireframe | `engine_render_mode` | jest |
 | Toggle Invisible Vobs | `engine_class_visibility` (według klasy) | częściowo |
-| Boundingboxes, Waynet, Cam-Splines | dane i położenie na klatce (`observe`, `project_points`, `measure_object`), bez rysowania nakładki na zrzucie | częściowo |
-| **Fogging** | **brak przełącznika mgły w podglądzie** | **brak** |
+| Boundingboxes, Waynet, Cam-Splines | dane i położenie na klatce (`observe`, `project_points`, `measure_object`), a `annotate_view` rysuje je na zrzucie (od 2026-12-25) | jest |
+| Fogging | `engine_fog` (od 2026-12-25, tylko podgląd) | jest |
 | Bilinear Filtering, Toggle Sound | brak; nie zmienia świata ani nie pomaga agentowi | brak |
 | Presety, konwersja obiektów, kontener VObów | presety świateł, kamery dialogowe, `convert_object`, `select` i polecenia `bulk_*` | jest |
 | Let fall down | `place_on_ground` (geometria zamiast fizyki) | jest |
@@ -37,4 +37,4 @@ Stan: 2026-12-22. Dotychczasowy audyt opierał się na Spacer.NET. To porównani
 | Cutscene-Sequencer, OutputUnits | poza zakresem edycji lokacji | poza zakresem |
 | Okna, konsola, układ paneli | klasyczny interfejs, którego nie odtwarzamy ([DECISIONS.md](DECISIONS.md)) | nie dotyczy |
 
-**Wniosek:** porównanie nie wykazało braku w edycji ani w danych świata. Jedyny nowy, wcześniej nieodnotowany brak to przełącznik mgły w podglądzie. Nie wpływa na zapisany świat.
+**Wniosek:** porównanie nie wykazało braku w edycji ani w danych świata. Jedyny nowy brak, przełącznik mgły w podglądzie, uzupełniono 2026-12-25 (`engine_fog`).

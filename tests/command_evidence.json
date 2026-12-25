@@ -31,8 +31,8 @@
  "camera_retime": {"engine": [["app-editing-tools", "camera_path_equals_the_path_flown_by_the_engine"]]},
  "camera_path": {"effect": [["app-editing-tools", "camera_path_equals_the_path_flown_by_the_engine"], ["app-real-tools", "tor przechodzi przez klatki"]], "engine": [["app-editing-tools", "camera_path_equals_the_path_flown_by_the_engine"]], "negative": [["app-editing-tools", "camera_control_other_place_is_not_on_the_path"]]},
  "camera_view": {"effect": [["app-editing-tools", "camera_view_engine_camera_stands_on_the_path"]], "engine": [["app-editing-tools", "camera_view_engine_camera_stands_on_the_path"]]},
- "camera_frame_from_view": {"effect": [["app-camera-scenario", "frame_position_is_the_view"]], "engine": [["app-camera-scenario", "engine_camera_stands_where_the_view_was"]], "negative": [["app-camera-scenario", "control_camera_is_away_before_playback"]]},
- "camera_presets_import": {"effect": [["app-camera-scenario", "engine_loaded_dialog_cameras"]], "engine": [["app-camera-scenario", "engine_reads_all_cameras_of_the_exported_file"]]},
+ "camera_frame_from_view": {"effect": [["app-camera-scenario", "frame_position_is_the_view"]], "engine": [["app-camera-scenario", "engine_camera_stands_where_the_view_was"]], "negative": [["app-camera-scenario", "control_camera_is_away_before_playback"]], "persisted": [["app-camera-scenario", "camera_from_view_survives_save_and_reopen"]]},
+ "camera_presets_import": {"effect": [["app-camera-scenario", "engine_loaded_dialog_cameras"]], "engine": [["app-camera-scenario", "engine_reads_all_cameras_of_the_exported_file"]], "persisted": [["app-camera-scenario", "imported_cameras_survive_save_and_reopen"]], "negative": [["app-camera-scenario", "missing_camera_file_is_refused_without_changes"]]},
  "camera_presets_export": {"effect": [["app-camera-scenario", "export_verified"]], "engine": [["app-camera-scenario", "engine_reads_all_cameras_of_the_exported_file"]], "persisted": [["app-camera-scenario", "engine_sees_the_edited_key"]], "negative": [["app-camera-scenario", "other_cameras_unchanged_in_engine"]]},
  "trigger_volume": {"engine": [["app-editing-tools", "trigger_both_outcomes_were_seen"]]},
  "trigger_test": {"effect": [["app-editing-tools", "trigger_prediction_equals_the_engine"], ["app-real-tools", "NPC nie wyzwala i wiadomo dlaczego"]], "engine": [["app-editing-tools", "trigger_prediction_equals_the_engine"]], "negative": [["app-editing-tools", "trigger_both_outcomes_were_seen"]]},
@@ -125,7 +125,7 @@
  "unknown_objects": {"effect": [["app-unknown-classes", "lista: wartości każdego typu"]], "negative": [["app-unknown-classes", "odmowa: zły numer obiektu"]]},
  "source_integrity": {"effect": [["app-damaged-worlds", "zdrowy binsafe z siatką: bez strat"]], "negative": [["app-damaged-worlds", "binsafe: nieznane pole na końcu zCVob: zapis odmówiony|binsafe: nieznane pole na końcu zCVob: binsafe odmówiony"]]},
  "accept_source_losses": {"effect": [["app-damaged-worlds", "zgoda: zapis po zgodzie"]], "negative": [["app-damaged-worlds", "zgoda: zły skrót odrzucony"]]},
- "set_unknown_field": {"persisted": [["app-unknown-classes", "po ponownym otwarciu"]]},
+ "set_unknown_field": {"persisted": [["app-unknown-classes", "po ponownym otwarciu"]], "engine": [["app-g07-engine-scenario", "engine_position_of_the_edited_unknown_object_saved"], ["app-g07-engine-scenario", "engine_position_of_the_edited_unknown_object_source"]]},
  "query_objects": {"effect": [["app-real-tools", "filtr lights"]], "negative": [["app-real-tools", "zły filtr odrzucony"]]},
  "find_objects": {"effect": [["app-real-tools", "filtr zcvob_and_mobs"]], "negative": [["app-real-tools", "złe wyrażenie odrzucone"]]},
  "trigger_chain": {"effect": [["app-real-tools", "kolejność i opóźnienia"]], "negative": [["app-real-tools", "brakujący cel i pętla"]]},
@@ -136,5 +136,11 @@
  "recover_session": {"effect": [["app-real-tools", "odtworzony ten sam świat"]], "negative": [["app-real-tools", "drugie odzyskanie odrzucone"]]},
  "check_spacer_rules": {"effect": [["app-real-tools", "zła nazwa materiału i tekstury"]], "negative": [["app-real-tools", "zdrowy materiał bez zgłoszeń"]]},
  "uv_analysis": {"effect": [["app-real-tools", "rozciągnięte UV"]], "negative": [["app-real-tools", "poprawne UV"]]},
- "geometry_undo": {"effect": [["app-real-tools", "cofnięcie UV"]]}
+ "geometry_undo": {"effect": [["app-real-tools", "cofnięcie UV"]]},
+ "world_asset_manifest": {"effect": [["app-real-tools", "lista zasobów: użycia, obecne i brakujące"], ["app-real-tools", "lista zasobów: tekstury materiałów"]], "negative": [["app-real-tools", "lista zasobów bez zamontowanych archiwów"]]},
+ "close_world": {"effect": [["app-real-tools", "po zamknięciu nie ma otwartego świata"], ["app-real-tools", "świadome zamknięcie nie zostawia sesji do odzyskania"]], "negative": [["app-real-tools", "zamknięcie z niezapisanymi zmianami odrzucone"]]},
+ "describe": {"effect": [["app-real-tools", "opis zawiera wszystkie polecenia programu, silnika i backendu poza nimi nic"]], "negative": [["app-real-tools", "opis nieistniejącego polecenia"]]},
+ "status": {"effect": [["app-scenario", "preview_reported_stale_after_edits"], ["app-scenario", "engine_crash_reported"], ["app-real-tools", "status proponuje odzyskanie"]]},
+ "shutdown": {"effect": [["app-scenario", "program_exited"], ["app-scenario", "no_processes_left"]]},
+ "engine_rain_hold_off": {"effect": [["app-rain-hold-scenario", "hold_off_returns_the_rain_to_the_engine"]], "engine": [["app-rain-hold-scenario", "hold_off_returns_the_rain_to_the_engine"]], "negative": [["app-rain-hold-scenario", "hold_keeps_the_weight_until_switched_off"]]}
 }

@@ -23,7 +23,7 @@ Przed pierwszym użyciem uruchom `Install-ZenBridge.cmd` (zob. [USER_GUIDE.md](U
 
 ## 3. Odkrywanie poleceń
 
-Poleceń jest ponad 170. `describe` bez parametrów zwraca grupy, `{"group": "perception"}` polecenia grupy, `{"command": "evaluate_placement"}` schemat jednego polecenia. Zaczynaj od grup `perception`, `queries`, `editing`, `geometry`.
+Poleceń jest 241. `describe` bez parametrów zwraca grupy, `{"group": "perception"}` polecenia grupy, `{"command": "evaluate_placement"}` schemat jednego polecenia. Zaczynaj od grup `perception`, `queries`, `editing`, `geometry`.
 
 ## 4. Pętla pracy
 
@@ -72,6 +72,14 @@ Obraz i dane są spójne: piksel `(0, 0)` to lewy górny róg klatki; `pick` i `
 | Śledzić albo przerwać długą kompilację | z drugiego połączenia HTTP: `compile_progress`, `compile_cancel` (przez stdio nie da się w trakcie) |
 | Sprawdzić, czy tekstury materiałów świata istnieją | `asset_mount_game`, potem `check_world_textures` |
 | Sprawdzić świat jak raport błędów Spacera | `script_load_dir`, potem `check_spacer_rules` (`severity`, `rules`); `container_set_items`, `mover_key` do poprawek |
+| Szukać jak filtrami Spacera | `find_objects` (`filter`, `name_regex`, `types` z klasami pochodnymi, `where`), `pick` z `filter` także dla obiektów niewidocznych |
+| Scalić światy | `merge_world` (najpierw `dry_run`; przy konflikcie nazw `prefix`), `geometry_import_world` dla siatki |
+| Mover krok po kroku | `mover_edit_key`, `move_object` z `keep_keyframes=true`, w grze `engine_mover_goto` |
+| Trigger na dotyk | `trigger_volume`, `trigger_test` (dlaczego nie zadziała), `trigger_chain` (kolejność zdarzeń) |
+| Kamera fabularna | `camera_frame_from_view`, `camera_set_frame`, `camera_retime`, `camera_path` (tor i kolizje) |
+| Teksturować ściany | `geometry_map_uv` |
+| Zobaczyć dane na zrzucie | `annotate_view`; `engine_fog` i `engine_vegetation` odsłaniają teren |
+| Złożyć mod | `compile_lighting` całego świata, `save_world final=true`, `mod_build` |
 | Cofnąć, porównać, zapisać | `undo`, `redo`, `history_log`, `compare_with`, `save_world` (`format`: binsafe, binary, ascii; `allow_class_loss`) |
 
 ## 6. Czas i zasoby
@@ -82,7 +90,7 @@ Dodatkowe uwagi z testów:
 - Stare obiekty w nowej geometrii: `compile_geometry` ani `geometry_validate` nie ostrzegają, że w obrębie nowego budynku stoją obiekty oryginalnego świata (np. drzewo rosnące przez podłogę). Po kompilacji sprawdź `find_in_box` dla pudełka budynku i usuń lub przesuń to, co tam stoi; `find_overlaps` porównuje tylko pary obiektów, nie obiekt z geometrią.
 - Oświetlenie: sprawdzaj obrazem (`observe` przed i po), a nie samą liczbą `lightmaps`, która potrafi się różnić między uruchomieniami. Pokój bez portali (tryb `outdoor`) nie jest dobrym miejscem na taki pomiar; pokoje z portalami i światłami o wartościach domyślnych świecą (scenariusz `scenario_geometry --only house`).
 - `asset_mount_game` (wymaga otwartego świata; ścieżka względna liczy się od katalogu programu, a kopię gry podaje `status.game_dir`) nie montuje `_work/Data/Worlds` ani `Meshes`: to katalogi robocze, które ZenBridge nadpisuje przy podglądzie i kompilacji. Zamontowany plik byłby zablokowany i `refresh_preview` kończyłby się błędem `engine_file_busy`.
-- Limit czasu (`timeout`, sekundy) mają `compile_geometry` i `compile_lighting`; duże światy (NEWWORLD) kompilują się w BSP około 40–50 minut na dwurdzeniowym procesorze, więc podaj duży limit.
+- Domyślny limit czasu `compile_geometry` i `compile_lighting` rośnie z wielkością świata, więc zwykle nie trzeba go podawać. Własny `timeout` jest w sekundach; po przekroczeniu jest błąd `compile_timeout`, a świat się nie zmienia.
 - Po każdej kompilacji w `work/session` zostaje plik pośredni `geometry-*.ZEN` (do ok. 75 MB dla NEWWORLD); znikają przy zamknięciu albo otwarciu innego świata.
 - Łóżka w oryginalnych światach mają klasę `oCMobDoor` albo `oCMobInter` z wizualizacją `BEDHIGH_*`; klasa `oCMobBed` istnieje, ale oryginał jej tam nie używa. Przy tworzeniu łóżek sprawdź w oryginale, jak zrobiono podobne.
 - `raycast` zwraca `normal` zwróconą ku promieniowi (teren z góry: w górę); surowa normalna wielokąta jest w `polygon_normal`.
@@ -92,9 +100,13 @@ Dodatkowe uwagi z testów:
 
 `status` mówi o stanie podglądu (`current`, `stale`, `failed`, `engine_down`). `backend_recovered` oznacza, że backend padł i sesja została odtworzona: zmiany sprzed awarii są zachowane, ale polecenie, które ją wywołało, trzeba powtórzyć świadomie. `compile_failed` zostawia świat bez zmian. `unsaved_changes` przy `open_world`: zapisz albo użyj `discard=true`. `engine_down`: `refresh_preview` uruchomi grę ponownie.
 
+- `fields_would_be_lost`, `reader_errors_unresolved` przy zapisie, podglądzie albo kompilacji: plik ma dane, których program nie umie zachować. Listę podaje `source_integrity`. Napraw plik albo świadomie zgódź się na te straty przez `accept_source_losses`; `allow_class_loss` tego nie obejdzie.
+- `light_not_final`: świat ma światło przeliczone tylko w regionie. Uruchom `compile_lighting` bez `region`.
+- `status.recoverable` po starcie programu: poprzednia sesja została przerwana z niezapisanymi zmianami. `recover_session` odtwarza ją razem z historią `undo`. Zrób to przed `open_world`.
+
 ## 8. Czego ZenBridge nie robi
 
-Zob. [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) i [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md): m.in. koloru materiału poziomu nie da się ustawić (silnik liczy go z tekstury), oświetlenie po rekompilacji nie odtwarza oryginalnych lightmap piksel w piksel, obiekty klas nieznanych ZenKit są zachowywane tylko w formacie `binsafe` i nie da się ich edytować. Gdy zadanie wymaga funkcji spoza listy, napisz o tym w raporcie zamiast obchodzić ograniczenie.
+Zob. [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) i [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md): m.in. koloru materiału poziomu nie da się ustawić (silnik liczy go z tekstury), oświetlenie po rekompilacji nie odtwarza oryginalnych lightmap piksel w piksel, obiekty klas nieznanych ZenKit są zachowywane tylko w formacie `binsafe`; można zmieniać ich pola (`unknown_objects`, `set_unknown_field`), ale nie tworzyć nowych. Gdy zadanie wymaga funkcji spoza listy, napisz o tym w raporcie zamiast obchodzić ograniczenie.
 
 ## 9. Raport końcowy
 

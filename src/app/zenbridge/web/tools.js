@@ -118,7 +118,7 @@ const FIELD = {
     return { node: input, read: () => input.value || undefined };
   },
   many(f) {
-    const box = el("span"), inputs = Object.entries(f.options).map(([value, label]) => { const i = el("input", { type: "checkbox", value }); box.append(el("label", { className: "muted" }, i, label + " ")); return i; });
+    const box = el("span"), inputs = Object.entries(f.options).map(([value, label]) => { const i = el("input", { type: "checkbox", value }); box.append(el("label", { className: "muted choice" }, i, label)); return i; });
     return { node: box, read: () => { const v = inputs.filter(i => i.checked).map(i => i.value); return v.length ? v : undefined; } };
   },
   list(f) { const input = el("input", { type: "text", placeholder: "u, v" }); return { node: input, read: () => input.value.trim() ? parseNumbers(input.value, f.count, f.label) : undefined }; },

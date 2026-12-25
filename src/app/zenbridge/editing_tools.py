@@ -549,6 +549,8 @@ class EditingTools:
         """Wszystkie zasoby, których używa świat: wizualizacje, tekstury, dźwięki, efekty; skąd pochodzą i których brakuje. Podstawa listy plików moda."""
         with self._lock:
             self._require_world()
+            if not self._read("asset_mounts")["mounts"]:  # bez archiwów każdy zasób wyglądałby na brakujący
+                raise ZbError("assets_not_mounted", "najpierw asset_mount_game (game_dir = katalog gry albo kopii testowej)")
             wanted = {}
 
             def need(kind, name, user):
@@ -576,10 +578,7 @@ class EditingTools:
             entries = []
             for entry in wanted.values():
                 if entry["kind"] in ("model", "texture"):
-                    try:
-                        found = self._read("asset_resolve", visual=entry["name"])
-                    except ZbError as e:
-                        raise ZbError("assets_not_mounted", "najpierw asset_mount_game (game_dir = katalog gry albo kopii testowej)", e.details) from None
+                    found = self._read("asset_resolve", visual=entry["name"])
                     entry["found"], entry["file"], entry["archive"] = found["found"] is not None, found["found"], found.get("archive")
                 else:
                     entry["found"] = None  # definicje są w skryptach (SFX.DAT, PARTICLEFX.DAT); sprawdza je check_world_scripts

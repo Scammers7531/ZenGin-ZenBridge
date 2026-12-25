@@ -23,7 +23,7 @@ Run `Install-ZenBridge.cmd` before first use (see [USER_GUIDE.en.md](USER_GUIDE.
 
 ## 3. Discovering commands
 
-There are over 170 commands. `describe` with no parameters returns the groups, `{"group": "perception"}` the commands of a group, `{"command": "evaluate_placement"}` the schema of one command. Start with the groups `perception`, `queries`, `editing`, `geometry`.
+There are 241 commands. `describe` with no parameters returns the groups, `{"group": "perception"}` the commands of a group, `{"command": "evaluate_placement"}` the schema of one command. Start with the groups `perception`, `queries`, `editing`, `geometry`.
 
 ## 4. Working loop
 
@@ -72,6 +72,14 @@ Image and data agree: pixel `(0, 0)` is the top-left corner of the frame; `pick`
 | Follow or cancel a long compile | from a second HTTP connection: `compile_progress`, `compile_cancel` (not possible over stdio during the compile) |
 | Check that the world's material textures exist | `asset_mount_game`, then `check_world_textures` |
 | Check the world like the Spacer error report | `script_load_dir`, then `check_spacer_rules` (`severity`, `rules`); `container_set_items`, `mover_key` for fixes |
+| Search like the Spacer filters | `find_objects` (`filter`, `name_regex`, `types` with derived classes, `where`), `pick` with `filter` also for invisible objects |
+| Merge worlds | `merge_world` (`dry_run` first; `prefix` on a name conflict), `geometry_import_world` for the mesh |
+| Mover step by step | `mover_edit_key`, `move_object` with `keep_keyframes=true`, in the game `engine_mover_goto` |
+| Touch trigger | `trigger_volume`, `trigger_test` (why it will not fire), `trigger_chain` (order of events) |
+| Cutscene camera | `camera_frame_from_view`, `camera_set_frame`, `camera_retime`, `camera_path` (path and collisions) |
+| Texture faces | `geometry_map_uv` |
+| See data on a screenshot | `annotate_view`; `engine_fog` and `engine_vegetation` uncover the terrain |
+| Build a mod | `compile_lighting` of the whole world, `save_world final=true`, `mod_build` |
 | Undo, compare, save | `undo`, `redo`, `history_log`, `compare_with`, `save_world` (`format`: binsafe, binary, ascii; `allow_class_loss`) |
 
 ## 6. Time and resources
@@ -82,7 +90,7 @@ Notes from testing:
 - Old objects inside new geometry: neither `compile_geometry` nor `geometry_validate` warns that objects of the original world stand inside a new building (for example a tree growing through the floor). After compiling, run `find_in_box` over the building's box and remove or move whatever stands there; `find_overlaps` compares only pairs of objects, not an object against geometry.
 - Lighting: verify with images (`observe` before and after), not with the `lightmaps` count alone, which can differ between runs. A room without portals (`outdoor` mode) is a poor place for such a measurement; rooms with portals and lights at default values do light up (scenario `scenario_geometry --only house`).
 - `asset_mount_game` (needs an open world; a relative path counts from the program folder, and `status.game_dir` gives the game copy) does not mount `_work/Data/Worlds` or `Meshes`: they are working folders ZenBridge overwrites on preview and compile. A mounted file would be locked and `refresh_preview` would fail with `engine_file_busy`.
-- `compile_geometry` and `compile_lighting` take a `timeout` (seconds); a large world (NEWWORLD) takes about 40–50 minutes in the BSP compile on a dual-core CPU, so give a big limit.
+- The default time limit of `compile_geometry` and `compile_lighting` grows with the size of the world, so it usually need not be given. Your own `timeout` is in seconds; exceeding it gives `compile_timeout` and leaves the world unchanged.
 - After each compile an intermediate `geometry-*.ZEN` file stays in `work/session` (up to about 75 MB for NEWWORLD); it goes away when the world is closed or another one is opened.
 - Beds in the original worlds have class `oCMobDoor` or `oCMobInter` with a `BEDHIGH_*` visual; the class `oCMobBed` exists but the originals do not use it there. When making beds, check how the original does a similar one.
 - `raycast` returns `normal` facing the ray (terrain from above: up); the raw polygon normal is in `polygon_normal`.
@@ -92,9 +100,13 @@ Notes from testing:
 
 `status` reports the preview state (`current`, `stale`, `failed`, `engine_down`). `backend_recovered` means the backend crashed and the session was rebuilt: changes made before the crash are kept, but the command that triggered it must be repeated deliberately. `compile_failed` leaves the world unchanged. `unsaved_changes` on `open_world`: save or use `discard=true`. `engine_down`: `refresh_preview` starts the game again.
 
+- `fields_would_be_lost`, `reader_errors_unresolved` on saving, previewing or compiling: the file has data the program cannot keep. `source_integrity` lists it. Repair the file or knowingly accept these losses with `accept_source_losses`; `allow_class_loss` does not bypass this.
+- `light_not_final`: the world has lighting recomputed only in a region. Run `compile_lighting` without `region`.
+- `status.recoverable` after the program starts: the previous session was interrupted with unsaved changes. `recover_session` restores it together with the `undo` history. Do this before `open_world`.
+
 ## 8. What ZenBridge does not do
 
-See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) and [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md): among others, a level material's colour cannot be set (the engine computes it from the texture), lighting after recompilation does not reproduce the original lightmaps pixel for pixel, and objects of classes unknown to ZenKit are kept only in the `binsafe` format and cannot be edited. When a task needs a function outside the list, say so in the report instead of working around the limit.
+See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) and [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md): among others, a level material's colour cannot be set (the engine computes it from the texture), lighting after recompilation does not reproduce the original lightmaps pixel for pixel, and objects of classes unknown to ZenKit are kept only in the `binsafe` format; their fields can be changed (`unknown_objects`, `set_unknown_field`), but new ones cannot be created. When a task needs a function outside the list, say so in the report instead of working around the limit.
 
 ## 9. Final report
 

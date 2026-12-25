@@ -178,6 +178,23 @@ def main():
         zb.call("set_property", id=changed, field="position_frames", value=frames)
         exported = zb.call("camera_presets_export", name=name)
         run.check("export_verified", exported["verified"] is True and exported["count"] == 8)
+        # trwałość: kamera z widoku i zaimportowane kamery dialogowe po zapisie i ponownym otwarciu mają te same klatki
+        wanted = {n: zb.call("get_object", id=i)["properties"] for n, i in {"ZB_VIEW_CAM": camera, **imported}.items()}
+        saved = Path(zb.call("save_world", name=f"zb_cameras_{os.getpid()}")["path"])
+        zb.call("open_world", path=str(saved))
+        reread = {n: zb.call("get_object", id=next(o["id"] for o in zb.call("find_objects", name_regex=f"^{n}$")["objects"]))["properties"] for n in wanted}
+        flat = lambda props: [[f["time"], *f["position"], *f["rotation"]] for k in ("position_frames", "target_frames") for f in props[k]]  # noqa: E731
+        same = {n: len(flat(reread[n])) == len(flat(v)) > 0 and all(abs(x - y) < 1e-2 for a, b in zip(flat(reread[n]), flat(v)) for x, y in zip(a, b)) for n, v in wanted.items()}
+        run.check("camera_from_view_survives_save_and_reopen", same["ZB_VIEW_CAM"], str(same))
+        run.check("imported_cameras_survive_save_and_reopen", len(same) == 9 and all(same.values()), str(same))
+        try:
+            zb.call("camera_presets_import", path="nie_ma_takiego.zen")
+            refused = False
+        except sa.ApiError as e:
+            refused = e.code == "file_not_found" and zb.call("status")["world"]["unsaved_changes"] is False
+        run.check("missing_camera_file_is_refused_without_changes", refused)
+        for item in saved.parent.glob(saved.name + "*"):
+            item.unlink()
         zb.call("shutdown")
         program.wait(timeout=90)
         shutil.copy2(exported["path"], PRESETS)

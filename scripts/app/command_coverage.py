@@ -82,7 +82,7 @@ def last_runs():
     return runs, suites
 
 
-CALL = re.compile(r"(?:call|refused|fails)\(\s*(?:zb\s*,\s*)?\"([a-z_0-9]+)\"")
+CALL = re.compile(r"(?:call|refused|fails|\bzb)\(\s*(?:zb\s*,\s*)?\"([a-z_0-9]+)\"")
 
 
 def main():

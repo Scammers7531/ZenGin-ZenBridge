@@ -24,6 +24,8 @@ Sekcje 1–4 opisują wcześniejszy stan i zostają jako historia. Aktualnie:
 
 **Sprawdzone w przeglądarce 2026-12-25** na zadaniu z reprodukcji audytora: pusty warsztat, pokój, portal między sektorami, przesunięcie ścian z podglądem zakresu, UV z błędną i poprawną wartością, cofnięcie; przesunięcie wielu obiektów i dokładne cofnięcie; konflikt nazw przy scalaniu i scalenie z przedrostkiem. Ani razu nie trzeba było wpisać polecenia ani JSON. Dla każdego formularza porównano wysyłane parametry z API; tę zgodność pilnuje też test `PanelTools` w CI.
 
+**Sprawdzone z działającą grą (Khorinis, 2026-12-25):** zrzut z bryłami i WayNetem, podgląd zakresu (4 obiekty obrysowane na klatce), przesunięcie ich o 60 jednostek, odświeżenie podglądu i cofnięcie. Raport różnic pokazał dokładnie te 4 obiekty, a po cofnięciu żadnej różnicy.
+
 **Nie sprawdzono:** użyteczności z udziałem osoby, która nie zna programu.
 
 ## 1. Skąd biorą się liczby poleceń

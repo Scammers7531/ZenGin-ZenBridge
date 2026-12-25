@@ -62,7 +62,7 @@ def main():
             elif how == "lighting":
                 zb.call("compile_lighting", quality="vertex")
             else:
-                zb.call("compile_lighting", quality="vertex", region=dp.REGIONS["empty"])
+                zb.call("compile_lighting", quality="vertex", region=dp.REGIONS["empty"], feather=0)
             zb.call("refresh_preview")
             dump(label)
         names = ["0_start_mid"] + [s[0] for s in STEPS]

@@ -109,7 +109,7 @@ def main():
         s0_r2 = sg.shot(run, zb, "s0_room2_full_colored", *ROOM2_SHOT)
 
         zb.call("set_property", id=white_id, field="color", value=[255, 255, 255, 255])
-        region = zb.call("compile_lighting", quality=QUALITY, region=REGION)
+        region = zb.call("compile_lighting", quality=QUALITY, region=REGION, feather=0)  # ostra granica; pas przejściowy sprawdza scenario_region_seam.py
         zb.call("refresh_preview")
         run.measurements["region_compile"] = region
         engine = region.get("engine", {})
