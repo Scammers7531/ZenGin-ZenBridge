@@ -161,9 +161,9 @@ One mismatch, from the first run of the NPC scenario, could not be reproduced or
 
 ## 5. Package
 
-`python scripts/package-portable-app.py --out build/dist-rc --zip` builds `zenbridge-portable.zip` (12,797,953 B, 116 files including `SHA256SUMS.txt`). The package is local only and not published. Built from commit `115efda`. SHA-256 (also in `zenbridge-portable.zip.sha256`):
+`python scripts/package-portable-app.py --out build/dist-rc --zip` builds `zenbridge-portable.zip` (12,810,293 B, 116 files including `SHA256SUMS.txt`). The package is local only and not published. Built from commit `597890a` on 2026-12-25; the plugin and offline backend are the same files that passed the regression. SHA-256 (also in `zenbridge-portable.zip.sha256`):
 
-`5bc388b1f659e3ae4974f1bc5b668fd58e698101a24ab739da085bfdf3515203`
+`3e802804ada140d3ec32e3fc0ba2f10ca2efd336ed03daec30ccfc3a9694f8df`
 
 A rebuild gives a different ZIP checksum (file dates); compare the contents through `SHA256SUMS.txt`.
 

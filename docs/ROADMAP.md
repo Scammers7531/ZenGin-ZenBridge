@@ -57,7 +57,7 @@ Kolejność zgodna z poleceniem właściciela z 2026-12-13. Numeracja etapów wg
 
 ### E. Domknięcie etapu 1 i przenośność (etap 1, 5)
 - [x] E1. Ponowny pełny przebieg testów offline po zmianie domyślnego formatu na BIN_SAFE — 99/99, 43 060/43 060 asercji (test statyczny; CHANGELOG 2026-12-13).
-- [x] E2. Pakiet przenośny (`scripts/package-portable-app.py`) zbudowany i sprawdzony w izolacji (22/22) oraz prawdziwą instalacją (20/20, z `-Recreate`), 2026-12-24 ([RC_REPORT.md](RC_REPORT.md)).
+- [x] E2. Pakiet przenośny (`scripts/package-portable-app.py`) zbudowany i sprawdzony w izolacji (22/22) oraz prawdziwą instalacją (20/20, z `-Recreate`), 2026-12-25 ([RC_REPORT.md](RC_REPORT.md)).
 - [x] E3. Aktualizacja macierzy Spacer II (PL i EN) o wyniki z etapów 2–3.
 
 ### Zgody i decyzje właściciela (od 2026-12-14)

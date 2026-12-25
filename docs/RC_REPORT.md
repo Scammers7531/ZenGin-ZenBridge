@@ -161,9 +161,9 @@ Jednej niezgodności, z pierwszego przebiegu scenariusza NPC, nie udało się od
 
 ## 5. Pakiet
 
-`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (12 797 953 B, 116 plików razem z `SHA256SUMS.txt`). Pakiet jest tylko lokalny, nieopublikowany. Zbudowany z commita `115efda`. SHA-256 (także w `zenbridge-portable.zip.sha256`):
+`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (12 810 293 B, 116 plików razem z `SHA256SUMS.txt`). Pakiet jest tylko lokalny, nieopublikowany. Zbudowany z commita `597890a` 2026-12-25; wtyczka i backend offline to te same pliki, które przeszły regresję. SHA-256 (także w `zenbridge-portable.zip.sha256`):
 
-`5bc388b1f659e3ae4974f1bc5b668fd58e698101a24ab739da085bfdf3515203`
+`3e802804ada140d3ec32e3fc0ba2f10ca2efd336ed03daec30ccfc3a9694f8df`
 
 Ponowna budowa da inną sumę ZIP (daty plików); zawartość porównuje się przez `SHA256SUMS.txt`.
 
