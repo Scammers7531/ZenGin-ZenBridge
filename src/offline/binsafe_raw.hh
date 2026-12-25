@@ -1,6 +1,8 @@
 // ZenBridge offline – zachowanie obiektów klas nieznanych ZenKit przy zapisie BIN_SAFE (G-07).
 #pragma once
 
+#include "offline/engine_classes.hh"
+
 #include <nlohmann/json.hpp>
 
 #include <filesystem>
@@ -39,5 +41,17 @@ nlohmann::json preserve_unknown_objects(const std::filesystem::path& source,
                                         const std::set<std::string>& unknown_classes,
                                         const std::vector<std::string>& source_ids,
                                         const std::vector<std::string>& written_ids);
+
+/// Małe archiwum BIN_SAFE z jednym obiektem klasy silnika nieznanej ZenKit: pola, typy i wartości początkowe z tabeli engine_classes.
+/// Pola zmienia się w nim tymi samymi funkcjami co w dużym pliku (encode_unknown_edit, apply_unknown_edits).
+std::string engine_object_archive(const EngineClass& cls);
+
+/// Kopia archiwum świata z dołożonym obiektem z `unit` (wynik engine_object_archive) jako ostatnim dzieckiem znanego VOb-a o numerze
+/// `parent` w kolejności preorder znanych VOb-ów albo ostatnim korzeniem (`parent` = -1). Reszta elementów zostaje bez zmian, poza numerami liczników.
+std::string insert_unknown_unit(const std::string& archive, const std::string& unit, const std::set<std::string>& unknown_classes, std::ptrdiff_t parent);
+
+/// Kopia archiwum świata bez jednostki nieznanej klasy (z poddrzewem) o podanym numerze w kolejności pliku.
+/// Odmawia (`unknown_object_referenced`), gdy inny obiekt się do niej odwołuje.
+std::string remove_unknown_unit(const std::string& archive, const std::set<std::string>& unknown_classes, std::size_t unit);
 
 } // namespace zenbridge::offline

@@ -276,6 +276,30 @@ std::vector<CommandSpec> build_commands() {
 	add("unknown_objects", "Obiekty klas, których ZenKit nie zna (np. zCZoneReverb, zCTriggerTeleport): klasa, nazwa, pozycja i wszystkie pola z typami, prosto z pliku BIN_SAFE.",
 	    {req("session", S, "Identyfikator sesji")}, false, false, [](CommandApi& api, const Params& p) { return api.session(p).unknown_objects(); });
 
+	add("add_engine_object", "Dodaje obiekt klasy, którą zna silnik i Spacer, a nie zna add_object: zCZoneReverb, zCZoneReverbDefault, zCZoneMusic, zCTriggerTeleport, zCTouchDamage, zCTouchAnimate, zCTouchAnimateSound, zCMusicControler, oCMobItemSlot, oCDummyVobGenerator, zCVobWaypoint. Pola i wartości początkowe pochodzą z silnika. Taki obiekt widać w unknown_objects.",
+	    {req("session", S, "Identyfikator sesji"), req("type", S, "Klasa z listy w opisie"), opt("name", S, "Nazwa obiektu"), req("position", V, "Pozycja"), opt("rotation", M, "Macierz obrotu 3x3 wierszami"),
+	     opt("visual", S, "Model, np. dla oCMobItemSlot"), opt("half_extents", V, "Połowy rozmiarów bryły (zasięg strefy albo triggera); bez nich bryła z modelu, a bez modelu punkt"),
+	     opt("parent_id", S, "Obiekt nadrzędny; musi być już w otwartym pliku"), opt("fields", O, "Pola archiwum silnika, np. {\"reverbPreset\": 5}; nazwy i typy pokazuje unknown_objects")},
+	    true, false, [](CommandApi& api, const Params& p) {
+		    const auto visual = p.opt_str("visual").value_or("");
+		    json box = nullptr;
+		    if (p.has("half_extents")) {
+			    const auto h = p.vec3("half_extents", {});
+			    if (!(h[0] >= 0 && h[1] >= 0 && h[2] >= 0)) throw OfflineError("invalid_params", "half_extents: liczby nieujemne");
+			    box = {{"min", {-h[0], -h[1], -h[2]}}, {"max", h}};
+		    } else if (!visual.empty()) {
+			    box = visual_object_bbox(api, visual);
+		    }
+		    return api.session(p).add_engine_object(p.str("type"), p.opt_str("name").value_or(""), p.vec3("position", {}), p.mat9("rotation"), visual, box, p.opt_str("parent_id").value_or(""),
+		                                            p.object_or_empty("fields"));
+	    });
+
+	add("remove_unknown_object", "Usuwa obiekt nieznanej klasy razem z jego dziećmi. Odmawia, gdy odwołuje się do niego inny obiekt.",
+	    {req("session", S, "Identyfikator sesji"), req("object", I, "Numer obiektu z unknown_objects")}, true, false, [](CommandApi& api, const Params& p) {
+		    if (p.integer("object", 0) < 0) throw OfflineError("invalid_params", "object: liczba nieujemna");
+		    return api.session(p).remove_unknown_object(static_cast<size_t>(p.integer("object", 0)));
+	    });
+
 	add("set_unknown_field", "Zmienia pole obiektu nieznanej klasy. Typ pola jest brany z pliku i sprawdzany; dane surowe (raw) nie mogą zmienić długości. Pole position przesuwa obiekt razem z bryłą.",
 	    {req("session", S, "Identyfikator sesji"), req("object", I, "Numer obiektu z unknown_objects"), req("field", S, "Nazwa pola albo position"), req("value", A, "Nowa wartość"),
 	     opt("occurrence", I, "Które wystąpienie pola o tej nazwie (domyślnie 0)")},

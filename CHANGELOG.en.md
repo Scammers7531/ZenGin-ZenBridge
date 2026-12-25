@@ -16,9 +16,9 @@ No release has been published yet.
 - `geometry_map_uv` (8 modes), 3DS export, all material properties, UV report and the missing rules of the Spacer error report.
 - Preview: `engine_fog`, `engine_vegetation`, `annotate_view`.
 - Mods and assets: `mod_list`, `mod_build`, `world_asset_manifest`, `vob_catalog`; a new particle effect with `script_patch_dat new_instance`.
-- Objects of classes unknown to ZenKit: `unknown_objects`, `set_unknown_field`.
+- **11 classes that Spacer could create and ZenBridge could not** (among others the teleport `zCTriggerTeleport`, the reverb zone `zCZoneReverb`, the item slot `oCMobItemSlot`): `add_engine_object`. Fields and default values come from the engine itself, and in the game the teleport moves the hero. `unknown_objects`, `set_unknown_field` and `remove_unknown_object` list, change and remove such objects.
 - `recover_session` restores an unsaved world with its undo history after the program was killed.
-- Panel: the "Narzędzia" (Tools) tab, 61 forms without JSON.
+- Panel: the "Narzędzia" (Tools) tab, 65 forms without JSON.
 
 **Regional lighting (A-04)**
 
@@ -31,14 +31,16 @@ No release has been published yet.
 - **Movers:** a new mover had speed 0 and never moved. It now gets the engine defaults.
 - **Polish letters in class fields** were saved in another encoding than names, so for example a trigger target did not match its object.
 - **One undo after `repair_world`** reverted only part of the repairs.
+- **The difference report** with repeated names described deleting the first object as moving the first and deleting the second.
+- A mover without keys lost its speed after saving and opening, so it would not move once keys were added.
 - `replace_in_property` with a field that does not exist answered "ok"; it now refuses.
 - Time limits grow with the size of the world, and exceeding one gives its own error instead of a retry.
 
 **Evidence (A-06)**
 
 - `world_asset_manifest` without mounted assets reported everything as missing; it now refuses (`assets_not_mounted`).
-- `suite_refusals.py`: each of the 241 commands refuses wrong input without changing the world (1086 requests). `scenario_acceptance.py`: a continuous agent task in the game, with the program killed in the middle (22/22).
-- `command_coverage.py` shows separately: called, effect, persistence, undo, engine, refusal. `suite_effects.py` checks 49 world-changing commands with an independent file reader.
+- `suite_refusals.py`: each of the 243 commands refuses wrong input without changing the world (1086 requests). `scenario_acceptance.py`: a continuous agent task in the game, with the program killed in the middle (22/22).
+- `command_coverage.py` shows separately: called, effect, persistence, undo, engine, refusal. `suite_effects.py` checks 51 world-changing commands with an independent file reader.
 
 ### 2026-12-25 — Correction to A-02: unknown classes are saved again without consent to losses (G-07)
 

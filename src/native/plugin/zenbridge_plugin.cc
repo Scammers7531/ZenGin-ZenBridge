@@ -3242,6 +3242,48 @@ void ProcessCommandOnEngineThread() {
                       static_cast<int>(best->soundIsAmbient3D), static_cast<int>(best->soundHasObstruction));
       }
     }
+  } else if (cmd == "class_list" || cmd.rfind("class_template ", 0) == 0) {
+    // class_list: every class of the engine derived from zCVob: full chain, archive version, whether the engine can create it.
+    // class_template <class>: a freshly created object of that class archived by the engine itself (ASCII: field names, types, defaults).
+    // Read-only diagnostics: the object is not inserted into the world. Source of the table in src/offline/engine_classes.cc.
+    const bool list = cmd == "class_list";
+    const std::string want = list ? "" : cmd.substr(15);
+    const char* outName = "zenbridge-class.txt";
+    FILE* f = std::fopen(PluginFolderFile(outName).c_str(), "wb");
+    int count = 0;
+    const char* error = f ? (list ? "" : "class_not_found") : "write_failed";
+    for (int i = 0; f && i < zCClassDef::classDefList->GetNum(); ++i) {
+      zCClassDef* def = zCClassDef::classDefList->GetSafe(i);
+      std::string chain;
+      bool vob = false;
+      for (zCClassDef* d = def; d && !vob; d = d->baseClassDef) {
+        if (!chain.empty()) chain += ":";
+        chain += d->className.ToChar();
+        vob = !std::strcmp(d->className.ToChar(), "zCVob");
+      }
+      if (!vob) continue;
+      if (list) {
+        std::fprintf(f, "%s\t%u\t%lu\t%d\r\n", chain.c_str(), static_cast<unsigned>(def->archiveVersionSum), def->classFlags, def->createNewInstance ? 1 : 0);
+        ++count;
+      } else if (want == def->className.ToChar()) {
+        error = "abstract_class";
+        zCObject* object = def->createNewInstance ? def->createNewInstance() : nullptr;
+        if (!object) break;
+        zCBuffer* buf = new zCBuffer(static_cast<unsigned long>(262144));
+        zCArchiverGeneric* arc = new zCArchiverGeneric();
+        arc->OpenWriteBuffer(buf, zARC_MODE_ASCII, 0, 0, 0);
+        arc->WriteObject(object);
+        arc->Close();
+        const unsigned long len = buf->size_byte ? buf->size_byte : buf->pos_byte;
+        if (buf->buffer && len) std::fwrite(buf->buffer, 1, len, f);
+        error = "";
+        ++count;
+        break;  // object, arc and buf are deliberately not released (see vob_archive)
+      }
+    }
+    if (f) std::fclose(f);
+    std::snprintf(resp, sizeof(resp), "{\"ok\":%s,\"command\":\"%s\",\"count\":%d,\"file\":\"%s\",\"error\":\"%s\"}", *error ? "false" : "true",
+                  list ? "class_list" : "class_template", count, outName, error);
   } else if (cmd.rfind("vob_archive_at ", 0) == 0) {
     // vob_archive_at <x> <y> <z>: as vob_archive, but picks the nearest VOb (any class) within 5 units.
     // Use it when names are not unique (e.g. 172 VObs named MYLIGHT in NEWWORLD).

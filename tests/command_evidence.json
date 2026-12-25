@@ -142,5 +142,7 @@
  "describe": {"effect": [["app-real-tools", "opis zawiera wszystkie polecenia programu, silnika i backendu poza nimi nic"]], "negative": [["app-real-tools", "opis nieistniejącego polecenia"]]},
  "status": {"effect": [["app-scenario", "preview_reported_stale_after_edits"], ["app-scenario", "engine_crash_reported"], ["app-real-tools", "status proponuje odzyskanie"]]},
  "shutdown": {"effect": [["app-scenario", "program_exited"], ["app-scenario", "no_processes_left"]]},
- "engine_rain_hold_off": {"effect": [["app-rain-hold-scenario", "hold_off_returns_the_rain_to_the_engine"]], "engine": [["app-rain-hold-scenario", "hold_off_returns_the_rain_to_the_engine"]], "negative": [["app-rain-hold-scenario", "hold_keeps_the_weight_until_switched_off"]]}
+ "engine_rain_hold_off": {"effect": [["app-rain-hold-scenario", "hold_off_returns_the_rain_to_the_engine"]], "engine": [["app-rain-hold-scenario", "hold_off_returns_the_rain_to_the_engine"]], "negative": [["app-rain-hold-scenario", "hold_keeps_the_weight_until_switched_off"]]},
+ "add_engine_object": {"engine": [["app-editing-tools", "engine_has_the_right_classes_saved"], ["app-editing-tools", "engine_has_the_right_fields_saved"], ["app-editing-tools", "teleport_trigger_moves_the_hero"]]},
+ "remove_unknown_object": {"engine": [["app-editing-tools", "removed_object_is_gone_from_the_engine"], ["app-editing-tools", "undo_brings_it_back_to_the_engine"]]}
 }

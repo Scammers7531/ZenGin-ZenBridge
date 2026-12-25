@@ -31,6 +31,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <set>
 #include <numeric>
@@ -474,7 +475,17 @@ std::unique_ptr<zenkit::World> WorldSession::load_world(const std::filesystem::p
 		version = world->load(reader.get());
 		if (unknown_classes) unknown_classes->assign(unknown.begin(), unknown.end());
 		if (partial_classes) partial_classes->assign(partial.begin(), partial.end());
-		return world;
+		// Mover bez kluczy nie ma w pliku prędkości ani sposobu ruchu. Silnik zostawia wtedy wartości z konstruktora, a ZenKit zera, z którymi mover po dodaniu kluczy by nie ruszył.
+	std::function<void(const std::shared_ptr<zenkit::VirtualObject>&)> visit = [&](const std::shared_ptr<zenkit::VirtualObject>& o) {
+		if (auto* m = dynamic_cast<zenkit::VMover*>(o.get()); m && m->keyframes.empty()) {
+			m->speed = 0.3f;
+			m->lerp_mode = static_cast<zenkit::MoverLerpType>(1);
+			m->speed_mode = static_cast<zenkit::MoverSpeedType>(1);
+		}
+		for (auto const& c : o->children) visit(c);
+	};
+	for (auto const& o : world->world_vobs) visit(o);
+	return world;
 	} catch (OfflineError&) {
 		throw;
 	} catch (std::exception const& e) {
@@ -4100,52 +4111,187 @@ json carry_unknown_objects(const std::filesystem::path& source, const std::files
 }
 } // namespace
 
+std::set<std::string> WorldSession::unknown_class_set() const {
+	std::set<std::string> out(unknown_classes_.begin(), unknown_classes_.end());
+	for (auto const& op : unknown_ops_) if (op.kind == UnknownOp::Kind::Insert) out.insert(op.cls); // także obiekt później usunięty
+	return out;
+}
+
 std::string WorldSession::source_with_unknown_edits() const {
-	if (unknown_classes_.empty()) return {};
+	const auto classes = unknown_class_set();
+	if (classes.empty()) return {};
 	if (source_.empty()) throw OfflineError("unknown_objects_not_editable", "świat nie ma pliku źródłowego");
 	std::ifstream in(source_, std::ios::binary);
 	std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-	return apply_unknown_edits(text, {unknown_classes_.begin(), unknown_classes_.end()}, unknown_edits_);
+	for (size_t i = 0; i < unknown_ops_.size();) {
+		auto const& op = unknown_ops_[i];
+		if (op.kind == UnknownOp::Kind::Insert) {
+			text = insert_unknown_unit(text, op.unit, classes, op.parent);
+			++i;
+		} else if (op.kind == UnknownOp::Kind::Remove) {
+			text = remove_unknown_unit(text, classes, op.removed);
+			++i;
+		} else {
+			std::vector<UnknownEdit> run; // kolejne zmiany pól razem: jeden odczyt pliku
+			for (; i < unknown_ops_.size() && unknown_ops_[i].kind == UnknownOp::Kind::Edit; ++i) run.push_back(unknown_ops_[i].edit);
+			text = apply_unknown_edits(text, classes, run);
+		}
+	}
+	return text;
 }
 
 json WorldSession::unknown_objects() const {
-	const auto objects = unknown_classes_.empty() ? json::array() : list_unknown_objects(source_with_unknown_edits(), {unknown_classes_.begin(), unknown_classes_.end()});
+	const auto objects = unknown_class_set().empty() ? json::array() : list_unknown_objects(source_with_unknown_edits(), unknown_class_set());
 	return json {{"count", objects.size()}, {"classes", unknown_classes_}, {"objects", objects}};
+}
+
+void WorldSession::change_unknown(std::vector<UnknownOp> ops, std::vector<std::string> classes, ChangeRecord change) {
+	auto state = [this](std::vector<UnknownOp> o, std::vector<std::string> c) {
+		return [this, o = std::move(o), c = std::move(c)]() { unknown_ops_ = o; unknown_classes_ = c; };
+	};
+	auto undo = state(unknown_ops_, unknown_classes_);
+	auto redo = state(std::move(ops), std::move(classes));
+	redo();
+	push_op(undo, redo);
+	record(std::move(change));
 }
 
 json WorldSession::set_unknown_field(size_t object, const std::string& field, size_t occurrence, const json& value) {
 	require_edit("set_unknown_field");
 	if (unknown_classes_.empty()) throw OfflineError("unknown_object", "świat nie ma obiektów nieznanych klas");
-	const std::set<std::string> classes(unknown_classes_.begin(), unknown_classes_.end());
-	const auto text = source_with_unknown_edits();
-	const auto before = unknown_edits_;
-	auto after = before;
-	for (auto& e : encode_unknown_edit(text, classes, object, field, occurrence, text_in_engine_bytes(value))) {
-		std::erase_if(after, [&](const UnknownEdit& x) { return x.object == e.object && x.field == e.field && x.occurrence == e.occurrence; });
-		after.push_back(std::move(e));
+	auto after = unknown_ops_;
+	// Numery obiektów obowiązują od ostatniego dodania albo usunięcia, więc zastąpić wolno tylko późniejszą zmianę tego samego pola.
+	auto last = after.size();
+	while (last > 0 && after[last - 1].kind == UnknownOp::Kind::Edit) --last;
+	for (auto& e : encode_unknown_edit(source_with_unknown_edits(), unknown_class_set(), object, field, occurrence, text_in_engine_bytes(value))) {
+		after.erase(std::remove_if(after.begin() + static_cast<std::ptrdiff_t>(last), after.end(), [&](const UnknownOp& x) {
+			return x.edit.object == e.object && x.edit.field == e.field && x.edit.occurrence == e.occurrence;
+		}), after.end());
+		UnknownOp op;
+		op.edit = std::move(e);
+		after.push_back(std::move(op));
 	}
-	unknown_edits_ = after;
-	push_op([this, before]() { unknown_edits_ = before; }, [this, after]() { unknown_edits_ = after; });
-	record({"set_unknown_field", "unknown:" + std::to_string(object), field, nullptr, value});
+	change_unknown(std::move(after), unknown_classes_, {"set_unknown_field", "unknown:" + std::to_string(object), field, nullptr, value});
 	return unknown_objects()["objects"][object];
 }
 
+json WorldSession::add_engine_object(const std::string& type, const std::string& name, const std::array<float, 3>& position, const std::optional<std::array<float, 9>>& rotation, const std::string& visual,
+                                     const json& box, const std::string& parent_id, const json& fields) {
+	require_edit("add_engine_object");
+	auto const* cls = find_engine_class(type);
+	if (!cls) {
+		json names = json::array();
+		for (auto const& c : engine_classes()) names.push_back(c.name());
+		throw OfflineError("invalid_params", "to polecenie tworzy tylko klasy, których nie zna add_object", {{"type", type}, {"types", names}});
+	}
+	bool binsafe = false;
+	if (!source_.empty()) { // format podaje czwarty wiersz nagłówka
+		std::ifstream in(source_, std::ios::binary);
+		std::string line;
+		for (int i = 0; i < 4 && std::getline(in, line); ++i) {}
+		binsafe = line.rfind("BIN_SAFE", 0) == 0;
+	}
+	if (!binsafe) {
+		throw OfflineError("unknown_objects_not_editable", "obiekty tych klas da się dodać tylko do świata otwartego z pliku BIN_SAFE; zapisz świat (format binsafe) i otwórz zapis");
+	}
+	std::ptrdiff_t parent = -1;
+	if (!parent_id.empty()) {
+		(void) shared_object(parent_id);
+		const auto it = std::find(source_vob_ids_.begin(), source_vob_ids_.end(), parent_id);
+		if (it == source_vob_ids_.end()) {
+			throw OfflineError("parent_not_in_file", "obiekt nadrzędny powstał po otwarciu pliku; zapisz świat i otwórz zapis, a potem dodaj do niego obiekt", {{"parent_id", parent_id}});
+		}
+		parent = it - source_vob_ids_.begin();
+	}
+	UnknownOp op;
+	op.kind = UnknownOp::Kind::Insert;
+	op.cls = cls->chain;
+	op.parent = parent;
+	op.unit = engine_object_archive(*cls);
+	const std::set<std::string> own {op.cls};
+	auto put = [&](const std::string& field, const json& value) { op.unit = apply_unknown_edits(op.unit, own, encode_unknown_edit(op.unit, own, 0, field, 0, text_in_engine_bytes(value))); };
+	put("position", json(position));
+	json bounds = json::array();
+	for (const char* side : {"min", "max"}) {
+		for (size_t i = 0; i < 3; ++i) bounds.push_back((box.is_null() ? 0.0f : box.at(side).at(i).get<float>()) + position[i]);
+	}
+	put("bbox3DWS", bounds);
+	if (rotation) {
+		std::string hex;
+		zenkit::Mat3 m;
+		for (size_t i = 0; i < 9; ++i) m[static_cast<unsigned>(i % 3)][static_cast<unsigned>(i / 3)] = (*rotation)[i];
+		validate_rotation(m);
+		for (float f : *rotation) { // archiwum ma macierz wierszami, tak jak parametr
+			unsigned char bytes[4];
+			std::memcpy(bytes, &f, 4);
+			for (auto b : bytes) { hex += "0123456789abcdef"[b >> 4]; hex += "0123456789abcdef"[b & 15]; }
+		}
+		put("trafoOSToWSRot", hex);
+	}
+	if (!name.empty()) put("vobName", name);
+	if (!visual.empty()) put("visual", visual);
+	if (!fields.is_null()) {
+		if (!fields.is_object()) throw OfflineError("invalid_params", "fields: obiekt {pole: wartość}");
+		for (auto const& [field, value] : fields.items()) put(field, value);
+	}
+	const auto before = unknown_objects()["objects"];
+	auto ops = unknown_ops_;
+	ops.push_back(op);
+	auto classes = unknown_classes_;
+	if (std::find(classes.begin(), classes.end(), op.cls) == classes.end()) classes.push_back(op.cls);
+	change_unknown(std::move(ops), std::move(classes), {"add_engine_object", "unknown", type, nullptr, name});
+	auto after = unknown_objects()["objects"];
+	auto same = [](json x, json y) {
+		for (auto const* key : {"object", "parent_object"}) { x.erase(key); y.erase(key); }
+		return x == y;
+	};
+	size_t i = 0;
+	while (i < before.size() && same(before[i], after[i])) ++i;
+	return after[i];
+}
+
+json WorldSession::remove_unknown_object(size_t object) {
+	require_edit("remove_unknown_object");
+	const auto objects = unknown_objects()["objects"];
+	if (object >= objects.size()) throw OfflineError("unknown_object", "nie ma obiektu nieznanej klasy o tym numerze (numery: unknown_objects)", {{"object", object}, {"count", objects.size()}});
+	if (!objects[object]["block_root"].get<bool>()) throw OfflineError("unknown_object_not_removable", "ten obiekt jest częścią innego nieznanego obiektu; usuń obiekt nadrzędny", {{"object", object}});
+	UnknownOp op;
+	op.kind = UnknownOp::Kind::Remove;
+	for (size_t i = 0; i < object; ++i) op.removed += objects[i]["block_root"].get<bool>() ? 1 : 0;
+	(void) remove_unknown_unit(source_with_unknown_edits(), unknown_class_set(), op.removed); // odmowa, zanim cokolwiek się zmieni
+	auto ops = unknown_ops_;
+	ops.push_back(std::move(op));
+	// Klasa dodana w tej sesji znika z listy razem z ostatnim obiektem; klasy z pliku zostają, bo tłumaczą komunikaty jego odczytu.
+	auto classes = unknown_classes_;
+	const std::string cls = objects[object]["class"];
+	const bool ours = std::any_of(unknown_ops_.begin(), unknown_ops_.end(), [&](const UnknownOp& x) { return x.kind == UnknownOp::Kind::Insert && x.cls == cls; });
+	const auto count = std::count_if(objects.begin(), objects.end(), [&](const json& o) { return o["class"] == cls; });
+	if (ours && count == 1 && std::none_of(reader_errors_.begin(), reader_errors_.end(), [&](const std::string& m) { return m.find(cls) != std::string::npos; })) {
+		classes.erase(std::remove(classes.begin(), classes.end(), cls), classes.end());
+	}
+	change_unknown(std::move(ops), std::move(classes), {"remove_unknown_object", "unknown:" + std::to_string(object), "", objects[object]["class"], nullptr});
+	return json {{"removed", objects[object]}, {"count", unknown_objects()["count"]}};
+}
+
 json WorldSession::carry_unknown(const std::filesystem::path& work) {
-	if (unknown_edits_.empty()) return carry_unknown_objects(source_, work, unknown_classes_, allow_class_loss_, source_vob_ids_, vob_ids_preorder());
+	if (unknown_ops_.empty()) return carry_unknown_objects(source_, work, unknown_classes_, allow_class_loss_, source_vob_ids_, vob_ids_preorder());
 	// Zmienione pola: przenoszenie i niezależny dowód działają na kopii źródła, która już je zawiera.
 	const auto edited = std::filesystem::path(work.string() + ".unknown");
 	struct Remove {
 		std::filesystem::path path;
 		~Remove() { std::error_code ec; std::filesystem::remove(path, ec); }
 	} guard {edited};
+	const auto text = source_with_unknown_edits();
+	if (list_unknown_objects(text, unknown_class_set()).empty()) { // wszystkie usunięto na żądanie: zapis ZenKit jest już kompletny
+		return {{"units", 0}, {"unknown_objects", 0}, {"classes", json::object()}, {"changes", unknown_ops_.size()}};
+	}
 	{
 		std::ofstream out(edited, std::ios::binary);
-		const auto text = source_with_unknown_edits();
 		out.write(text.data(), static_cast<std::streamsize>(text.size()));
 		if (!out.flush()) throw OfflineError("write_failed", "nie można zapisać kopii roboczej nieznanych obiektów");
 	}
 	auto report = carry_unknown_objects(edited, work, unknown_classes_, allow_class_loss_, source_vob_ids_, vob_ids_preorder());
-	report["edited_fields"] = unknown_edits_.size();
+	report["changes"] = unknown_ops_.size();
 	return report;
 }
 

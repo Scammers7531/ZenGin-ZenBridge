@@ -19,16 +19,16 @@ A status describes the whole area compared with Spacer. ✅ does not mean that e
 |---|---|---|---|
 | 1 | Open, save, merge worlds | ✅ | Open, verified save, saving keeps the undo history. Merging: `merge_world` (objects and WayNet), `geometry_import_world` (mesh). In the game: the merged object and waypoint are in place, the hero stands on the merged mesh (`scripts/app/scenario_editing_tools.py`) |
 | 2 | World (BSP, portals) and light compilation | ✅ | `compile_geometry` and `compile_lighting` on the original engine. In the game: modifying OLDWORLD (38/38 sectors), NEWWORLD (154/154) and ADDONWORLD (74/74), a house with portals from scratch, an uncompiled world (`scripts/app/scenario_geometry.py`). Regional compilation (G-10) confirmed in the game (2026-12-20): outside the region the difference is 0.0 (maps and colours, in memory and after save and reopen) except for corners that share a feature with the inside (about 0.01% of OLDWORLD corners); a **visible edge** can appear on the boundary (measured 2026-12-22, [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), Polish), the inside matches the full compile within engine noise, 30 repetitions without a map leak; **it is not faster than a full compile** (the engine relights the whole world; the region only limits the lights used and protects the result outside the box). |
-| 3 | Create and remove VObs, classes | 🟡 | Adding, removing and converting; the engine loads the classes that can be created (`scripts/app/scenario_modder.py`), `oCNpc` has its own scenario (`scenario_npc_zen.py`). Objects of classes unknown to ZenKit can be inspected and edited (`unknown_objects`, `set_unknown_field`). **Missing:** such objects cannot be created; they do not occur in the original worlds |
+| 3 | Create and remove VObs, classes | ✅ | Adding, removing and converting. Every object class known to the engine can be created: 44 with `add_object`, 11 more with `add_engine_object`. The class list and fields come from the engine, which loaded each of them (`scripts/app/scenario_modder.py`, `scripts/app/scenario_editing_tools.py`). The exception are two runtime effect classes that make no sense in a world file ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), Polish) |
 | 4 | Property editing | ✅ | `list_properties`, `set_property`. Every field of every class was saved, loaded by the engine and read back from it (`scripts/app/scenario_engine_fields.py`); the three fields the engine does not keep are listed in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) (Polish) |
 | 5 | Selection | ✅ | The 24 Spacer filters, regular expressions, derived classes, field conditions (`find_objects`), selection sets (`select`), picking from the image including invisible objects (`pick` with `filter`) |
 | 6 | Move, rotate, undo/redo | ✅ | In the game: move and rotate with live sync, undo/redo, save and reopen |
 | 7 | Hierarchy | ✅ | `reparent_object`, `bulk_reparent` and subtree operations; parents read back from the engine (`scripts/app/scenario_api_world_edits.py`) |
-| 8 | VOb search and names | 🟢 | Search by name, type, model, radius and box; references, renaming. No game needed |
+| 8 | VOb search and names | ✅ | Search by name, class, model, fields, radius and box; references, renaming. Results equal the object list in the engine memory (`scripts/app/scenario_editing_tools.py`) |
 | 9 | Bounding box | ✅ | Read and edit, `measure_object`, `trigger_volume`; a trigger volume set this way works in the game (`scripts/app/scenario_editing_tools.py`) |
 | 10 | WayNet and freepoints | ✅ | Points, connections, analysis, paths; saved and read back in the game. The engine corrects a point's height to the ground |
 | 11 | Materials and polygon selection | ✅ | All material properties (group, transparency, animation, reflections, waves, detail), material and UV of faces; values saved by the engine after compiling (`scripts/app/scenario_editing_tools.py`, `scripts/app/scenario_mesh_edits.py`) |
-| 12 | Visuals check, VDF | 🟢 | `check_world_assets`, `check_world_textures`, `world_asset_manifest`, `asset_*` |
+| 12 | Visuals check, VDF | ✅ | `check_world_assets`, `check_world_textures`, `world_asset_manifest`, `asset_*`. A model reported as missing draws no pixel in the game, a present one is visible (`scripts/app/scenario_editing_tools.py`) |
 | 13 | Lights and light presets | ✅ | Properties, own and engine presets (`LIGHTPRESETS.ZEN`), applied in the game (`scripts/app/scenario_api_world_edits.py`). The engine ignores `on=false` of a light loaded from a file |
 | 14 | Particle effects | ✅ | Preview with overridden fields, changing an effect and creating a new one in a new `.DAT` file (`script_patch_dat`, `new_instance`); the engine knows the new effect and emits its particles (`scripts/app/scenario_pfx_dat.py`) |
 | 15 | Movers | ✅ | Keys: insert before and after, overwrite, delete (`mover_edit_key`), moving the mover without moving its keys, placing it on a key in the game (`engine_mover_goto`), motion after triggering. Key rotation matches the original movers |
@@ -38,8 +38,8 @@ A status describes the whole area compared with Spacer. ✅ does not mean that e
 | 19 | Spawn and NPCs | ✅ | NPCs in the running game and in the ZEN world (`scripts/app/scenario_npc.py`, `scenario_npc_zen.py`), spawn places from scripts in the Spacer format (`spawn_collect`, `spawn_groups`) |
 | 20 | UV and mesh polygons | ✅ | Planar and box projection, fit, align, rotate, scale, flip, continue from a neighbouring face (`geometry_map_uv`), UV error report with the Spacer thresholds; UV survives the engine compiler |
 | 21 | Sound, music, time, rain, grass | ✅ | Sound zones and sources, time of day, rain including intermediate levels, hiding grass and bushes (`engine_vegetation`), scattering plants (`scatter_objects`). The audible effect was not assessed |
-| 22 | Settings and macros | 🟢 | An agent script and compound single-revision operations take the place of macros; Spacer window settings have no counterpart because there are no such windows |
-| 23 | World comparison, reports | 🟢 | `compare_with`, change sets, validation. No game needed |
+| 22 | Settings and macros | ✅ | An agent script and compound single-revision operations take the place of macros; a complete script of this kind was checked in the game (`scripts/app/scenario_acceptance.py`). Spacer window settings have no counterpart because there are no such windows |
+| 23 | World comparison, reports | ✅ | `compare_with`, change sets, validation. The difference report equals the difference of two states of the engine memory (`scripts/app/scenario_editing_tools.py`) |
 | 24 | Prefabs | ✅ | Subtree export and import; an imported light prefab is confirmed in the game after save and reopen |
 | 25 | Mods and resources | ✅ | Reading and creating archives, list of mods, building a mod (`mod_build`); the engine loaded a world from the mod archive (`scripts/app/scenario_editing_tools.py`). The Spacer object catalogue (`vob_catalog`) |
 
@@ -47,16 +47,16 @@ A status describes the whole area compared with Spacer. ✅ does not mean that e
 
 | Status | Number of areas | Areas |
 |---|---|---|
-| ✅ | 20 | 1, 2, 4, 5, 6, 7, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 24, 25 |
-| 🟢 | 4 | 8, 12, 22, 23 |
-| 🟡 | 1 | 3 |
+| ✅ | 25 | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25 |
+| 🟢 | 0 | — |
+| 🟡 | 0 | — |
 | ⬜ | 0 | — |
 
-The only 🟡 area is creating classes unknown to ZenKit; the "State" column gives the difference. The 1.0 requirements named in the [2026-12-20 audit](V1_AUDIT_2026-12-20.en.md) are closed (section 8 of the audit). Unknown fields inside known objects are detected on opening and block saving (`source_integrity`).
+Every area has proof from the running game; the "State" column gives the differences from Spacer. The 1.0 requirements named in the [2026-12-20 audit](V1_AUDIT_2026-12-20.en.md) are closed (section 8 of the audit). Unknown fields inside known objects are detected on opening and block saving (`source_integrity`).
 
 ## Correction and state after the function audit (2026-12-17)
 
-**Correction.** The "⬜ 0" row above is about the 25 broad areas, not functions. At the level of single Spacer functions there is a gap: the [audit](SPACER_PARITY_AUDIT.md) (143 items, Polish only) found ✅ 43, 🟢 41, 🟡 29, ⬜ 18, ➖ 12 (not relevant to an agent). These figures describe the state of 2026-12-17; after the additions of 2026-12-25 there are ✅ 106, 🟢 26, ➖ 11 and no 🟡 or ⬜ item. The loss of objects of classes unknown to ZenKit on save, found in that audit, is fixed (G-07).
+**Correction.** The "⬜ 0" row above is about the 25 broad areas, not functions. At the level of single Spacer functions there is a gap: the [audit](SPACER_PARITY_AUDIT.md) (143 items, Polish only) found ✅ 43, 🟢 41, 🟡 29, ⬜ 18, ➖ 12 (not relevant to an agent). These figures describe the state of 2026-12-17; after the additions of 2026-12-25 there are ✅ 107, 🟢 25, ➖ 11 and no 🟡 or ⬜ item. The loss of objects of classes unknown to ZenKit on save, found in that audit, is fixed (G-07).
 
 **Closed after the audit** ([test] = automated test, [game] = in Gothic II):
 

@@ -19,16 +19,16 @@ Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że s
 |---|---|---|---|
 | 1 | Otwieranie, zapis, scalanie świata | ✅ | Otwieranie, zapis z weryfikacją, zapis bez utraty historii cofania. Scalanie: `merge_world` (obiekty i WayNet), `geometry_import_world` (siatka). W grze: scalony obiekt i waypoint na miejscu, bohater stoi na dołączonej siatce (`scripts/app/scenario_editing_tools.py`) |
 | 2 | Kompilacja świata (BSP, portale) i światła | ✅ | `compile_geometry` i `compile_lighting` na oryginalnym silniku. W grze: modyfikacja OLDWORLD (38/38 sektorów), NEWWORLD (154/154) i ADDONWORLD (74/74), dom z portalami od zera, świat nieskompilowany (`scripts/app/scenario_geometry.py`). Kompilacja regionalna (G-10) potwierdzona w grze (2026-12-20): poza regionem różnica 0,0 (mapy i kolory, w pamięci i po zapisie i ponownym otwarciu) z wyjątkiem rogów, które dzielą cechę z wnętrzem (ok. 0,01% rogów OLDWORLD); na granicy może powstać **widoczna krawędź** (pomiar 2026-12-22, [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)), wnętrze zgodne z pełną kompilacją w granicach szumu silnika, 30 powtórzeń bez wycieku map; **nie jest szybsza od pełnej** (silnik przelicza cały świat, region ogranicza tylko użyte światła i chroni wynik poza pudłem). |
-| 3 | Tworzenie i usuwanie VObów, klasy | 🟡 | Dodawanie, usuwanie i zmiana klasy; silnik wczytuje tworzone klasy (`scripts/app/scenario_modder.py`), `oCNpc` ma osobny scenariusz (`scenario_npc_zen.py`). Obiekty klas, których ZenKit nie zna, można przeglądać i edytować (`unknown_objects`, `set_unknown_field`). **Brak:** takich obiektów nie da się utworzyć; w oryginalnych światach nie występują |
+| 3 | Tworzenie i usuwanie VObów, klasy | ✅ | Dodawanie, usuwanie i zmiana klasy. Tworzyć można każdą klasę obiektu, którą zna silnik: 44 przez `add_object`, 11 dalszych przez `add_engine_object`. Lista klas i pola pochodzą z silnika, który wczytał każdą z nich (`scripts/app/scenario_modder.py`, `scripts/app/scenario_editing_tools.py`). Wyjątkiem są dwie klasy efektów czasu gry, bez sensu w pliku świata ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)) |
 | 4 | Edycja właściwości | ✅ | `list_properties`, `set_property`. Każde pole każdej klasy zapisane, wczytane przez silnik i odczytane z niego (`scripts/app/scenario_engine_fields.py`); trzy pola, których silnik nie zachowuje, są w [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) |
 | 5 | Zaznaczanie | ✅ | 24 filtry Spacera, wyrażenia regularne, klasy pochodne, warunki na polach (`find_objects`), zbiory zaznaczeń (`select`), wskazanie z obrazu także obiektów niewidocznych (`pick` z `filter`) |
 | 6 | Przesuwanie, obrót, undo/redo | ✅ | W grze: przesunięcie i obrót z synchronizacją na żywo, undo/redo, zapis i ponowne otwarcie |
 | 7 | Hierarchia | ✅ | `reparent_object`, `bulk_reparent` i operacje na poddrzewach; rodzice odczytani z silnika (`scripts/app/scenario_api_world_edits.py`) |
-| 8 | Wyszukiwanie VObów i nazwy | 🟢 | Wyszukiwanie po nazwie, typie, modelu, w promieniu i w prostopadłościanie; referencje, zmiana nazw. Gra niepotrzebna |
+| 8 | Wyszukiwanie VObów i nazwy | ✅ | Szukanie po nazwie, klasie, modelu, polach, promieniu i pudle; referencje, zmiana nazw. Wyniki równe liście obiektów w pamięci silnika (`scripts/app/scenario_editing_tools.py`) |
 | 9 | BBox | ✅ | Odczyt i edycja, `measure_object`, `trigger_volume`; ustawiona bryła triggera działa w grze (`scripts/app/scenario_editing_tools.py`) |
 | 10 | WayNet i freepointy | ✅ | Punkty, połączenia, analiza, ścieżki; zapis i odczyt w grze. Silnik koryguje wysokość punktu do podłoża |
 | 11 | Materiały i wybór poligonów | ✅ | Wszystkie właściwości materiału (grupa, przezroczystość, animacja, odbicia, fale, detal), materiał i UV ścian; wartości zapisane przez silnik po kompilacji (`scripts/app/scenario_editing_tools.py`, `scripts/app/scenario_mesh_edits.py`) |
-| 12 | Kontrola wizualizacji, VDF | 🟢 | `check_world_assets`, `check_world_textures`, `world_asset_manifest`, `asset_*` |
+| 12 | Kontrola wizualizacji, VDF | ✅ | `check_world_assets`, `check_world_textures`, `world_asset_manifest`, `asset_*`. Model wskazany jako brakujący nie zajmuje w grze ani piksela, obecny jest widoczny (`scripts/app/scenario_editing_tools.py`) |
 | 13 | Światła i presety świateł | ✅ | Właściwości, presety własne i silnika (`LIGHTPRESETS.ZEN`), zastosowanie w grze (`scripts/app/scenario_api_world_edits.py`). Silnik ignoruje `on=false` światła wczytanego z pliku |
 | 14 | Efekty cząsteczkowe | ✅ | Podgląd z nadpisaniem pól, zmiana efektu i nowy efekt w nowym pliku `.DAT` (`script_patch_dat`, `new_instance`); silnik zna nowy efekt i emituje jego cząsteczki (`scripts/app/scenario_pfx_dat.py`) |
 | 15 | Movery | ✅ | Klucze: wstaw przed i za, nadpisz, usuń (`mover_edit_key`), przesuwanie movera bez ruszania kluczy, ustawienie na kluczu w grze (`engine_mover_goto`), ruch po wyzwoleniu. Obrót kluczy zgodny z oryginalnymi moverami |
@@ -38,8 +38,8 @@ Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że s
 | 19 | Spawn i NPC | ✅ | NPC w działającej grze i w świecie ZEN (`scripts/app/scenario_npc.py`, `scenario_npc_zen.py`), miejsca spawnu ze skryptów w formacie Spacera (`spawn_collect`, `spawn_groups`) |
 | 20 | UV i poligony siatki | ✅ | Rzut płaski i na sześcian, dopasowanie, wyrównanie, obrót, skala, odbicie, przedłużenie z sąsiedniej ściany (`geometry_map_uv`), raport błędów UV z progami Spacera; UV przeżywa kompilator silnika |
 | 21 | Dźwięk, muzyka, czas, deszcz, trawa | ✅ | Strefy i źródła dźwięku, czas doby, deszcz także pośredni, ukrywanie trawy i krzewów (`engine_vegetation`), rozsiewanie roślin (`scatter_objects`). Efekt słyszalny nie był oceniany |
-| 22 | Ustawienia i makra | 🟢 | Rolę makr pełni skrypt agenta i operacje złożone jako jedna rewizja; ustawienia okienek Spacera nie mają odpowiednika, bo nie ma tych okienek |
-| 23 | Porównanie światów, raporty | 🟢 | `compare_with`, zestawy zmian, walidacja. Gra niepotrzebna |
+| 22 | Ustawienia i makra | ✅ | Rolę makr pełni skrypt agenta i operacje złożone jako jedna rewizja; cały taki skrypt sprawdzono w grze (`scripts/app/scenario_acceptance.py`). Ustawienia okienek Spacera nie mają odpowiednika, bo nie ma tych okienek |
+| 23 | Porównanie światów, raporty | ✅ | `compare_with`, zestawy zmian, walidacja. Raport różnic równy różnicy dwóch stanów pamięci silnika (`scripts/app/scenario_editing_tools.py`) |
 | 24 | Prefaby | ✅ | Eksport i import poddrzew; import prefabu światła potwierdzony w grze po zapisie i ponownym otwarciu |
 | 25 | Mody i zasoby | ✅ | Odczyt i tworzenie archiwów, lista modów, złożenie moda (`mod_build`); silnik wczytał świat z archiwum moda (`scripts/app/scenario_editing_tools.py`). Katalog obiektów Spacera (`vob_catalog`) |
 
@@ -47,16 +47,16 @@ Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że s
 
 | Status | Liczba obszarów | Obszary |
 |---|---|---|
-| ✅ | 20 | 1, 2, 4, 5, 6, 7, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 24, 25 |
-| 🟢 | 4 | 8, 12, 22, 23 |
-| 🟡 | 1 | 3 |
+| ✅ | 25 | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25 |
+| 🟢 | 0 | — |
+| 🟡 | 0 | — |
 | ⬜ | 0 | — |
 
-Jedyny obszar 🟡 to tworzenie klas, których ZenKit nie zna; różnicę podaje kolumna „Stan”. Wymagania 1.0 wskazane w [audycie z 2026-12-20](V1_AUDIT_2026-12-20.md) są zamknięte (sekcja 8 audytu). Nieznane pola wewnątrz znanych obiektów są wykrywane przy otwarciu i blokują zapis (`source_integrity`).
+Każdy obszar ma dowód z działającej gry; różnice względem Spacera podaje kolumna „Stan”. Wymagania 1.0 wskazane w [audycie z 2026-12-20](V1_AUDIT_2026-12-20.md) są zamknięte (sekcja 8 audytu). Nieznane pola wewnątrz znanych obiektów są wykrywane przy otwarciu i blokują zapis (`source_integrity`).
 
 ## Sprostowanie i stan po audycie funkcji (2026-12-17)
 
-**Sprostowanie.** Wiersz „⬜ 0” powyżej dotyczy 25 szerokich obszarów, a nie funkcji. Na poziomie pojedynczych funkcji Spacera jest luka: [audyt](SPACER_PARITY_AUDIT.md) (143 pozycje, tylko po polsku) wykazał ✅ 43, 🟢 41, 🟡 29, ⬜ 18, ➖ 12 (niedotyczące agenta). Te liczby opisują stan z 2026-12-17; po uzupełnieniach z 2026-12-25 jest ✅ 106, 🟢 26, ➖ 11 i żadnej pozycji 🟡 ani ⬜. Utrata obiektów klas nieznanych ZenKit przy zapisie, wykryta w tym audycie, jest naprawiona (G-07).
+**Sprostowanie.** Wiersz „⬜ 0” powyżej dotyczy 25 szerokich obszarów, a nie funkcji. Na poziomie pojedynczych funkcji Spacera jest luka: [audyt](SPACER_PARITY_AUDIT.md) (143 pozycje, tylko po polsku) wykazał ✅ 43, 🟢 41, 🟡 29, ⬜ 18, ➖ 12 (niedotyczące agenta). Te liczby opisują stan z 2026-12-17; po uzupełnieniach z 2026-12-25 jest ✅ 107, 🟢 25, ➖ 11 i żadnej pozycji 🟡 ani ⬜. Utrata obiektów klas nieznanych ZenKit przy zapisie, wykryta w tym audycie, jest naprawiona (G-07).
 
 **Zamknięte po audycie** ([test] = test automatyczny, [gra] = w Gothic II):
 

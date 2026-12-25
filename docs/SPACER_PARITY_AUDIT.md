@@ -96,7 +96,7 @@ Kolumny: ID | funkcja Spacera (źródło) | polecenie ZenBridge | status | dowó
 |---|---|---|---|---|---|
 | C01 | Lista pól klasy (`Extern_GetClassFields`, okno Properties z archiwum ASCII_PROPS silnika) | `list_properties` | ✅ | `scenario_engine_fields` (`every_class_and_field_was_read_from_the_engine`) | — |
 | C02 | Wspólne pola `zCVob` | `set_property` | ✅ | `scenario_engine_fields` (`common_vob_fields_reach_the_engine_unchanged`) | — |
-| C03 | Pola specyficzne klasy | `set_property`; klasy spoza ZenKit: `unknown_objects`, `set_unknown_field` | ✅ | `scenario_engine_fields` (`every_field_reaches_the_engine_unchanged`); `test_unknown_classes` | obiektów klas spoza ZenKit nie da się tworzyć (sekcja 3) |
+| C03 | Pola specyficzne klasy | `set_property`; klasy spoza ZenKit: `unknown_objects`, `set_unknown_field`, `add_engine_object` | ✅ | `scenario_engine_fields` (`every_field_reaches_the_engine_unchanged`); `scenario_editing_tools` (`engine_has_the_right_fields_saved`); `test_unknown_classes` | — |
 | C04 | Zastosuj/przywróć wartość (`Extern_ApplyProps`, „Old value") | `set_property` + `undo` | ✅ | `suite_effects` (49 poleceń: skutek, trwałość, cofnięcie, odmowa) | — |
 | C05 | Widżety wartości: wybór koloru, pliku, kontenera, bbox (`PropertiesWin`) | kolor jako `[r,g,b,a]`, nazwa pliku jako tekst | ➖ | — | — |
 | C06 | Edycja zawartości kontenera (zakładka Container, oCItem+liczba) | `container_set_items` | ✅ | `scenario_api_world_edits` (`A_engine_container_items`) | — |
@@ -168,7 +168,7 @@ Kolumny: ID | funkcja Spacera (źródło) | polecenie ZenBridge | status | dowó
 | G05 | Strefy muzyczne `oCZoneMusic` + `Default` | `set_property enabled/priority/ellipsoid/reverb/volume/loop` (6/6) | ✅ | `scenario_engine_fields` | efekt słyszalny nieoceniany |
 | G06 | Strefy mgły `zCZoneZFog` + `Default` | `set_property range_center/inner_range_percentage/color/fade_out_sky/override_color` (5/5) | ✅ | `scenario_engine_fields`; przełącznik mgły podglądu `engine_fog` (`scenario_editing_tools`) | — |
 | G07 | Strefy dalekiej płaszczyzny `zCZoneVobFarPlane` + `Default` | `set_property vob_far_plane_z/inner_range_percentage` (2/2) | ✅ | `scenario_view_range` (dalekie obiekty znikają z obrazu) | — |
-| G08 | Reguły stref: dokładnie po jednej `*Default` (FOG/VOB/MUSIC_ZONES), `zCVobStartpoint` 0–1; strefa pogłosu `zCZoneReverb` | `check_spacer_rules`; `zCZoneReverb`: `unknown_objects`, `set_unknown_field` | 🟢 | T-OFF; `test_unknown_classes` | strefy pogłosu nie da się utworzyć, tylko edytować |
+| G08 | Reguły stref: dokładnie po jednej `*Default` (FOG/VOB/MUSIC_ZONES), `zCVobStartpoint` 0–1; strefa pogłosu `zCZoneReverb` | `check_spacer_rules`; `add_engine_object` | ✅ | T-OFF; `scenario_editing_tools` (`engine_has_the_right_classes_saved`) | — |
 
 ### H. Triggery, movery, kamery, efekty cząsteczkowe
 
@@ -245,14 +245,14 @@ Kolumny: ID | funkcja Spacera (źródło) | polecenie ZenBridge | status | dowó
 
 | Status | Razem | A | B | C | D | E | F | G | H | I | J | K |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ✅ | 106 | 15 | 17 | 8 | 6 | 12 | 9 | 5 | 16 | 7 | 9 | 2 |
-| 🟢 | 26 | 1 | 5 | 0 | 5 | 3 | 1 | 2 | 0 | 3 | 0 | 6 |
+| ✅ | 107 | 15 | 17 | 8 | 6 | 12 | 9 | 6 | 16 | 7 | 9 | 2 |
+| 🟢 | 25 | 1 | 5 | 0 | 5 | 3 | 1 | 1 | 0 | 3 | 0 | 6 |
 | 🟡 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | ⬜ | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | ➖ | 11 | 1 | 0 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | 1 | 5 |
 | razem | 143 | 17 | 22 | 9 | 11 | 16 | 11 | 8 | 16 | 10 | 10 | 13 |
 
-Bez pozycji ➖ (które nie dotyczą pracy agenta) zostają 132 pozycje: 106 potwierdzonych w grze (✅) i 26 działających i sprawdzonych testem, ale bez osobnego dowodu w silniku (🟢), bo ich wynik nie zależy od gry albo sprawdzono go tylko na plikach. Status ✅ oznacza, że wskazany scenariusz odczytał skutek z działającego Gothica II. Nie oznacza, że sprawdzono każdy obiekt i każdy świat.
+Bez pozycji ➖ (które nie dotyczą pracy agenta) zostają 132 pozycje: 107 potwierdzonych w grze (✅) i 25 działających i sprawdzonych testem, ale bez osobnego dowodu w silniku (🟢), bo ich wynik nie zależy od gry albo sprawdzono go tylko na plikach. Status ✅ oznacza, że wskazany scenariusz odczytał skutek z działającego Gothica II. Nie oznacza, że sprawdzono każdy obiekt i każdy świat.
 
 ---
 
@@ -299,7 +299,7 @@ Wszystkie 44 klasy VOb tworzy `add_object` (`vob_types.cc`, makro `ZB_VOB_TYPES`
 | `zCZoneZFog` + `Default` | tak (6 / 1) | 5: fogRangeCenter, innerRangePerc, fogColor, fadeOutSky, overrideColor | 5 | — |
 | `zCZoneVobFarPlane` + `Default` | tak (1–2) | 2: vobFarPlaneZ, innerRangePerc | 2 | — |
 | `oCNpc` | nie (0 w 3 światach) | nieustalone (lista pól `oCNpc` w Spacerze nie ma w repozytorium; ZenKit `VNpc` ok. 60 pól) | 25 | atrybuty, odporności, `aivar[100]`, talenty, wiadomości, ekwipunek, sloty, stan AI/rutyny, `carry_vob`, `enemy` (ZenKit je czyta, rejestr ich nie wystawia) |
-| Klasy silnika nieznane ZenKit: `zCZoneReverb`, `oCMobItemSlot`, `zCTriggerTeleport`, `oCObjectGenerator`, `oCDummyVobGenerator`, `zCTouchAnimate`, `zCTouchAnimateSound`, `zCVobChar`, `zCMusicControler` | nie (0 w 3 światach NK) | Spacer (silnik) je zna (`gothic-api/ZenGin/Gothic_II_Addon`) | 0 | cała klasa — wczytanie pomija je z poddrzewem (sekcja 3) |
+| Klasy silnika nieznane ZenKit: `zCZoneReverb`, `zCZoneReverbDefault`, `zCZoneMusic`, `zCTriggerTeleport`, `zCTouchDamage`, `zCTouchAnimate`, `zCTouchAnimateSound`, `zCMusicControler`, `oCMobItemSlot`, `oCDummyVobGenerator`, `zCVobWaypoint` | nie (0 w 3 światach NK) | wszystkie pola archiwum silnika | wszystkie (`add_engine_object`, od 2026-12-25) | — (lista z samego silnika: polecenie wtyczki `class_list`; `oCObjectGenerator` i `zCVobChar` są w nagłówkach, ale silnik ich nie rejestruje) |
 
 **Wniosek do tabeli (liczby z kodu):** z 32 klas z własnymi polami (wiersze tabeli) ZenBridge pokrywa w pełni 25 (oraz klasy bez własnych pól). Niepełne: `zCVob` (10/17), `zCVobSound` (9/11), `zCMover` (17/18), `oCMOB` (10/11), `zCTriggerList` (0/7 własnych), `zCDecal` (1/8), `oCNpc` (25 z nieustalonej liczby). Nie zliczono pól „stanowych" (`s_*` w ZenKit, występują tylko w zapisach gry). Uwaga: mapowanie `moverBehavior` i inne pola wg `reference/ZenKit/docs/engine/objects` (dokumentacja G2), a rejestr ZenBridge wg `class_properties.cc`; nazwy pól w ZenBridge są własne (snake_case), np. `fogRangeCenter` = `range_center`.
 
@@ -411,7 +411,7 @@ Kolejność: najpierw wysoka wartość i mały koszt. Koszty: mały = godziny/je
 
 Żadna z 143 pozycji nie jest już ⬜ ani 🟡. Świadome różnice w działaniu:
 
-- **Obiektów klas, których ZenKit nie zna** (np. `zCZoneReverb`), nie da się utworzyć. Można je przeglądać, zmieniać, przesuwać i zapisywać bez strat. W oryginalnych światach nie występują.
+- **Klas dodanych przez wtyczkę moda** nie da się utworzyć, bo gra nie zna ich definicji. Obiekty takich klas z istniejącego świata można przeglądać, zmieniać, usuwać i zapisywać bez strat. Wszystkie klasy samego silnika, poza dwiema klasami efektów czasu gry, można tworzyć.
 - **Eksport 3DS** nie zachowuje podziału na obiekty.
 - **Nowy efekt cząsteczkowy** powstaje jako gotowy plik `.DAT`, a nie jako źródło `.d`.
 - **➖ (11 pozycji)** to ustawienia okien, skróty klawiszowe, makra, odtwarzanie dźwięku i podobne funkcje okienek, które nie zmieniają świata.

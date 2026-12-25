@@ -25,8 +25,8 @@ Uruchomienie z korzenia repozytorium (`build\tools-python\python.exe -I scripts\
 | `suite_scripts.py` | wczytywanie `.DAT`, wyszukiwanie symboli, instancje, generator Daedalus, `check_world_scripts`, reguły Spacera, zakładka Spawn, `script_patch_dat` | 78 |
 | `suite_geometry.py` | warsztat geometrii offline: import 3DS i OBJ, eksport, portale, walidacja, odrzucanie | 100 |
 | `suite_params.py` | opcjonalne parametry, których nie używa żaden inny pakiet ani scenariusz; teren pochyły na oryginalnym OLDWORLD (tylko odczyt) | 81 |
-| `suite_effects.py` | 49 poleceń zmieniających świat: skutek w zapisanym pliku czytanym niezależnie od ZenKit, trwałość po otwarciu, cofnięcie i odmowa; działa w CI na syntetycznym świecie | 201 |
-| `suite_refusals.py` | każde polecenie z `describe`: nieznany, brakujący i źle wpisany parametr (1086 żądań), nieistniejące obiekty, brak świata i wyłączona gra; świat bez zmian; działa w CI | 247 |
+| `suite_effects.py` | 51 poleceń zmieniających świat: skutek w zapisanym pliku czytanym niezależnie od ZenKit, trwałość po otwarciu, cofnięcie i odmowa; działa w CI na syntetycznym świecie | 209 |
+| `suite_refusals.py` | każde polecenie z `describe`: nieznany, brakujący i źle wpisany parametr (1086 żądań), nieistniejące obiekty, brak świata i wyłączona gra; świat bez zmian; działa w CI | 249 |
 
 Wynik ostatniego przebiegu: 2026-12-25, wszystkie pakiety zielone **[pakiet]**.
 
@@ -36,14 +36,14 @@ Wywołanie polecenia nie dowodzi, że działa. `scripts/app/command_coverage.py`
 
 | Poziom | Znaczenie | Potwierdzone / dotyczy |
 |---|---|---|
-| wywołane | polecenie użyte w teście | 241 / 241 |
-| skutek | wynik porównany z niezależnym źródłem | 241 / 241 |
-| trwałość | skutek jest w pliku po zapisie i otwarciu | 56 / 56 |
-| cofnięcie | `undo` przywraca stan | 50 / 50 |
-| silnik | skutek odczytany z działającego Gothica II | 100 / 100 |
-| odmowa | błędne dane są odrzucane, a świat się nie zmienia | 235 / 235 |
+| wywołane | polecenie użyte w teście | 243 / 243 |
+| skutek | wynik porównany z niezależnym źródłem | 243 / 243 |
+| trwałość | skutek jest w pliku po zapisie i otwarciu | 58 / 58 |
+| cofnięcie | `undo` przywraca stan | 52 / 52 |
+| silnik | skutek odczytany z działającego Gothica II | 102 / 102 |
+| odmowa | błędne dane są odrzucane, a świat się nie zmienia | 237 / 237 |
 
-Komplet poziomów ma wszystkie 59 operacji krytycznych, czyli zmieniających świat, zapisujących albo otwierających. Przypisania są w `tests/command_evidence.json`; wpis wskazujący nieistniejące albo niezaliczone sprawdzenie jest błędem.
+Komplet poziomów ma wszystkie 61 operacji krytycznych, czyli zmieniających świat, zapisujących albo otwierających. Przypisania są w `tests/command_evidence.json`; wpis wskazujący nieistniejące albo niezaliczone sprawdzenie jest błędem.
 
 Granice tych liczb: dla części poleceń odczytu skutek i odmowa są przypisane automatycznie (w raporcie znak `~`), a odmowa znaczy tam tylko odrzucenie złych parametrów. Obraz i dźwięk ocenia się pomiarem, nie ludzkim okiem ani uchem.
 
@@ -78,7 +78,7 @@ Scenariusze w `scripts/app/scenario_*.py` i `diag_*.py` uruchamiają prawdziwy G
 | `scenario_npc_zen.py` | I06: dwa `oCNpc` zapisane w ZEN przez ZenBridge wczytuje silnik (lista NPC +2, ciało ze skryptu, pozycja, obiekt po NPC nienaruszony), zapis i ponowne otwarcie, odmowy, kontrola negatywna | 21/21 **[gra]** |
 | `scenario_cameras.py` | H11, H13, B07: kamera fabularna staje w miejscu widoku, oś obiektu równa normalnej podłoża, silnik wczytuje wyeksportowany plik kamer dialogowych ze zmianą; B11: obiekt wskazany pikselem ląduje tam, gdzie trafia promień silnika | 24/24 **[gra]** |
 | `scenario_acceptance.py` | jedno ciągłe zadanie agenta: obraz i dane, plan, edycja, błąd i poprawka, limity, marsz postaci, cofnięcie, zabicie programu i gry, odzyskanie, zapis, nowy proces, raport różnic | 22/22 **[gra]** |
-| `scenario_editing_tools.py` | kamery, movery, triggery, materiały, scalanie, nakładka na zrzucie, przełącznik światła, wskazywanie, mgła i rośliny, mod | 45 sprawdzeń **[gra]** |
+| `scenario_editing_tools.py` | kamery, movery, triggery, materiały, scalanie, nakładka na zrzucie, przełącznik światła, wskazywanie, mgła i rośliny, mod; 11 klas silnika nieznanych ZenKit, z działającym teleportem; wyszukiwanie, brakujące modele i raport różnic porównane z pamięcią silnika | 67 sprawdzeń **[gra]** |
 | `scenario_region_seam.py` | światło regionalne: brak szwu na granicy, reszta świata bez zmian | 23/23 **[gra]** |
 | `scenario_world_reloads.py` | pamięć gry przy 100 podmianach dużych światów, z kontrolą, która wykrywa wyciek | 10/10 **[gra]** |
 | `scenario_pfx_dat.py` | `script_patch_dat`: silnik czyta nowe pola efektu FIRE z podmienionego `PARTICLEFX.DAT`, a pozostałe pola FIRE i SNOW są równe oryginałowi | 12/12 **[gra]** |

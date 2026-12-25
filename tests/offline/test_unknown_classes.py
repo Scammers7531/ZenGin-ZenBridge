@@ -62,6 +62,101 @@ def fields_of(data, name):
     return [f for f in out if not f[3].startswith("childs")]
 
 
+def engine_classes(zb, opened, save):
+    """Obiekty klas, które zna silnik, a nie zna ZenKit: tworzenie, miejsce w drzewie, wartości, cofanie, usuwanie (A-01)."""
+    data = za.write_binsafe(world(level_kids=[mod("OLDMOD")], roots=[mod("LASTMOD", (6, 0, 0))]))
+    folder, _, s = opened(data)
+    zb.call("begin_edit", session=s)
+    ids = {o["name"]: o["id"] for o in zb.call("find_vobs", session=s)["objects"]}
+    add = lambda **p: zb.call("add_engine_object", session=s, **p)  # noqa: E731
+    original = za.read_fields(data)
+
+    turn = [0.0, 0.0, 1.0, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0]
+    echo = add(type="zCZoneReverb", name="ECHO", position=[7, 8, 9], half_extents=[100, 50, 25], rotation=turn, fields={"reverbPreset": 5, "reverbWeight": 0.5})
+    values = {f["field"]: f["value"] for f in echo.get("fields", [])}
+    check("nowy obiekt silnika: klasa, nazwa, pozycja, pola", echo.get("class") == "zCZoneReverb:zCVob" and echo["name"] == "ECHO" and echo["position"] == [7, 8, 9] and values["reverbPreset"] == 5 and values["reverbWeight"] == 0.5, echo)
+    check("nowy obiekt silnika: bryła wokół pozycji", values.get("bbox3DWS") == [-93, -42, -16, 107, 58, 34], values.get("bbox3DWS"))
+    kid = add(type="zCTriggerTeleport", name="Żabi skok", position=[1, 1, 1], parent_id=ids["LEVEL"], fields={"triggerTarget": "Łąka", "sfxTeleport": "MFX_TELEPORT_CAST"})
+    check("nowy obiekt silnika pod rodzicem", not code(kid), kid)
+    plain = zb.call("add_object", session=s, type="zCVob", name="TURNED", position=[0, 0, 0], rotation=turn)
+    check("zwykły obiekt o tym samym obrocie (wzorzec)", not code(plain), plain)
+    listed = zb.call("unknown_objects", session=s)["objects"]
+    check("na liście są stare i nowe", [o["name"] for o in listed if o["block_root"]] == ["OLDMOD", "Żabi skok", "LASTMOD", "ECHO"], [o["name"] for o in listed])
+
+    saved = save(folder, s, "ENGINE.ZEN", during_edit=True)
+    check("zapis z nowymi obiektami silnika", not code(saved) and saved["unknown_objects"]["independent_check"]["ok"], saved)
+    out = (folder / "ENGINE.ZEN").read_bytes()
+    after = za.read_fields(out)
+    check("stare nieznane bloki bez zmian", [u for u in units(out)] == units(data))
+    raw = {name: {f[3]: f[5] for f in fields_of(out, name)} for name in ("ECHO", "TURNED")}
+    check("obrót zapisany tak samo jak w zwykłym obiekcie", raw["ECHO"]["trafoOSToWSRot"][2:] == raw["TURNED"]["dataRaw"][2 + 36:2 + 72] == struct.pack("<9f", *turn), raw)  # dataRaw: bryła, pozycja, obrót
+    check("polskie litery w kodowaniu gry", any(f[3] == "triggerTarget" and f[5][2:] == "Łąka".encode("cp1250") for f in after))
+    counters = [f[3] for f in after if f[3].startswith("childs")]
+    check("numery liczników kolejne", counters == [f"childs{i}" for i in range(len(counters))], counters)
+    zb.call("commit_edit", session=s)
+    r = zb.call("open_world", path=str(folder / "ENGINE.ZEN"))
+    again = zb.call("unknown_objects", session=r["session"])["objects"]
+    strip = lambda items: [{k: v for k, v in o.items() if k != "object"} for o in items]  # noqa: E731
+    check("po ponownym otwarciu te same obiekty i pola", strip(again) == strip(listed) and zb.call("source_integrity", session=r["session"])["ok"], [o["name"] for o in again])
+    zb.call("close_world", session=r["session"])
+
+    # zmiana pola po dodaniu, usunięcie w środku i zmiana po usunięciu: numery obowiązują od ostatniej zmiany listy
+    zb.call("begin_edit", session=s)
+    number = lambda name: next(o["object"] for o in zb.call("unknown_objects", session=s)["objects"] if o["name"] == name)  # noqa: E731
+    zb.call("set_unknown_field", session=s, object=number("ECHO"), field="reverbPreset", value=9)
+    gone = zb.call("remove_unknown_object", session=s, object=number("OLDMOD"))
+    check("usunięty nieznany obiekt", gone.get("removed", {}).get("name") == "OLDMOD", gone)
+    zb.call("set_unknown_field", session=s, object=number("ECHO"), field="innerRangePerc", value=0.25)
+    zb.call("set_unknown_field", session=s, object=number("LASTMOD"), field="modInt", value=6)
+    now = {o["name"]: {f["field"]: f["value"] for f in o["fields"]} for o in zb.call("unknown_objects", session=s)["objects"]}
+    check("zmiany trafiły do właściwych obiektów", "OLDMOD" not in now and now["ECHO"]["reverbPreset"] == 9 and now["ECHO"]["innerRangePerc"] == 0.25 and now["LASTMOD"]["modInt"] == 6, now.get("ECHO"))
+    check("zapis po usunięciu", not code(save(folder, s, "REMOVED.ZEN", during_edit=True)))
+    names = [f[5][2:] for f in za.read_fields((folder / "REMOVED.ZEN").read_bytes()) if f[3] == "vobName"]
+    check("w pliku nie ma usuniętego, reszta jest", b"OLDMOD" not in names and {b"ECHO", b"LASTMOD", b"CHEST", b"FLAG", b"TURNED"} <= set(names), names)
+    inner = next((o["object"] for o in listed if not o["block_root"]), None)
+    if inner is not None:
+        check("część innego obiektu nie jest usuwalna osobno", code(zb.call("remove_unknown_object", session=s, object=next(o["object"] for o in zb.call("unknown_objects", session=s)["objects"] if not o["block_root"]))) == "unknown_object_not_removable")
+    for _ in range(4):
+        zb.call("undo", session=s)
+    check("cofnięcie przywraca listę", zb.call("unknown_objects", session=s)["objects"] == listed)
+    for label, params, want in (("nieznany typ", {"type": "zCNope"}, "invalid_params"), ("klasa z add_object", {"type": "zCMover"}, "invalid_params"), ("nieznane pole", {"type": "zCZoneReverb", "fields": {"nope": 1}}, "unknown_field"),
+                                ("zły typ pola", {"type": "zCZoneReverb", "fields": {"reverbPreset": "x"}}, "invalid_params"), ("ujemna bryła", {"type": "zCZoneReverb", "half_extents": [-1, 1, 1]}, "invalid_params"),
+                                ("rodzic spoza pliku", {"type": "zCZoneReverb", "parent_id": plain["id"]}, "parent_not_in_file")):
+        answer = add(**{"position": [0, 0, 0], **params})
+        check(f"odmowa: {label}", code(answer) == want and zb.call("unknown_objects", session=s)["objects"] == listed, answer)
+    check("plik źródłowy bez zmian", (folder / "SRC.ZEN").read_bytes() == data and za.read_fields((folder / "SRC.ZEN").read_bytes()) == original)
+
+    # świat bez żadnej nieznanej klasy: dodanie, cofnięcie i dodanie z usunięciem nie zostawiają śladu
+    folder, _, s = opened(za.write_binsafe(world()))
+    zb.call("begin_edit", session=s)
+    every = ["zCZoneReverb", "zCZoneReverbDefault", "zCZoneMusic", "zCTriggerTeleport", "zCTouchDamage", "zCTouchAnimate", "zCTouchAnimateSound", "zCMusicControler", "oCMobItemSlot", "oCDummyVobGenerator", "zCVobWaypoint"]
+    made = [add(type=t, name=f"E_{t}", position=[n, 0, 0]) for n, t in enumerate(every)]
+    check("wszystkie 11 klas w czystym świecie", [m.get("class", "").split(":")[0] for m in made] == every, [m for m in made if code(m)])
+    check("zapis czystego świata z 11 klasami", not code(save(folder, s, "ALL.ZEN", during_edit=True)))
+    refused = save(folder, s, "ALL_ASCII.ZEN", format="ascii", during_edit=True)
+    check("zapis ASCII takiego świata odmówiony", code(refused) == "unknown_classes_would_be_lost", refused)
+    for _ in every:
+        zb.call("undo", session=s)
+    check("po cofnięciu zapis ASCII znowu działa", not code(save(folder, s, "BACK_ASCII.ZEN", format="ascii", during_edit=True)))
+    add(type="zCZoneMusic", name="GONE", position=[0, 0, 0])
+    zb.call("remove_unknown_object", session=s, object=0)
+    saved = save(folder, s, "GONE.ZEN", during_edit=True)
+    check("dodany i usunięty obiekt: zapis działa i nie ma po nim śladu", not code(saved) and b"\x04\x00GONE" not in (folder / "GONE.ZEN").read_bytes(), saved)
+    check("po usunięciu ostatniego obiektu zapis ASCII znowu działa", not code(save(folder, s, "GONE_ASCII.ZEN", format="ascii", during_edit=True)))
+    only_folder, _, only = opened(za.write_binsafe(world(roots=[mod("ONLY")])))
+    zb.call("begin_edit", session=only)
+    zb.call("remove_unknown_object", session=only, object=0)
+    saved = save(only_folder, only, during_edit=True)
+    check("usunięty jedyny nieznany obiekt z pliku: zapis działa", not code(saved) and not units((only_folder / "OUT.ZEN").read_bytes()) and saved["verification"]["differences"] == 0, saved)
+    for fmt in ("ascii", "binary"):
+        path = folder / f"S_{fmt}.ZEN"
+        path.write_bytes((za.write_ascii if fmt == "ascii" else za.write_binary)(world()))
+        r = zb.call("open_world", path=str(path))
+        zb.call("begin_edit", session=r["session"])
+        answer = zb.call("add_engine_object", session=r["session"], type="zCZoneMusic", position=[0, 0, 0])
+        check(f"świat {fmt}: odmowa z podpowiedzią", code(answer) == "unknown_objects_not_editable", answer)
+
+
 def main():
     exe = sys.argv[1]
     tmp = Path(tempfile.mkdtemp(prefix="zb-unknown-"))
@@ -261,6 +356,9 @@ def main():
         data = bytearray(good)
         data[level_counter + 6:level_counter + 10] = struct.pack("<i", value)
         refused(f"licznik dzieci {value} zamiast 2 przy nieznanej klasie", bytes(data), codes=LOSS + ("unknown_classes_would_be_lost",))
+
+    # ------------------------------------------------ 5. klasy silnika nieznane ZenKit
+    engine_classes(zb, opened, save)
 
     zb.close()
     td.save_results("app-unknown-classes")

@@ -20,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -243,6 +244,10 @@ public:
 	/// Wszystkie operacje od begin do end są jednym krokiem undo/redo (wsad z single_undo).
 	/// Obiekty klas nieznanych ZenKit: pola i wartości z pliku BIN_SAFE razem ze zmianami tej sesji.
 	[[nodiscard]] nlohmann::json unknown_objects() const;
+	/// Obiekt klasy, którą zna silnik, a nie zna ZenKit (engine_classes). `fields` to pola archiwum silnika, np. {"reverbPreset": 5}.
+	nlohmann::json add_engine_object(const std::string& type, const std::string& name, const std::array<float, 3>& position, const std::optional<std::array<float, 9>>& rotation, const std::string& visual,
+	                                 const nlohmann::json& box, const std::string& parent_id, const nlohmann::json& fields);
+	nlohmann::json remove_unknown_object(size_t object);
 	nlohmann::json set_unknown_field(size_t object, const std::string& field, size_t occurrence, const nlohmann::json& value);
 	void begin_undo_group();
 	void end_undo_group() { active_group_ = 0; }
@@ -471,8 +476,19 @@ private:
 	[[nodiscard]] std::vector<std::string> vob_ids_preorder() const;
 	/// ZB-11: klasy, których obiekty nie zostały odczytane w całości (nieznane pola znikną przy zapisie).
 	std::vector<std::string> partial_classes_;
-	/// Zmiany pól obiektów nieznanych klas; nakładane na plik źródłowy przy zapisie i podglądzie.
-	std::vector<UnknownEdit> unknown_edits_;
+	/// Zmiany obiektów nieznanych klas w kolejności wykonania; nakładane na plik źródłowy przy zapisie i podglądzie.
+	struct UnknownOp {
+		enum class Kind { Edit, Insert, Remove };
+		Kind kind = Kind::Edit;
+		UnknownEdit edit;           // Edit
+		std::string unit;           // Insert: archiwum z jednym obiektem
+		std::ptrdiff_t parent = -1; // Insert: numer rodzica wśród znanych VOb-ów pliku źródłowego (-1 = korzeń)
+		std::string cls;            // Insert: łańcuch klasy
+		size_t removed = 0;         // Remove: numer jednostki
+	};
+	std::vector<UnknownOp> unknown_ops_;
+	[[nodiscard]] std::set<std::string> unknown_class_set() const;
+	void change_unknown(std::vector<UnknownOp> ops, std::vector<std::string> classes, ChangeRecord change);
 	[[nodiscard]] std::string source_with_unknown_edits() const;
 	nlohmann::json carry_unknown(const std::filesystem::path& work);
 	/// Komunikaty parsera (ERROR i WARNING) poza tymi, które nie oznaczają żadnej straty.

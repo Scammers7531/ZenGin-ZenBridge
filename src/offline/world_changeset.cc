@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <set>
 
@@ -47,17 +48,55 @@ std::string base_key(const json& o) {
 }
 } // namespace
 
+// Numery powtórzonych obiektów (ten sam klucz) zgodne ze stanem bazowym: obiekt w niezmienionym miejscu zachowuje swój numer, pozostałe
+// dostają numer najbliższego wolnego. Bez tego usunięcie pierwszego z dwóch wyglądało jak przesunięcie pierwszego i usunięcie drugiego.
+static std::vector<size_t> numbers_like_base(const std::vector<const json*>& now, const std::vector<const json*>& base) {
+	auto distance = [](const json& a, const json& b) {
+		double d = 0;
+		for (size_t i = 0; i < 3; ++i) d += std::pow(a["position"][i].get<double>() - b["position"][i].get<double>(), 2);
+		return d;
+	};
+	constexpr size_t none = static_cast<size_t>(-1);
+	std::vector<size_t> out(now.size(), none);
+	std::vector<bool> used(base.size(), false);
+	for (const bool exact : {true, false}) {
+		for (size_t i = 0; i < now.size(); ++i) {
+			if (out[i] != none) continue;
+			double best = exact ? 1e-6 : std::numeric_limits<double>::infinity();
+			for (size_t k = 0; k < base.size(); ++k) {
+				if (used[k]) continue;
+				const auto d = distance(*now[i], *base[k]);
+				if (d < best) { best = d; out[i] = k; if (exact) break; }
+			}
+			if (out[i] != none) used[out[i]] = true;
+		}
+	}
+	size_t next = base.size();
+	for (auto& n : out) if (n == none) n = next++;
+	return out;
+}
+
 // Zestawienie obiektów sesji: id, klucz (z numerem przy powtórzeniach), klucz rodzica, migawka (get_object).
-static std::vector<Entry> session_entries(const WorldSession& s) {
+static std::vector<Entry> session_entries(const WorldSession& s, const std::vector<Entry>* base = nullptr) {
 	std::vector<Entry> out;
-	std::map<std::string, size_t> seen;
 	std::map<std::string, std::string> key_of_id;
-	auto all = s.find_vobs(std::nullopt, std::nullopt, std::nullopt, 10000000, 0)["objects"];
+	std::vector<std::pair<std::string, json>> objects;
+	std::map<std::string, std::vector<const json*>> base_groups;
+	if (base) for (auto const& e : *base) base_groups[base_key(e.snapshot)].push_back(&e.snapshot);
+	const json all = s.find_vobs(std::nullopt, std::nullopt, std::nullopt, 10000000, 0)["objects"];
 	for (auto const& o : all) {
 		auto id = o["id"].get<std::string>();
 		auto snap = s.get_object(id);
+		objects.emplace_back(std::move(id), std::move(snap));
+	}
+	std::map<std::string, std::vector<const json*>> groups;
+	for (auto const& [id, snap] : objects) groups[base_key(snap)].push_back(&snap);
+	std::map<std::string, std::vector<size_t>> numbers;
+	for (auto const& [key, members] : groups) numbers[key] = numbers_like_base(members, base_groups[key]);
+	std::map<std::string, size_t> seen;
+	for (auto& [id, snap] : objects) {
 		auto b = base_key(snap);
-		auto n = seen[b]++;
+		auto n = numbers[b][seen[b]++];
 		std::string key = n == 0 ? b : b + "#" + std::to_string(n);
 		key_of_id[id] = key;
 		std::string pk;
@@ -69,7 +108,7 @@ static std::vector<Entry> session_entries(const WorldSession& s) {
 
 json WorldSession::changeset_create(const WorldSession& a, const WorldSession& b, bool include_waynet, double tolerance) {
 	if (!(tolerance >= 0) || !std::isfinite(tolerance)) throw OfflineError("invalid_params", "tolerance >= 0");
-	auto ea = session_entries(a), eb = session_entries(b);
+	auto ea = session_entries(a), eb = session_entries(b, &ea);
 	std::map<std::string, const Entry*> ma, mb;
 	for (auto const& e : ea) ma[e.key] = &e;
 	for (auto const& e : eb) mb[e.key] = &e;

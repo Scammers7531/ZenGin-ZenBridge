@@ -301,6 +301,29 @@ def asset_manifest(zb, tmp):
     check("po cofnięciu lista nie ma cofniętych zasobów", left == [], left)
 
 
+def differences(zb):
+    """Raport różnic przy powtórzonych nazwach nazywa to, co naprawdę zrobiono."""
+    still = zb("add_object", type="zCMover", name="NOKEYS", position=[0, 0, 0])["id"]
+    path = zb("save_world", name="NOKEYS")["path"]
+    check("mover bez kluczy po otwarciu ma wartości początkowe silnika", [round(zb.core.offline.call("get_object", session=s, id=o["id"])["properties"]["speed"], 3) for s in [zb.core.offline.call("open_world", path=path)["session"]]
+                                                                          for o in zb.core.offline.call("find_vobs", session=s, name_contains="NOKEYS")["objects"]] == [round(zb("get_object", id=still)["properties"]["speed"], 3)] == [0.3])
+    zb("undo")
+    twins = [zb("add_object", type="zCVob", name="TWIN", position=[x, 0, 0])["id"] for x in (0, 100, 200)]
+    base = zb("save_world", name="TWINS")["path"]
+    ops = lambda: [(o["op"], o["key"], o.get("field"), o.get("old") if o["op"] != "remove" else o["old"]["position"], o.get("new")) for o in zb("compare_with", path=base)["ops"]]  # noqa: E731
+    check("raport różnic: bez zmian pusty", ops() == [], ops())
+    zb("delete_object", id=twins[0])
+    check("raport różnic: usunięty pierwszy z trzech", ops() == [("remove", "zCVob|TWIN", None, [0, 0, 0], None)], ops())
+    zb("move_object", id=twins[1], position=[100, 50, 0])
+    check("raport różnic: usunięty pierwszy i przesunięty drugi", {o[:3] for o in ops()} == {("remove", "zCVob|TWIN", None), ("set", "zCVob|TWIN#1", "position"), ("set", "zCVob|TWIN#1", "bbox")} or {o[:3] for o in ops()} == {("remove", "zCVob|TWIN", None), ("set", "zCVob|TWIN#1", "position")}, ops())
+    zb("undo")
+    zb("undo")
+    zb("add_object", type="zCVob", name="TWIN", position=[50, 0, 0])
+    check("raport różnic: dodany czwarty", [o[:2] for o in ops()] == [("add", "zCVob|TWIN#3")], ops())
+    for _ in range(4):
+        zb("undo")
+
+
 def described(zb):
     from zenbridge import api, catalog
     summary = zb("describe")
@@ -536,6 +559,7 @@ def main():
     packaging(zb, tmp, exe)
     zb.refused("lista zasobów bez zamontowanych archiwów", "assets_not_mounted", "world_asset_manifest")
     described(zb)
+    differences(zb)
     materials(zb, fixture)
     asset_manifest(zb, tmp)
     workshop_uv(zb)

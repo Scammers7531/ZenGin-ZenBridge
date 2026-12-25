@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <functional>
 #include <iterator>
@@ -1159,6 +1160,247 @@ json preserve_unknown_objects(const std::filesystem::path& source,
 		not_preserved("write_failed", "nie udało się podmienić zapisu ZenKit", {{"error", ec.message()}});
 	}
 	return summary;
+}
+
+// ---------------------------------------------------------------------------
+// Tworzenie i usuwanie obiektów klas silnika nieznanych ZenKit (A-01).
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Składa archiwum od nowa: elementy `d` bez przedziału [skip_from, skip_to), z elementami `unit` przed pozycją `at`. Liczniki childsN
+// dostają kolejne numery (silnik szuka dzieci po numerze licznika), a obiekty jednostki kolejne wolne indeksy.
+class Rebuild {
+public:
+	explicit Rebuild(const Doc& d) : d_(d), keys_(d.keys), hashes_(d.key_hash) {
+		for (std::uint32_t i = 0; i < keys_.size(); ++i) ids_.emplace(keys_[i], i);
+		next_ = d.count;
+		for (const auto& it : d.items) {
+			if (it.kind == Item::Kind::Open && it.cls != "%" && it.cls != kRefClass) next_ = std::max(next_, it.idx + 1);
+		}
+		out_.append(d.bytes, 0, d.tok_start);
+	}
+
+	void copy(std::size_t i, std::int64_t counter_change) {
+		const auto& it = d_.items[i];
+		if (it.kind == Item::Kind::Entry && it.vtype == kTypeInt && starts_with(d_.keys[it.key], "childs")) {
+			counter(static_cast<std::uint32_t>(static_cast<std::int64_t>(rd32(d_.bytes, it.start + 6)) + counter_change));
+		} else {
+			out_.append(d_.bytes, it.start, it.next - it.start);
+		}
+	}
+
+	void emit(const Doc& u, std::size_t first, std::size_t last) {
+		for (std::size_t i = first; i < last; ++i) {
+			const auto& it = u.items[i];
+			if (it.kind == Item::Kind::Entry) {
+				if (it.vtype == kTypeInt && starts_with(u.keys[it.key], "childs")) {
+					counter(rd32(u.bytes, it.start + 6));
+					continue;
+				}
+				out_.push_back(static_cast<char>(kTypeHash));
+				put32(out_, key(u.keys[it.key]));
+				out_.append(u.bytes, it.start + 5, it.end - it.start - 5);
+			} else if (it.kind == Item::Kind::Open && it.cls != "%") {
+				const auto s = "[" + it.name + " " + it.cls + " " + std::to_string(it.version) + " " + std::to_string(next_++) + "]";
+				out_.push_back(static_cast<char>(kTypeString));
+				put16(out_, static_cast<std::uint16_t>(s.size()));
+				out_ += s;
+			} else {
+				out_.append(u.bytes, it.start, it.end - it.start);
+			}
+		}
+	}
+
+	std::string finish() {
+		const auto table = out_.size();
+		put32(out_, static_cast<std::uint32_t>(keys_.size()));
+		for (std::uint32_t id = 0; id < keys_.size(); ++id) {
+			put16(out_, static_cast<std::uint16_t>(keys_[id].size()));
+			put16(out_, static_cast<std::uint16_t>(id));
+			put32(out_, hashes_[id] % 0x61u);
+			out_ += keys_[id];
+		}
+		put32_at(out_, d_.tok_start - 8, next_);
+		put32_at(out_, d_.tok_start - 4, static_cast<std::uint32_t>(table));
+		return std::move(out_);
+	}
+
+private:
+	std::uint32_t key(const std::string& name) {
+		if (auto it = ids_.find(name); it != ids_.end()) return it->second;
+		if (keys_.size() >= 0xFFFF) malformed("za dużo kluczy");
+		const auto id = static_cast<std::uint32_t>(keys_.size());
+		keys_.push_back(name);
+		hashes_.push_back(hash_key(name));
+		ids_.emplace(name, id);
+		return id;
+	}
+
+	void counter(std::uint32_t value) {
+		out_.push_back(static_cast<char>(kTypeHash));
+		put32(out_, key("childs" + std::to_string(ord_++)));
+		out_.push_back(static_cast<char>(kTypeInt));
+		put32(out_, value);
+	}
+
+	const Doc& d_;
+	std::string out_;
+	std::vector<std::string> keys_;
+	std::vector<std::uint32_t> hashes_;
+	std::map<std::string, std::uint32_t> ids_;
+	std::uint32_t next_ = 0;
+	std::size_t ord_ = 0;
+};
+
+std::string float_payload(float f) {
+	std::uint32_t bits = 0;
+	std::memcpy(&bits, &f, 4);
+	std::string out;
+	put32(out, bits);
+	return out;
+}
+
+} // namespace
+
+std::string engine_object_archive(const EngineClass& cls) {
+	std::string out = "ZenGin Archive\nver 1\nzCArchiverBinSafe\nBIN_SAFE\nsaveGame 0\ndate 1.1.2000 0:0:0\nuser ZenBridge\nEND\n";
+	put32(out, 2);
+	put32(out, 1);
+	const auto table_at = out.size();
+	put32(out, 0);
+	std::vector<std::string> keys;
+	auto marker = [&](const std::string& s) {
+		out.push_back(static_cast<char>(kTypeString));
+		put16(out, static_cast<std::uint16_t>(s.size()));
+		out += s;
+	};
+	auto field = [&](const std::string& name, const std::string& type, const std::string& text) {
+		if (type == "object") {
+			marker("[" + name + " % 0 0]");
+			marker("[]");
+			return;
+		}
+		out.push_back(static_cast<char>(kTypeHash));
+		put32(out, static_cast<std::uint32_t>(keys.size())); // nazwy pól w jednym obiekcie się nie powtarzają
+		keys.push_back(name);
+		std::vector<float> numbers;
+		if (type == "vec3" || type == "rawFloat" || type == "float") {
+			std::istringstream in(text);
+			for (float f = 0; in >> f;) numbers.push_back(f);
+		}
+		if (type == "string") {
+			out.push_back(static_cast<char>(kTypeString));
+			put16(out, static_cast<std::uint16_t>(text.size()));
+			out += text;
+		} else if (type == "int" || type == "bool" || type == "enum") {
+			out.push_back(static_cast<char>(type == "int" ? kTypeInt : type == "bool" ? 0x06 : 0x11));
+			put32(out, static_cast<std::uint32_t>(std::stol(text)));
+		} else if (type == "float" || type == "vec3") {
+			out.push_back(static_cast<char>(type == "float" ? 0x03 : 0x07));
+			for (float f : numbers) out += float_payload(f);
+		} else if (type == "rawFloat") {
+			out.push_back(static_cast<char>(kTypeRawFloat));
+			put16(out, static_cast<std::uint16_t>(4 * numbers.size()));
+			for (float f : numbers) out += float_payload(f);
+		} else if (type == "raw") {
+			out.push_back(static_cast<char>(kTypeRaw));
+			put16(out, static_cast<std::uint16_t>(text.size() / 2));
+			for (std::size_t i = 0; i + 1 < text.size(); i += 2) out.push_back(static_cast<char>(std::stoi(text.substr(i, 2), nullptr, 16)));
+		} else {
+			malformed("typ pola w tabeli klas silnika: " + type);
+		}
+	};
+	marker("[VobTree % 0 0]");
+	field("childs0", "int", "1");
+	marker("[% " + std::string(cls.chain) + " " + std::to_string(cls.version) + " 0]");
+	// Wspólne pola zCVob w kolejności silnika.
+	field("pack", "int", "0");
+	field("presetName", "string", "");
+	field("bbox3DWS", "rawFloat", "0 0 0 0 0 0");
+	field("trafoOSToWSRot", "raw", "0000803f0000000000000000000000000000803f0000000000000000000000000000803f");
+	field("trafoOSToWSPos", "vec3", "0 0 0");
+	field("vobName", "string", "");
+	field("visual", "string", "");
+	field("showVisual", "bool", cls.show_visual ? "1" : "0");
+	field("visualCamAlign", "enum", "0");
+	field("visualAniMode", "enum", "0");
+	field("visualAniModeStrength", "float", "0");
+	field("vobFarClipZScale", "float", "1");
+	field("cdStatic", "bool", "0");
+	field("cdDyn", "bool", cls.cd_dynamic ? "1" : "0");
+	field("staticVob", "bool", "0");
+	field("dynShadow", "enum", "0");
+	field("zbias", "int", "1");
+	field("isAmbient", "bool", "0");
+	field("visual", "object", "");
+	field("ai", "object", "");
+	for (auto const& f : cls.fields) field(f.name, f.type, f.value);
+	marker("[]");
+	field("childs1", "int", "0");
+	marker("[]");
+	put32_at(out, table_at, static_cast<std::uint32_t>(out.size()));
+	put32(out, static_cast<std::uint32_t>(keys.size()));
+	for (std::uint32_t id = 0; id < keys.size(); ++id) {
+		put16(out, static_cast<std::uint16_t>(keys[id].size()));
+		put16(out, static_cast<std::uint16_t>(id));
+		put32(out, hash_key(keys[id]));
+		out += keys[id];
+	}
+	return out;
+}
+
+std::string insert_unknown_unit(const std::string& archive, const std::string& unit, const std::set<std::string>& unknown_classes, std::ptrdiff_t parent) {
+	const Doc a = parse_doc(archive);
+	const Doc u = parse_doc(unit);
+	const VobForest fa = walk_forest(a, unknown_classes);
+	const VobForest fu = walk_forest(u, unknown_classes);
+	std::size_t node = npos;
+	if (parent >= 0) {
+		auto left = static_cast<std::size_t>(parent);
+		for (std::size_t i = 0; i < fa.nodes.size() && node == npos; ++i) {
+			if (!fa.nodes[i].in_unit && left-- == 0) node = i;
+		}
+		if (node == npos) malformed("brak obiektu nadrzędnego o tym numerze");
+	}
+	const auto at = node != npos ? fa.nodes[node].end : fa.roots.empty() ? fa.root_counter + 1 : fa.nodes[fa.roots.back()].end;
+	const auto counter = node != npos ? fa.nodes[node].counter : fa.root_counter;
+	Rebuild r(a);
+	for (std::size_t i = 0; i <= a.items.size(); ++i) {
+		if (i == at) r.emit(u, fu.nodes[fu.roots.at(0)].open, fu.nodes[fu.roots.at(0)].end);
+		if (i < a.items.size()) r.copy(i, i == counter ? 1 : 0);
+	}
+	auto out = r.finish();
+	if (walk_forest(parse_doc(out), unknown_classes).nodes.size() != fa.nodes.size() + 1) malformed("obiekt nie trafił do drzewa");
+	return out;
+}
+
+std::string remove_unknown_unit(const std::string& archive, const std::set<std::string>& unknown_classes, std::size_t unit) {
+	const Doc a = parse_doc(archive);
+	const VobForest fa = walk_forest(a, unknown_classes);
+	std::size_t node = npos;
+	for (std::size_t i = 0; i < fa.nodes.size() && node == npos; ++i) {
+		if (fa.nodes[i].unknown && unit-- == 0) node = i;
+	}
+	if (node == npos) throw OfflineError("unknown_object_not_removable", "ten obiekt nie jest osobnym obiektem świata, tylko częścią innego");
+	const auto& n = fa.nodes[node];
+	std::set<std::uint32_t> gone;
+	for (std::size_t i = n.open; i < n.end; ++i) {
+		if (a.items[i].kind == Item::Kind::Open && a.items[i].cls != "%" && a.items[i].cls != kRefClass) gone.insert(a.items[i].idx);
+	}
+	for (std::size_t i = 0; i < a.items.size(); ++i) {
+		if ((i < n.open || i >= n.end) && a.items[i].kind == Item::Kind::Open && a.items[i].cls == kRefClass && gone.count(a.items[i].idx)) {
+			throw OfflineError("unknown_object_referenced", "do tego obiektu odwołuje się inny obiekt świata; usunięcie zostawiłoby puste odwołanie");
+		}
+	}
+	const auto counter = n.parent != npos ? fa.nodes[n.parent].counter : fa.root_counter;
+	Rebuild r(a);
+	for (std::size_t i = 0; i < a.items.size(); ++i) {
+		if (i < n.open || i >= n.end) r.copy(i, i == counter ? -1 : 0);
+	}
+	auto out = r.finish();
+	(void) walk_forest(parse_doc(out), unknown_classes);
+	return out;
 }
 
 } // namespace zenbridge::offline

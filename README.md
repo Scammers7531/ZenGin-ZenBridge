@@ -201,7 +201,7 @@ Celem jest wersja 1.0 o możliwościach Spacera II, obsługiwana programowo ([GO
 ## Jak to jest zbudowane
 
 - `src/app/` — program ZenBridge: jednolite API, sesja, podgląd, percepcja (Python, tylko biblioteka standardowa);
-- `src/offline/` — backend `zenbridge-offline`: odczyt, edycja i zapis plików ZEN (141 poleceń niskiego poziomu), C++20 i [ZenKit](https://github.com/GothicKit/ZenKit);
+- `src/offline/` — backend `zenbridge-offline`: odczyt, edycja i zapis plików ZEN (143 poleceń niskiego poziomu), C++20 i [ZenKit](https://github.com/GothicKit/ZenKit);
 - `src/native/` — wtyczka do oryginalnego silnika (C++, Union API).
 
 Agent rozmawia tylko z programem; pozostałych dwóch składników nie musi znać.

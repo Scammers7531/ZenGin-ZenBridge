@@ -12,10 +12,10 @@ Sekcje 1–4 opisują wcześniejszy stan i zostają jako historia. Aktualnie:
 |---|---|
 | polecenia własne programu (`api.ZENBRIDGE`) | 105 |
 | polecenia działającego silnika (`catalog.ENGINE`) | 31 |
-| polecenia offline udostępnione przez API | 105 |
-| **razem w `describe`** | **241** |
+| polecenia offline udostępnione przez API | 107 |
+| **razem w `describe`** | **243** |
 
-**Nowa zakładka „Narzędzia”** (`src/app/zenbridge/web/tools.js`) ma 61 formularzy w 9 grupach: geometria (tworzenie, zmiana, UV), oświetlenie, edycja wielu obiektów, movery i triggery, kamera fabularna, świat w podglądzie, światy i mody. Żaden nie wymaga nazwy polecenia ani JSON:
+**Nowa zakładka „Narzędzia”** (`src/app/zenbridge/web/tools.js`) ma 65 formularzy w 10 grupach: geometria (tworzenie, zmiana, UV), oświetlenie, edycja wielu obiektów, obiekty silnika, movery i triggery, kamera fabularna, świat w podglądzie, światy i mody. Żaden nie wymaga nazwy polecenia ani JSON:
 
 - pole współrzędnych można wypełnić punktem, na który patrzy kamera, albo pozycją zaznaczonego obiektu,
 - zakres zmiany (obiekty według warunków, ściany według materiału, numerów lub obszaru) można obejrzeć przed wykonaniem przyciskiem „Pokaż, co obejmie”; obiekty są wtedy obrysowane na podglądzie,

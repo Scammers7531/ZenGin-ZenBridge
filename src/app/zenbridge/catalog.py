@@ -37,7 +37,7 @@ MUTATE = {
     "rename_waypoints_prefix", "merge_waypoints", "light_preset_apply", "waynet_import", "place_on_ground", "import_prefab",
     "repair_world", "array_objects", "scatter_objects", "populate_region", "changeset_apply", "bulk_set_property",
     "bulk_move", "reparent_object", "rename_object", "group_objects", "rotate_group", "replace_in_property", "bulk_remove",
-    "set_unknown_field", "bulk_duplicate", "duplicate_object", "suggest_waypoints", "bulk_reparent", "bulk_rename", "convert_object",
+    "set_unknown_field", "add_engine_object", "remove_unknown_object", "bulk_duplicate", "duplicate_object", "suggest_waypoints", "bulk_reparent", "bulk_rename", "convert_object",
 }
 
 # Zmieniają skompilowaną siatkę: warsztat geometrii otwarty wcześniej przestaje być aktualny.
@@ -218,6 +218,8 @@ def pfx_override_text(overrides):
 # Polecenia wtyczki używane przez ZenBridge pod inną nazwą albo celowo niedostępne.
 PLUGIN_INTERNAL = {
     "ping": "start i kontrola silnika", "state": "start i kontrola silnika", "open": "refresh_preview",
+    "class_list": "diagnostyka: lista klas silnika, źródło tabeli src/offline/engine_classes.cc (agentowi służą list_classes i add_engine_object)",
+    "class_template": "diagnostyka: domyślny obiekt klasy zarchiwizowany przez silnik, źródło tabeli src/offline/engine_classes.cc",
     "rain_hold": "engine_rain_hold i engine_rain_hold_off (pośrednia intensywność deszczu, G-14)",
     "rain_state": "diagnostyka G-14: odczyt pola deszczu (scripts/app/scenario_rain_direct.py)",
     "light_dump": "diagnostyka G-10: tylko odczyt wierzchołków i map świateł do pliku (scripts/app/diag_region_polygons.py, 2026-12-20)",

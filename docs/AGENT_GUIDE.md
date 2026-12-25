@@ -23,7 +23,7 @@ Przed pierwszym użyciem uruchom `Install-ZenBridge.cmd` (zob. [USER_GUIDE.md](U
 
 ## 3. Odkrywanie poleceń
 
-Poleceń jest 241. `describe` bez parametrów zwraca grupy, `{"group": "perception"}` polecenia grupy, `{"command": "evaluate_placement"}` schemat jednego polecenia. Zaczynaj od grup `perception`, `queries`, `editing`, `geometry`.
+Poleceń jest 243. `describe` bez parametrów zwraca grupy, `{"group": "perception"}` polecenia grupy, `{"command": "evaluate_placement"}` schemat jednego polecenia. Zaczynaj od grup `perception`, `queries`, `editing`, `geometry`.
 
 ## 4. Pętla pracy
 
@@ -106,7 +106,7 @@ Dodatkowe uwagi z testów:
 
 ## 8. Czego ZenBridge nie robi
 
-Zob. [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) i [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md): m.in. koloru materiału poziomu nie da się ustawić (silnik liczy go z tekstury), oświetlenie po rekompilacji nie odtwarza oryginalnych lightmap piksel w piksel, obiekty klas nieznanych ZenKit są zachowywane tylko w formacie `binsafe`; można zmieniać ich pola (`unknown_objects`, `set_unknown_field`), ale nie tworzyć nowych. Gdy zadanie wymaga funkcji spoza listy, napisz o tym w raporcie zamiast obchodzić ograniczenie.
+Zob. [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) i [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md): m.in. koloru materiału poziomu nie da się ustawić (silnik liczy go z tekstury), oświetlenie po rekompilacji nie odtwarza oryginalnych lightmap piksel w piksel, obiekty klas nieznanych ZenKit są zachowywane tylko w formacie `binsafe`; ich pola zmienia `set_unknown_field`. Klasy, które zna silnik, a nie zna `add_object` (np. teleport `zCTriggerTeleport`), tworzy `add_engine_object`. Gdy zadanie wymaga funkcji spoza listy, napisz o tym w raporcie zamiast obchodzić ograniczenie.
 
 ## 9. Raport końcowy
 

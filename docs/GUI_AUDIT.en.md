@@ -12,10 +12,10 @@ Sections 1–4 describe the earlier state and remain as history. Currently:
 |---|---|
 | the program's own commands (`api.ZENBRIDGE`) | 105 |
 | commands of the running engine (`catalog.ENGINE`) | 31 |
-| offline commands exposed through the API | 105 |
-| **total in `describe`** | **241** |
+| offline commands exposed through the API | 107 |
+| **total in `describe`** | **243** |
 
-**The new "Narzędzia" (Tools) tab** (`src/app/zenbridge/web/tools.js`) has 61 forms in 9 groups: geometry (creating, changing, UV), lighting, editing many objects, movers and triggers, cutscene camera, world in the preview, worlds and mods. None needs a command name or JSON:
+**The new "Narzędzia" (Tools) tab** (`src/app/zenbridge/web/tools.js`) has 65 forms in 10 groups: geometry (creating, changing, UV), lighting, editing many objects, engine objects, movers and triggers, cutscene camera, world in the preview, worlds and mods. None needs a command name or JSON:
 
 - a coordinate field can be filled with the point the camera looks at or with the position of the selected object,
 - the scope of a change (objects by conditions, faces by material, numbers or area) can be viewed before running it with "Pokaż, co obejmie"; objects are then outlined in the preview,

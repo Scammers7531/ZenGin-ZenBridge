@@ -16,9 +16,9 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - `geometry_map_uv` (8 trybów), eksport 3DS, wszystkie właściwości materiału, raport UV i brakujące reguły raportu błędów Spacera.
 - Podgląd: `engine_fog`, `engine_vegetation`, `annotate_view`.
 - Mody i zasoby: `mod_list`, `mod_build`, `world_asset_manifest`, `vob_catalog`; nowy efekt cząsteczkowy przez `script_patch_dat new_instance`.
-- Obiekty klas nieznanych ZenKit: `unknown_objects`, `set_unknown_field`.
+- **11 klas, które Spacer umiał tworzyć, a ZenBridge nie** (m.in. teleport `zCTriggerTeleport`, strefa pogłosu `zCZoneReverb`, miejsce na przedmiot `oCMobItemSlot`): `add_engine_object`. Pola i wartości początkowe pochodzą z samego silnika, a w grze teleport przenosi bohatera. `unknown_objects`, `set_unknown_field` i `remove_unknown_object` pokazują, zmieniają i usuwają takie obiekty.
 - `recover_session` odtwarza niezapisany świat z historią cofania po zabiciu programu.
-- Panel: zakładka „Narzędzia”, 61 formularzy bez JSON.
+- Panel: zakładka „Narzędzia”, 65 formularzy bez JSON.
 
 **Światło regionalne (A-04)**
 
@@ -31,14 +31,16 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - **Movery:** nowy mover miał prędkość 0 i nigdy nie ruszał. Dostaje teraz wartości domyślne silnika.
 - **Polskie znaki w polach klas** zapisywały się w innym kodowaniu niż nazwy, więc np. cel triggera nie pasował do obiektu.
 - **Jedno cofnięcie po `repair_world`** wycofywało tylko część napraw.
+- **Raport różnic** przy powtórzonych nazwach opisywał usunięcie pierwszego obiektu jako przesunięcie pierwszego i usunięcie drugiego.
+- Mover bez kluczy po zapisie i otwarciu tracił prędkość, więc po dodaniu kluczy by nie ruszył.
 - `replace_in_property` z nieistniejącym polem odpowiadało „ok”; teraz odmawia.
 - Limity czasu rosną z wielkością świata, a po przekroczeniu jest osobny błąd zamiast ponowienia.
 
 **Dowody (A-06)**
 
 - `world_asset_manifest` bez zamontowanych zasobów zgłaszał, że brakuje wszystkiego; teraz odmawia (`assets_not_mounted`).
-- `suite_refusals.py`: każde z 241 poleceń odrzuca złe dane bez zmiany świata (1086 żądań). `scenario_acceptance.py`: ciągłe zadanie agenta w grze, z zabiciem programu w trakcie (22/22).
-- `command_coverage.py` pokazuje osobno: wywołane, skutek, trwałość, cofnięcie, silnik, odmowa. `suite_effects.py` sprawdza 49 poleceń zmieniających świat niezależnym czytnikiem plików.
+- `suite_refusals.py`: każde z 243 poleceń odrzuca złe dane bez zmiany świata (1086 żądań). `scenario_acceptance.py`: ciągłe zadanie agenta w grze, z zabiciem programu w trakcie (22/22).
+- `command_coverage.py` pokazuje osobno: wywołane, skutek, trwałość, cofnięcie, silnik, odmowa. `suite_effects.py` sprawdza 51 poleceń zmieniających świat niezależnym czytnikiem plików.
 
 ### 2026-12-25 — Poprawka do A-02: nieznane klasy znowu zapisują się bez zgody na straty (G-07)
 

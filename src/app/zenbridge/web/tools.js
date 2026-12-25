@@ -4,6 +4,8 @@
 const FILTER_NAMES = { "": "— bez filtra —", items: "przedmioty", mobs: "moby", interactive_mobs: "moby interaktywne", lights: "światła", sounds: "dźwięki", particles: "cząsteczki", decals: "decale", triggers: "triggery",
   movers: "movery", freepoints: "freepointy", zones: "strefy", music_zones: "strefy muzyki", only_zcvob: "tylko zCVob", zcvob_and_mobs: "zCVob i moby", invisible: "bez wizualizacji", dynamic_collision: "z kolizją dynamiczną",
   without_movers: "bez moverów", vobs: "bez przedmiotów i moverów" };
+// Wartość pola wpisana jako tekst: true i false, liczba albo tekst.
+const typed = text => text === "true" ? true : text === "false" ? false : text !== "" && Number.isFinite(Number(text)) ? Number(text) : text;
 const F = {
   scope: { key: "targets", kind: "scope", label: "Obiekty" }, faces: { kind: "faces", label: "Ściany" }, id: { key: "id", kind: "object", label: "Obiekt" },
   vec: (key, label, extra) => ({ key, kind: "vec3", label, ...extra }), num: (key, label, extra) => ({ key, kind: "number", label, ...extra }), int: (key, label, extra) => ({ key, kind: "number", whole: true, label, ...extra }),
@@ -56,7 +58,7 @@ const TOOLS = {
     "Znajdź": { command: "query_objects", fields: [F.scope], build: v => { if (!v.targets.query) throw new Error("Wybierz zakres „według warunków”."); return { ...v.targets, limit: 500 }; } },
     "Przesuń": { command: "bulk_move", fields: [F.scope, F.vec("offset", "Przesunięcie", need)] },
     "Obróć grupę": { command: "rotate_group", fields: [F.scope, F.vec("pivot", "Środek obrotu", need), F.num("degrees", "Kąt w stopniach", need)], build: v => ({ ...v, axis: [0, 1, 0] }) },
-    "Ustaw właściwość": { command: "bulk_set_property", fields: [F.scope, F.text("field", "Pole, np. cd_dynamic albo range", need), F.text("value", "Wartość", need)], build: v => ({ ...v, value: v.value === "true" ? true : v.value === "false" ? false : v.value !== "" && Number.isFinite(Number(v.value)) ? Number(v.value) : v.value }) },
+    "Ustaw właściwość": { command: "bulk_set_property", fields: [F.scope, F.text("field", "Pole, np. cd_dynamic albo range", need), F.text("value", "Wartość", need)], build: v => ({ ...v, value: typed(v.value) }) },
     "Zamień tekst": { command: "replace_in_property", dry: true, fields: [F.scope, F.text("field", "Pole, np. name albo target", need), F.text("find", "Szukany tekst", need), F.text("replacement", "Zamiennik", { empty: true })] },
     "Nazwij według wzorca": { command: "bulk_rename", fields: [F.scope, F.text("pattern", "Wzorzec, np. LAMPA_{n:03}", need), F.int("start", "Pierwszy numer")] },
     "Powiel z przesunięciem": { command: "bulk_duplicate", fields: [F.scope, F.vec("offset", "Przesunięcie kopii", need)] },
@@ -66,6 +68,12 @@ const TOOLS = {
     "Usuń": { command: "bulk_remove", fields: [F.scope, F.flag("recursive", "Razem z dziećmi")], danger: "Usunąć wszystkie wybrane obiekty?", note: UNCERTAIN },
     "Rozrzuć na terenie": { command: "scatter_objects", dry: true, fields: [F.text("type", "Klasa", { need: true, value: "zCVob" }), F.text("visual", "Model .3DS"), F.text("name_prefix", "Początek nazwy", need), F.int("count", "Liczba", need), F.vec("center", "Środek", need), F.num("radius", "Promień", need), F.num("min_spacing", "Najmniejszy odstęp"), F.num("max_slope_deg", "Największe nachylenie"), F.int("seed", "Ziarno losowania")],
       build: ({ center, radius, ...v }) => ({ ...v, area: { center: [center[0], center[2]], radius } }) },
+  },
+  "Obiekty silnika": {
+    "Utwórz": { command: "add_engine_object", note: "Klasy, które zna Spacer, a których nie ma na liście „Nowy obiekt”.", fields: [F.pick("type", "Klasa", { zCTriggerTeleport: "teleport (zCTriggerTeleport)", zCZoneReverb: "strefa pogłosu (zCZoneReverb)", zCZoneReverbDefault: "domyślny pogłos (zCZoneReverbDefault)", oCMobItemSlot: "miejsce na przedmiot (oCMobItemSlot)", zCTouchDamage: "obrażenia od dotyku (zCTouchDamage)", zCTouchAnimate: "animacja od dotyku (zCTouchAnimate)", zCTouchAnimateSound: "animacja i dźwięk od dotyku (zCTouchAnimateSound)", zCMusicControler: "sterowanie muzyką (zCMusicControler)", zCZoneMusic: "strefa muzyki (zCZoneMusic)", oCDummyVobGenerator: "generator (oCDummyVobGenerator)", zCVobWaypoint: "obiekt waypointu (zCVobWaypoint)" }), F.text("name", "Nazwa"), F.vec("position", "Miejsce", need), F.vec("half_extents", "Połowa rozmiaru bryły"), F.text("visual", "Model .3DS")] },
+    "Lista z polami": { command: "unknown_objects", fields: [] },
+    "Zmień pole": { command: "set_unknown_field", fields: [F.int("object", "Numer z listy", need), F.text("field", "Pole, np. triggerTarget", need), F.text("value", "Wartość", need)], build: v => ({ ...v, value: typed(v.value) }) },
+    "Usuń": { command: "remove_unknown_object", fields: [F.int("object", "Numer z listy", need)], danger: "Usunąć ten obiekt razem z jego dziećmi?" },
   },
   "Movery i triggery": {
     "Klucz movera z bieżącego położenia": { command: "mover_edit_key", note: "Klucz powstaje tam, gdzie mover stoi. Najpierw przesuń go narzędziem „Przesuń mover, zostaw klucze”.", fields: [F.id, F.pick("op", "Działanie", { insert_after: "wstaw za", insert_before: "wstaw przed", overwrite: "nadpisz", clear: "usuń wszystkie" }), F.int("index", "Numer klucza (od 0)")] },

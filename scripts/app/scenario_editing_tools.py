@@ -399,7 +399,167 @@ def part_mod(s):
     run.check("engine_loads_the_world_from_the_mod_archive", not loose.exists() and json.dumps(after).count("ZB_FROM_MOD") >= 1 and not json.dumps(before.get("objects", [])).count("ZB_FROM_MOD"), json.dumps(run.measurements["mod"])[:500])
 
 
-PARTS = {"camera": part_camera, "mover": part_mover, "trigger": part_trigger, "materials": part_materials, "merge": part_merge, "annotate": part_annotate, "light_switch": part_light_switch, "pick": part_pick, "original_movers": part_original_movers, "view": part_view, "mod": part_mod}
+def engine_dump():
+    """Obiekty świata w pamięci silnika: klasa, nazwa, wizualizacja, pozycja."""
+    from zenbridge.binding import parse_dump
+    raw("vob_dump")
+    return parse_dump((GAME / "System" / "zenbridge-vobdump.tsv").read_bytes())
+
+
+# Klasa -> (pola do ustawienia, te same pola tak, jak podaje je archiwizator silnika). Klasy bez pól własnych: puste.
+ENGINE_CLASSES = {
+    "zCZoneReverb": ({"reverbPreset": 5, "reverbWeight": 0.5, "innerRangePerc": 0.25}, {"reverbWeight": 0.5, "innerRangePerc": 0.25}),
+    "zCZoneReverbDefault": ({"reverbWeight": 0.75}, {"reverbWeight": 0.75}),
+    "zCZoneMusic": ({}, {}),
+    "zCTriggerTeleport": ({"triggerTarget": "ZB_DEST", "numCanBeActivated": 3, "sfxTeleport": "MFX_TELEPORT_CAST"}, {"numCanBeActivated": 3}),
+    "zCTouchDamage": ({"damage": 7.0, "damageRepeatDelaySec": 2.0}, {"damage": 7, "damageRepeatDelaySec": 2}),
+    "zCTouchAnimate": ({}, {}),
+    "zCTouchAnimateSound": ({"sfxTouch": "MFX_TELEPORT_CAST"}, {}),
+    "zCMusicControler": ({}, {}),
+    "oCMobItemSlot": ({"focusName": "MOBNAME_CHEST", "hitpoints": 33, "itemRemoveable": True}, {"hitpoints": 33, "itemRemoveable": 1}),
+    "oCDummyVobGenerator": ({}, {}),
+    "zCVobWaypoint": ({}, {}),
+}
+
+
+def part_engine_classes(s):
+    """Klasy, które zna silnik, a nie zna ZenKit: silnik wczytuje obiekty utworzone przez ZenBridge jako właściwe klasy z właściwymi polami."""
+    import scenario_engine_fields as ef
+    zb, run = s.zb, s.run
+    s.fresh()
+    zb.call("refresh_preview")
+    raw("class_list")
+    listing = GAME / "System" / "zenbridge-class.txt"
+    rows = [line.split("\t") for line in listing.read_text(encoding="cp1250").split("\n") if line.strip()]
+    listing.unlink()
+    creatable = {r[0].split(":")[0] for r in rows if r[3].strip() == "1"}
+    spelled = {"zCMoverController": "zCMoverControler", "zCPFXController": "zCPFXControler"}  # ZenKit pisze te nazwy inaczej niż silnik
+    ours = {spelled.get(c["name"], c["name"]) for c in zb.call("list_classes")["classes"]}
+    runtime = {"oCVisualFX", "oCVisFX_MultiTarget"}  # efekty czasu gry: archiwum nie ma nazwy efektu
+    run.check("every_engine_class_can_be_created", creatable == ours | set(ENGINE_CLASSES) | runtime and not ours & set(ENGINE_CLASSES), json.dumps(sorted(creatable ^ (ours | set(ENGINE_CLASSES) | runtime))))
+
+    spots = {}
+    for n, (cls, (fields, _)) in enumerate(ENGINE_CLASSES.items()):
+        spots[cls] = [-1500.0 + 200 * n, 900.0, -3000.0]
+        extra = {"visual": "NW_HARBOUR_BARREL_01.3DS"} if cls == "oCMobItemSlot" else {"half_extents": [40, 40, 40]}
+        zb.call("add_engine_object", type=cls, name=f"ZB_E{n}", position=spots[cls], fields=fields, **extra)
+    names = {f"ZB_E{n}": cls for n, cls in enumerate(ENGINE_CLASSES)}
+
+    def verify(label):
+        seen = {v.name: v for v in engine_dump() if v.name in names}
+        run.check(f"engine_has_the_right_classes_{label}", {k: v.cls for k, v in seen.items()} == names, json.dumps({k: v.cls for k, v in seen.items()}))
+        run.check(f"engine_has_the_right_positions_{label}", all(close(seen[k].position, spots[c], 0.1) for k, c in names.items() if k in seen) and len(seen) == len(names))
+        wrong = {}
+        for k, cls in names.items():
+            rows = dict(ef.archive(k) or [])
+            fields, expected = ENGINE_CLASSES[cls]
+            for f, v in {**{f: v for f, v in fields.items() if isinstance(v, str)}, **expected}.items():
+                got = rows.get(f)
+                if got is None or (got != v if isinstance(v, str) else abs(float(got) - v) > 1e-4):
+                    wrong[f"{cls}.{f}"] = (v, got)
+        run.check(f"engine_has_the_right_fields_{label}", not wrong, json.dumps(wrong))
+
+    zb.call("refresh_preview", full=True)
+    verify("preview")
+    run.check("slot_has_its_model", next(v.visual for v in engine_dump() if names.get(v.name) == "oCMobItemSlot").upper().startswith("NW_HARBOUR_BARREL_01"))
+    saved = zb.call("save_world", name=f"ZB_ECLS_{os.getpid()}_{int(time.time())}")["path"]
+    zb.call("open_world", path=saved)
+    zb.call("refresh_preview", full=True)
+    verify("saved")
+    gone = next(o["object"] for o in zb.call("unknown_objects")["objects"] if o["name"] == "ZB_E0")
+    zb.call("remove_unknown_object", object=gone)
+    zb.call("refresh_preview", full=True)
+    left = {v.name for v in engine_dump()}
+    run.check("removed_object_is_gone_from_the_engine", "ZB_E0" not in left and set(names) - {"ZB_E0"} <= left)
+    zb.call("undo")
+    zb.call("refresh_preview", full=True)
+    run.check("undo_brings_it_back_to_the_engine", set(names) <= {v.name for v in engine_dump()})
+
+    # Działanie: zCTriggerTeleport przenosi bohatera do obiektu docelowego; bez niego bohater dochodzi do końca drogi.
+    results = {}
+    for label in ("without", "with"):
+        s.fresh()
+        zb.call("add_object", type="zCVobSpot", name="ZB_DEST", position=[-300, 60, -2600])
+        if label == "with":
+            zb.call("add_engine_object", type="zCTriggerTeleport", name="ZB_TELE", position=[-300, 100, -300], half_extents=[100, 150, 100], fields={"triggerTarget": "ZB_DEST"})
+        zb.call("refresh_preview", full=True)
+        zb.call("engine_world_time", frozen=False)
+        zb.call("engine_hero_teleport", position=[-800, 60, -300])
+        time.sleep(1.5)
+        zb.call("engine_hero_walk", position=[0, 60, -300])
+        path, end = [], time.time() + 8
+        while time.time() < end:
+            hero = zb.call("engine_hero_position")
+            path.append(hero.get("position") or hero.get("pos"))
+            time.sleep(0.2)
+        results[label] = {"max_x": round(max(p[0] for p in path)), "closest_to_target": round(min(math.dist((p[0], p[2]), (-300, -2600)) for p in path))}
+    run.measurements["teleport"] = results
+    run.check("teleport_trigger_moves_the_hero", results["with"]["closest_to_target"] < 300 and results["without"]["closest_to_target"] > 1500 and results["without"]["max_x"] > -150, json.dumps(results))
+
+
+def part_areas(s):
+    """Obszary macierzy bez własnego efektu w silniku (8 wyszukiwanie, 12 zasoby, 23 porównanie): wyniki programu równe temu, co silnik ma w pamięci."""
+    from collections import Counter
+    zb, run = s.zb, s.run
+    zb.call("open_world", path=str(sg.WORLD), discard=True)
+    zb.call("asset_mount_game", game_dir=str(GAME))
+    zb.call("refresh_preview", full=True)
+    spelled = {"zCMoverController": "zCMoverControler", "zCPFXController": "zCPFXControler"}
+
+    def objects(**where):
+        out = []
+        while True:
+            page = zb.call("find_objects", limit=1000, offset=len(out), **where)
+            out += page["objects"]
+            if not page["has_more"]:
+                return out
+
+    engine, mine = engine_dump(), objects()
+    a, b = Counter((v.cls, v.name.upper()) for v in engine), Counter((spelled.get(o["type"], o["type"]), o["name"].upper()) for o in mine)
+    run.measurements["areas"] = {"engine": len(engine), "program": len(mine), "only_engine": dict(Counter(k[0] + " " + (k[1] if k[0] != "oCVisualFX" else "*") for k in (a - b).elements())), "only_program": dict(Counter(" ".join(k) for k in (b - a).elements()))}
+    # Silnik sam dokłada w trakcie gry efekty przedmiotów, bohatera i kamery, a znaczniki LEVEL-VOB (geometria poziomu) usuwa po wczytaniu.
+    added = {k for k in (a - b) if k[0] != "oCVisualFX" and k not in (("oCNpc", "PC_HERO"), ("zCVob", "ZCAICAMERA"), ("zCVob", "ZB_CAMERA_VOB"))}
+    run.check("search_lists_every_engine_object_by_class_and_name", not added and {k[0] for k in (b - a)} <= {"zCVobLevelCompo"} and len(mine) > 7000, json.dumps(run.measurements["areas"])[:600])
+    for label, where, test in (("class", {"type": "oCMobContainer"}, lambda v: v.cls == "oCMobContainer"), ("name", {"name_contains": "FP_ROAM"}, lambda v: "FP_ROAM" in v.name.upper())):
+        found = Counter((o["name"].upper(), *(round(x) for x in o["position"])) for o in objects(**where))
+        wanted = Counter((v.name.upper(), *(round(x) for x in v.position)) for v in engine if test(v))
+        run.check(f"search_by_{label}_equals_the_engine", len(wanted) > 10 and sum((found - wanted).values()) + sum((wanted - found).values()) <= len(wanted) // 100, f"{sum(found.values())} / {sum(wanted.values())}")
+    centre = next(o["position"] for o in mine if o["type"] == "oCMobContainer")
+    near = Counter(o["name"].upper() for o in zb.call("find_near", center=centre, radius=1500, limit=1000)["objects"])
+    run.check("search_by_radius_equals_the_engine", near == Counter(v.name.upper() for v in engine if math.dist(v.position, centre) <= 1500) and sum(near.values()) > 20, str(sum(near.values())))
+
+    # Zasoby: silnik trzyma nazwę modelu także wtedy, gdy pliku nie ma, więc rozstrzyga obraz: obiekt bez modelu nie zajmuje ani piksela.
+    spot = [centre[0], centre[1] + 2500.0, centre[2]]
+    ids = {n: zb.call("add_object", type="zCVob", name=n, position=[spot[0] + dx, spot[1], spot[2]], visual=v)["id"] for n, dx, v in (("ZB_NOMODEL", -150, "ZB_NIE_MA_TAKIEGO.3DS"), ("ZB_MODEL", 150, "NW_HARBOUR_BARREL_01.3DS"))}
+    report = zb.call("check_world_assets", limit=5000)
+    missing = {str(m.get("visual", m) if isinstance(m, dict) else m).upper() for m in report["missing_list"]}
+    zb.call("refresh_preview", full=True)
+    engine = engine_dump()
+    zb.call("set_camera", position=[spot[0], spot[1] + 100, spot[2] - 500], target=[spot[0], spot[1] + 50, spot[2]])
+    time.sleep(1)
+    pixels = {n: zb.call("object_visibility", id=i)["visible_pixels"] for n, i in ids.items()}
+    run.check("missing_model_is_reported_and_draws_nothing_in_the_game", missing == {"ZB_NIE_MA_TAKIEGO.3DS"} and pixels["ZB_MODEL"] > 2000 and pixels["ZB_NOMODEL"] < pixels["ZB_MODEL"] // 20, json.dumps({"brak": sorted(missing)[:8], "piksele": pixels}))
+
+    # Porównanie: raport różnic równy różnicy dwóch stanów pamięci silnika.
+    moved = next(o for o in mine if o["type"] == "zCVobSpot" and o["name"])
+    deleted = next(o for o in mine if o["type"] == "oCItem" and o["children_count"] == 0 and sum(x["name"] == o["name"] for x in mine) > 1)  # nazwa się powtarza
+    zb.call("move_object", id=moved["id"], position=[0.0, 300.0, 0.0], relative=True)
+    zb.call("delete_object", id=deleted["id"])
+    zb.call("refresh_preview", full=True)
+    state = lambda dump: Counter((v.cls, v.name.upper(), *(round(x) for x in v.position)) for v in dump if v.cls != "oCVisualFX" and v.name != "ZB_CAMERA_VOB")  # noqa: E731
+    before, after = state(engine), state(engine_dump())
+    place = lambda o, p: (o["type"], o["name"].upper(), *(round(x) for x in p))  # noqa: E731
+    target = [moved["position"][0], moved["position"][1] + 300.0, moved["position"][2]]
+    delta = [op for op in zb.call("compare_with", path=str(sg.WORLD))["ops"] if not str(op.get("name", "")).startswith("ZB_")]
+    told = {(op["op"], op["key"].split("#")[0], op.get("field")) for op in delta}
+    where = next((op["old"]["position"] for op in delta if op["op"] == "remove"), [0, 0, 0])
+    run.measurements["compare"] = {"report": sorted(map(str, told)), "engine_gone": [list(k) for k in before - after], "engine_new": [list(k) for k in after - before]}
+    run.check("difference_report_equals_the_difference_in_the_engine",
+              before - after == Counter([place(moved, moved["position"]), place(deleted, deleted["position"])]) and after - before == Counter([place(moved, target)]) and close(where, deleted["position"], 0.1)
+              and told - {("set", f"zCVobSpot|{moved['name']}", "bbox")} == {("set", f"zCVobSpot|{moved['name']}", "position"), ("remove", f"oCItem|{deleted['name']}", None)}, json.dumps(run.measurements["compare"]))
+
+
+PARTS = {"engine_classes": part_engine_classes, "areas": part_areas, "camera": part_camera, "mover": part_mover, "trigger": part_trigger, "materials": part_materials, "merge": part_merge, "annotate": part_annotate, "light_switch": part_light_switch, "pick": part_pick, "original_movers": part_original_movers, "view": part_view, "mod": part_mod}
 
 
 def main():

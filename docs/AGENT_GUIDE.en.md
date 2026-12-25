@@ -23,7 +23,7 @@ Run `Install-ZenBridge.cmd` before first use (see [USER_GUIDE.en.md](USER_GUIDE.
 
 ## 3. Discovering commands
 
-There are 241 commands. `describe` with no parameters returns the groups, `{"group": "perception"}` the commands of a group, `{"command": "evaluate_placement"}` the schema of one command. Start with the groups `perception`, `queries`, `editing`, `geometry`.
+There are 243 commands. `describe` with no parameters returns the groups, `{"group": "perception"}` the commands of a group, `{"command": "evaluate_placement"}` the schema of one command. Start with the groups `perception`, `queries`, `editing`, `geometry`.
 
 ## 4. Working loop
 
@@ -106,7 +106,7 @@ Notes from testing:
 
 ## 8. What ZenBridge does not do
 
-See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) and [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md): among others, a level material's colour cannot be set (the engine computes it from the texture), lighting after recompilation does not reproduce the original lightmaps pixel for pixel, and objects of classes unknown to ZenKit are kept only in the `binsafe` format; their fields can be changed (`unknown_objects`, `set_unknown_field`), but new ones cannot be created. When a task needs a function outside the list, say so in the report instead of working around the limit.
+See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) and [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md): among others, a level material's colour cannot be set (the engine computes it from the texture), lighting after recompilation does not reproduce the original lightmaps pixel for pixel, and objects of classes unknown to ZenKit are kept only in the `binsafe` format; `set_unknown_field` changes their fields. Classes the engine knows but `add_object` does not (for example the teleport `zCTriggerTeleport`) are created by `add_engine_object`. When a task needs a function outside the list, say so in the report instead of working around the limit.
 
 ## 9. Final report
 

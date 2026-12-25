@@ -76,6 +76,27 @@ Obiekty klas, których ZenKit nie zna (np. zCZoneReverb, zCTriggerTeleport): kla
 
 - `session`* (string): Identyfikator sesji
 
+## `add_engine_object` [E]
+
+Dodaje obiekt klasy, którą zna silnik i Spacer, a nie zna add_object: zCZoneReverb, zCZoneReverbDefault, zCZoneMusic, zCTriggerTeleport, zCTouchDamage, zCTouchAnimate, zCTouchAnimateSound, zCMusicControler, oCMobItemSlot, oCDummyVobGenerator, zCVobWaypoint. Pola i wartości początkowe pochodzą z silnika. Taki obiekt widać w unknown_objects.
+
+- `session`* (string): Identyfikator sesji
+- `type`* (string): Klasa z listy w opisie
+- `name` (string): Nazwa obiektu
+- `position`* (vec3 [x,y,z]): Pozycja
+- `rotation` (mat9 [9 liczb, macierz 3x3 wierszami]): Macierz obrotu 3x3 wierszami
+- `visual` (string): Model, np. dla oCMobItemSlot
+- `half_extents` (vec3 [x,y,z]): Połowy rozmiarów bryły (zasięg strefy albo triggera); bez nich bryła z modelu, a bez modelu punkt
+- `parent_id` (string): Obiekt nadrzędny; musi być już w otwartym pliku
+- `fields` (object): Pola archiwum silnika, np. {"reverbPreset": 5}; nazwy i typy pokazuje unknown_objects
+
+## `remove_unknown_object` [E]
+
+Usuwa obiekt nieznanej klasy razem z jego dziećmi. Odmawia, gdy odwołuje się do niego inny obiekt.
+
+- `session`* (string): Identyfikator sesji
+- `object`* (integer): Numer obiektu z unknown_objects
+
 ## `set_unknown_field` [E]
 
 Zmienia pole obiektu nieznanej klasy. Typ pola jest brany z pliku i sprawdzany; dane surowe (raw) nie mogą zmienić długości. Pole position przesuwa obiekt razem z bryłą.

@@ -230,6 +230,9 @@ def main():
     case("place_on_ground", {"id": I["LONE"]}, lambda d, w: only(d, "LONE") and ("LONE", POSITION) in d, {"id": ghost}) if False else None
     thing = s.call("unknown_objects")["objects"][0]["object"]
     case("set_unknown_field", {"object": thing, "field": "modText", "value": "dłuższy tekst"}, lambda d, w: d == {("MODOBJ", "modText"): ("abc", "dłuższy tekst".encode("cp1250").decode("latin-1"))}, {"object": thing, "field": "modInt", "value": "x"})
+    case("add_engine_object", {"type": "zCZoneReverb", "name": "ECHO", "position": [1, 2, 3], "half_extents": [10, 10, 10], "fields": {"reverbPreset": 5}},
+         lambda d, w: keys(d) == {("ECHO", None)} and w["objects"]["ECHO"][POSITION] == (1, 2, 3) and w["objects"]["ECHO"]["reverbPreset"] == 5, {"type": "zCZoneReverb", "position": [0, 0, 0], "fields": {"reverbPreset": "x"}})
+    case("remove_unknown_object", {"object": thing}, lambda d, w: keys(d) == {("MODOBJ", None)} and removed(d) == {"MODOBJ"}, {"object": 99})
     case("container_set_items", {"id": I["CHEST"], "items": [{"instance": "ITPO_X", "count": 3}]}, lambda d, w: len(d) == 1 and "ITPO_X:3" in list(d.values())[0][1], {"id": I["LONE"], "items": [{"instance": "A", "count": 1}]})
     # -------------------------------------------------------- operacje masowe
     pair = {"targets": {"ids": [I["LONE"], I["GOLD"]]}}
