@@ -421,13 +421,20 @@ std::unique_ptr<zenkit::World> WorldSession::load_world(const std::filesystem::p
 	// ZB-11: ZenKit zapisuje w logu, gdy obiekt nie zostal odczytany w calosci ("Object not fully loaded: <klasa>").
 	std::set<std::string> partial;
 	struct LogGuard {
+		bool unknown_pending = false; // nieznana klasa zgłoszona po ostatnim nieodczytanym korzeniu
 		explicit LogGuard(std::set<std::string>* sink, std::set<std::string>* partial_sink, std::vector<std::string>* errors) {
-			zenkit::Logger::set(zenkit::LogLevel::WARNING, [sink, partial_sink, errors](zenkit::LogLevel lvl, char const*, char const* msg) {
+			zenkit::Logger::set(zenkit::LogLevel::WARNING, [this, sink, partial_sink, errors](zenkit::LogLevel lvl, char const*, char const* msg) {
 				static const std::string key = "Unknown object type: ";
 				static const std::string partial_key = "Object not fully loaded: ";
 				std::string m = msg ? msg : "";
 				auto pos = m.find(key);
-				if (pos != std::string::npos) sink->insert(m.substr(pos + key.size()));
+				if (pos != std::string::npos) {
+					sink->insert(m.substr(pos + key.size()));
+					unknown_pending = true;
+				}
+				// Korzeń nieznanej klasy ZenKit zgłasza dwa razy: „Unknown object type”, a po jego poddrzewie „Failed to parse root VOb”. Bez
+				// poprzedzającej nieznanej klasy ten drugi komunikat jest prawdziwym błędem odczytu i zostaje na liście.
+				if (m.find("Failed to parse root VOb") != std::string::npos && std::exchange(unknown_pending, false)) return;
 				auto ppos = m.find(partial_key);
 				if (ppos != std::string::npos) partial_sink->insert(m.substr(ppos + partial_key.size()));
 				// ZB-11, A-02: błędy parsera nie mogą zniknąć po cichu. ZenKit część strat zgłasza tylko jako ostrzeżenia
@@ -3741,6 +3748,18 @@ json WorldSession::disconnect_waypoints(const std::string& a, const std::string&
 namespace {
 // ZenKit zapisuje „Object not fully loaded” także dla pominiętych obiektów nieznanych klas, więc lista częściowych
 // odczytów zawiera te klasy. Do strat liczą się tylko częściowe odczyty klas, których ZenKit nie pominął.
+/// Komunikaty parsera, których nie tłumaczy nieznana klasa. „Unknown object type” rozlicza unknown_classes. Odwołanie do pominiętego
+/// obiektu wolno uznać za wytłumaczone tylko wtedy, gdy pola pliku porównano niezależnie (audited): inaczej mogłoby ukryć uszkodzenie.
+std::vector<std::string> unexplained_messages(const std::vector<std::string>& errors, const std::vector<std::string>& unknown, bool audited) {
+	std::vector<std::string> out;
+	for (auto const& m : errors) {
+		if (m.find("Unknown object type: ") != std::string::npos) continue;
+		if (audited && !unknown.empty() && m.find("Unresolved reference: ") != std::string::npos) continue;
+		out.push_back(m);
+	}
+	return out;
+}
+
 std::vector<std::string> partial_without_unknown(const std::vector<std::string>& partial, const std::vector<std::string>& unknown) {
 	std::vector<std::string> out;
 	for (const auto& c : partial) {
@@ -3755,8 +3774,17 @@ json carry_unknown_objects(const std::filesystem::path& source, const std::files
                            const std::vector<std::string>& unknown, bool allow_loss,
                            const std::vector<std::string>& source_ids, const std::vector<std::string>& written_ids) {
 	const std::set<std::string> classes(unknown.begin(), unknown.end());
+	auto read = [](const std::filesystem::path& path) {
+		std::ifstream in(path, std::ios::binary);
+		return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+	};
 	try {
-		return preserve_unknown_objects(source, work, classes, source_ids, written_ids);
+		auto report = preserve_unknown_objects(source, work, classes, source_ids, written_ids);
+		// Drugi, niezależny czytnik (source_audit): każdy nieznany blok i każde odwołanie do niego jest w wyniku bez zmian.
+		auto proof = compare_unknown_units(read(source), read(work), classes);
+		if (!proof["ok"].get<bool>()) throw OfflineError("unknown_objects_not_preserved", "niezależne porównanie nieznanych bloków wykazało różnice", proof);
+		report["independent_check"] = proof;
+		return report;
 	} catch (const OfflineError& e) {
 		if (!allow_loss) {
 			throw OfflineError("unknown_classes_would_be_lost",
@@ -3770,15 +3798,6 @@ json carry_unknown_objects(const std::filesystem::path& source, const std::files
 } // namespace
 
 json WorldSession::source_integrity() const {
-	const auto partial = partial_without_unknown(partial_classes_, unknown_classes_);
-	json losses = json::array();
-	for (auto const& c : partial) losses.push_back({{"kind", "partial_object"}, {"class", c}});
-	for (auto const& m : reader_errors_) {
-		// Skutki pominięcia nieznanej klasy rozlicza osobno unknown_classes; tu zostają błędy bez takiego wyjaśnienia.
-		if (m.find("Unknown object type: ") != std::string::npos) continue;
-		if (!unknown_classes_.empty() && (m.find("Failed to parse root VOb") != std::string::npos || m.find("Unresolved reference: ") != std::string::npos)) continue;
-		losses.push_back({{"kind", "parser_message"}, {"message", m}});
-	}
 	json audit = nullptr;
 	if (!source_.empty()) {
 		if (source_audit_.is_null()) {
@@ -3789,8 +3808,14 @@ json WorldSession::source_integrity() const {
 			}
 		}
 		audit = source_audit_;
-		for (auto const& l : audit["losses"]) losses.push_back(l);
 	}
+	// Zgodność wszystkich pól wszystkich odczytanych obiektów dowodzi, że niepełny obiekt i nierozwiązane odwołanie leżą w bloku nieznanej
+	// klasy, który jest przenoszony w całości. Bez takiego dowodu (format BINARY, różnice, świat bez pliku) każdy komunikat jest stratą.
+	const bool proven = audit.is_object() && audit.value("method", "") == "raw_fields" && audit["ok"].get<bool>() && audit.value("unknown_units_skipped", 0) > 0;
+	json losses = json::array();
+	if (!proven) for (auto const& c : partial_without_unknown(partial_classes_, unknown_classes_)) losses.push_back({{"kind", "partial_object"}, {"class", c}});
+	for (auto const& m : unexplained_messages(reader_errors_, unknown_classes_, proven)) losses.push_back({{"kind", "parser_message"}, {"message", m}});
+	if (audit.is_object()) for (auto const& l : audit["losses"]) losses.push_back(l);
 	json out = {{"ok", losses.empty()}, {"losses", losses}, {"unknown_classes", unknown_classes_}, {"audit", audit}};
 	if (!losses.empty()) {
 		auto text = losses;
@@ -3827,10 +3852,7 @@ void WorldSession::require_source_integrity(const std::string& purpose) const {
 void WorldSession::require_clean_read(const std::filesystem::path& path, const std::vector<std::string>& unknown, const std::vector<std::string>& partial,
                                       const std::vector<std::string>& errors, const std::string& purpose) {
 	const auto real = partial_without_unknown(partial, unknown);
-	std::vector<std::string> messages;
-	for (auto const& m : errors) {
-		if (m.find("Unknown object type: ") == std::string::npos) messages.push_back(m);
-	}
+	const auto messages = unexplained_messages(errors, unknown, false);
 	if (real.empty() && messages.empty()) return;
 	throw OfflineError("reader_errors_unresolved", purpose + ": plik nie został odczytany w całości",
 	                   {{"path", path.string()}, {"partial_classes", real}, {"reader_errors", messages}});
@@ -3911,12 +3933,10 @@ json WorldSession::fingerprint_file(const std::filesystem::path& path) {
 	auto out = world_fingerprint(*world);
 	json issues = json::array();
 	for (auto const& c : partial_without_unknown(partial, unknown)) issues.push_back("Object not fully loaded: " + c);
-	for (auto const& m : errors) {
-		if (m.find("Unknown object type: ") != std::string::npos) continue;
-		if (!unknown.empty() && (m.find("Failed to parse root VOb") != std::string::npos || m.find("Unresolved reference: ") != std::string::npos)) continue;
-		issues.push_back(m);
-	}
-	out["reader_issues"] = issues;
+	// Bloki nieznanych klas i odwołania do nich zapis porównuje osobno (compare_unknown_units), zanim uruchomi ten odczyt.
+	for (auto const& m : unexplained_messages(errors, unknown, true)) issues.push_back(m);
+	// Klucz jest tylko przy problemach: zdrowy plik ma odcisk równy odciskowi świata w pamięci, a niepełny odczyt nigdy nie jest mu równy.
+	if (!issues.empty()) out["reader_issues"] = issues;
 	return out;
 }
 
@@ -4444,7 +4464,7 @@ json WorldSession::import_prefab(const std::filesystem::path& path, std::optiona
 	std::vector<std::string> prefab_partial;
 	std::vector<std::string> prefab_errors;
 	auto prefab = load_world(path, v, &prefab_unknown, &prefab_partial, &prefab_errors);
-	require_clean_read(path, prefab_unknown, prefab_partial, prefab_unknown.empty() ? prefab_errors : std::vector<std::string> {}, "import prefabu");
+	require_clean_read(path, prefab_unknown, prefab_partial, prefab_errors, "import prefabu");
 	if (const auto audit = audit_source(path); !audit["ok"].get<bool>()) {
 		throw OfflineError("fields_would_be_lost", "import prefabu: plik zawiera dane, których nie da się odczytać bez strat", {{"path", path.string()}, {"losses", audit["losses"]}});
 	}

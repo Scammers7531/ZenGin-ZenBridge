@@ -237,11 +237,13 @@ struct Object {
 	std::uint32_t version = 0;
 	std::size_t depth = 0;
 	std::size_t target = npos; // referencja: numer kolejny wskazanego obiektu
+	std::int64_t children = -1; // VobTree i VOby: liczba zachowanych dzieci
 	std::vector<const Token*> entries;
 };
 
-// Lista obiektów w kolejności pliku, bez jednostek nieznanych klas i bez sekcji MeshAndBsp.
-std::vector<Object> objects_of(const Archive& a, const std::set<std::string>& unknown, std::size_t& skipped) {
+// Lista obiektów w kolejności pliku, bez jednostek nieznanych klas i bez sekcji MeshAndBsp. `counters`: czy zostawić wpisy childsN.
+// `units`: postać kanoniczna każdej pominiętej jednostki i każdego odwołania do niej.
+std::vector<Object> objects_of(const Archive& a, const std::set<std::string>& unknown, std::size_t& skipped, bool counters, std::vector<std::string>* units = nullptr) {
 	const auto& t = a.tokens;
 	std::vector<std::size_t> close(t.size(), npos), stack;
 	for (std::size_t i = 0; i < t.size(); ++i) {
@@ -263,6 +265,8 @@ std::vector<Object> objects_of(const Archive& a, const std::set<std::string>& un
 		if (a.format == Format::Ascii) return std::strtoll(std::string(x.value).c_str(), nullptr, 10);
 		return x.value.size() == 4 ? static_cast<std::int32_t>(u32(x.value, 0)) : -1;
 	};
+	std::vector<std::pair<std::size_t, std::size_t>> ranges; // jednostki: pierwszy i ostatni token
+	std::map<std::size_t, std::int64_t> kept;                // token obiektu -> liczba zachowanych dzieci
 	// Węzeł VobTree: obiekt, wpis childsN z liczbą dzieci, dzieci. ZenKit pomija nieznany obiekt razem z dziećmi.
 	std::function<std::size_t(std::size_t, bool)> walk = [&](std::size_t j, bool inside) -> std::size_t {
 		if (j >= t.size() || t[j].kind != Token::Kind::Open) malformed("węzeł VobTree nie zaczyna się obiektem");
@@ -272,8 +276,13 @@ std::vector<Object> objects_of(const Archive& a, const std::set<std::string>& un
 		const auto n = count_of(t[k]);
 		if (n < 0 || n > static_cast<std::int64_t>(t.size())) malformed("niepoprawna liczba dzieci");
 		++k;
-		for (std::int64_t c = 0; c < n; ++c) k = walk(k, inside || top);
-		if (top) { drop_range(j, k - 1); ++skipped; }
+		std::int64_t known = 0;
+		for (std::int64_t c = 0; c < n; ++c) {
+			if (k < t.size() && !is_unknown(t[k])) ++known;
+			k = walk(k, inside || top);
+		}
+		kept[j] = known;
+		if (top) { drop_range(j, k - 1); ranges.emplace_back(j, k - 1); ++skipped; }
 		return k;
 	};
 	for (std::size_t i = 0; i < t.size(); ++i) {
@@ -285,17 +294,54 @@ std::vector<Object> objects_of(const Archive& a, const std::set<std::string>& un
 		const auto n = count_of(t[k]);
 		if (n < 0 || n > static_cast<std::int64_t>(t.size())) malformed("niepoprawna liczba korzeni");
 		++k;
-		for (std::int64_t c = 0; c < n; ++c) k = walk(k, false);
+		std::int64_t known = 0;
+		for (std::int64_t c = 0; c < n; ++c) {
+			if (k < t.size() && !is_unknown(t[k])) ++known;
+			k = walk(k, false);
+		}
+		kept[i] = known;
 		if (k != close[i]) malformed("VobTree zawiera dane za ostatnim korzeniem");
 	}
 	std::set<std::uint32_t> dropped;
 	for (std::size_t i = 0; i < t.size(); ++i) {
-		if (!drop[i] && t[i].kind == Token::Kind::Open && is_unknown(t[i])) { drop_range(i, close[i]); ++skipped; }
+		if (!drop[i] && t[i].kind == Token::Kind::Open && is_unknown(t[i])) { drop_range(i, close[i]); ranges.emplace_back(i, close[i]); ++skipped; }
 		if (drop[i] && t[i].kind == Token::Kind::Open && t[i].type != "%" && t[i].type != "\xA7" && t[i].name != "MeshAndBsp") dropped.insert(t[i].index);
 	}
 	for (std::size_t i = 0; i < t.size(); ++i) { // referencje do pominiętych obiektów pomija też ZenKit, razem z wpisem przed nimi
 		if (drop[i] || t[i].kind != Token::Kind::Open || t[i].type != "\xA7" || !dropped.count(t[i].index)) continue;
+		ranges.emplace_back(i > 0 && !drop[i - 1] && t[i - 1].kind == Token::Kind::Entry ? i - 1 : i, close[i]);
 		drop_range(i > 0 && !drop[i - 1] && t[i - 1].kind == Token::Kind::Entry ? i - 1 : i, close[i]);
+	}
+
+	if (units) {
+		std::map<std::uint32_t, std::string> identity; // numer obiektu -> klasa i nazwa: numery zmienia każdy zapis
+		for (std::size_t i = 0; i < t.size(); ++i) {
+			if (t[i].kind != Token::Kind::Open || t[i].type == "%" || t[i].type == "\xA7") continue;
+			std::string name;
+			for (std::size_t e = i + 1; e < close[i] && t[e].kind == Token::Kind::Entry; ++e) {
+				if (t[e].name == "vobName" || t[e].name == "wpName" || t[e].name == "name") { name = std::string(t[e].value); break; }
+			}
+			identity[t[i].index] = std::string(t[i].type) + '\x1f' + name;
+		}
+		auto put = [](std::string& s, std::string_view v) { s += std::to_string(v.size()); s += ':'; s += v; };
+		for (auto const& [first, last] : ranges) {
+			std::string s;
+			for (std::size_t i = first; i <= last; ++i) {
+				auto const& x = t[i];
+				s += x.kind == Token::Kind::Open ? 'O' : x.kind == Token::Kind::Close ? 'C' : 'E';
+				if (x.kind == Token::Kind::Close) continue;
+				put(s, is_child_counter(x.name) ? std::string_view("childs") : x.name);
+				put(s, x.type);
+				put(s, x.value);
+				if (x.kind != Token::Kind::Open) continue;
+				put(s, std::to_string(x.version));
+				if (x.type == "\xA7") {
+					auto it = identity.find(x.index);
+					put(s, it == identity.end() ? std::string("brak celu") : it->second);
+				}
+			}
+			units->push_back(std::move(s));
+		}
 	}
 
 	std::vector<Object> out;
@@ -309,6 +355,7 @@ std::vector<Object> objects_of(const Archive& a, const std::set<std::string>& un
 			o.cls = t[i].type;
 			o.version = t[i].version;
 			o.depth = open.size();
+			if (auto it = kept.find(i); it != kept.end()) o.children = it->second;
 			if (o.cls == "\xA7") {
 				auto it = ordinal.find(t[i].index);
 				o.target = it == ordinal.end() ? npos - 1 : it->second;
@@ -321,7 +368,7 @@ std::vector<Object> objects_of(const Archive& a, const std::set<std::string>& un
 			open.pop_back();
 		} else if (open.empty()) {
 			malformed("wpis poza obiektem");
-		} else if (!(is_child_counter(t[i].name) && !unknown.empty())) { // liczniki poprawia moduł przenoszący nieznane klasy
+		} else if (counters || !is_child_counter(t[i].name)) { // bez liczników hierarchię porównuje Object::children
 			out[open.back()].entries.push_back(&t[i]);
 		}
 	}
@@ -408,10 +455,12 @@ struct Difference {
 std::vector<Difference> compare_object(Format format, const Object& a, const Object& b) {
 	std::vector<Difference> out;
 	if (a.version != b.version) out.push_back({"changed_version", "", std::to_string(a.version), std::to_string(b.version)});
+	if (a.children != b.children) out.push_back({"changed_children", "childs", std::to_string(a.children), std::to_string(b.children)});
 	if (a.target != b.target) out.push_back({"changed_reference", std::string(a.name), std::to_string(a.target), std::to_string(b.target)});
 	const bool same_keys = a.entries.size() == b.entries.size() && std::equal(a.entries.begin(), a.entries.end(), b.entries.begin(), [](const Token* x, const Token* y) {
 		return x->type == y->type && (x->name == y->name || (is_child_counter(x->name) && is_child_counter(y->name)));
 	});
+	const std::size_t structural = out.size(); // różnice wersji, dzieci i referencji nie zastępują rozliczenia pól
 	if (same_keys) {
 		for (std::size_t i = 0; i < a.entries.size(); ++i) {
 			if (!same_value(format, *a.entries[i], *b.entries[i])) {
@@ -425,12 +474,12 @@ std::vector<Difference> compare_object(Format format, const Object& a, const Obj
 	for (auto const* e : a.entries) {
 		if (--count[{e->name, e->type}] < 0) out.push_back({"lost_field", std::string(e->name), readable(format, *e), ""});
 	}
-	if (out.empty()) {
+	if (out.size() == structural) {
 		for (auto const& [key, n] : count) {
 			if (n > 0) out.push_back({"added_field", std::string(key.first), "", ""});
 		}
 	}
-	if (out.empty()) out.push_back({"reordered_fields", "", "", ""});
+	if (out.size() == structural) out.push_back({"reordered_fields", "", "", ""});
 	return out;
 }
 
@@ -440,7 +489,8 @@ json compare_archives(const std::string& source, const std::vector<std::string>&
 	const Archive a = parse(source);
 	if (a.format == Format::Binary) return audit_binary(source);
 	std::size_t skipped = 0, ignored = 0;
-	const auto left = objects_of(a, unknown_classes, skipped);
+	const bool counters = unknown_classes.empty();
+	const auto left = objects_of(a, unknown_classes, skipped, counters);
 
 	std::vector<Archive> archives; // Token wskazuje w `written`, więc archiwa muszą żyć do końca funkcji
 	archives.reserve(written.size());
@@ -448,7 +498,7 @@ json compare_archives(const std::string& source, const std::vector<std::string>&
 	for (auto const& w : written) {
 		archives.push_back(parse(w));
 		if (archives.back().format != a.format) malformed("zapis kontrolny ma inny format niż źródło");
-		right.push_back(objects_of(archives.back(), {}, ignored));
+		right.push_back(objects_of(archives.back(), {}, ignored, counters));
 		// Prefab Spacera nie ma sekcji WayNet, a ZenKit zapisuje wtedy pustą. Dopisana pusta sekcja niczego nie gubi.
 		const auto is_waynet = [](const Object& o) { return o.name == "WayNet" && o.cls == "%"; };
 		auto& objects = right.back();
@@ -518,6 +568,26 @@ json compare_archives(const std::string& source, const std::vector<std::string>&
 	}
 	return {{"format", a.format == Format::Ascii ? "ascii" : "binsafe"}, {"method", "raw_fields"}, {"ok", total == 0}, {"objects", left.size()}, {"fields", fields},
 	        {"unknown_units_skipped", skipped}, {"differences", total}, {"groups", groups.size()}, {"losses", losses}};
+}
+
+json compare_unknown_units(const std::string& source, const std::string& written, const std::set<std::string>& unknown_classes) {
+	std::map<std::string, std::int64_t> balance;
+	std::size_t count = 0;
+	for (const bool original : {true, false}) { // strona, a nie adres: oba argumenty mogą być tym samym tekstem
+		const Archive a = parse(original ? source : written);
+		if (a.format == Format::Binary) malformed("format BINARY nie ma nazw pól, więc nieznanych bloków nie da się porównać");
+		std::size_t skipped = 0;
+		std::vector<std::string> units;
+		(void) objects_of(a, unknown_classes, skipped, false, &units);
+		if (original) count = units.size();
+		for (auto& u : units) balance[std::move(u)] += original ? 1 : -1;
+	}
+	std::size_t missing = 0, extra = 0;
+	for (auto const& [unit, n] : balance) {
+		if (n > 0) missing += static_cast<std::size_t>(n);
+		if (n < 0) extra += static_cast<std::size_t>(-n);
+	}
+	return {{"ok", missing == 0 && extra == 0 && count > 0}, {"units", count}, {"source_only", missing}, {"written_only", extra}};
 }
 
 } // namespace zenbridge::offline

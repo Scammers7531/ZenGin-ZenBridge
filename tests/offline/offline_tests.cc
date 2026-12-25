@@ -6,6 +6,7 @@
 #include "offline/fingerprint.hh"
 #include "offline/model_import.hh"
 #include "offline/process.hh"
+#include "offline/source_audit.hh"
 #include "offline/sha256.hh"
 #include "offline/vob_types.hh"
 #include "offline/world_session.hh"
@@ -2483,6 +2484,88 @@ TEST_CASE("A-02: worlds read with errors or lost fields are never saved silently
 	INFO(failed.substr(0, 6000));
 	CHECK(res.exit_code == 0);
 	CHECK(text.find("PASSED: ") != std::string::npos);
+}
+
+namespace {
+/// Uruchamia test w Pythonie; w raporcie zostają tylko sprawdzenia, które nie przeszły.
+void run_python_test(const std::vector<std::string>& args, const std::string& name) {
+	const std::string py = ZENBRIDGE_PYTHON;
+	REQUIRE_MESSAGE(!py.empty(), "Python 3 nie znaleziony podczas konfiguracji CMake");
+	auto out = temp_dir() / (name + ".out");
+	auto res = zenbridge::offline::run_process(py, args, out, 900000, 0);
+	REQUIRE(res.started);
+	std::ifstream in(out);
+	std::string failed;
+	for (std::string line; std::getline(in, line);) if (line.find("PASS") == std::string::npos) failed += line + "\n";
+	INFO(failed.substr(0, 6000));
+	CHECK(res.exit_code == 0);
+}
+} // namespace
+
+TEST_CASE("G-07 with A-02: complete blocks of unknown classes are kept, real losses next to them are refused (independent archives)") {
+	run_python_test({ZENBRIDGE_UNKNOWN_TEST, ZENBRIDGE_VERIFIER_EXE}, "unknown_py");
+}
+
+TEST_CASE("A-02: the source audit sees a changed hierarchy and a changed unknown block even when unknown classes are present") {
+	auto text_of = [](const fs::path& path) {
+		std::ifstream in(path, std::ios::binary);
+		return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	};
+	auto good = make_fixture("audit_src.zen", true, zenkit::ArchiveFormat::BINSAFE);
+	const auto source = text_of(good);
+	// Ten sam zestaw obiektów, ale EXTRA (ostatni korzeń) przeniesiony pod FLAG (poprzedni w pliku): kolejność obiektów się nie zmienia.
+	auto s = WorldSession::open("audit", good);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	auto id = [&](const char* name) { return s->find_vobs(std::string(name), std::nullopt, std::nullopt, 5)["objects"][0]["id"].get<std::string>(); };
+	s->begin_edit();
+	s->reparent_object(id("EXTRA"), id("FLAG"));
+	s->commit_edit();
+	auto moved = temp_dir() / "audit_moved.zen";
+	fs::remove(moved);
+	s->save_experimental(moved);
+	const auto changed = text_of(moved);
+	for (auto const& classes : {std::set<std::string> {}, std::set<std::string> {"zCXob"}}) {
+		CHECK(compare_archives(source, {source}, classes)["ok"] == true);
+		auto r = compare_archives(source, {changed}, classes);
+		INFO(r.dump());
+		CHECK(r["ok"] == false);
+		bool children = false;
+		for (auto const& l : r["losses"]) children = children || l["kind"] == "changed_children";
+		CHECK(children);
+	}
+
+	// Nieznany blok: zgodny sam ze sobą, a po zmianie jednego bajtu, usunięciu albo braku bloków porównanie się nie udaje.
+	const auto unknown = text_of(make_unknown_copy(good, "audit_unknown.zen", 1));
+	const std::set<std::string> classes {"zCXob"};
+	CHECK(compare_unknown_units(unknown, unknown, classes)["ok"] == true);
+	auto altered = unknown;
+	const auto at = altered.find("CHEST.3DS");
+	REQUIRE(at != std::string::npos);
+	altered[at] = 'X';
+	CHECK(compare_unknown_units(unknown, altered, classes)["ok"] == false);
+	CHECK(compare_unknown_units(unknown, source, classes)["source_only"] == 1);
+	CHECK(compare_unknown_units(source, source, classes)["ok"] == false);
+}
+
+TEST_CASE("A-02: reading an intact file adds nothing to its fingerprint and an incomplete read never equals it") {
+	auto good = make_fixture("fp_good.zen", true, zenkit::ArchiveFormat::BINSAFE);
+	CHECK_FALSE(WorldSession::fingerprint_file(good).contains("reader_issues"));
+	auto unknown = make_unknown_copy(good, "fp_unknown.zen");
+	CHECK_FALSE(WorldSession::fingerprint_file(unknown).contains("reader_issues")); // nieznaną klasę rozlicza zapis, nie odcisk
+	std::ifstream in(good, std::ios::binary);
+	std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	const auto at = bytes.find("EndMarker");
+	REQUIRE(at != std::string::npos);
+	bytes[at] = 'X'; // nieznana sekcja zamiast znacznika końca
+	auto bad = temp_dir() / "fp_bad.zen";
+	{ std::ofstream o(bad, std::ios::binary); o << bytes; }
+	bool noticed = false;
+	try {
+		noticed = !WorldSession::fingerprint_file(bad).value("reader_issues", json::array()).empty();
+	} catch (OfflineError const& e) {
+		noticed = e.code() == "world_parse_failed";
+	}
+	CHECK(noticed);
 }
 
 TEST_CASE("app: the ZenBridge program edits, survives a backend crash, saves and reopens through the real backend") {

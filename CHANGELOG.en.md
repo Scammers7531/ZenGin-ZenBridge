@@ -6,6 +6,14 @@ No release has been published yet.
 
 ## Unreleased — preparation stage
 
+### 2026-12-25 — Correction to A-02: unknown classes are saved again without consent to losses (G-07)
+
+- **Regression from the previous entry fixed:** a world with an object of an unknown class was refused on save and in the preview although its data was kept in full. The check left out child counters on one side of the comparison only. It now compares the number of kept children of every object, so a changed hierarchy is still detected.
+- **Three separate cases:** a complete block of an unknown class is carried over without asking; a read error blocks saving also when the file contains an unknown class (`allow_class_loss` does not cover it); an unknown field of a known class still blocks saving.
+- **Gap closed:** the presence of any unknown class silenced messages about an unread root object and an unresolved reference. In a BINARY file nothing else would have detected them. A message is now skipped only when that unknown class explains it.
+- **Proof on save:** a second, independent reader compares every unknown block and every reference to it in the source and in the result (`unknown_objects.independent_check`).
+- An intact file has the same fingerprint as the world in memory; `reader_issues` appears only when there are problems. The README gives the current number of commands (138).
+
 ### 2026-12-25 — RC audit: saving no longer loses data silently (A-02), matrix and package checks (A-07, A-08)
 
 - **Silent data loss fixed (A-02):** the program saved worlds with an unknown section, a field under another name or swapped fields, and truncated BINARY files, although part of the data had not been read. Every unexplained parser error or warning now blocks saving, preview, compiling, copying and prefab import.

@@ -160,7 +160,7 @@ def write_binary(root):
         index = 0
         if obj.cls != "%":
             index, counter[0] = counter[0], counter[0] + 1
-        data = struct.pack("<HI", obj.version, index) + obj.name.encode() + b"\0" + obj.cls.encode() + b"\0"
+        data = struct.pack("<HI", obj.version, index) + obj.name.encode() + b"\0" + obj.cls.encode("latin-1") + b"\0"
         for item in obj.items:
             data += value_bytes(item[1], item[2]) if isinstance(item, tuple) else emit(item)
         return struct.pack("<I", len(data) + 4) + data

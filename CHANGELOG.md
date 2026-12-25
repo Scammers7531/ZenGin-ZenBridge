@@ -6,6 +6,14 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 ## Niewydane
 
+### 2026-12-25 — Poprawka do A-02: nieznane klasy znowu zapisują się bez zgody na straty (G-07)
+
+- **Naprawiona regresja z poprzedniego wpisu:** świat z obiektem nieznanej klasy był odrzucany przy zapisie i w podglądzie, choć jego dane były zachowywane w całości. Kontrola pomijała liczniki dzieci tylko po jednej stronie porównania. Teraz porównuje liczbę zachowanych dzieci każdego obiektu, więc zmiana hierarchii nadal jest wykrywana.
+- **Trzy osobne przypadki:** kompletny blok nieznanej klasy jest przenoszony bez pytania; błąd odczytu blokuje zapis także wtedy, gdy w pliku jest nieznana klasa (`allow_class_loss` go nie obejmuje); nieznane pole znanej klasy nadal blokuje zapis.
+- **Zamknięta luka:** obecność dowolnej nieznanej klasy wyciszała komunikaty o nieodczytanym korzeniu i nierozwiązanym odwołaniu. W pliku BINARY nic innego by ich nie wykryło. Teraz komunikat jest pomijany tylko wtedy, gdy wynika z tej nieznanej klasy.
+- **Dowód przy zapisie:** drugi, niezależny czytnik porównuje w źródle i wyniku każdy nieznany blok i odwołanie do niego (`unknown_objects.independent_check`).
+- Zdrowy plik ma odcisk równy odciskowi świata w pamięci; `reader_issues` pojawia się tylko przy problemach. README podaje aktualną liczbę poleceń (138).
+
 ### 2026-12-25 — Audyt RC: zapis nie gubi już danych po cichu (A-02), kontrole macierzy i pakietu (A-07, A-08)
 
 - **Naprawiona cicha utrata danych (A-02):** program zapisywał światy z nieznaną sekcją, z polem o innej nazwie albo zamienionymi polami oraz ucięte pliki BINARY, choć część danych nie została odczytana. Teraz każdy niewyjaśniony błąd i ostrzeżenie parsera blokuje zapis, podgląd, kompilację, kopiowanie i import prefabu.

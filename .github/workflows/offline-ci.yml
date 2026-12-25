@@ -85,7 +85,7 @@ jobs:
         run: |
           log=build/Testing/Temporary/LastTest.log
           if [ -f "$log" ]; then
-            grep -nE "Test Failed|\*\*\*Failed|^FAIL:|^ERROR:|AssertionError|Traceback|FAILED \(|timed out" "$log" | head -10 | while IFS= read -r line; do echo "::error::${line:0:280}"; done
+            grep -nE "ERROR: (CHECK|REQUIRE|test case)|^TEST CASE:|Test Failed|\*\*\*Failed|^FAIL:|^ERROR:|AssertionError|Traceback|FAILED \(|timed out" "$log" | head -10 | while IFS= read -r line; do echo "::error::${line:0:280}"; done
           else
             echo "::error::brak $log"
           fi

@@ -1,0 +1,225 @@
+"""Nieznane klasy VObów (G-07) razem z kontrolą strat (A-02): trzy przypadki, których nie wolno pomylić.
+
+  1. nieznana klasa z kompletnym blokiem: zapis BIN_SAFE i podgląd są dozwolone, a blok jest w wyniku bez zmian,
+  2. prawdziwy błąd odczytu albo utrata danych: odmowa, także wtedy, gdy w tym samym pliku jest nieznana klasa,
+  3. nieznane pole znanej klasy: odmowa, bo jego zachowania nie da się dowieść.
+
+  python tests/offline/test_unknown_classes.py <zenbridge-offline>
+
+Pliki tworzy i porównuje tests/offline/zen_archive.py, bez ZenKit i bez kodu ZenBridge.
+"""
+import hashlib
+import json
+import struct
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_damaged_worlds as td  # noqa: E402
+import zen_archive as za  # noqa: E402
+from test_damaged_worlds import Backend, check, code  # noqa: E402
+
+MOD = "modCThing:zCVob"
+LOSS = ("fields_would_be_lost", "reader_errors_unresolved")
+
+
+def mod(name, position=(3, 0, 0), cls=MOD, extra=None):
+    """Obiekt klasy moda: pola zCVob i własne pola każdego typu, także takie, których silnik nie używa w VObach."""
+    return za.vob(name, position, cls, 17, extra or [("modInt", "int", -5), ("modText", "string", "abc \xb3"), ("modRaw", "raw", bytes(range(40))), ("modVec", "vec3", [1, 2, 3]),
+                                                     ("modColor", "color", (1, 2, 3, 4)), ("modWord", "word", 700), ("modByte", "byte", 9), ("modReal", "float", 1.25),
+                                                     za.Obj("modPart", "modCPart", 3, [("partValue", "int", 11)])])
+
+
+def extra_field(obj):
+    obj.items.append(("modFlags", "int", 77))
+    return obj
+
+
+def renamed_field(obj):
+    obj.items[obj.index("showVisual")] = ("showVisuaX", "bool", 1)
+    return obj
+
+
+def world(level_kids=(), roots=(), sections=()):
+    return za.world([(za.vob("LEVEL"), [za.vob("CHEST", (10, 0, 5)), *level_kids]), za.vob("FLAG", (-4, 1, 2)), *roots], None, sections)
+
+
+def units(data, classes=(MOD, "modCPart")):
+    """Pola wszystkich obiektów nieznanych klas w kolejności pliku."""
+    return [f for f in za.read_fields(data) if f[1] in classes]
+
+
+def fields_of(data, name):
+    """Pola obiektu o tej nazwie, bez liczników; wystarcza do porównania znanych dzieci w nieznanym bloku."""
+    out, current = [], []
+    for f in za.read_fields(data):
+        if f[3] == "pack":
+            current = []
+        current.append(f)
+        if f[3] == "vobName" and f[5][2:] == name.encode():
+            out = current
+    return [f for f in out if not f[3].startswith("childs")]
+
+
+def main():
+    exe = sys.argv[1]
+    tmp = Path(tempfile.mkdtemp(prefix="zb-unknown-"))
+    zb = Backend(exe)
+    number = [0]
+
+    def opened(data):
+        number[0] += 1
+        folder = tmp / f"case{number[0]}"
+        folder.mkdir()
+        (folder / "SRC.ZEN").write_bytes(data)
+        r = zb.call("open_world", path=str(folder / "SRC.ZEN"))
+        return folder, r, r.get("session")
+
+    def save(folder, session, name="OUT.ZEN", **params):
+        return zb.call("save_experimental", session=session, output=str(folder / name), enabled=True, **params)
+
+    def leftovers(folder):
+        return sorted(p.name for p in folder.iterdir() if p.is_file() and p.name != "SRC.ZEN")
+
+    # ------------------------------------------------ 1. kompletny blok nieznanej klasy
+    complete = {
+        "korzeń bez dzieci": world(roots=[mod("M1")]),
+        "dziecko znanego obiektu": world([mod("M1")]),
+        "korzeń ze znanymi dziećmi": world(roots=[(mod("M1"), [za.vob("KID", (1, 1, 1)), za.spot("KID_FP", (2, 2, 2))])]),
+        "nieznany w nieznanym": world([(mod("M1"), [(mod("M2"), [za.vob("KID")]), za.vob("KID2")])]),
+        "pierwszy korzeń pliku": za.world([mod("M1"), (za.vob("LEVEL"), [za.vob("CHEST")]), za.vob("FLAG")]),
+        "kilka bloków w różnych miejscach": world([mod("M1"), mod("M2")], [mod("M3"), za.vob("LAST")]),
+        "nieznane pole znanego dziecka wewnątrz bloku": world(roots=[(mod("M1"), [extra_field(za.vob("KID"))])]),
+        "pola tylko podstawowe": world([mod("M1", extra=[("x", "int", 1)])]),
+    }
+    for label, tree in complete.items():
+        data = za.write_binsafe(tree)
+        want = units(data)
+        folder, r, s = opened(data)
+        check(f"{label}: otwarty, klasa zgłoszona", bool(s) and "modCThing" in json.dumps(r.get("unknown_classes", zb.call("world_summary", session=s))), r)
+        if not s:
+            continue
+        integrity = zb.call("source_integrity", session=s)
+        check(f"{label}: odczyt bez strat, nieznana klasa nadal wymieniona", integrity.get("ok") is True and integrity["unknown_classes"], integrity)
+        preview = zb.call("export_preview", session=s, output=str(folder / "PREVIEW.ZEN"))
+        check(f"{label}: podgląd zachowuje blok bajt w bajt", not code(preview) and units((folder / "PREVIEW.ZEN").read_bytes()) == want, preview)
+        saved = save(folder, s)
+        ok = not code(saved)
+        check(f"{label}: zapis bez zgody na straty", ok, saved)
+        if ok:
+            out = (folder / "OUT.ZEN").read_bytes()
+            proof = saved["unknown_objects"].get("independent_check", {})
+            check(f"{label}: blok w pliku bez zmian (niezależny czytnik)", units(out) == want and proof.get("ok") is True and proof["units"] >= 1, proof)
+            check(f"{label}: znane obiekty na miejscu", all(fields_of(out, n) == fields_of(data, n) for n in ("LEVEL", "CHEST", "FLAG", "KID", "KID2", "LAST") if fields_of(data, n) and n not in ("LEVEL", "CHEST", "FLAG", "LAST"))
+                  and {n for n in ("LEVEL", "CHEST", "FLAG", "KID", "KID2", "LAST") if fields_of(out, n)} == {n for n in ("LEVEL", "CHEST", "FLAG", "KID", "KID2", "LAST") if fields_of(data, n)})
+        # edycja struktury znanych obiektów i drugi obrót przez plik
+        zb.call("begin_edit", session=s)
+        ids = {o["name"]: o["id"] for o in zb.call("find_vobs", session=s, limit=100)["objects"]}
+        zb.call("add_object", session=s, type="zCVob", name="ADDED", position=[7, 7, 7])
+        zb.call("move_object", session=s, id=ids["CHEST"], position=[99, 0, 0])
+        zb.call("remove_object", session=s, id=ids["FLAG"])
+        edited = save(folder, s, "EDITED.ZEN", during_edit=True)
+        ok = not code(edited)
+        check(f"{label}: zapis po dodaniu, przesunięciu i usunięciu znanych obiektów", ok, edited)
+        if ok:
+            out = (folder / "EDITED.ZEN").read_bytes()
+            check(f"{label}: po edycji blok bez zmian, a edycja jest w pliku", units(out) == want and fields_of(out, "ADDED") and not fields_of(out, "FLAG"), (len(units(out)), len(want)))
+            again = zb.call("open_world", path=str(folder / "EDITED.ZEN"))
+            second = save(folder, again["session"], "SECOND.ZEN")
+            check(f"{label}: drugi zapis z zapisanego pliku też zachowuje blok", not code(second) and units((folder / "SECOND.ZEN").read_bytes()) == want, second)
+            zb.call("close_world", session=again["session"])
+        zb.call("rollback_edit", session=s)
+        for fmt in ("ascii", "binary"):  # w tych formatach bloku nie da się zachować i sprawdzić
+            check(f"{label}: zapis {fmt} odmówiony właściwym kodem", code(save(folder, s, f"NO_{fmt}.ZEN", format=fmt)) == "unknown_classes_would_be_lost")
+        check(f"{label}: źródło bez zmian", (folder / "SRC.ZEN").read_bytes() == data)
+        zb.call("close_world", session=s)
+
+    # źródło w formacie, z którego bloku nie umiemy przenieść
+    for fmt in ("ascii", "binary"):
+        folder, r, s = opened(za.WRITERS[fmt](complete["dziecko znanego obiektu"]))
+        refused = save(folder, s)
+        check(f"źródło {fmt}: odmowa właściwym kodem", code(refused) == "unknown_classes_would_be_lost", refused)
+        check(f"źródło {fmt}: podgląd odmówiony", code(zb.call("export_preview", session=s, output=str(folder / "P.ZEN"))) == "unknown_classes_would_be_lost")
+        lossy = save(folder, s, allow_class_loss=True)
+        check(f"źródło {fmt}: świadoma zgoda działa i jest zapisana w wyniku", not code(lossy) and lossy["unknown_objects"]["lost"] is True, lossy)
+        zb.call("close_world", session=s)
+
+    # usunięcie rodzica nieznanego obiektu
+    folder, r, s = opened(za.write_binsafe(complete["dziecko znanego obiektu"]))
+    zb.call("begin_edit", session=s)
+    level = next(o["id"] for o in zb.call("find_vobs", session=s, limit=100)["objects"] if o["name"] == "LEVEL")
+    zb.call("remove_object", session=s, id=level, recursive=True)
+    refused = save(folder, s, during_edit=True)
+    check("usunięty rodzic: odmowa z właściwym kodem i powodem", code(refused) == "unknown_classes_would_be_lost" and refused["error"]["details"]["details"]["reason"] == "unit_parent_removed", refused)
+    check("usunięty rodzic: brak plików", not leftovers(folder), leftovers(folder))
+    zb.call("undo", session=s)
+    check("cofnięcie usunięcia odblokowuje zapis", not code(save(folder, s, during_edit=True)))
+    zb.call("close_world", session=s)
+
+    # ------------------------------------------- 2. i 3. prawdziwe straty obok nieznanej klasy
+    def refused(label, data, mention=None, codes=LOSS):
+        folder, r, s = opened(data)
+        digest = hashlib.sha256(data).hexdigest()
+        if not s:
+            check(f"{label}: otwarcie odmówione z kodem", code(r) in ("world_parse_failed", "source_audit_failed"), r)
+        else:
+            answers = {"podgląd": zb.call("export_preview", session=s, output=str(folder / "P.ZEN")), "zapis": save(folder, s)}
+            # zgoda na utratę nieznanych klas nie może objąć innych strat
+            answers["zapis z allow_class_loss"] = save(folder, s, "L.ZEN", allow_class_loss=True)
+            for what, a in answers.items():
+                check(f"{label}: {what} odmówiony", code(a) in codes, a)
+            if mention:
+                check(f"{label}: błąd nazywa stratę", mention in json.dumps(answers["zapis"], ensure_ascii=False), answers["zapis"])
+            zb.call("close_world", session=s)
+        check(f"{label}: źródło bez zmian, brak plików", hashlib.sha256((folder / "SRC.ZEN").read_bytes()).hexdigest() == digest and not leftovers(folder), leftovers(folder))
+
+    for place, build in (("korzeń", lambda o: world(roots=[mod("M1"), o])), ("rodzeństwo", lambda o: world([mod("M1"), o]))):
+        for fmt in ("binsafe", "ascii"):
+            writer = za.WRITERS[fmt]
+            refused(f"{fmt}, {place}: nieznane pole znanej klasy obok nieznanej klasy", writer(build(extra_field(za.vob("X")))), "modFlags")
+            refused(f"{fmt}, {place}: pole o innej nazwie obok nieznanej klasy", writer(build(renamed_field(za.vob("X")))), "showVisuaX")
+        refused(f"binary, {place}: nieznane pole znanej klasy obok nieznanej klasy", za.write_binary(build(extra_field(za.vob("X")))), "zCVob", LOSS + ("unknown_classes_would_be_lost",))
+    section = za.Obj("ModSection", items=[("modValue", "int", 5)])
+    refused("nieznana sekcja świata obok nieznanej klasy", za.write_binsafe(world([mod("M1")], sections=[section])), "ModSection")
+
+    # odwołanie donikąd w miejscu korzenia: ZenKit zgłasza ten sam komunikat, co dla korzenia nieznanej klasy
+    dangling = za.Obj("%", "\xa7", 0)
+    for fmt in ("binsafe", "ascii", "binary"):
+        refused(f"{fmt}: korzeń zamieniony na odwołanie donikąd obok nieznanej klasy", za.WRITERS[fmt](world(roots=[mod("M1"), dangling])), "Unresolved reference" if fmt == "binary" else None)
+
+    # uszkodzony sam blok nieznanej klasy
+    good = za.write_binsafe(world([mod("M1")], [za.vob("END")]))
+    start = good.index(b"[% " + MOD.encode())
+    text = good.index(b"abc \xb3", start)
+    damaged = {
+        "za długi tekst w bloku": (text - 2, struct.pack("<H", 60000)),
+        "nieznany typ wartości w bloku": (text - 3, b"\x6f"),
+        "wpis spoza tabeli kluczy w bloku": (text - 7, struct.pack("<I", 5000)),
+        "uszkodzony znacznik obiektu bloku": (start, b"("),
+        "brak zamknięcia obiektu bloku": (good.index(b"[]", text), b"[["),
+    }
+    for label, (offset, value) in damaged.items():
+        data = bytearray(good)
+        data[offset:offset + len(value)] = value
+        refused(label, bytes(data), codes=LOSS + ("unknown_classes_would_be_lost",))
+    for part in (0.5, 0.8):
+        refused(f"plik ucięty do {int(part * 100)}% z nieznaną klasą", good[:int(len(good) * part)])
+    # licznik dzieci rodzica, który nie zgadza się z zawartością
+    fields = [f for f in za.read_fields(good) if f[3] == "childs1"]
+    raw = struct.pack("<i", 2)
+    assert fields[0][5] == raw
+    level_counter = next(p for p in range(len(good)) if good[p] == 0x12 and good[p + 5] == 2 and good[p + 6:p + 10] == raw and good[p - 2:p] == b"[]" and p > good.index(b"LEVEL"))
+    for value in (1, 3):
+        data = bytearray(good)
+        data[level_counter + 6:level_counter + 10] = struct.pack("<i", value)
+        refused(f"licznik dzieci {value} zamiast 2 przy nieznanej klasie", bytes(data), codes=LOSS + ("unknown_classes_would_be_lost",))
+
+    zb.close()
+    print(f"{'FAILED' if td.failures else 'PASSED'}: {td.checks - len(td.failures)}/{td.checks}")
+    return 1 if td.failures else 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.exit(main())

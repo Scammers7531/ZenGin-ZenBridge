@@ -201,7 +201,7 @@ The goal is a 1.0 with the capabilities of Spacer II, driven programmatically ([
 ## How it is built
 
 - `src/app/` — the ZenBridge program: unified API, session, preview, perception (Python, standard library only);
-- `src/offline/` — the `zenbridge-offline` backend: reading, editing and saving ZEN files (C++20, [ZenKit](https://github.com/GothicKit/ZenKit); 136 low-level commands, of which the program exposes the relevant ones in its API);
+- `src/offline/` — the `zenbridge-offline` backend: reading, editing and saving ZEN files (C++20, [ZenKit](https://github.com/GothicKit/ZenKit); 138 low-level commands, of which the program exposes the relevant ones in its API);
 - `src/native/` — the plugin for the original engine (C++, Union API).
 
 An agent only talks to the program; it does not need to know the other two components.
