@@ -60,7 +60,7 @@ Dowód: `scenario_region_seam.py` 29/29 **[gra]**.
 
 ## A-05: panel
 
-Nowa zakładka „Narzędzia” ma 65 formularzy w 10 grupach. Zakres zmiany można obejrzeć na obrazie z gry przed jej wykonaniem. Zadanie audytora (import, portal, transformacja, konflikt, cofnięcie) wykonano w przeglądarce bez wpisywania poleceń i JSON. Cztery najnowsze formularze (obiekty silnika) sprawdza tylko test automatyczny. Szczegóły i braki: [GUI_AUDIT.md](GUI_AUDIT.md). Nie sprawdzano użyteczności z udziałem osoby, która nie zna programu.
+Nowa zakładka „Narzędzia” ma 65 formularzy w 10 grupach. Zakres zmiany można obejrzeć na obrazie z gry przed jej wykonaniem. Zadanie audytora (import, portal, transformacja, konflikt, cofnięcie) wykonano w przeglądarce bez wpisywania poleceń i JSON. Cztery najnowsze formularze (obiekty silnika) sprawdzono tak samo na programie z pakietu; trzy znalezione błędy panelu naprawiono. Szczegóły i braki: [GUI_AUDIT.md](GUI_AUDIT.md). Nie sprawdzano użyteczności z udziałem osoby, która nie zna programu.
 
 ## A-06: dowody działania poleceń
 

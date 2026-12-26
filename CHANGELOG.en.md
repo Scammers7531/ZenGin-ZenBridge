@@ -19,6 +19,7 @@ No release has been published yet.
 - **11 classes that Spacer could create and ZenBridge could not** (among others the teleport `zCTriggerTeleport`, the reverb zone `zCZoneReverb`, the item slot `oCMobItemSlot`): `add_engine_object`. Fields and default values come from the engine itself, and in the game the teleport moves the hero. `unknown_objects`, `set_unknown_field` and `remove_unknown_object` list, change and remove such objects.
 - `recover_session` restores an unsaved world with its undo history after the program was killed.
 - Panel: the "Narzędzia" (Tools) tab, 65 forms without JSON.
+- Fixed on 2026-12-26 in the panel: after the last engine object was removed the message said "Nic się nie zmieniło" (nothing changed), and the list of these objects showed only the first five. The world field now holds the path of the open world instead of a repository path.
 
 **Regional lighting (A-04)**
 

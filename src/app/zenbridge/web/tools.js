@@ -71,7 +71,7 @@ const TOOLS = {
   },
   "Obiekty silnika": {
     "Utwórz": { command: "add_engine_object", note: "Klasy, które zna Spacer, a których nie ma na liście „Nowy obiekt”.", fields: [F.pick("type", "Klasa", { zCTriggerTeleport: "teleport (zCTriggerTeleport)", zCZoneReverb: "strefa pogłosu (zCZoneReverb)", zCZoneReverbDefault: "domyślny pogłos (zCZoneReverbDefault)", oCMobItemSlot: "miejsce na przedmiot (oCMobItemSlot)", zCTouchDamage: "obrażenia od dotyku (zCTouchDamage)", zCTouchAnimate: "animacja od dotyku (zCTouchAnimate)", zCTouchAnimateSound: "animacja i dźwięk od dotyku (zCTouchAnimateSound)", zCMusicControler: "sterowanie muzyką (zCMusicControler)", zCZoneMusic: "strefa muzyki (zCZoneMusic)", oCDummyVobGenerator: "generator (oCDummyVobGenerator)", zCVobWaypoint: "obiekt waypointu (zCVobWaypoint)" }), F.text("name", "Nazwa"), F.vec("position", "Miejsce", need), F.vec("half_extents", "Połowa rozmiaru bryły"), F.text("visual", "Model .3DS")] },
-    "Lista z polami": { command: "unknown_objects", fields: [] },
+    "Lista z polami": { command: "unknown_objects", fields: [], view: r => r.objects.length ? r.objects.map(o => "Nr " + o.object + ": " + o.class.split(":")[0] + " " + (o.name || "(bez nazwy)") + "\n   " + o.fields.filter(f => f.type !== "raw").map(f => f.field + " = " + JSON.stringify(f.value)).join(", ")).join("\n") : "Świat nie ma takich obiektów." },
     "Zmień pole": { command: "set_unknown_field", fields: [F.int("object", "Numer z listy", need), F.text("field", "Pole, np. triggerTarget", need), F.text("value", "Wartość", need)], build: v => ({ ...v, value: typed(v.value) }) },
     "Usuń": { command: "remove_unknown_object", fields: [F.int("object", "Numer z listy", need)], danger: "Usunąć ten obiekt razem z jego dziećmi?" },
   },
@@ -254,10 +254,10 @@ $("toolRun").onclick = () => run($("toolName").value, async () => {
   if (toolNow.assets) await ensureAssets();
   if (toolNow.annotated) params.name = "gui-tool";
   const result = await call(toolNow.command, params);
-  showResult(result);
+  if (toolNow.view) $("toolOut").textContent = toolNow.view(result); else showResult(result);
   if (toolNow.annotated) await showImage("gui-tool"); else if (toolNow.show) await grabFrameIfLive();
   if (selected) { try { await select(selected); } catch (e) { deselect(); } }
-  if (result.changed === 0 || result.changed === false || result.count === 0) return "Nic się nie zmieniło: nic nie pasowało do warunków albo wartości były już takie same.";
+  if (result.changed === 0 || result.changed === false) return "Nic się nie zmieniło: nic nie pasowało do warunków albo wartości były już takie same.";
   const workshop = toolNow.command.startsWith("geometry_") && toolNow.command !== "geometry_validate";
   return "Gotowe: " + $("toolName").value + (workshop ? ". Świat zmieni się po kompilacji w zakładce Geometria." : result.changed || result.revision ? ". Odśwież podgląd, aby zobaczyć zmianę." : ".");
 });

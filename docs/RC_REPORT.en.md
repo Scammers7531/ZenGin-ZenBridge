@@ -45,7 +45,7 @@ Added after the audit: merging worlds and meshes, mods, camera paths, editing mo
 
 ## 3. Regression on the candidate code
 
-A full regression, 54 items one after another, on 2026-12-26 from 8:44 to 17:08, on commit `5ec0b5e`. **All of them passed at the first attempt.** The program, plugin (`3b876a7d…`), offline backend (`6e07b77b…`), sources and original worlds were the same at the end as at the start (SHA-256). Later commits change only documentation.
+A full regression, 54 items one after another, on 2026-12-26 from 8:44 to 17:08, on commit `5ec0b5e`. **All of them passed at the first attempt.** The program, plugin (`3b876a7d…`), offline backend (`6e07b77b…`), sources and original worlds were the same at the end as at the start (SHA-256). Later commits change documentation and two panel files (`tools.js`, `index.html`: a message, a list, the path field). Game tests do not use them; they were checked with `ctest`, in the browser and in the package.
 
 This is the second full regression after the audit. The first one, on `07ef9ab`, also passed 54 of 54, but writing the report revealed that one of its tests was too lenient: 10 of 347 lightmaps inside a region had wrong light. The bug was fixed, the test tightened and everything repeated.
 

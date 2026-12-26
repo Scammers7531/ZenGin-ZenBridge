@@ -72,7 +72,7 @@
 <body>
 <header>
   <strong>ZenBridge</strong>
-  <input id="path" placeholder="ścieżka do świata .ZEN" value="sandbox/worlds/extracted-gothicvdfs/Worlds_Addon/_WORK/DATA/WORLDS/NEWWORLD/NEWWORLD.ZEN">
+  <input id="path" placeholder="ścieżka do świata .ZEN, np. worlds/NEWWORLD.ZEN">
   <button id="open" class="primary">Otwórz</button>
   <label class="muted"><input type="checkbox" id="discard"> porzuć niezapisane</label>
   <span class="spacer"></span>
@@ -914,7 +914,7 @@ $("pfxEmitter").onclick = () => run("Czytam pola emitera", async () => {
 async function grabFrameIfLive() { if (state && (state.preview.state === "current" || state.preview.state === "stale")) await grabFrame(); }
 
 refreshStatus().then(() => {
-  if (state.world) call("list_children").then(r => showObjects(r.objects));
+  if (state.world) { $("path").value = state.world.source || ""; call("list_children").then(r => showObjects(r.objects)); }
   if (state.preview.state === "current" || state.preview.state === "stale") grabFrame();
 }).catch(e => say(e.message, true));
 </script>

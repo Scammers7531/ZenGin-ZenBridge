@@ -19,6 +19,7 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - **11 klas, które Spacer umiał tworzyć, a ZenBridge nie** (m.in. teleport `zCTriggerTeleport`, strefa pogłosu `zCZoneReverb`, miejsce na przedmiot `oCMobItemSlot`): `add_engine_object`. Pola i wartości początkowe pochodzą z samego silnika, a w grze teleport przenosi bohatera. `unknown_objects`, `set_unknown_field` i `remove_unknown_object` pokazują, zmieniają i usuwają takie obiekty.
 - `recover_session` odtwarza niezapisany świat z historią cofania po zabiciu programu.
 - Panel: zakładka „Narzędzia”, 65 formularzy bez JSON.
+- Naprawione 2026-12-26 w panelu: po usunięciu ostatniego obiektu silnika komunikat mówił „Nic się nie zmieniło”, a lista tych obiektów pokazywała tylko pięć pierwszych. Pole świata ma teraz ścieżkę otwartego świata zamiast ścieżki z repozytorium.
 
 **Światło regionalne (A-04)**
 

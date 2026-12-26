@@ -45,7 +45,7 @@ Po audycie doszły: scalanie światów i siatek, mody, tory kamer, edycja kluczy
 
 ## 3. Regresja na kodzie kandydata
 
-Pełna regresja, 54 pozycje po kolei, 2026-12-26 od 8:44 do 17:08, na commicie `5ec0b5e`. **Wszystkie przeszły za pierwszym razem.** Program, wtyczka (`3b876a7d…`), backend offline (`6e07b77b…`), źródła i oryginalne światy były na końcu takie same jak na początku (SHA-256). Późniejsze commity zmieniają tylko dokumentację.
+Pełna regresja, 54 pozycje po kolei, 2026-12-26 od 8:44 do 17:08, na commicie `5ec0b5e`. **Wszystkie przeszły za pierwszym razem.** Program, wtyczka (`3b876a7d…`), backend offline (`6e07b77b…`), źródła i oryginalne światy były na końcu takie same jak na początku (SHA-256). Późniejsze commity zmieniają dokumentację i dwa pliki panelu (`tools.js`, `index.html`: komunikat, lista, pole ścieżki). Testy w grze ich nie używają; sprawdzono je przez `ctest`, w przeglądarce i w pakiecie.
 
 To druga pełna regresja po audycie. Pierwsza, na `07ef9ab`, też przeszła 54 z 54, ale przy pisaniu raportu wyszło, że jeden jej test był zbyt łagodny: 10 z 347 map świateł wewnątrz regionu miało złe światło. Błąd naprawiono, test zaostrzono i powtórzono całość.
 

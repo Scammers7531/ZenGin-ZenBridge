@@ -60,7 +60,7 @@ Evidence: `scenario_region_seam.py` 29/29 **[game]**.
 
 ## A-05: panel
 
-The new "Narzędzia" (Tools) tab has 65 forms in 10 groups. The scope of a change can be viewed on the game image before running it. The auditor's task (import, portal, transformation, conflict, undo) was done in the browser without typing commands or JSON. The four newest forms (engine objects) are covered only by an automated test. Details and gaps: [GUI_AUDIT.en.md](GUI_AUDIT.en.md). Usability with a person who does not know the program was not checked.
+The new "Narzędzia" (Tools) tab has 65 forms in 10 groups. The scope of a change can be viewed on the game image before running it. The auditor's task (import, portal, transformation, conflict, undo) was done in the browser without typing commands or JSON. The four newest forms (engine objects) were checked the same way on the program from the package; three panel bugs found were fixed. Details and gaps: [GUI_AUDIT.en.md](GUI_AUDIT.en.md). Usability with a person who does not know the program was not checked.
 
 ## A-06: evidence that commands work
 
