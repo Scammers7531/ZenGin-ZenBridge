@@ -24,6 +24,7 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 - Region ma pas przejściowy (`feather`), a na granicy nie ma szwu: 0 różnic na 170 krawędziach map świateł, wcześniej do 128 poziomów.
 - Wynik jest oznaczony jako roboczy; `save_world final=true` i `mod_build` wymagają pełnego przeliczenia.
+- **Naprawione 2026-12-26:** część map wewnątrz regionu (10 z 347 w pomiarze) miała stare albo zastępcze światło, bo silnik dostawał pudło ograniczające światła. Liczy teraz tak samo jak przy pełnym przeliczeniu. Test miał zbyt łagodny próg; teraz nie przepuszcza ani jednej takiej mapy.
 
 **Naprawione**
 

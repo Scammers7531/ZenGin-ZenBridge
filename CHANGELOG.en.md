@@ -24,6 +24,7 @@ No release has been published yet.
 
 - A region has a transition band (`feather`) and there is no seam at the border: 0 difference on 170 lightmap edges, before up to 128 levels.
 - The result is marked as provisional; `save_world final=true` and `mod_build` require a full relight.
+- **Fixed on 2026-12-26:** some maps inside the region (10 of 347 as measured) kept old or placeholder light, because the engine was given a box limiting the lights. It now computes exactly as in a full relight. The test threshold was too lenient; it no longer lets a single such map through.
 
 **Fixed**
 

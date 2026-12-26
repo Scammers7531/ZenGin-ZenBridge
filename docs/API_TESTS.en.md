@@ -65,7 +65,7 @@ Limits of these numbers: for some read commands the effect and the refusal are a
 
 Scenarios in `scripts/app/scenario_*.py` and `diag_*.py` run the real Gothic II on a **test copy** (`sandbox/native-regression/game`); never on the original installation. Each restores the plugin and `Gothic.ini` (baseline copy via `sa.ini_baseline()`) and ends with a checksum verification.
 
-| Scenario | What it confirms in the engine | Result (2026-12-21) |
+| Scenario | What it confirms in the engine | Result (2026-12-26) |
 |---|---|---|
 | `scenario_api_engine.py` (parts `edit`, `persist`, `simulation`) | every editing command (add/rename/duplicate/bulk_*/group/rotate/convert/container/waypoint/place_on_ground) read back from the engine (`engine_object`, `engine_find`, `measure_object`, `engine_waypoint`), `undo` restores the engine state; save and reopen from disk; simulation: trigger, mover, sound, particles, cutscene camera, mob | parts `edit` and `persist` together 40/40, `simulation` 15/15 (including the closing checks: source world, `Gothic.ini`), after the test fixes (see below) **[game]** |
 | `scenario_engine_fields.py` | every editable field of every class that can be created: an object with one changed field read by the engine's archiver; exactly that field must differ and have the set value. Control: fails on the program from before patch 0018 | 8/8, 383 of 386 fields match, 3 exceptions in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) **[game]** |
@@ -74,15 +74,15 @@ Scenarios in `scripts/app/scenario_*.py` and `diag_*.py` run the real Gothic II 
 | `scenario_mesh_edits.py` | `set_material`, `set_polygon_material`, `set_polygon_uv`, `transform_uv` on OLDWORLD and NEWWORLD: mesh, materials, collision and image read from the game after the edit, undo, redo, and save and reopen; all other polygons and the vertex colours unchanged. Control: a reload without edits. Lightmaps (since 2026-12-24; before that only their number): at every stage the pixels and the polygon assignment from engine memory (`light_dump`), and the format, size, all mipmaps and map axes from the world saved by the game, read without ZenKit (`lightmap_reader.py`); equal to state A and to the source file. Negative control: one changed bit in a working copy of the save is detected in engine memory and in the game's save. Map and texture numbers are not compared, because the game and ZenKit assign them anew on every save. Level 0 is read from memory; the maps of these worlds have one level each | OLDWORLD (30 textures, 800 maps) and NEWWORLD (180 textures, 10,034 maps): 71/71 together **[game]** |
 | `scenario_generated_assets.py` | `.MSH` from `generate_model` (loose file) and `import_obj_model` (in an archive from `asset_create_archive`) as the shape of a particle effect: every particle comes from a triangle of the right model. Control: the game's own meshes and the other model do not match | 11/11 **[game]** |
 | `scenario_npc_zen.py` | I06: two `oCNpc` stored in ZEN by ZenBridge are loaded by the engine (NPC list +2, body from the script, position, object after the NPCs intact), save and reopen, refusals, negative control | 21/21 **[game]** |
-| `scenario_cameras.py` | H11, H13, B07: the cutscene camera stands where the view was, the object's axis equals the ground normal, the engine loads the exported dialogue camera file with the change; B11: an object placed by pixel lands where the engine's ray hits | 24/24 **[game]** |
+| `scenario_cameras.py` | H11, H13, B07: the cutscene camera stands where the view was, the object's axis equals the ground normal, the engine loads the exported dialogue camera file with the change; B11: an object placed by pixel lands where the engine's ray hits | 27/27 **[game]** |
 | `scenario_acceptance.py` | one continuous agent task: image and data, plan, editing, an error and its correction, limits, the hero walking, undo, killing the program and the game, recovery, saving, a new process, difference report | 22/22 **[game]** |
-| `scenario_editing_tools.py` | cameras, movers, triggers, materials, merging, screenshot overlay, light switch, picking, fog and plants, mod; 11 engine classes unknown to ZenKit, with a working teleport; searching, missing models and the difference report compared with the engine memory | 67 checks **[game]** |
-| `scenario_region_seam.py` | regional lighting: no seam at the border, the rest of the world unchanged | 23/23 **[game]** |
-| `scenario_world_reloads.py` | game memory over 100 swaps of large worlds, with a control that detects a leak | 10/10 **[game]** |
-| `scenario_pfx_dat.py` | `script_patch_dat`: the engine reads the new FIRE fields from the replaced `PARTICLEFX.DAT`, and the other FIRE and SNOW fields equal the original | 12/12 **[game]** |
+| `scenario_editing_tools.py` | cameras, movers, triggers, materials, merging, screenshot overlay, light switch, picking, fog and plants, mod; 11 engine classes unknown to ZenKit, with a working teleport; searching, missing models and the difference report compared with the engine memory | 63/63 **[game]** |
+| `scenario_region_seam.py` | regional lighting: no seam at the border, every map in the region matches a full relight, the rest of the world unchanged | 29/29 **[game]** |
+| `scenario_world_reloads.py` | game memory over 30 and 100 swaps of large worlds, with a control that detects a leak | 10/10, 4/4 **[game]** |
+| `scenario_pfx_dat.py` | `script_patch_dat`: the engine reads the new FIRE fields from the replaced `PARTICLEFX.DAT`, and the other FIRE and SNOW fields equal the original | 16/16 **[game]** |
 | `scenario_uncompiled_indoor.py` | A05 (`save_world uncompiled`), A13 (`mode=indoor`: opens in the game, save, reopen, VObs and WayNet equal to the compiled world), F05 on the outdoor house | 25/25 **[game]** |
 | `diag_light_sectors.py` | F05: the `STATIC_LIGHT_NO_PORTAL` rule against `zCVob::GetSectorNameVobIsIn` for every static light of the outdoor house, the indoor house and NEWWORLD | 19/19 **[game]** |
-| `diag_region_polygons.py` | G-10 and P2 (persistence of the regional compile after save and reopen) | 220/220 (house), 292/292 (tile grid) **[game]** |
+| `diag_region_polygons.py` | G-10 and P2 (persistence of the regional compile after save and reopen) | 226/226 (house), 300/300 (tile grid) **[game]** |
 | `scenario_time_rain.py`, `scenario_rain_hold.py`, `scenario_render_view.py`, `scenario_view_range.py`, `scenario_pfx_preview.py` | G-14 (time, rain, render mode, class visibility, view range) and G-18 (PFX preview) | see the "G-14 and G-18" section below **[game]** |
 
 Test bugs found in the first `scenario_api_engine.py` run (not product bugs): the object class is in `engine.class` of the `engine_object` reply; a loop undoing "everything" erased objects needed by the save part; a trigger with unlimited activations changes no field when fired, so the test picks a trigger whose state the firing changes (otherwise there would be no proof).
@@ -94,7 +94,7 @@ Run of 2026-12-21 on the final plugin (test copy; each scenario restores the plu
 | Scenario | Scope | Result |
 |---|---|---|
 | `scenario_time_rain.py` | `engine_set_time`, `engine_set_rain`, rejection of bad values | 15/15 |
-| `scenario_rain_hold.py` | `engine_rain_hold`: intermediate rain weights 0; 0.3; 0.7; 1, pixel motion grows with the weight | 14/14 |
+| `scenario_rain_hold.py` | `engine_rain_hold`: intermediate rain weights 0; 0.3; 0.7; 1, pixel motion grows with the weight | 16/16 |
 | `scenario_render_view.py` | `engine_render_mode`, `engine_class_visibility` | 13/13 |
 | `scenario_view_range.py` | view range (`vob_far_plane_z`) | 9/9 |
 | `scenario_pfx_preview.py` | G-18: PFX preview, overrides read back from the engine, rejection of bad overrides, preset restored, live particle count depends on `ppsValue`, frame pixel change | 22/22 |

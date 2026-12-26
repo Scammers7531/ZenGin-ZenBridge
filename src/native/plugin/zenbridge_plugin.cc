@@ -2080,12 +2080,9 @@ void ProcessCommandOnEngineThread() {
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"compile_light\",\"compiled\":%d,\"vertex_only\":%s}", world->compiled, vertexOnly ? "true" : "false");
     }
   } else if (cmd.rfind("compile_light_region ", 0) == 0) {
-    // compile_light_region x0 y0 z0 x1 y1 z1 [hi|mid|low|vertex] : oswietlenie statyczne z pudlem (zTBBox3D).
-    // UWAGA: w grze polygony poza pudlem tez sie zmienialy, wiec ograniczenie zakresu nie jest potwierdzone.
-    // (zCWorld::GenerateStaticWorldLighting z zTBBox3D, jak DoCompileLight z pudlem swiatla w SpacerNET).
-    // Opcjonalnie: 12 liczb = pudło przeliczanych wielokątów (6) + pudło świateł (6); pudło świateł musi objąć region.
+    // compile_light_region x0 y0 z0 x1 y1 z1 [hi|mid|low|vertex] : nowe oswietlenie statyczne tylko w pudle.
+    // Silnik liczy caly swiat, a poza pudlem wraca poprzedni stan (kolory rogow i mapy swiatel).
     float b[6] = {0, 0, 0, 0, 0, 0};
-    float lb[6] = {0, 0, 0, 0, 0, 0};
     zCWorld* regionWorld = ogame ? ogame->GetWorld() : nullptr;
     std::vector<float> numbers;
     {
@@ -2097,21 +2094,13 @@ void ProcessCommandOnEngineThread() {
         if (end != tok.c_str() && *end == '\0') numbers.push_back(value);
       }
     }
-    const bool hasLightBox = numbers.size() == 12;
-    if ((numbers.size() != 6 && numbers.size() != 12) ||
+    if (numbers.size() != 6 ||
         !(numbers[0] <= numbers[3] && numbers[1] <= numbers[4] && numbers[2] <= numbers[5])) {
       std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"compile_light_region\",\"error\":\"invalid_region\"}");
     } else if (!regionWorld || !regionWorld->compiled) {
       std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"compile_light_region\",\"error\":\"world_not_compiled\"}");
     } else {
       for (int i = 0; i < 6; ++i) b[i] = numbers[i];
-      if (hasLightBox) for (int i = 0; i < 6; ++i) lb[i] = numbers[6 + i];
-      // Pudło świateł musi objąć pudło regionu (bez podanego pudła jest równe regionowi).
-      for (int a = 0; a < 3; ++a) {
-        if (!hasLightBox) { lb[a] = b[a]; lb[a + 3] = b[a + 3]; continue; }
-        if (lb[a] > b[a]) lb[a] = b[a];
-        if (lb[a + 3] < b[a + 3]) lb[a + 3] = b[a + 3];
-      }
       const bool vertexOnly = cmd.find("vertex") != std::string::npos;
       LightFeather feather;  // "feather=<szerokość>": pas przejściowy wewnątrz pudła, 0 = ostra granica
       if (const std::size_t at = cmd.find("feather="); at != std::string::npos) feather.width = (std::max)(0.0f, std::strtof(cmd.c_str() + at + 8, nullptr));
@@ -2126,12 +2115,6 @@ void ProcessCommandOnEngineThread() {
           : qualHi ? zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_HI_QUAL
           : qualMid ? zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_MID_QUAL
           : zCWorld::zWLD_LIGHT_VERTLIGHT_LIGHTMAPS_LOW_QUAL;
-      zTBBox3D regionBox;
-      regionBox.mins = zVEC3(b[0], b[1], b[2]);
-      regionBox.maxs = zVEC3(b[3], b[4], b[5]);
-      zTBBox3D lightBox;  // G-10: silnik uwzględnia światło tylko, gdy jego zasięg mieści się w pudle przeliczenia
-      lightBox.mins = zVEC3(lb[0], lb[1], lb[2]);
-      lightBox.maxs = zVEC3(lb[3], lb[4], lb[5]);
       // G-10: tryby VERTLIGHT przeliczają oświetlenie wierzchołków całego świata, a pudło nie ogranicza tej części.
       // Dlatego zapamiętujemy kolor wierzchołków (lightStat) wielokątów poza WSKAZANYM pudłem i przywracamy go po
       // przeliczeniu. Cecha wspólna z wielokątem w pudle zostaje przeliczona. Mapy świateł poza pudłem silnik
@@ -2233,7 +2216,9 @@ void ProcessCommandOnEngineThread() {
       // Ślad w logu: diagnostyka G-10 (P2) dowodzi nim, że między pomiarem regionalnym a ponownym otwarciem nie było pełnej
       // kompilacji (pełne ścieżki logują "compile_light ... enter", "compile_world light enter" albo "mesh_compile light enter").
       AppendLog("zenbridge-native: compile_light_region enter");
-      regionWorld->GenerateStaticWorldLighting(regionMode, &lightBox);
+      // Bez pudła, dokładnie jak przy pełnym przeliczeniu. Z pudłem silnik zostawiał w regionie część map ze starym albo zastępczym światłem
+      // (2026-12-26, OLDWORLD: 10 z 347 map, do 60 poziomów różnicy, przy różnicy 0 między dwoma pełnymi przeliczeniami).
+      regionWorld->GenerateStaticWorldLighting(regionMode, nullptr);
       AppendLog("zenbridge-native: compile_light_region exit");
       // G-10 (2026-12-21): rogi na granicy regionu. Silnik laczy cechy tego samego wierzcholka, gdy normalne maja iloczyn
       // skalarny > 0,7 a UV roznia sie najwyzej o 0,03 (S_FeaturesAreEqual, 0x00571B20; kolor nie jest porownywany), i to przy

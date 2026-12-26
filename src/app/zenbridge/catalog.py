@@ -239,7 +239,7 @@ PLUGIN_INTERNAL = {
     "mem_purge": "diagnostyka A-03: opróżnia pamięci podręczne zasobów silnika",
     "mem_reclaim": "kontrola negatywna testów A-03: wyłącza sprzątanie po silniku przy podmianie świata",
     "sector_dump": "diagnostyka F05: tylko odczyt, sektory i liście drzewa BSP w silniku (scripts/app/diag_light_sectors.py, 2026-12-21)",
-    "compile_light_region": "compile_lighting z region (pudło przekazane silnikowi; zakres potwierdzony w grze, G-10)",
+    "compile_light_region": "compile_lighting z region (silnik liczy cały świat, poza pudłem wraca poprzedni stan; G-10)",
     "save_world_compiled": "compile_geometry i compile_lighting (zapis pliku pośredniego; do sesji trafia tylko MeshAndBsp)",
 }
 PLUGIN_EXCLUDED = {

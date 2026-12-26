@@ -42,9 +42,9 @@ def check(name, passed, detail=""):
 class NoEngine:
     running, pid, starts = False, None, 0
 
-    def compile_lighting(self, world, quality, output, timeout, box=None, light_box=None, feather=0):
+    def compile_lighting(self, world, quality, output, timeout, box=None, feather=0):
         """Zamiast silnika: ten sam świat jako wynik. Światło liczy gra (scenario_region_seam.py), tu chodzi o stan sesji."""
-        self.last = {"box": box, "light_box": light_box, "feather": feather}
+        self.last = {"box": box, "feather": feather}
         shutil.move(str(world), str(output))
         return {"ok": True}
 

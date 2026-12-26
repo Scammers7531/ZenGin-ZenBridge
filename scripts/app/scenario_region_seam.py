@@ -99,6 +99,17 @@ def nearest(a, b, poly, p):
     return min(worst(x.lightmap(poly, [c + i * u + j * v for c, u, v in zip(p, *x.step(poly))]), y.lightmap(poly, p)) for x, y in ((a, b), (b, a)) for i in (-1, 0, 1) for j in (-1, 0, 1))
 
 
+def beyond(a, b, poly, p, reach=1.5):
+    """O ile kolor mapy `a` w punkcie wychodzi poza zakres kolorów mapy `b` w promieniu `reach` teksela.
+
+    Przy krawędzi cienia sąsiednie teksele różnią się o dziesiątki poziomów, więc samo przesunięcie siatki daje tam dużą różnicę w punkcie,
+    ale kolor mieści się w zakresie sąsiedztwa. Inaczej policzone światło z tego zakresu wychodzi."""
+    value, u, v = a.lightmap(poly, p), *b.step(poly)
+    steps = [reach * k / 3 for k in range(-3, 4)]
+    around = [b.lightmap(poly, [c + i * x + j * y for c, x, y in zip(p, u, v)]) for i in steps for j in steps]
+    return max(max(min(c[k] for c in around) - value[k], value[k] - max(c[k] for c in around), 0.0) for k in range(3))
+
+
 def grown(lo, hi, by):
     return [v - by for v in lo], [v + by for v in hi]
 
@@ -189,7 +200,7 @@ def main():
 
         shots("before")
         states, seconds = {}, {}
-        for label, params in (("full", {}), ("sharp", {"region": {"min": lo, "max": hi}, "feather": 0}), ("soft", {"region": {"min": lo, "max": hi}, "feather": FEATHER})):
+        for label, params in (("full", {}), ("again", {}), ("sharp", {"region": {"min": lo, "max": hi}, "feather": 0}), ("soft", {"region": {"min": lo, "max": hi}, "feather": FEATHER})):
             run.step(f"oświetlenie: {label}")
             light()
             answer = zb.call("compile_lighting", quality=args.quality, timeout=5400, **params)
@@ -200,7 +211,7 @@ def main():
             run.check(f"{label}_structure_ok", dw.same_structure(before, states[label]))
             changed_maps = before.map_of.keys() ^ states[label].map_of.keys()  # silnik sam decyduje, które ściany dostają mapę
             run.measurements[f"{label}_map_presence_changed"] = len(changed_maps)
-            run.check(f"{label}_final_flag", answer["lighting"]["final"] is (label == "full"), json.dumps(answer["lighting"], ensure_ascii=False)[:200])
+            run.check(f"{label}_final_flag", answer["lighting"]["final"] is (label in ("full", "again")), json.dumps(answer["lighting"], ensure_ascii=False)[:200])
             if label == "soft":
                 run.check("soft_no_unreadable_maps", answer["engine"]["feather"]["unreadable"] == 0 and answer["engine"]["feather"]["texels"] > 0, json.dumps(answer["engine"]["feather"]))
                 run.check("final_save_refused", refused("save_world", name="SEAM_FINAL", final=True))
@@ -208,7 +219,7 @@ def main():
                 run.check("mod_build_refused", refused("mod_build", name="SeamMod", world=str(saved[0])))
                 reopened = zb.call("open_world", path=str(saved[0]))
                 run.check("reopened_world_still_not_final", reopened["lighting"]["final"] is False)
-        full, sharp, soft = states["full"], states["sharp"], states["soft"]
+        full, again, sharp, soft = (states[k] for k in ("full", "again", "sharp", "soft"))
 
         def corner_seam(state, box):
             mask, _, _ = dw.region_mask(before, {"min": box[0], "max": box[1]})
@@ -249,18 +260,35 @@ def main():
                 band += 1
                 off.append(max(abs(before.col[3 * i + k] * (1 - w) + full.col[3 * i + k] * w - soft.col[3 * i + k]) for k in range(3)))
         run.check("band_follows_the_formula", band > 100 and rb.spread(off)["p99"] <= 3, json.dumps(rb.spread([round(v, 1) for v in off])))
-        inner_maps, far_maps, control_maps = [], [], []
-        for poly in before.map_of.keys() & full.map_of.keys() & soft.map_of.keys():
+        inner_maps, far_maps, control_maps, inner_beyond, control_beyond, outliers, noise_beyond, sharp_beyond = [], [], [], [], [], [], [], []
+        for poly in before.map_of.keys() & full.map_of.keys() & soft.map_of.keys() & again.map_of.keys() & sharp.map_of.keys():
             points = [before.point(i) for i in before.corners[poly]]
             middle = [sum(p[a] for p in points) / len(points) for a in range(3)]
             if all(all(lo[a] <= p[a] <= hi[a] for a in range(3)) for p in points):
                 inner_maps.append(nearest(soft, full, poly, middle))
                 control_maps.append(nearest(before, full, poly, middle))
+                inner_beyond.append(min(beyond(soft, full, poly, middle), beyond(full, soft, poly, middle)))
+                control_beyond.append(min(beyond(before, full, poly, middle), beyond(full, before, poly, middle)))
+                noise_beyond.append(min(beyond(again, full, poly, middle), beyond(full, again, poly, middle)))
+                sharp_beyond.append(min(beyond(sharp, full, poly, middle), beyond(full, sharp, poly, middle)))
+                if max(inner_beyond[-1], noise_beyond[-1], sharp_beyond[-1]) > 9:
+                    outliers.append({"poly": poly, "point": [round(c) for c in middle], "at_point": round(inner_maps[-1], 1), "beyond_range": round(inner_beyond[-1], 1),
+                                     "soft": [round(c) for c in soft.lightmap(poly, middle)], "full": [round(c) for c in full.lightmap(poly, middle)], "before": [round(c) for c in before.lightmap(poly, middle)],
+                                     "again": [round(c) for c in again.lightmap(poly, middle)], "sharp": [round(c) for c in sharp.lightmap(poly, middle)], "noise": round(noise_beyond[-1], 1), "sharp_beyond": round(sharp_beyond[-1], 1),
+                                     "size_soft": soft.texs[soft.maps[soft.map_of[poly]][0]][:2], "size_full": full.texs[full.maps[full.map_of[poly]][0]][:2]})
             elif not outside[before.corners[poly][0]]:
                 far_maps.append(worst(soft.lightmap(poly, middle), before.lightmap(poly, middle)))
         run.check("region_maps_equal_full", len(inner_maps) > 10 and rb.spread(inner_maps)["p90"] <= 9, json.dumps(rb.spread([round(v, 1) for v in inner_maps])))
-        run.measurements["region_maps"] = {"soft_vs_full": rb.spread([round(v, 1) for v in inner_maps]), "before_vs_full": rb.spread([round(v, 1) for v in control_maps])}
-        run.check("region_maps_control_old_light_differs", rb.spread(control_maps)["p90"] > 20, json.dumps(run.measurements["region_maps"]))
+        run.measurements["region_maps"] = {"soft_vs_full": rb.spread([round(v, 1) for v in inner_maps]), "before_vs_full": rb.spread([round(v, 1) for v in control_maps]),
+                                           "soft_beyond_full": rb.spread([round(v, 1) for v in inner_beyond]), "again_beyond_full": rb.spread([round(v, 1) for v in noise_beyond]), "sharp_beyond_full": rb.spread([round(v, 1) for v in sharp_beyond]), "before_beyond_full": rb.spread([round(v, 1) for v in control_beyond]), "outliers": outliers}
+        print(json.dumps(run.measurements["region_maps"], ensure_ascii=False), flush=True)
+        run.check("region_maps_control_old_light_differs", rb.spread(control_maps)["p90"] > 20, json.dumps(rb.spread([round(v, 1) for v in control_maps])))
+        # Żadna mapa nie może odstawać o więcej niż jeden krok koloru (RGB565: 8,2). Kontrole: dwa pełne przeliczenia są w tej mierze równe,
+        # a stare światło MUSI wychodzić poza zakres. Do 2026-12-26 warunkiem był sam 90. centyl i 10 złych map przechodziło.
+        run.check("full_relight_is_repeatable", rb.spread(noise_beyond)["max"] <= 9, json.dumps(rb.spread([round(v, 1) for v in noise_beyond])))
+        run.check("sharp_region_maps_within_one_texel_of_full", rb.spread(sharp_beyond)["max"] <= 9, json.dumps(rb.spread([round(v, 1) for v in sharp_beyond])))
+        run.check("region_maps_within_one_texel_of_full", rb.spread(inner_beyond)["max"] <= 9, json.dumps(rb.spread([round(v, 1) for v in inner_beyond])))
+        run.check("region_maps_texel_control_detects_old_light", rb.spread(control_beyond)["p90"] > 20, json.dumps(rb.spread([round(v, 1) for v in control_beyond])))
         run.check("outside_maps_unchanged", rb.spread(far_maps)["max"] <= 0.01, json.dumps(rb.spread([round(v, 2) for v in far_maps])))
     except Exception as e:  # noqa: BLE001  zapis wyniku nawet przy błędzie
         import traceback

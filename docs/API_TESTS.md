@@ -67,7 +67,7 @@ Testy nie służą do ozdoby; w tym etapie znalazły i doprowadziły do poprawy:
 
 Scenariusze w `scripts/app/scenario_*.py` i `diag_*.py` uruchamiają prawdziwy Gothic II na **kopii testowej** (`sandbox/native-regression/game`); nigdy na oryginalnej instalacji. Każdy przywraca wtyczkę i `Gothic.ini` (kopia bazowa przez `sa.ini_baseline()`) i kończy się sprawdzeniem sum kontrolnych.
 
-| Scenariusz | Co potwierdza w silniku | Wynik (2026-12-21) |
+| Scenariusz | Co potwierdza w silniku | Wynik (2026-12-26) |
 |---|---|---|
 | `scenario_api_engine.py` (części `edit`, `persist`, `simulation`) | każde polecenie edycji (add/rename/duplicate/bulk_*/group/rotate/convert/container/waypoint/place_on_ground) odczytane z silnika (`engine_object`, `engine_find`, `measure_object`, `engine_waypoint`), `undo` przywraca stan silnika; zapis i ponowne otwarcie z dysku; symulacja: trigger, mover, dźwięk, cząsteczki, kamera fabularna, mob | części `edit` i `persist` razem 40/40, `simulation` 15/15 (z kontrolami końcowymi: `Gothic.ini`, świat źródłowy), po poprawkach testu (zob. niżej) **[gra]** |
 | `scenario_engine_fields.py` | każde edytowalne pole każdej klasy, którą można utworzyć: obiekt z jednym zmienionym polem odczytany archiwizatorem silnika; musi się różnić dokładnie to pole i mieć ustawioną wartość. Kontrola: na programie sprzed łatki 0018 nie przechodzi | 8/8, 383 z 386 pól zgodnych, 3 wyjątki w [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) **[gra]** |
@@ -76,15 +76,15 @@ Scenariusze w `scripts/app/scenario_*.py` i `diag_*.py` uruchamiają prawdziwy G
 | `scenario_mesh_edits.py` | `set_material`, `set_polygon_material`, `set_polygon_uv`, `transform_uv` na OLDWORLD i NEWWORLD: siatka, materiały, kolizja i obraz odczytane z gry po zmianie, cofnięciu, ponowieniu oraz zapisie i otwarciu; wszystkie pozostałe wielokąty i kolory wierzchołków bez zmian. Kontrola: ponowne wczytanie bez edycji. Lightmapy (od 2026-12-24, wcześniej tylko ich liczba): na każdym etapie piksele i przypisanie do wielokątów z pamięci silnika (`light_dump`) oraz format, wymiary, wszystkie mipmapy i osie map ze świata zapisanego przez grę, czytanego bez ZenKit (`lightmap_reader.py`); równe stanowi A i plikowi źródłowemu. Kontrola negatywna: jeden zmieniony bit w roboczej kopii zapisu wykryty w pamięci silnika i w zapisie gry. Numery map i tekstur nie są porównywane, bo gra i ZenKit nadają je przy zapisie od nowa. Z pamięci czytany jest poziom 0; mapy tych światów mają po jednym poziomie | OLDWORLD (30 tekstur, 800 map) i NEWWORLD (180 tekstur, 10 034 mapy): razem 71/71 **[gra]** |
 | `scenario_generated_assets.py` | `.MSH` z `generate_model` (plik luzem) i `import_obj_model` (w archiwum z `asset_create_archive`) jako kształt efektu cząsteczkowego: każda cząsteczka pochodzi z trójkąta właściwego modelu. Kontrola: oryginalne siatki gry i drugi model nie pasują | 11/11 **[gra]** |
 | `scenario_npc_zen.py` | I06: dwa `oCNpc` zapisane w ZEN przez ZenBridge wczytuje silnik (lista NPC +2, ciało ze skryptu, pozycja, obiekt po NPC nienaruszony), zapis i ponowne otwarcie, odmowy, kontrola negatywna | 21/21 **[gra]** |
-| `scenario_cameras.py` | H11, H13, B07: kamera fabularna staje w miejscu widoku, oś obiektu równa normalnej podłoża, silnik wczytuje wyeksportowany plik kamer dialogowych ze zmianą; B11: obiekt wskazany pikselem ląduje tam, gdzie trafia promień silnika | 24/24 **[gra]** |
+| `scenario_cameras.py` | H11, H13, B07: kamera fabularna staje w miejscu widoku, oś obiektu równa normalnej podłoża, silnik wczytuje wyeksportowany plik kamer dialogowych ze zmianą; B11: obiekt wskazany pikselem ląduje tam, gdzie trafia promień silnika | 27/27 **[gra]** |
 | `scenario_acceptance.py` | jedno ciągłe zadanie agenta: obraz i dane, plan, edycja, błąd i poprawka, limity, marsz postaci, cofnięcie, zabicie programu i gry, odzyskanie, zapis, nowy proces, raport różnic | 22/22 **[gra]** |
-| `scenario_editing_tools.py` | kamery, movery, triggery, materiały, scalanie, nakładka na zrzucie, przełącznik światła, wskazywanie, mgła i rośliny, mod; 11 klas silnika nieznanych ZenKit, z działającym teleportem; wyszukiwanie, brakujące modele i raport różnic porównane z pamięcią silnika | 67 sprawdzeń **[gra]** |
-| `scenario_region_seam.py` | światło regionalne: brak szwu na granicy, reszta świata bez zmian | 23/23 **[gra]** |
-| `scenario_world_reloads.py` | pamięć gry przy 100 podmianach dużych światów, z kontrolą, która wykrywa wyciek | 10/10 **[gra]** |
-| `scenario_pfx_dat.py` | `script_patch_dat`: silnik czyta nowe pola efektu FIRE z podmienionego `PARTICLEFX.DAT`, a pozostałe pola FIRE i SNOW są równe oryginałowi | 12/12 **[gra]** |
+| `scenario_editing_tools.py` | kamery, movery, triggery, materiały, scalanie, nakładka na zrzucie, przełącznik światła, wskazywanie, mgła i rośliny, mod; 11 klas silnika nieznanych ZenKit, z działającym teleportem; wyszukiwanie, brakujące modele i raport różnic porównane z pamięcią silnika | 63/63 **[gra]** |
+| `scenario_region_seam.py` | światło regionalne: brak szwu na granicy, każda mapa w regionie zgodna z pełnym przeliczeniem, reszta świata bez zmian | 29/29 **[gra]** |
+| `scenario_world_reloads.py` | pamięć gry przy 30 i 100 podmianach dużych światów, z kontrolą, która wykrywa wyciek | 10/10, 4/4 **[gra]** |
+| `scenario_pfx_dat.py` | `script_patch_dat`: silnik czyta nowe pola efektu FIRE z podmienionego `PARTICLEFX.DAT`, a pozostałe pola FIRE i SNOW są równe oryginałowi | 16/16 **[gra]** |
 | `scenario_uncompiled_indoor.py` | A05 (`save_world uncompiled`), A13 (`mode=indoor`: otwarcie w grze, zapis, ponowne otwarcie, równość VObów i WayNetu ze światem skompilowanym), F05 na domu outdoor | 25/25 **[gra]** |
 | `diag_light_sectors.py` | F05: reguła `STATIC_LIGHT_NO_PORTAL` kontra `zCVob::GetSectorNameVobIsIn` dla każdego światła statycznego domu outdoor, domu indoor i NEWWORLD | 19/19 **[gra]** |
-| `diag_region_polygons.py` | G-10 i P2 (trwałość kompilacji regionalnej po zapisie i otwarciu) | 220/220 (dom), 292/292 (siatka płytek) **[gra]** |
+| `diag_region_polygons.py` | G-10 i P2 (trwałość kompilacji regionalnej po zapisie i otwarciu) | 226/226 (dom), 300/300 (siatka płytek) **[gra]** |
 | `scenario_time_rain.py`, `scenario_rain_hold.py`, `scenario_render_view.py`, `scenario_view_range.py`, `scenario_pfx_preview.py` | G-14 (czas, deszcz, tryb renderowania, widoczność klas, zasięg widoku) i G-18 (podgląd PFX) | zob. sekcja „G-14 i G-18” poniżej **[gra]** |
 
 Błędy testów znalezione przy pierwszym przebiegu `scenario_api_engine.py` (to nie były błędy produktu): klasa obiektu leży w `engine.class` odpowiedzi `engine_object`; pętla cofająca „wszystko” kasowała obiekty potrzebne do części zapisu; wyzwalacz o nieskończonej liczbie aktywacji nie zmienia żadnego pola przy wyzwoleniu, więc test wybiera wyzwalacz o stanie, który wyzwolenie zmienia (inaczej brak dowodu).
@@ -96,7 +96,7 @@ Przebieg 2026-12-21 na końcowej wtyczce (kopia testowa, każdy scenariusz przyw
 | Scenariusz | Zakres | Wynik |
 |---|---|---|
 | `scenario_time_rain.py` | `engine_set_time`, `engine_set_rain`, odrzucanie złych wartości | 15/15 |
-| `scenario_rain_hold.py` | `engine_rain_hold`: pośrednie wagi deszczu 0; 0,3; 0,7; 1, ruch pikseli rośnie z wagą | 14/14 |
+| `scenario_rain_hold.py` | `engine_rain_hold`: pośrednie wagi deszczu 0; 0,3; 0,7; 1, ruch pikseli rośnie z wagą | 16/16 |
 | `scenario_render_view.py` | `engine_render_mode`, `engine_class_visibility` | 13/13 |
 | `scenario_view_range.py` | zasięg widoku (`vob_far_plane_z`) | 9/9 |
 | `scenario_pfx_preview.py` | G-18: podgląd PFX, nadpisania odczytane z silnika, odrzucanie błędnych nadpisań, przywrócenie presetu, liczba żywych cząsteczek zależna od `ppsValue`, zmiana pikseli kadru | 22/22 |
