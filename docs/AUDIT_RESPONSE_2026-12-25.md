@@ -73,6 +73,19 @@ Nowe testy znalazły błędy, których wcześniejsze nie wykrywały, m.in. mover
 - Kontrola macierzy daje ten sam wynik w świeżym klonie i działa w CI.
 - Wyjątek dla `.ZEN` usunięto. Zasoby gry są rozpoznawane po treści, nie tylko po nazwie, a gotowy ZIP jest sprawdzany osobno.
 
+## Timeouty, awarie, współbieżność, punkty kontrolne i historia
+
+| Temat | Wynik | Dowód |
+|---|---|---|
+| Długie operacje | limit czasu rośnie z wielkością świata (NEWWORLD ok. 3 h 50 min); po przekroczeniu jest osobny błąd, bez ponowienia. Postęp i anulowanie działają w trakcie kompilacji | `ctest` **[test]**; `scenario_compile_progress.py` 18/18 **[gra]** |
+| Awaria gry | gra zabita w trzech chwilach wczytywania i w połowie liczenia światła: podgląd wraca w nowym procesie. Liczenie światła program sam ponawia raz; po dwóch awariach pod rząd jest czytelny błąd, a świat zostaje bez zmian. Znaleziony i naprawiony błąd: ponowienie zawsze zawodziło | `scenario_concurrency.py` 46/46, `scenario_stability.py` 26/26 **[gra]** |
+| Awaria programu | serwer zabity, gdy trzech klientów wprowadzało zmiany: po `recover_session` są wszystkie potwierdzone zmiany i historia cofania | `scenario_concurrency.py` **[gra]** |
+| Współbieżne żądania | polecenia wykonują się po kolei; żadna zmiana nie ginie, a silnik pokazuje dokładnie to, o co prosili klienci. Znaleziony i naprawiony błąd: dziennik przypisywał cudzą zmianę odczytowi | `scenario_concurrency.py` **[gra]**, `test_real_tools.py` **[test]** |
+| Punkty kontrolne | zapis etapami: cofnięcie i ponowienie przechodzi przez zapisy, a plik wcześniejszego etapu nie jest nadpisywany bez zgody | `test_real_tools.py` **[test]** |
+| Historia edycji | przeżywa zapis, awarię backendu i programu; nie przeżywa świadomego zamknięcia świata | `ctest` **[test]**, jw. **[gra]** |
+
+Ograniczenie: w trakcie kompilacji pozostałe polecenia czekają w kolejce; od razu odpowiadają tylko `compile_progress`, `operation_progress` i `compile_cancel`.
+
 ## Wymagane testy lokalne
 
 | Nr | Test | Wynik |

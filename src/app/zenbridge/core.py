@@ -31,6 +31,7 @@ class Core(GeometryCommands, EditingTools, Perception):
         self.offline = offline
         self.engine = engine
         self._lock = threading.RLock()
+        self._mine = threading.local()  # rewizja, do której doprowadziło polecenie bieżącego wątku (dziennik zmian)
         self._journal = []            # dziennik poleceń zmieniających świat (współdzielony przez GUI i agentów)
         self._journal_seq = 0
         self._session_dir = Path(config.work_dir) / "session"
@@ -68,11 +69,19 @@ class Core(GeometryCommands, EditingTools, Perception):
     JOURNAL_LIMIT = 500
     JOURNAL_ALWAYS = frozenset({"open_world", "close_world", "save_world", "undo", "redo", "refresh_preview"})
 
-    def record_journal(self, command, params, client, ok, revision_before, error=None):
+    def begin_command(self):
+        """Początek obsługi polecenia w tym wątku. Rewizji sprzed polecenia nie można odczytać tutaj: inny klient zmieniłby ją przed wykonaniem."""
+        self._mine.moved = None
+
+    def _moved(self):
+        self._mine.moved = (self.revision,)
+
+    def record_journal(self, command, params, client, ok, error=None):
         """Wpis o poleceniu, które zmieniło rewizję (albo jest zdarzeniem sesji). Wspólny dla GUI i agentów."""
+        moved = getattr(self._mine, "moved", None)
         with self._lock:
-            revision = self.revision
-            if ok and revision == revision_before and command not in self.JOURNAL_ALWAYS:
+            revision = moved[0] if moved else self.revision
+            if ok and not moved and command not in self.JOURNAL_ALWAYS:
                 return
             if not ok and command not in self.JOURNAL_ALWAYS and not self._journal_failure_matters(command):
                 return
@@ -80,7 +89,7 @@ class Core(GeometryCommands, EditingTools, Perception):
             self._journal_seq += 1
             self._journal.append({"seq": self._journal_seq, "time": time.strftime("%H:%M:%S"), "client": client, "command": command,
                                   "summary": compact if len(compact) <= 140 else compact[:137] + "...", "ok": ok, "revision": revision,
-                                  "changed": revision != revision_before, "error": error})
+                                  "changed": moved is not None, "error": error})
             del self._journal[:-self.JOURNAL_LIMIT]
 
     @staticmethod
@@ -178,6 +187,7 @@ class Core(GeometryCommands, EditingTools, Perception):
         del self._revisions[self._cursor + 1:]
         self._revisions.append(self._new_revision())
         self._cursor += 1
+        self._moved()
         self._history_tree.record(self.revision, parent, touched)
 
     def _mutate(self, command, **params):
@@ -273,6 +283,7 @@ class Core(GeometryCommands, EditingTools, Perception):
             self._source, self._base = source, base
             self._revisions = [self._new_revision()]
             self._cursor = 0
+            self._moved()
             self._opened_light_regions = lightnote.read(source)
             self._saved_revision = self.revision
             self._log = sessionlog.SessionLog(self._session_dir, {"source": str(source), "light": self._opened_light_regions, "opened": time.strftime("%Y-%m-%d %H:%M:%S")})
@@ -341,6 +352,7 @@ class Core(GeometryCommands, EditingTools, Perception):
         session = self._session
         self._log.close()
         self._reset_world()
+        self._moved()
         if session is not None and self.offline.running:
             try:
                 self.offline.call("rollback_edit", session=session)
@@ -363,6 +375,7 @@ class Core(GeometryCommands, EditingTools, Perception):
                 raise ZbError("nothing_to_undo", "nie ma czego cofnąć")
             self._history("undo")
             self._cursor -= 1
+            self._moved()
             return {"revision": self.revision}
 
     def redo(self):
@@ -372,6 +385,7 @@ class Core(GeometryCommands, EditingTools, Perception):
                 raise ZbError("nothing_to_redo", "nie ma czego ponowić")
             self._history("redo")
             self._cursor += 1
+            self._moved()
             return {"revision": self.revision}
 
     def _history(self, command):

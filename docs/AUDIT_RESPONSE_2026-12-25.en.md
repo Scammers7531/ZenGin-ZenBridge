@@ -73,6 +73,19 @@ The new tests found errors that the earlier ones did not, among others a mover t
 - The matrix check gives the same result in a fresh clone and runs in CI.
 - The exception for `.ZEN` was removed. Game assets are recognised by content, not only by name, and the finished ZIP is checked separately.
 
+## Timeouts, crashes, concurrency, checkpoints and history
+
+| Topic | Result | Evidence |
+|---|---|---|
+| Long operations | the time limit grows with the size of the world (NEWWORLD about 3 h 50 min); exceeding it gives a separate error without a retry. Progress and cancelling work during a compilation | `ctest` **[test]**; `scenario_compile_progress.py` 18/18 **[game]** |
+| Game crash | the game killed at three moments of a load and halfway through lighting: the preview returns in a new process. The program retries lighting once by itself; two crashes in a row give a clear error and leave the world unchanged. Bug found and fixed: the retry always failed | `scenario_concurrency.py` 46/46, `scenario_stability.py` 26/26 **[game]** |
+| Program crash | the server killed while three clients were making changes: after `recover_session` every confirmed change and the undo history are there | `scenario_concurrency.py` **[game]** |
+| Concurrent requests | commands run one after another; no change is lost and the engine shows exactly what the clients asked for. Bug found and fixed: the journal credited another client's change to a read | `scenario_concurrency.py` **[game]**, `test_real_tools.py` **[test]** |
+| Checkpoints | saving in stages: undo and redo pass through the saves, and the file of an earlier stage is not overwritten without consent | `test_real_tools.py` **[test]** |
+| Edit history | survives a save and a crash of the backend and the program; does not survive deliberately closing the world | `ctest` **[test]**, as above **[game]** |
+
+Limitation: during a compilation other commands wait in the queue; only `compile_progress`, `operation_progress` and `compile_cancel` answer at once.
+
 ## Required local tests
 
 | No. | Test | Result |

@@ -25,6 +25,7 @@ from zenbridge import annotate, spatial  # noqa: E402
 from zenbridge.api import Dispatcher  # noqa: E402
 from zenbridge.config import Config  # noqa: E402
 from zenbridge.core import Core  # noqa: E402
+from zenbridge.errors import EngineLost  # noqa: E402
 from zenbridge.offline_backend import OfflineBackend  # noqa: E402
 
 failures, count = [], 0
@@ -40,16 +41,23 @@ def check(name, passed, detail=""):
 
 
 class NoEngine:
-    running, pid, starts = False, None, 0
+    running, pid, starts, crashes = False, None, 0, 0
 
     def compile_lighting(self, world, quality, output, timeout, box=None, feather=0):
         """Zamiast silnika: ten sam świat jako wynik. Światło liczy gra (scenario_region_seam.py), tu chodzi o stan sesji."""
         self.last = {"box": box, "feather": feather}
+        if self.crashes:  # prawdziwa gra przed awarią zdążyła już zabrać plik świata
+            self.crashes -= 1
+            Path(world).unlink()
+            raise EngineLost("c0000005")
         shutil.move(str(world), str(output))
         return {"ok": True}
 
     def stop(self):
         pass
+
+    def log_tail(self, lines=12):
+        return []
 
 
 class Program:
@@ -453,6 +461,12 @@ def light_state(zb, source):
     check("pełne przeliczenie kończy", zb("compile_lighting")["lighting"]["final"] and zb.core.engine.last["box"] is None)
     done = zb("save_world", name="LIGHT_DONE", final=True)
     check("zapis wydania po pełnym przeliczeniu", done["lighting"]["final"] and not Path(done["path"] + ".light.json").exists())
+    revision = zb("status")["world"]["revision"]
+    zb.core.engine.crashes = 1
+    check("jedna awaria gry: przeliczenie kończy się w drugiej próbie", zb("compile_lighting")["revision"] == revision + 1)
+    zb.core.engine.crashes = 2
+    zb.refused("dwie awarie gry: czytelny błąd", "compile_failed", "compile_lighting")
+    check("po dwóch awariach świat bez zmian", zb("status")["world"]["revision"] == revision + 1 and zb.core.engine.crashes == 0)
     zb.refused("feather bez regionu", "invalid_params", "compile_lighting", feather=10)
 
 
@@ -461,6 +475,7 @@ def concurrency(zb, source):
     zb("open_world", path=str(source), discard=True)
     before = zb("world_summary")["vob_count"]
     revisions, errors, reads = [], [], []
+    seq = zb("history_log")["last_seq"]
 
     def writer(n):
         for i in range(10):
@@ -468,16 +483,22 @@ def concurrency(zb, source):
             (revisions if answer["ok"] else errors).append(answer["result"]["revision"] if answer["ok"] else answer)
 
     def reader():
+        own = []
         for _ in range(30):
             answer = zb.raw("find_objects", name_contains="T", limit=1000)
-            (reads if answer["ok"] else errors).append(answer["result"]["total_matches"] if answer["ok"] else answer)
+            (own if answer["ok"] else errors).append(answer["result"]["total_matches"] if answer["ok"] else answer)
+        reads.append(own)
     threads = [threading.Thread(target=writer, args=(n,)) for n in range(6)] + [threading.Thread(target=reader) for _ in range(2)]
     for t in threads:
         t.start()
     for t in threads:
         t.join(120)
     check("równoczesne zmiany: żadna nie zginęła i żadna się nie powtórzyła", not errors and len(set(revisions)) == 60 and zb("world_summary")["vob_count"] == before + 60, (errors[:2], len(set(revisions))))
-    check("odczyty w trakcie zmian nie cofają się w czasie", len(reads) == 60 and max(reads) >= min(reads))
+    check("odczyty każdego klienta w trakcie zmian nie cofają się w czasie", len(reads) == 2 and all(len(r) == 30 and r == sorted(r) for r in reads), reads)
+    check("odczyty naprawdę przeplatały się ze zmianami", any(r[0] < r[-1] for r in reads), reads)
+    entries = zb("history_log", since=seq, limit=500)["entries"]
+    check("dziennik przypisuje każdą zmianę poleceniu, które ją wykonało", [e["command"] for e in entries] == ["add_object"] * 60 and sorted(e["revision"] for e in entries) == sorted(revisions),
+          (len(entries), [e for e in entries if e["command"] != "add_object"][:2], len({e["revision"] for e in entries})))
     path = zb("save_world", name="PARALLEL")["path"]
     names = [v[2:].decode() for *_, k, _, v in za.read_fields(Path(path).read_bytes()) if k == "vobName"]
     check("wszystkie są w pliku", sum(n[0] == "T" and "_" in n for n in names) == 60)
@@ -492,6 +513,30 @@ def concurrency(zb, source):
     saver.join(120)
     heights = [struct.unpack("<3f", v[2:][24:36])[1] for *_, k, _, v in za.read_fields(Path(results[0]["result"]["path"]).read_bytes()) if k == "dataRaw"]
     check("zapis w trakcie edycji masowej jest spójny", results[0]["ok"] and (all(h > 500 for h in heights) or all(h < 500 for h in heights)), heights)
+
+
+def checkpoints(zb, source):
+    """Zapis etapami: każdy plik zostaje takim, jakim był, a historia prowadzi przez zapisy w obie strony."""
+    def vobs(path):
+        return [(k, v) for *_, k, _, v in za.read_fields(Path(path).read_bytes()) if k in ("vobName", "dataRaw")]
+    zb("open_world", path=str(source), discard=True)
+    item = zb("add_object", type="zCVob", name="STAGE", position=[1, 2, 3])["id"]
+    first = zb("save_world", name="STAGE_1")["path"]
+    content = Path(first).read_bytes()
+    zb("move_object", id=item, position=[4, 5, 6])
+    zb("add_object", type="zCVob", name="LATER", position=[0, 0, 0])
+    second = zb("save_world", name="STAGE_2")["path"]
+    check("etapy różnią się", vobs(first) != vobs(second) and zb("status")["world"]["unsaved_changes"] is False)
+    zb("undo")
+    zb("undo")
+    check("cofnięcie za zapis wraca do etapu 1", vobs(zb("save_world", name="STAGE_1_AGAIN")["path"]) == vobs(first))
+    zb("redo")
+    zb("redo")
+    check("ponowienie wraca do etapu 2", vobs(zb("save_world", name="STAGE_2_AGAIN")["path"]) == vobs(second))
+    zb.refused("etap nie jest nadpisywany bez zgody", "output_exists", "save_world", name="STAGE_1")
+    check("plik etapu 1 nietknięty", Path(first).read_bytes() == content)
+    zb("open_world", path=first)
+    check("powrót do etapu 1 z pliku", zb("find_objects", name_contains="LATER")["total_matches"] == 0 and near(zb("find_objects", name_contains="STAGE")["objects"][0]["position"], [1, 2, 3]))
 
 
 def recovery(exe, tmp, source):
@@ -566,6 +611,7 @@ def main():
     annotations()
     light_state(zb, compiled)
     concurrency(zb, source)
+    checkpoints(zb, source)
     zb.core.shutdown()
     recovery(exe, tmp, compiled)
     check("plik źródłowy nietknięty", source.read_bytes() == original)

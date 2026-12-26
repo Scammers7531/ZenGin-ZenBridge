@@ -71,7 +71,7 @@ def run():
         s.state_winner, s.state_providers = winner, providers
         stats = s.call("asset_stats")
         loose = stats["entries"] - len(winner)
-        s.check("asset_stats_entries_equals_union_of_archives", stats["entries"] >= len(winner) and loose >= 0, f"{stats['entries']} vs {len(winner)} (luźne: {loose})")
+        s.check("asset_stats_entries_cover_union_of_archives", stats["entries"] >= len(winner) and loose >= 0, f"{stats['entries']} vs {len(winner)} (luźne: {loose})")
         ext_count = defaultdict(int)
         for n in winner:
             ext_count[Path(n).suffix.upper()] += 1

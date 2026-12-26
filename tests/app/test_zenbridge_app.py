@@ -1111,6 +1111,20 @@ class Http(CoreTestCase):
         self.assertEqual(status, 200)
         self.assertTrue(payload["ok"])
 
+    def test_client_that_left_is_not_reported_as_a_program_error(self):
+        import contextlib
+        import io
+
+        def reported(error):
+            with contextlib.redirect_stderr(io.StringIO()) as text:
+                try:
+                    raise error
+                except Exception:
+                    self.server.httpd.handle_error(None, ("127.0.0.1", 1))
+            return text.getvalue()
+        self.assertEqual(reported(ConnectionAbortedError(10053, "klient")), "")
+        self.assertIn("ValueError", reported(ValueError("prawdziwy błąd")))  # innych błędów nie wolno ukryć
+
     def test_missing_token(self):
         self.assertEqual(self.post({"command": "status"}, token=None)[0], 401)
 

@@ -103,9 +103,13 @@ def main():
             zb.call("open_world", path=saved["path"], discard=True)
             run.check(f"{label}_reopened_same_objects", zb.call("world_summary")["vob_count"] == objects_compiled)
         zb.call("open_world", path=compiled["path"], discard=True)
+        polygons = zb.call("geometry_summary")["polygons"]
         try:
-            zb.call("save_world", name=names[4], format="ascii")
-            run.check("ascii_with_mesh_refused_or_verified", True)
+            whole = zb.call("save_world", name=names[4], format="ascii")
+            zb.call("open_world", path=whole["path"], discard=True)
+            got = (zb.call("world_summary")["vob_count"], zb.call("geometry_summary")["polygons"])
+            run.check("ascii_with_mesh_refused_or_verified", whole["verified"] and polygons > 0 and got == (objects_compiled, polygons), f"{got} / {(objects_compiled, polygons)}")
+            zb.call("open_world", path=compiled["path"], discard=True)
         except sa.ApiError as e:
             run.check("ascii_with_mesh_refused_or_verified", e.code in ("mesh_reserialization_blocked", "save_failed", "verification_failed"), e.code)
 

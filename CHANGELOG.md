@@ -20,6 +20,8 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - `recover_session` odtwarza niezapisany świat z historią cofania po zabiciu programu.
 - Panel: zakładka „Narzędzia”, 65 formularzy bez JSON.
 - Naprawione 2026-12-26 w panelu: po usunięciu ostatniego obiektu silnika komunikat mówił „Nic się nie zmieniło”, a lista tych obiektów pokazywała tylko pięć pierwszych. Pole świata ma teraz ścieżkę otwartego świata zamiast ścieżki z repozytorium.
+- **Kilku klientów naraz (2026-12-26):** dziennik zmian przypisywał edycję innego klienta zwykłemu odczytowi, jeśli trafiły na siebie. Teraz każda zmiana ma swoje polecenie. Rozłączenie się klienta nie jest już wypisywane jako błąd programu.
+- **Awaria gry podczas liczenia światła (2026-12-26):** program miał sam ponowić przeliczenie, ale ponowienie zawsze zawodziło, bo gra zabierała plik świata przy pierwszej próbie. Teraz jedna awaria nie przerywa pracy, a po dwóch pod rząd jest czytelny błąd i niezmieniony świat.
 
 **Światło regionalne (A-04)**
 
@@ -40,6 +42,7 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 
 **Dowody (A-06)**
 
+- `scenario_concurrency.py` (46 sprawdzeń w grze): czterech piszących klientów naraz, gra zabita w połowie wczytywania i kompilacji, dwie kompilacje zlecone jednocześnie, klient, który się rozłącza, serwer zabity w trakcie zapisów. Żadna potwierdzona zmiana nie zginęła.
 - `world_asset_manifest` bez zamontowanych zasobów zgłaszał, że brakuje wszystkiego; teraz odmawia (`assets_not_mounted`).
 - `suite_refusals.py`: każde z 243 poleceń odrzuca złe dane bez zmiany świata (1086 żądań). `scenario_acceptance.py`: ciągłe zadanie agenta w grze, z zabiciem programu w trakcie (22/22).
 - `command_coverage.py` pokazuje osobno: wywołane, skutek, trwałość, cofnięcie, silnik, odmowa. `suite_effects.py` sprawdza 51 poleceń zmieniających świat niezależnym czytnikiem plików.

@@ -420,7 +420,7 @@ class Dispatcher:
         response = {}
         if isinstance(request, dict) and "id" in request:
             response["id"] = request["id"]
-        before = self.core.revision
+        self.core.begin_command()
         try:
             response["result"] = self._run(request)
             response["ok"] = True
@@ -433,7 +433,7 @@ class Dispatcher:
         if isinstance(request, dict) and isinstance(request.get("command"), str) and request["command"] not in ("history_log", "status", "describe", "shutdown", "compile_progress", "compile_cancel", "operation_progress"):
             params = request.get("params") if isinstance(request.get("params"), dict) else {}
             error = None if response["ok"] else response["error"].get("code")
-            self.core.record_journal(request["command"], params, client, response["ok"], before, error)
+            self.core.record_journal(request["command"], params, client, response["ok"], error)
         return response
 
     def _spec(self, command):

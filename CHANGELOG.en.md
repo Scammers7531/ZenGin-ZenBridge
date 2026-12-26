@@ -20,6 +20,8 @@ No release has been published yet.
 - `recover_session` restores an unsaved world with its undo history after the program was killed.
 - Panel: the "Narzędzia" (Tools) tab, 65 forms without JSON.
 - Fixed on 2026-12-26 in the panel: after the last engine object was removed the message said "Nic się nie zmieniło" (nothing changed), and the list of these objects showed only the first five. The world field now holds the path of the open world instead of a repository path.
+- **Several clients at once (2026-12-26):** the change journal credited another client's edit to a plain read when the two coincided. Every change now has its own command. A client that disconnects is no longer printed as a program error.
+- **Game crash while computing light (2026-12-26):** the program was meant to retry by itself, but the retry always failed because the game had taken the world file on the first attempt. One crash no longer interrupts the work; two in a row give a clear error and an unchanged world.
 
 **Regional lighting (A-04)**
 
@@ -40,6 +42,7 @@ No release has been published yet.
 
 **Evidence (A-06)**
 
+- `scenario_concurrency.py` (46 checks in the game): four writing clients at once, the game killed halfway through a load and a compilation, two compilations requested together, a client that leaves, the server killed while changes were being written. No confirmed change was lost.
 - `world_asset_manifest` without mounted assets reported everything as missing; it now refuses (`assets_not_mounted`).
 - `suite_refusals.py`: each of the 243 commands refuses wrong input without changing the world (1086 requests). `scenario_acceptance.py`: a continuous agent task in the game, with the program killed in the middle (22/22).
 - `command_coverage.py` shows separately: called, effect, persistence, undo, engine, refusal. `suite_effects.py` checks 51 world-changing commands with an independent file reader.

@@ -245,10 +245,10 @@ def main():
         run.check("control_sharp_border_has_a_seam", max(table["sharp_corners"].get("max", 0), table["sharp_maps"].get("max", 0)) > 24, "kontrola: bez pasa szew musi być w pomiarze")
         run.check("soft_border_corners_no_seam", table["soft_corners"]["count"] > 0 and table["soft_corners"]["max"] <= 1)
         # Dopuszczamy 9 poziomów: krok koloru mapy (RGB565) to 8,2.
-        run.check("soft_border_maps_no_seam", table["soft_maps"]["count"] > 0 and table["soft_maps"]["p99"] <= 9, json.dumps(table["soft_maps"]))
+        run.check("soft_border_maps_no_seam", table["soft_maps"]["count"] > 0 and table["soft_maps"]["max"] <= 9, json.dumps(table["soft_maps"]))
 
         inner = [i for i in range(before.n) if all(lo[a] <= before.pos[3 * i + a] <= hi[a] for a in range(3))]
-        run.check("region_corners_equal_full", len(inner) > 100 and sum(rb.gap(soft, i, full, i) > 2 for i in inner) <= len(inner) * 0.01, f"{sum(rb.gap(soft, i, full, i) > 2 for i in inner)} z {len(inner)}")
+        run.check("region_corners_equal_full", len(inner) > 100 and not any(rb.gap(soft, i, full, i) > 2 for i in inner), f"{sum(rb.gap(soft, i, full, i) > 2 for i in inner)} z {len(inner)}")
         outside, _, _ = dw.region_mask(before, {"min": out_lo, "max": out_hi})
         far = [i for i in range(before.n) if not outside[i]]
         changed = sum(rb.gap(before, i, soft, i) > 0 for i in far)
@@ -259,7 +259,7 @@ def main():
             if 0.02 < w < 0.98:
                 band += 1
                 off.append(max(abs(before.col[3 * i + k] * (1 - w) + full.col[3 * i + k] * w - soft.col[3 * i + k]) for k in range(3)))
-        run.check("band_follows_the_formula", band > 100 and rb.spread(off)["p99"] <= 3, json.dumps(rb.spread([round(v, 1) for v in off])))
+        run.check("band_follows_the_formula", band > 100 and rb.spread(off)["max"] <= 3, json.dumps(rb.spread([round(v, 1) for v in off])))
         inner_maps, far_maps, control_maps, inner_beyond, control_beyond, outliers, noise_beyond, sharp_beyond = [], [], [], [], [], [], [], []
         for poly in before.map_of.keys() & full.map_of.keys() & soft.map_of.keys() & again.map_of.keys() & sharp.map_of.keys():
             points = [before.point(i) for i in before.corners[poly]]
@@ -278,7 +278,7 @@ def main():
                                      "size_soft": soft.texs[soft.maps[soft.map_of[poly]][0]][:2], "size_full": full.texs[full.maps[full.map_of[poly]][0]][:2]})
             elif not outside[before.corners[poly][0]]:
                 far_maps.append(worst(soft.lightmap(poly, middle), before.lightmap(poly, middle)))
-        run.check("region_maps_equal_full", len(inner_maps) > 10 and rb.spread(inner_maps)["p90"] <= 9, json.dumps(rb.spread([round(v, 1) for v in inner_maps])))
+        run.check("region_maps_close_to_full_at_the_point", len(inner_maps) > 10 and rb.spread(inner_maps)["p90"] <= 9, json.dumps(rb.spread([round(v, 1) for v in inner_maps])))
         run.measurements["region_maps"] = {"soft_vs_full": rb.spread([round(v, 1) for v in inner_maps]), "before_vs_full": rb.spread([round(v, 1) for v in control_maps]),
                                            "soft_beyond_full": rb.spread([round(v, 1) for v in inner_beyond]), "again_beyond_full": rb.spread([round(v, 1) for v in noise_beyond]), "sharp_beyond_full": rb.spread([round(v, 1) for v in sharp_beyond]), "before_beyond_full": rb.spread([round(v, 1) for v in control_beyond]), "outliers": outliers}
         print(json.dumps(run.measurements["region_maps"], ensure_ascii=False), flush=True)

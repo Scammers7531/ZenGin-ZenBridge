@@ -3,6 +3,7 @@ import hmac
 import json
 import re
 import secrets
+import sys
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,6 +32,11 @@ class _BoundedServer(ThreadingHTTPServer):
         except Exception:
             self._slots.release()
             raise
+
+    def handle_error(self, request, client_address):
+        # Klient, który rozłączył się przed odpowiedzią, to nie błąd programu: polecenie i tak zostało wykonane.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
 
     def process_request_thread(self, request, client_address):
         try:

@@ -412,7 +412,7 @@ class GeometryCommands:
                 self._combine(compiled, combined)
                 result_file = self._geometry_file("lit")
                 try:
-                    self._compile_stage("lighting", lambda: self.engine.compile_lighting(combined, lighting, result_file, timeout))
+                    self._light_stage(combined, lambda: self._combine(compiled, combined), lighting, result_file, timeout)
                 finally:
                     _remove(combined)
                     self._drop_geometry_file(compiled)
@@ -462,7 +462,7 @@ class GeometryCommands:
             self._invalidate_preview()
             lit = self._geometry_file("lit")
             try:
-                engine_report = self._compile_stage("lighting", lambda: self.engine.compile_lighting(host, quality, lit, timeout, box, feather if box is not None else 0))
+                engine_report = self._light_stage(host, lambda: self._read("export_preview", output=str(host)), quality, lit, timeout, box, feather if box is not None else 0)
             finally:
                 _remove(host)
             geometry_id = self._geometry_id()
@@ -518,6 +518,14 @@ class GeometryCommands:
         finally:
             self._compile_state = None
             self._compile_cancelled = False
+
+    def _light_stage(self, world, make_again, *arguments):
+        """Oświetlenie z jednym ponowieniem po awarii gry. Gra zabiera (przenosi) plik świata przy pierwszej próbie, więc druga potrzebuje nowego."""
+        def light():
+            if not world.is_file():
+                make_again()
+            return self.engine.compile_lighting(world, *arguments)
+        return self._compile_stage("lighting", light)
 
     def _compile_stage_run(self, stage, action):
         try:
