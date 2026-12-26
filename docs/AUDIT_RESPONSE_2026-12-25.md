@@ -2,7 +2,7 @@
 
 [English version](AUDIT_RESPONSE_2026-12-25.en.md)
 
-Audyt dotyczył commita `1d578bc`. Ten dokument odpowiada osobno na każde znalezisko; opisuje commit `5ec0b5e`. ZenBridge 1.0 **nie jest wydany**: nie ma tagu, wydania ani scalenia do `main`, a kopii GO3 nie zmieniano.
+Audyt dotyczył commita `1d578bc`. Ten dokument odpowiada osobno na każde znalezisko; opisuje commit `891f10c`. ZenBridge 1.0 **nie jest wydany**: nie ma tagu, wydania ani scalenia do `main`, a kopii GO3 nie zmieniano.
 
 Oznaczenia dowodów: **[gra]** prawdziwy Gothic II NK na kopii testowej, **[pakiet]** prawdziwy backend bez gry, **[test]** testy automatyczne w CI.
 

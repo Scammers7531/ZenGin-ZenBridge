@@ -86,7 +86,7 @@ A green result does not prove there are no bugs. After the green regression of `
 | `ctest` (offline backend: 173 cases, unknown classes, damaged worlds, command effects and refusals; program: 239 tests) | 2/2 **[test]** |
 | All `tests/app` tests (PowerShell 5.1) | 427, 1 skipped (a symlink needs privileges) **[test]** |
 | Installer safety, PowerShell 7 | 49 tests, 1 skipped (symlinks need privileges); in CI 49/49 in 5.1 and 7 **[test]** |
-| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, Windows package | green for commit `5ec0b5e` |
+| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, Windows package | green for commits `5ec0b5e` and `891f10c` |
 
 Evidence for 243 commands (`scripts/app/command_coverage.py --strict`): call and effect 243 of 243, persistence after saving 58 of 58, undo 52 of 52, reading from the engine 102 of 102, refusal of wrong input 237 of 237. The denominator is the number of commands the level applies to. Rules: [API_TESTS.en.md](API_TESTS.en.md). The audit of 143 Spacer functions agrees with the test results (`check_spacer_audit.py --results`).
 
@@ -167,9 +167,9 @@ One mismatch, from the first run of the NPC scenario, could not be reproduced or
 
 ## 5. Package
 
-`python scripts/package-portable-app.py --out build/dist-rc --zip` builds `zenbridge-portable.zip` (13,025,669 B, 124 files including `SHA256SUMS.txt`). The package is local only and not published. Built from commit `5ec0b5e` on 2026-12-26; the plugin and offline backend are the same files that passed the regression. SHA-256 (also in `zenbridge-portable.zip.sha256`):
+`python scripts/package-portable-app.py --out build/dist-rc --zip` builds `zenbridge-portable.zip` (13,025,929 B, 124 files including `SHA256SUMS.txt`). The package is local only and not published. Built from commit `891f10c` on 2026-12-26; the plugin and offline backend are the same files that passed the regression. SHA-256 (also in `zenbridge-portable.zip.sha256`):
 
-`2b024ac7f28d9dd2c11bf573776963b23775fd01fb873f1941ceaf67d3b7e2cf`
+`32539e38d637a3a17d1201d2ba69c454d4b2b51e069fb82adefc5a7266183462`
 
 A rebuild gives a different ZIP checksum (file dates); compare the contents through `SHA256SUMS.txt`.
 

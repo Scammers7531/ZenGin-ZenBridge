@@ -86,7 +86,7 @@ Zielony wynik nie dowodzi braku błędów. Po zielonej regresji `1d578bc` audyt 
 | `ctest` (backend offline: 173 przypadki, klasy nieznane, uszkodzone światy, skutki i odmowy poleceń; program: 239 testów) | 2/2 **[test]** |
 | Wszystkie testy `tests/app` (PowerShell 5.1) | 427, 1 pominięty (symlink wymaga uprawnień) **[test]** |
 | Bezpieczeństwo instalatora, PowerShell 7 | 49 testów, 1 pominięty (symlinki wymagają uprawnień); w CI 49/49 w wersjach 5.1 i 7 **[test]** |
-| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, pakiet Windows | zielone dla commita `5ec0b5e` |
+| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, pakiet Windows | zielone dla commitów `5ec0b5e` i `891f10c` |
 
 Dowody dla 243 poleceń (`scripts/app/command_coverage.py --strict`): wywołanie i skutek 243 z 243, trwałość po zapisie 58 z 58, cofnięcie 52 z 52, odczyt z silnika 102 ze 102, odmowa złych danych 237 z 237. Mianownik to liczba poleceń, których dany poziom dotyczy. Zasady: [API_TESTS.md](API_TESTS.md). Audyt 143 funkcji Spacera jest zgodny z wynikami testów (`check_spacer_audit.py --results`).
 
@@ -167,9 +167,9 @@ Jednej niezgodności, z pierwszego przebiegu scenariusza NPC, nie udało się od
 
 ## 5. Pakiet
 
-`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (13 025 669 B, 124 pliki razem z `SHA256SUMS.txt`). Pakiet jest tylko lokalny, nieopublikowany. Zbudowany z commita `5ec0b5e` 2026-12-26; wtyczka i backend offline to te same pliki, które przeszły regresję. SHA-256 (także w `zenbridge-portable.zip.sha256`):
+`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (13 025 929 B, 124 pliki razem z `SHA256SUMS.txt`). Pakiet jest tylko lokalny, nieopublikowany. Zbudowany z commita `891f10c` 2026-12-26; wtyczka i backend offline to te same pliki, które przeszły regresję. SHA-256 (także w `zenbridge-portable.zip.sha256`):
 
-`2b024ac7f28d9dd2c11bf573776963b23775fd01fb873f1941ceaf67d3b7e2cf`
+`32539e38d637a3a17d1201d2ba69c454d4b2b51e069fb82adefc5a7266183462`
 
 Ponowna budowa da inną sumę ZIP (daty plików); zawartość porównuje się przez `SHA256SUMS.txt`.
 

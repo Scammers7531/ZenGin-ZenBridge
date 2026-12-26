@@ -9,7 +9,7 @@ Wyniki i ograniczenia: [RC_REPORT.md](RC_REPORT.md). Odpowiedź na każde znalez
 - **Audyt:** 8 znalezisk (A-01–A-08) sprawdzonych w kodzie i zamkniętych.
 - **Zgodność ze Spacerem [gra]:** 25 z 25 obszarów z dowodem z gry; ze 143 funkcji 107 potwierdzonych w grze, 25 testem, 11 nie dotyczy pracy agenta ([SPACER_PARITY_AUDIT.md](SPACER_PARITY_AUDIT.md)).
 - **Pełna regresja 2026-12-26 na commicie `5ec0b5e`:** 54 pozycje, wszystkie zaliczone za pierwszym razem, w tym kompilacja OLDWORLD, NEWWORLD i ADDONWORLD oraz 30 i 100 podmian światów.
-- **Pakiet RC:** zbudowany z `5ec0b5e`, sprawdzony w izolacji (22/22) i w prawdziwej instalacji (20/20 [gra]), SHA-256 `2b024ac7…`, nieopublikowany.
+- **Pakiet RC:** zbudowany z `891f10c`, sprawdzony w izolacji (22/22) i w prawdziwej instalacji (20/20 [gra]), SHA-256 `32539e38…`, nieopublikowany.
 - **Dowody poleceń:** 243 polecenia, każde ze sprawdzonym skutkiem; 61 operacji krytycznych ma komplet wymaganych poziomów ([API_TESTS.md](API_TESTS.md)).
 - **Pozostaje przed wydaniem 1.0:** test odbiorczy na kopii GO3 i decyzja właściciela.
 
