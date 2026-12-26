@@ -6,7 +6,18 @@
 
 Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running engine or real data, with procedure), **static check** (code, build, validator), **hypothesis**.
 
-## State as of 2026-12-25 (1.0 release candidate; release not declared)
+## State as of 2026-12-26 (1.0 release candidate after the independent audit; release not declared)
+
+Results and limitations: [RC_REPORT.en.md](RC_REPORT.en.md). Answer to each audit finding: [AUDIT_RESPONSE_2026-12-25.en.md](AUDIT_RESPONSE_2026-12-25.en.md).
+
+- **Audit:** 8 findings (A-01–A-08) checked in the code and closed.
+- **Equivalence with Spacer [game]:** 25 of 25 areas with proof from the game; of 143 functions 107 are confirmed in the game, 25 by a test, 11 are not relevant to an agent ([SPACER_PARITY_AUDIT.md](SPACER_PARITY_AUDIT.md), Polish).
+- **Full regression 2026-12-26 on commit `5ec0b5e`:** 54 items, all passed at the first attempt, including compiling OLDWORLD, NEWWORLD and ADDONWORLD and 30 and 100 world swaps.
+- **RC package:** built from `5ec0b5e`, checked in isolation (22/22) and in a real installation (20/20 [game]), SHA-256 `2b024ac7…`, not published.
+- **Command evidence:** 243 commands, each with a checked effect; 61 critical operations have every required level ([API_TESTS.en.md](API_TESTS.en.md)).
+- **Left before the 1.0 release:** the acceptance test on a GO3 copy and the owner's decision.
+
+## State as of 2026-12-25 (before the audit, commit `1d578bc`)
 
 Full readiness report with results and auditor instructions: [RC_REPORT.en.md](RC_REPORT.en.md).
 
