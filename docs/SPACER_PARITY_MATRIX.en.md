@@ -11,7 +11,7 @@ The list of areas is derived from the `Extern_*` exports of the SpacerNET_Union 
 - ✅ available in the API, the main workflow confirmed in the original Gothic II
 - 🟢 available in the API, tested automatically or on copies of real worlds; no systematic in-game test of the area
 - 🟡 partially available
-- ⬜ not available in this beta
+- ⬜ not available in this version
 
 A status describes the whole area compared with Spacer. ✅ does not mean that every object class or every world has been checked.
 

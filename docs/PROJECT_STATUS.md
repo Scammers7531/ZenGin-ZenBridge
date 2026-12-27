@@ -1,15 +1,15 @@
 # Status projektu
 
-**Cel nadrzędny: ukończenie ZenBridge 1.0 ([GOAL.md](../GOAL.md)). Wydanie 1.0 nie ogłoszone.** Etapy 1–5 wg GOAL.md; stan każdego poniżej. Znane błędy i plan: [HANDOVER_PL.md](HANDOVER_PL.md) oraz kolejka [ROADMAP.md](ROADMAP.md). Macierz zgodności: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
+**Cel nadrzędny: ukończenie ZenBridge 1.0 ([GOAL.md](../GOAL.md)). Stabilne wydanie 1.0 nie ogłoszone; opublikowany jest kandydat [1.0.0-rc.1](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1).** Etapy 1–5 wg GOAL.md; stan każdego poniżej. Znane błędy i plan: [HANDOVER_PL.md](HANDOVER_PL.md) oraz kolejka [ROADMAP.md](ROADMAP.md). Macierz zgodności: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md).
 
-## Stan na 2026-12-27 (kandydat RC 1.0 po niezależnym audycie; wydanie nie ogłoszone)
+## Stan na 2026-12-27 (kandydat 1.0.0-rc.1 po niezależnym audycie, opublikowany jako Pre-release)
 
 Wyniki i ograniczenia: [RC_REPORT.md](RC_REPORT.md). Odpowiedź na każde znalezisko audytu: [AUDIT_RESPONSE_2026-12-25.md](AUDIT_RESPONSE_2026-12-25.md).
 
 - **Audyt:** 8 znalezisk (A-01–A-08) sprawdzonych w kodzie i zamkniętych.
 - **Zgodność ze Spacerem [gra]:** 25 z 25 obszarów z dowodem z gry; ze 143 funkcji 107 potwierdzonych w grze, 25 testem, 11 nie dotyczy pracy agenta ([SPACER_PARITY_AUDIT.md](SPACER_PARITY_AUDIT.md)).
 - **Pełna regresja 2026-12-26/27 na commicie `4b93eab`:** 55 pozycji, wszystkie zaliczone za pierwszym razem, w tym kompilacja OLDWORLD, NEWWORLD i ADDONWORLD oraz 30 i 100 podmian światów.
-- **Pakiet RC:** zbudowany z `4b93eab`, sprawdzony w izolacji (22/22) i w prawdziwej instalacji (20/20 [gra]), SHA-256 `28f135fb…`, nieopublikowany.
+- **Pakiet RC:** zbudowany z `4b93eab`, sprawdzony w izolacji (22/22) i w prawdziwej instalacji (20/20 [gra]), SHA-256 `28f135fb…`. Do publikacji przebudowano go z numerem wersji i dokumentacją 1.0.0-rc.1; program, silnik offline i wtyczka bez zmian. Suma opublikowanej paczki jest na stronie wydania.
 - **Dowody poleceń:** 243 polecenia, każde ze sprawdzonym skutkiem; 61 operacji krytycznych ma komplet wymaganych poziomów ([API_TESTS.md](API_TESTS.md)).
 - **Pozostaje przed wydaniem 1.0:** test odbiorczy na kopii GO3 i decyzja właściciela.
 

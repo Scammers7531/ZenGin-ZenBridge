@@ -2,18 +2,18 @@
 
 [Wersja polska](PROJECT_STATUS.md) — the Polish version is authoritative. This mirror covers the current state and the recent history; older sections of the Polish file are not mirrored.
 
-**Overarching goal: completing ZenBridge 1.0 ([GOAL.en.md](../GOAL.en.md)). Release 1.0 not declared.** Known problems and plan: [HANDOVER_EN.md](HANDOVER_EN.md) and the queue [ROADMAP.en.md](ROADMAP.en.md). Parity matrix: [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md).
+**Overarching goal: completing ZenBridge 1.0 ([GOAL.en.md](../GOAL.en.md)). The stable 1.0 is not declared; the candidate [1.0.0-rc.1](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1) is published.** Known problems and plan: [HANDOVER_EN.md](HANDOVER_EN.md) and the queue [ROADMAP.en.md](ROADMAP.en.md). Parity matrix: [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md).
 
 Evidence labels follow [AGENTS.en.md](../AGENTS.en.md): **confirmed** (running engine or real data, with procedure), **static check** (code, build, validator), **hypothesis**.
 
-## State as of 2026-12-27 (1.0 release candidate after the independent audit; release not declared)
+## State as of 2026-12-27 (candidate 1.0.0-rc.1 after the independent audit, published as a Pre-release)
 
 Results and limitations: [RC_REPORT.en.md](RC_REPORT.en.md). Answer to each audit finding: [AUDIT_RESPONSE_2026-12-25.en.md](AUDIT_RESPONSE_2026-12-25.en.md).
 
 - **Audit:** 8 findings (A-01–A-08) checked in the code and closed.
 - **Equivalence with Spacer [game]:** 25 of 25 areas with proof from the game; of 143 functions 107 are confirmed in the game, 25 by a test, 11 are not relevant to an agent ([SPACER_PARITY_AUDIT.md](SPACER_PARITY_AUDIT.md), Polish).
 - **Full regression 2026-12-26/27 on commit `4b93eab`:** 55 items, all passed at the first attempt, including compiling OLDWORLD, NEWWORLD and ADDONWORLD and 30 and 100 world swaps.
-- **RC package:** built from `4b93eab`, checked in isolation (22/22) and in a real installation (20/20 [game]), SHA-256 `28f135fb…`, not published.
+- **RC package:** built from `4b93eab`, checked in isolation (22/22) and in a real installation (20/20 [game]), SHA-256 `28f135fb…`. For publication it was rebuilt with the version number and documentation of 1.0.0-rc.1; the program, offline engine and plugin are unchanged. The checksum of the published package is on the release page.
 - **Command evidence:** 243 commands, each with a checked effect; 61 critical operations have every required level ([API_TESTS.en.md](API_TESTS.en.md)).
 - **Left before the 1.0 release:** the acceptance test on a GO3 copy and the owner's decision.
 

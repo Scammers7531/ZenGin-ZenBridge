@@ -24,6 +24,7 @@
 - **Union 1.0m:** osobny program, nie jest dołączany; instalator kopiuje go z plików użytkownika. / A separate program, not bundled; the installer copies it from the user's own files.
 - **Microsoft Visual C++ Runtime:** nie jest dołączany; użytkownik instaluje go od Microsoftu. / Not bundled; the user installs it from Microsoft.
 - **`patches/zenkit`, `research/zenkit-probe/*.patch`:** prace pochodne ZenKit na jego licencji MIT (`patches/zenkit/LICENSE-ZenKit.md`). / Derivative works of ZenKit under its MIT licence.
+- **Logo ZenKit** (`assets/logo.svg` w źródłach ZenKit) ma odrębną licencję CC BY-NC 4.0. ZenBridge go nie zawiera; nie dołączaj go do dystrybucji komercyjnych bez zgody. / **The ZenKit logo** (`assets/logo.svg` in the ZenKit sources) has a separate CC BY-NC 4.0 licence. ZenBridge does not contain it; do not include it in commercial distributions without permission.
 
 ## Przeanalizowane, bez użycia kodu / Reviewed, no code used
 

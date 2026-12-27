@@ -2,11 +2,11 @@
 
 [English version](RC_REPORT.en.md)
 
-Stan: 2026-12-27, gałąź `claude/project-thread-yuynq2`. To **kandydat**, nie wydanie: nie ma tagu, wydania na GitHubie ani scalenia do `main`. Oznaczenia dowodów: **[gra]** — prawdziwy Gothic II NK na kopii testowej; **[pakiet]** — prawdziwy backend offline bez gry; **[test]** — testy jednostkowe.
+Stan: 2026-12-27. To **kandydat**, opublikowany jako [1.0.0-rc.1](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1) (Pre-release), a nie stabilne wydanie 1.0. Oznaczenia dowodów: **[gra]** — prawdziwy Gothic II NK na kopii testowej; **[pakiet]** — prawdziwy backend offline bez gry; **[test]** — testy jednostkowe.
 
 ## 1. Ocena
 
-Niezależny audyt kandydata `1d578bc` (2026-12-25) wykazał 8 znalezisk. Wszystkie sprawdzono w kodzie i zamknięto: [odpowiedź na audyt](AUDIT_RESPONSE_2026-12-25.md). Kandydat jest gotowy do testu odbiorczego na kopii GO3. Nie jest gotowy do wydania 1.0: najpierw ten test i decyzja właściciela. Otwarte ograniczenia są w sekcji 4.
+Niezależny audyt kandydata `1d578bc` (2026-12-25) wykazał 8 znalezisk. Wszystkie sprawdzono w kodzie i zamknięto: [odpowiedź na audyt](AUDIT_RESPONSE_2026-12-25.md). Test odbiorczy na kopii GO3 jeszcze się nie odbył i nie blokował publikacji kandydata. Stabilne 1.0 wymaga tego testu i decyzji właściciela. Otwarte ograniczenia są w sekcji 4.
 
 **Nie używaj wcześniejszych paczek z `-Recreate`:** ich instalator mógł skasować oryginalną grę (błąd P1, naprawiony 2026-12-22, [INSTALLER_SAFETY.md](INSTALLER_SAFETY.md)).
 
@@ -171,11 +171,13 @@ Jednej niezgodności, z pierwszego przebiegu scenariusza NPC, nie udało się od
 
 ## 5. Pakiet
 
-`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (13 026 985 B, 124 pliki razem z `SHA256SUMS.txt`). Pakiet jest tylko lokalny, nieopublikowany. Zbudowany 2026-12-27 z commita `4b93eab`, tego samego, który przeszedł pełną regresję. Wcześniejszy pakiet `32539e38…` jest nieaktualny. SHA-256 (także w `zenbridge-portable.zip.sha256`):
+`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (13 026 985 B, 124 pliki razem z `SHA256SUMS.txt`). Zbudowany 2026-12-27 z commita `4b93eab`, tego samego, który przeszedł pełną regresję. Wcześniejszy pakiet `32539e38…` jest nieaktualny. SHA-256 (także w `zenbridge-portable.zip.sha256`):
 
 `28f135fbeb04672d4748e94030f7b477539f2bc1f6a58771828d9006fbffd145`
 
 Ponowna budowa da inną sumę ZIP (daty plików); zawartość porównuje się przez `SHA256SUMS.txt`.
+
+**Paczka opublikowana** (`zenbridge-1.0.0-rc.1-windows-x64.zip`) powstała z commita oznaczonego tagiem `v1.0.0-rc.1`. Od pakietu powyżej różni się tylko numerem wersji i dokumentacją; silnik offline i wtyczka to te same pliki. Obie kontrole poniżej powtórzono na niej, a jej suma SHA-256 jest na [stronie wydania](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1).
 
 - `check-portable-isolated.py`: 22/22. Ścieżka ze spacją i „ąę”, sumy, brak plików gry i danych prywatnych, stdio, HTTP z tokenem i bez, GUI.
 - `check-portable-install.py`: 20/20 **[gra]**. Prawdziwa instalacja z oryginalnej gry (tylko odczyt, sprawdzone sumami), uruchomienie Gothica z kopii instalatora, dodanie obiektu, zrzut, zapis i ponowne otwarcie. `-Recreate` na kopii z tego testu: nietknięta odtworzona (PowerShell 7), po użyciu podglądu odmowa w 5.1 i 7 bez zmiany żadnego pliku.

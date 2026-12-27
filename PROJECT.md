@@ -60,7 +60,7 @@ Oba projekty mogą się w przyszłości uzupełniać (np. ZenBridge zmienia świ
 
 ## Aktualny stan projektu
 
-**Etap: Public Beta.** ZenBridge jest działającym programem do edycji światów Gothic II Noc Kruka dla agentów AI; wydanie 1.0 nie zostało ogłoszone. Jak zacząć: [README.md](README.md). Stan szczegółowy: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), ograniczenia: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md), zgodność ze Spacerem II: [docs/SPACER_PARITY_MATRIX.md](docs/SPACER_PARITY_MATRIX.md).
+**Etap: wersja [1.0.0-rc.1](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1) (kandydat do wydania, nie stabilne 1.0).** ZenBridge jest działającym programem do edycji światów Gothic II Noc Kruka dla agentów AI. Przed stabilnym 1.0 został praktyczny test na kopii moda GO3 i decyzja właściciela. Jak zacząć: [README.md](README.md). Stan szczegółowy: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), ograniczenia: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md), zgodność ze Spacerem II: [docs/SPACER_PARITY_MATRIX.md](docs/SPACER_PARITY_MATRIX.md).
 
 ## Potencjalny katalog przyszłych funkcjonalności
 

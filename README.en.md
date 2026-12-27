@@ -1,28 +1,33 @@
-# ZenGin ZenBridge — Public Beta
+# ZenGin ZenBridge — Gothic II ZEN world editor for AI agents (1.0.0-rc.1)
 
 [Polski](README.md) · **English** (translation; the Polish version is authoritative)
+
+[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![CI](https://github.com/Scammers7531/ZenGin-ZenBridge/actions/workflows/offline-ci.yml/badge.svg?branch=main)](https://github.com/Scammers7531/ZenGin-ZenBridge/actions/workflows/offline-ci.yml)
 
 **A world editor for Gothic II: Night of the Raven, designed first and foremost for AI agents.**
 
 An agent opens a world, looks around it, rearranges objects, checks the result in the original game engine and saves it — through a single JSON command interface, with no clicking and no simulated mouse. A human can watch the agent work in an optional GUI.
 
-> **This is a public beta: a working development version you can try.** 1.0 has not been released, world saving is experimental and the interface may still change. Work on copies only. See [beta limitations](#beta-limitations).
+> **This is a release candidate, [1.0.0-rc.1](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1), not the stable 1.0.** It passed a full regression in the game and an independent audit, but still awaits a practical test on a large mod (GO3). World saving is experimental. Work on copies only. See [limitations](#limitations).
 
 ![ZenBridge GUI: the Khorinis object tree, a 3D preview from the original Gothic II engine and three barrels added through the API](docs/images/zenbridge-gui.jpg)
+
+ZenBridge is a programmatic alternative to Spacer II for Gothic modding. [Getting started](#getting-started) · [AI usage](docs/AI_USAGE.en.md) · [API](docs/APP.en.md) · [Compatibility](docs/COMPATIBILITY.en.md)
 
 ## What it does
 
 | | |
 |---|---|
-| **One API** | 214 commands behind a single interface (stdio, or HTTP on `127.0.0.1`). An agent discovers them itself with `describe`. |
+| **One API** | 243 commands behind a single interface (stdio, or HTTP on `127.0.0.1`). An agent discovers them itself with `describe`. |
 | **World editing** | VObs (add, remove, move, rotate, properties, hierarchy, prefabs, bulk operations) and the WayNet (points, connections, analysis, paths). |
-| **Level geometry** | Editing faces, materials, portals and sectors; the mesh, BSP and lighting are compiled by the original engine. |
+| **Level geometry** | Editing faces, materials, UV, portals and sectors, merging worlds and meshes; the mesh, BSP and lighting are compiled by the original engine. |
+| **Special objects** | Triggers, movers, camera paths, zones, NPCs and classes created by the engine itself; assembling a mod (`mod_build`). |
 | **3D preview** | Rendered by the original Gothic II engine, not an approximation. PNG screenshots that state which world revision they show. |
 | **Camera** | Programmatic camera placement and movement, automatic framing of an object or area. |
 | **Object recognition in the image** | `observe` returns a frame with the visible objects and their ids, `pick` tells what is under a pixel, `object_visibility` tells whether an object is occluded. |
 | **Models and placement** | Preview a model before adding it, evaluate a spot (ground, slope, collisions, clearances), put objects on the ground. |
 | **Live sync** | Moves, rotations, deletions and adding a simple object reach the running game in a fraction of a second, without reloading the world. |
-| **Safety** | Work on a copy, undo/redo, saving to a new file with a backup and verification by re-reading it, session recovery after a backend or game crash. |
+| **Safety** | Work on a copy, undo/redo, saving to a new file with a backup and verification by re-reading it, session recovery after a program or game crash. A world read with errors is never saved silently. |
 | **GUI (optional)** | A browser page for watching the agent and for manual debugging. The agent does not need it. |
 
 Editing, the WayNet, queries and saving work **without the game**. Gothic II is needed for the 3D preview and perception.
@@ -37,7 +42,15 @@ The screenshots come from ZenBridge running against a copy of Gothic II: Night o
 
 ## Getting started
 
-**Do you have a ready-made ZenBridge package?** Skip this chapter: run `Install-ZenBridge.cmd` and continue with [docs/USER_GUIDE.en.md](docs/USER_GUIDE.en.md). The steps below are for building from the repository.
+**The easiest way: the ready-made package (Windows 10 or 11, x64).**
+
+1. Download `zenbridge-1.0.0-rc.1-windows-x64.zip` from the [v1.0.0-rc.1 release](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1) and unpack it to any folder.
+2. Run `Install-ZenBridge.cmd`. The installer makes a separate copy of your game and does not change the original. The 3D preview needs Union 1.0m.
+3. Run `zenbridge.cmd`.
+
+Details: [installation](docs/INSTALLATION.en.md), [user guide](docs/USER_GUIDE.en.md). The package contains neither game files nor Union.
+
+**The steps below are for building from the repository.**
 
 You need Windows 10 or 11. There are two stages: **A** is enough to edit worlds, **B** adds the 3D preview.
 
@@ -79,7 +92,7 @@ A GUI opens in your browser. Enter the path to a **copy** of a `.ZEN` file and c
 
 ### B. 3D preview in the original engine
 
-This stage is still manual and aimed at people familiar with Gothic modding.
+From the repository this stage is manual (in the package the installer does it). It is aimed at people familiar with Gothic modding.
 
 1. Prepare a **separate copy** of Gothic II: Night of the Raven 2.6 with Union 1.0m installed. Run it once by hand so the game finishes its first-run setup, and set `playLogoVideos=0` in its `System\Gothic.ini`.
 2. Build the 32-bit plugin. It needs two SDKs (both BSD-3-Clause), at pinned revisions:
@@ -115,7 +128,7 @@ This stage is still manual and aimed at people familiar with Gothic modding.
 3. Point ZenBridge at the game copy in `config\local.zenbridge.json`:
 
    ```json
-   { "game_dir": "D:/Games/Gothic2-ZenBridge" }
+   { "game_dir": "C:/Games/Gothic2-Test" }
    ```
 
 4. Run `.\zenbridge.cmd`, open a world and click "Odśwież podgląd" (Refresh preview). The program installs the plugin into the game copy and starts the game in a window. The first preview takes about 45 seconds.
@@ -152,12 +165,15 @@ A response is always `{"ok": true, "result": {...}}` or `{"ok": false, "error": 
 
 **Over HTTP:** `.\zenbridge.cmd serve` prints `{"url": "...", "token": "..."}` on its first line; commands are sent as `POST <url>api` with the `X-ZenBridge-Token` header. To watch the agent in the GUI, run `.\zenbridge.cmd` without arguments and give the agent the address and token the program prints.
 
-This beta has no MCP server mode.
+ZenBridge has no MCP server mode.
 
 ## Test results
 
 | What was checked | How | Result |
 |---|---|---|
+| Full regression of the candidate: 55 items, including compiling the three original worlds, 100 world swaps and game crashes | Gothic II on a test copy, [RC report](docs/RC_REPORT.en.md) | **55/55** |
+| Independent audit: 8 findings | [answer to the audit](docs/AUDIT_RESPONSE_2026-12-25.en.md) | all closed |
+| Effect of each of the 243 commands and refusal of wrong input | `scripts/app/command_coverage.py` | **243/243**, refusals 237/237 |
 | Basic agent workflow: open, preview, edit, WayNet, undo/redo, save, reopen, killing the backend and the game mid-session | Gothic II, a copy of Khorinis, `scripts/app/scenario.py` | **54/54** |
 | Perception, live sync, occlusion, automatic placement, simulation | Gothic II, a copy of Khorinis, `scripts/app/scenario_agent.py` | **68/68** |
 | Pixel → world point → pixel agreement (1600×900, 4 cameras, 48 points) | same | median **0.00 px**, p95 0.01 px |
@@ -178,25 +194,23 @@ Khorinis (over 23,000 objects), one development machine, single runs of `scripts
 | World save with verification by re-reading | 30.3 s |
 | Offline backend memory (working / peak after save) | 258 / 334 MB |
 
-## Beta limitations
+## Limitations
 
 - **World saving is experimental.** Every save is a new file and is verified, but not every object class and not every world has been checked in the game. Keep backups.
-- **Geometry editing and compilation are new.** They have been checked in the game on OLDWORLD, NEWWORLD, ADDONWORLD and on small test worlds; compiling needs the 3D preview (a game copy with the plugin).
-- Objects of classes unknown to ZenKit (e.g. from mods) are kept in the default save format but cannot be edited. When keeping them is not possible, the program refuses to save rather than lose data.
+- **There has been no practical test on a large mod (GO3) yet**, nor on a fresh Windows 11.
+- Compiling geometry and lighting needs the 3D preview. A large world takes long: NEWWORLD about an hour on a slow computer.
+- Lighting recomputed only in a region is provisional and not faster than a full relight. Before the final save the program requires relighting the whole world.
+- Objects of classes unknown to ZenKit (e.g. from mods) are carried over unchanged in the default save format. When that is not possible, the program refuses to save rather than lose data.
 - Only simple changes sync live; the rest need a full preview reload (about 22 s on Khorinis).
 - About 0.3% of Khorinis objects cannot be unambiguously matched to an object in the engine; `pick` returns no id for them.
 - One open world at a time. The `undo` history survives saving.
-- The 3D preview needs Windows, your own game and Union. The package contains the plugin and an installer that creates a separate game copy; when working from the repository you build the plugin yourself.
+- The 3D preview needs Windows, your own game and Union. The panel and messages are in Polish.
 
-Full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) (Polish).
+Full list: [docs/KNOWN_LIMITATIONS.en.md](docs/KNOWN_LIMITATIONS.en.md).
 
-## In progress
+## Before the stable 1.0
 
-- an independent audit of the 1.0 candidate and a practical test on a mod copy ([RC report](https://github.com/Scammers7531/ZenGin-ZenBridge/blob/claude/project-thread-yuynq2/docs/RC_REPORT.en.md));
-- detecting unknown fields inside known objects;
-- the remaining areas of the [Spacer II parity matrix](docs/SPACER_PARITY_MATRIX.en.md).
-
-The goal is a 1.0 with the capabilities of Spacer II, driven programmatically ([GOAL.en.md](GOAL.en.md)).
+What remains is a practical test on a mod copy (GO3), any fixes it brings and the release decision. Criteria: [GOAL.en.md](GOAL.en.md), comparison with Spacer II: [parity matrix](docs/SPACER_PARITY_MATRIX.en.md).
 
 ## How it is built
 
@@ -206,17 +220,37 @@ The goal is a 1.0 with the capabilities of Spacer II, driven programmatically ([
 
 An agent only talks to the program; it does not need to know the other two components.
 
+## Related project
+
+[ZenGin DevBridge](https://github.com/Scammers7531/ZenGin-DevBridge) controls gameplay and automates mod testing inside Gothic II. ZenBridge edits ZEN worlds; DevBridge tests gameplay in a separately prepared game. They are independent: neither requires the other. Together they can support an agent-driven edit → test → review workflow; integration is not a turnkey end-to-end modding system.
+
+## FAQ
+
+**Can AI edit Gothic II worlds?** Yes: use the unified JSON API (`stdio` or local HTTP), start with `describe` and open a copy of a ZEN file.
+
+**Does ZenBridge replace Spacer II?** For an agent's work, yes: all 25 areas have evidence from the game, and the [parity matrix](docs/SPACER_PARITY_MATRIX.en.md) describes the differences and deliberate exclusions. It is still a candidate, not a stable release.
+
+**Do I need Gothic II or Union?** Not for offline editing; both are needed for the 3D preview and compilation ([compatibility](docs/COMPATIBILITY.en.md)). The installer is in the [package](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1).
+
 ## Documentation
 
+- [AI usage](docs/AI_USAGE.en.md) · [compatibility](docs/COMPATIBILITY.en.md) · [contributing](CONTRIBUTING.en.md) · [security](SECURITY.en.md)
+- [1.0 candidate report](docs/RC_REPORT.en.md) · [answer to the audit](docs/AUDIT_RESPONSE_2026-12-25.en.md)
 - [The ZenBridge program and its API](docs/APP.en.md)
-- [Project status](docs/PROJECT_STATUS.en.md) · [known limitations](docs/KNOWN_LIMITATIONS.md) · [changelog](CHANGELOG.en.md)
+- [Project status](docs/PROJECT_STATUS.en.md) · [known limitations](docs/KNOWN_LIMITATIONS.en.md) · [changelog](CHANGELOG.en.md)
 - [Spacer II parity matrix](docs/SPACER_PARITY_MATRIX.en.md)
 - [Offline backend commands](docs/COMMANDS_OFFLINE.md)
-- [Safety rules](docs/SAFETY.en.md) · [contributing](CONTRIBUTING.md) · [dependencies](docs/DEPENDENCIES.en.md)
+- [Safety rules](docs/SAFETY.en.md) · [dependencies](docs/DEPENDENCIES.en.md)
 
 ## License
 
-[MIT](LICENSE). The licence covers ZenBridge code; it does not cover Gothic II, Union or the game art in the screenshots. Third-party components and their licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The project's code is open source under the permissive [MIT license](LICENSE).
+
+Anyone may use the code free of charge, copy, modify and extend it, create forks, completely repurpose the project, combine it with other software, and publish, redistribute or sell their own versions — including for commercial and closed-source use. No additional permission from the author or publication of your own modifications is required. When distributing the code or substantial portions of it, retain the copyright notice and the full MIT license text.
+
+You are not limited to the project's original vision. We encourage experimentation and using this technology for your own purposes.
+
+The MIT license does not cover third-party components, logos or Gothic II assets; their own terms apply. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Language
 

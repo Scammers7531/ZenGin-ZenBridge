@@ -1,4 +1,6 @@
-# Quickstart
+# Szybki start
+
+[English version](QUICKSTART.en.md)
 
 ## Pakiet przenośny (zalecane)
 

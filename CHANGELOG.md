@@ -2,9 +2,19 @@
 
 [English version](CHANGELOG.en.md)
 
-Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
+Zmiany projektu zapisujemy tutaj. Numery wersji: [Semantic Versioning](https://semver.org/lang/pl/).
 
-## Niewydane
+## 1.0.0-rc.1 — 2026-12-27
+
+Pierwszy publiczny kandydat do wydania 1.0 ([wydanie na GitHubie](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1), oznaczone jako Pre-release). To nie jest stabilna wersja 1.0.
+
+- Obejmuje wszystko od Public Beta: geometrię i kompilację w silniku, instalator, 243 polecenia i pozostałe zmiany opisane poniżej.
+- Pełna regresja kodu `4b93eab`: 55 z 55 pozycji ([raport RC](https://github.com/Scammers7531/ZenGin-ZenBridge/blob/v1.0.0-rc.1/docs/RC_REPORT.md)). Od tego kodu zmieniły się tylko numer wersji, dokumentacja i jej lista w skrypcie pakietu; silnik offline i wtyczka to te same pliki.
+- Niezależny audyt: wszystkie 8 znalezisk zamknięte ([odpowiedź](https://github.com/Scammers7531/ZenGin-ZenBridge/blob/v1.0.0-rc.1/docs/AUDIT_RESPONSE_2026-12-25.md)).
+- Scalono zmiany z `main` z 2026-12-21: licencja MIT, zasady bezpieczeństwa i współtworzenia, angielskie wersje dokumentów. Dokumenty opisujące starą betę zaktualizowano.
+- **Czeka:** praktyczny test na kopii moda GO3. Dopiero po nim zapadnie decyzja o stabilnym 1.0. Ograniczenia: [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+
+## Zmiany wchodzące w skład 1.0.0-rc.1
 
 ### 2026-12-25 — Domknięcie audytu RC: funkcje Spacera, światło regionalne, pamięć, panel, dowody (A-01, A-03–A-06)
 
@@ -427,6 +437,8 @@ Zmiany projektu zapisujemy tutaj. Nie opublikowano jeszcze wydania.
 - **Weryfikacja w Gothic II** (`scripts/app/scenario_geometry.py`): kopia OLDWORLD z dodaną bryłą (86 927 ścian, 38/38 sektorów, 7971 VObów i 1408 waypointów bez zmian, kolizja, klatki z tych samych kamer, zabicie gry w trakcie kompilacji), dom od zera (2 sektory, portale, czerwone i niebieskie światło, przejście postaci przez drzwi, przeliczenie światła na zielone), świat nieskompilowany z `P:`, `PN:`, `PI:` i `GHOSTOCCLUDER`. Osobna część (2026-12-17, 26/26) kompiluje po każdej operacji: zmianie materiału, UV, przesunięciu wierzchołków i bryły, imporcie OBJ i usunięciu.
 - **Właściwości materiałów przy kompilacji:** `geometry_set_material(properties=...)`. Wcześniej po `set_material` na siatce poziomu nie dało się skompilować świata; teraz odmowa podaje właściwą drogę. W grze: materiał bez kolizji przepuszcza postać, właściwości przeżywają rekompilację i zapis (13/13).
 - **`GHOSTOCCLUDER` potwierdzony w renderingu:** płyta jest niewidzialna, a bryła stojąca za nią nie jest rysowana (7/7).
+### 2026-12-21 — Licencja MIT
+- Decyzja właściciela: własny kod ZenBridge jest dostępny na MIT, również do modyfikacji, forków, zmiany przeznaczenia i zastosowań komercyjnych. Zależności i cudze zasoby zachowują własne licencje. Zaktualizowano README PL/EN oraz informacje licencyjne.
 
 ### 2026-12-16 — Public Beta
 - Stan rewizji `1f65fc1` opublikowany na `main` jako wersja rozwojowa do wypróbowania. Bez taga i bez wydania.

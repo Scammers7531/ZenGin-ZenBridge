@@ -2,7 +2,7 @@
 
 [English version](AUDIT_RESPONSE_2026-12-25.en.md)
 
-Audyt dotyczył commita `1d578bc`. Ten dokument odpowiada osobno na każde znalezisko; opisuje commit `4b93eab`. ZenBridge 1.0 **nie jest wydany**: nie ma tagu, wydania ani scalenia do `main`, a kopii GO3 nie zmieniano.
+Audyt dotyczył commita `1d578bc`. Ten dokument odpowiada osobno na każde znalezisko; opisuje commit `4b93eab`. Kandydat jest opublikowany jako [1.0.0-rc.1](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1) (Pre-release). Stabilne ZenBridge 1.0 **nie jest wydane**, a kopii GO3 nie zmieniano.
 
 Oznaczenia dowodów: **[gra]** prawdziwy Gothic II NK na kopii testowej, **[pakiet]** prawdziwy backend bez gry, **[test]** testy automatyczne w CI.
 
@@ -104,7 +104,7 @@ Pełna regresja na commicie `4b93eab`: 55 z 55 pozycji zaliczone za pierwszym ra
 
 ## Co zostaje otwarte
 
-- Test odbiorczy na kopii GO3 i decyzja właściciela o wydaniu.
+- Test odbiorczy na kopii GO3 i decyzja właściciela o stabilnym wydaniu.
 - Testy instalatora wykonano na jednym komputerze z Windows 10 i na serwerze CI, nie na świeżym Windows 11.
 - Obrazu i dźwięku nie oceniał człowiek; wyglądu fal i odbić materiałów nie oceniano wcale.
 - Pozostałe ograniczenia: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

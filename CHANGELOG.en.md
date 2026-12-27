@@ -2,9 +2,19 @@
 
 [Wersja polska](CHANGELOG.md) — the Polish version is authoritative.
 
-No release has been published yet.
+Version numbers: [Semantic Versioning](https://semver.org/).
 
-## Unreleased — preparation stage
+## 1.0.0-rc.1 — 2026-12-27
+
+The first public release candidate for 1.0 ([GitHub release](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1), marked as a Pre-release). It is not the stable 1.0.
+
+- It covers everything since the Public Beta: geometry and compilation in the engine, the installer, 243 commands and the other changes described below.
+- Full regression of code `4b93eab`: 55 of 55 items ([RC report](https://github.com/Scammers7531/ZenGin-ZenBridge/blob/v1.0.0-rc.1/docs/RC_REPORT.en.md)). Since that code only the version number, documentation and its list in the packaging script have changed; the offline engine and the plugin are the same files.
+- Independent audit: all 8 findings closed ([answer](https://github.com/Scammers7531/ZenGin-ZenBridge/blob/v1.0.0-rc.1/docs/AUDIT_RESPONSE_2026-12-25.en.md)).
+- Merged the changes made on `main` on 2026-12-21: the MIT license, security and contribution rules, English versions of documents. Documents that described the old beta were updated.
+- **Pending:** a practical test on a copy of the GO3 mod. The decision on the stable 1.0 comes only after it. Limitations: [KNOWN_LIMITATIONS.en.md](docs/KNOWN_LIMITATIONS.en.md).
+
+## Changes included in 1.0.0-rc.1
 
 ### 2026-12-25 — Closing the RC audit: Spacer functions, regional lighting, memory, panel, evidence (A-01, A-03–A-06)
 
@@ -427,6 +437,8 @@ No release has been published yet.
 - **Verified in Gothic II** (`scripts/app/scenario_geometry.py`): a copy of OLDWORLD with an added solid (86,927 faces, 38/38 sectors, 7,971 VObs and 1,408 waypoints unchanged, collision, frames from the same cameras, the game killed mid-compile), a house from scratch (2 sectors, portals, red and blue lights, a character walking through the doors, relighting to green), an uncompiled world with `P:`, `PN:`, `PI:` and `GHOSTOCCLUDER`. A separate part (2026-12-17, 26/26) compiles after each operation: material change, UV, moving vertices and a solid, OBJ import and removal.
 - **Material properties at compile time:** `geometry_set_material(properties=...)`. Previously a world could not be compiled after `set_material` on the level mesh; the refusal now names the right path. In the game: a material without collision lets the character through, and properties survive recompilation and saving (13/13).
 - **`GHOSTOCCLUDER` confirmed in rendering:** the sheet is invisible and a solid standing behind it is not drawn (7/7).
+### 2026-12-21 — MIT license
+- Maintainer decision: ZenBridge's own code is available under MIT, including modifications, forks, repurposing and commercial use. Third-party dependencies and assets retain their own licenses. Updated the PL/EN README and licensing information.
 
 ### 2026-12-16 — Public Beta
 - Revision `1f65fc1` published on `main` as a development version to try out. No tag and no release.

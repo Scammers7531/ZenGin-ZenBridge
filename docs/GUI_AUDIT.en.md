@@ -69,7 +69,7 @@ The most important gap for a modder is **geometry**: the workshop has compile an
 
 ## 3. Comparison with Spacer II
 
-The full list of Spacer II features and their statuses is in [SPACER_PARITY_AUDIT.en.md](SPACER_PARITY_AUDIT.en.md) (143 items, sections A–K). For the GUI part the same criterion applies: a feature counts as covered when it can be performed from the GUI (a dedicated screen or the generic form) and its result has been checked in the game or in the browser.
+The full list of Spacer II features and their statuses is in [SPACER_PARITY_AUDIT.en.md](SPACER_PARITY_AUDIT.md) (143 items, sections A–K). For the GUI part the same criterion applies: a feature counts as covered when it can be performed from the GUI (a dedicated screen or the generic form) and its result has been checked in the game or in the browser.
 
 Gaps listed on 2026-12-19 and their state:
 

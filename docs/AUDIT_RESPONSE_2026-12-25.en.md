@@ -2,7 +2,7 @@
 
 [Wersja polska](AUDIT_RESPONSE_2026-12-25.md) (authoritative)
 
-The audit covered commit `1d578bc`. This document answers each finding separately and describes commit `4b93eab`. ZenBridge 1.0 is **not released**: there is no tag, no release and no merge to `main`, and the GO3 copy was not changed.
+The audit covered commit `1d578bc`. This document answers each finding separately and describes commit `4b93eab`. The candidate is published as [1.0.0-rc.1](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1) (Pre-release). The stable ZenBridge 1.0 is **not released**, and the GO3 copy was not changed.
 
 Evidence labels: **[game]** the real Gothic II NotR on a test copy, **[suite]** the real backend without the game, **[test]** automated tests in CI.
 

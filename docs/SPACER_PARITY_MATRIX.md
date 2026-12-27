@@ -11,7 +11,7 @@ Lista obszarów powstała z eksportów `Extern_*` pluginu SpacerNET_Union (`5b83
 - ✅ dostępne w API, główny przebieg potwierdzony w oryginalnym Gothic II
 - 🟢 dostępne w API, testowane automatycznie albo na kopiach prawdziwych światów; bez systematycznego testu tego obszaru w grze
 - 🟡 dostępne częściowo
-- ⬜ niedostępne w tej becie
+- ⬜ niedostępne w tej wersji
 
 Status dotyczy całego obszaru w porównaniu ze Spacerem. ✅ nie oznacza, że sprawdzono każdą klasę obiektu ani każdy świat.
 

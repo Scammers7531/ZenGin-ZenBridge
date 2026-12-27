@@ -58,7 +58,7 @@ They may complement each other in the future, but **neither may strictly depend 
 
 ## Current status
 
-**Stage: Public Beta.** ZenBridge is a working program for editing Gothic II: Night of the Raven worlds with AI agents; 1.0 has not been released. Getting started: [README.en.md](README.en.md). Details: [docs/PROJECT_STATUS.en.md](docs/PROJECT_STATUS.en.md), parity with Spacer II: [docs/SPACER_PARITY_MATRIX.en.md](docs/SPACER_PARITY_MATRIX.en.md).
+**Stage: version [1.0.0-rc.1](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1) (a release candidate, not the stable 1.0).** ZenBridge is a working program for editing Gothic II: Night of the Raven worlds with AI agents. Before the stable 1.0 come a practical test on a copy of the GO3 mod and the owner's decision. Getting started: [README.en.md](README.en.md). Details: [docs/PROJECT_STATUS.en.md](docs/PROJECT_STATUS.en.md), parity with Spacer II: [docs/SPACER_PARITY_MATRIX.en.md](docs/SPACER_PARITY_MATRIX.en.md).
 
 ## Possible future capabilities
 

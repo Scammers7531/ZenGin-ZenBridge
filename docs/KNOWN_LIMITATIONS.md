@@ -1,6 +1,8 @@
 # Znane ograniczenia
 
-Stan: 2026-12-25, kandydat RC 1.0 na gałęzi roboczej (Public Beta na `main` nie zawiera jeszcze geometrii). Obszary funkcjonalne porównane ze Spacerem II: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Starsze ustalenia: [CHANGELOG.md](../CHANGELOG.md) i historia Git.
+[English version](KNOWN_LIMITATIONS.en.md)
+
+Stan: 2026-12-27, wersja 1.0.0-rc.1 (kandydat, nie wydanie stabilne). Praktycznego testu na dużym modzie (GO3) jeszcze nie było. Obszary funkcjonalne porównane ze Spacerem II: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Starsze ustalenia: [CHANGELOG.md](../CHANGELOG.md) i historia Git.
 
 ## Zapis światów
 
@@ -39,7 +41,7 @@ Stan: 2026-12-25, kandydat RC 1.0 na gałęzi roboczej (Public Beta na `main` ni
 
 ## Podgląd 3D i percepcja
 
-- Wymaga Windows, osobnej kopii Gothic II Noc Kruka z Union i samodzielnie zbudowanej wtyczki. Instalator pakietu (`Install-ZenBridge.ps1`) tworzy kopię gry do podglądu i konfigurację; nie dołącza gry ani Union.
+- Wymaga Windows, osobnej kopii Gothic II Noc Kruka z Union i wtyczki (jest w pakiecie; z repozytorium buduje się ją samodzielnie). Instalator pakietu (`Install-ZenBridge.ps1`) tworzy kopię gry do podglądu i konfigurację; nie dołącza gry ani Union.
 - `-Recreate` instalatora odtwarza tylko kopię gry niezmienioną od instalacji; po użyciu podglądu odmawia i trzeba podać nowy katalog. To celowe zabezpieczenie danych ([INSTALLER_SAFETY.md](INSTALLER_SAFETY.md)).
 - `engine_fog` i `engine_vegetation` zmieniają tylko podgląd. Mgłę świata ustawiają strefy `zCZoneZFog`.
 - Na niebie zdarzają się krótkie błyski, więc pojedynczy zrzut bywa jaśniejszy albo czerwony. Powtórz zrzut po sekundzie.
@@ -75,3 +77,4 @@ Stan: 2026-12-25, kandydat RC 1.0 na gałęzi roboczej (Public Beta na `main` ni
 - Instrukcja podglądu 3D nie przeszła jeszcze niezależnego testu na czystym komputerze.
 - Opisy poleceń w `describe` i komunikaty błędów są po polsku.
 - Program i wtyczka wymagają bibliotek Microsoft Visual C++ 2015-2022 w wersjach x64 i x86. Paczka ich nie zawiera; instalator i `zenbridge.cmd` sprawdzają ich obecność.
+- Kod własny projektu jest objęty MIT; komponenty i zasoby stron trzecich zachowują własne licencje ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).

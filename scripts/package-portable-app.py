@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,8 @@ DOCS = [
     "docs/APP.md", "docs/APP.en.md", "docs/SAFETY.md", "docs/SAFETY.en.md", "docs/KNOWN_LIMITATIONS.md",
     "docs/SPACER_PARITY_MATRIX.md", "docs/SPACER_PARITY_MATRIX.en.md", "docs/COMMANDS_OFFLINE.md", "docs/OFFLINE_BACKEND.md", "docs/OFFLINE_BACKEND.en.md",
     "docs/NATIVE_INTEGRATION.md", "docs/NATIVE_INTEGRATION.en.md", "docs/INSTALLATION.md", "docs/QUICKSTART.md", "docs/INSTALLER_SAFETY.md", "docs/INSTALLER_SAFETY.en.md",
+    "docs/INSTALLATION.en.md", "docs/KNOWN_LIMITATIONS.en.md", "docs/QUICKSTART.en.md", "docs/AI_USAGE.md", "docs/AI_USAGE.en.md",
+    "docs/COMPATIBILITY.md", "docs/COMPATIBILITY.en.md", "SECURITY.md", "SECURITY.en.md",
 ]
 OPTIONAL_DOCS = {"docs/USER_GUIDE.md", "docs/USER_GUIDE.en.md", "docs/AGENT_GUIDE.md", "docs/AGENT_GUIDE.en.md"}  # do czasu napisania
 
@@ -56,6 +59,12 @@ def revision():
         return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return "nieznana"
+
+
+def version():
+    """Wersja programu z src/app/zenbridge/__init__.py (bez importu)."""
+    text = (ROOT / "src/app/zenbridge/__init__.py").read_text(encoding="utf-8")
+    return re.search(r'__version__ = "([^"]+)"', text).group(1)
 
 
 def main():
@@ -100,7 +109,7 @@ def main():
         "System\\VDFS.CFG, System\\msvcp100.dll, System\\msvcr100.dll) w podkatalogach Data i System albo podaj -UnionFrom przy instalacji.\n"
         "Union is a separate program (not bundled): put its files here with the same Data\\ and System\\ layout, or pass -UnionFrom.\n",
         encoding="utf-8")
-    (out / "REVISION.txt").write_text(f"{revision()}\n", encoding="utf-8")
+    (out / "REVISION.txt").write_text(f"{version()} {revision()}\n", encoding="utf-8")
 
     # Test dymny z gotowego folderu.
     env = dict(os.environ, PYTHONIOENCODING="utf-8")

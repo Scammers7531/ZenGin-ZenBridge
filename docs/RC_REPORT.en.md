@@ -2,11 +2,11 @@
 
 [Wersja polska](RC_REPORT.md) — the Polish version is authoritative.
 
-State: 2026-12-27, branch `claude/project-thread-yuynq2`. This is a **candidate**, not a release: there is no tag, no GitHub release and no merge to `main`. Evidence labels: **[game]** — the real Gothic II NK on a test copy; **[suite]** — the real offline backend without the game; **[test]** — unit tests.
+State: 2026-12-27. This is a **candidate**, published as [1.0.0-rc.1](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1) (Pre-release), not the stable 1.0. Evidence labels: **[game]** — the real Gothic II NK on a test copy; **[suite]** — the real offline backend without the game; **[test]** — unit tests.
 
 ## 1. Assessment
 
-The independent audit of candidate `1d578bc` (2026-12-25) produced 8 findings. All were checked in the code and closed: [answer to the audit](AUDIT_RESPONSE_2026-12-25.en.md). The candidate is ready for the acceptance test on a GO3 copy. It is not ready to be released as 1.0: that test and the owner's decision come first. Open limitations are in section 4.
+The independent audit of candidate `1d578bc` (2026-12-25) produced 8 findings. All were checked in the code and closed: [answer to the audit](AUDIT_RESPONSE_2026-12-25.en.md). The acceptance test on a GO3 copy has not taken place yet and did not block publishing the candidate. The stable 1.0 needs that test and the owner's decision. Open limitations are in section 4.
 
 **Do not use earlier packages with `-Recreate`:** their installer could delete the original game (bug P1, fixed 2026-12-22, [INSTALLER_SAFETY.en.md](INSTALLER_SAFETY.en.md)).
 
@@ -171,11 +171,13 @@ One mismatch, from the first run of the NPC scenario, could not be reproduced or
 
 ## 5. Package
 
-`python scripts/package-portable-app.py --out build/dist-rc --zip` builds `zenbridge-portable.zip` (13,026,985 B, 124 files including `SHA256SUMS.txt`). The package is local only and not published. Built on 2026-12-27 from commit `4b93eab`, the same one that passed the full regression. The earlier package `32539e38…` is out of date. SHA-256 (also in `zenbridge-portable.zip.sha256`):
+`python scripts/package-portable-app.py --out build/dist-rc --zip` builds `zenbridge-portable.zip` (13,026,985 B, 124 files including `SHA256SUMS.txt`). Built on 2026-12-27 from commit `4b93eab`, the same one that passed the full regression. The earlier package `32539e38…` is out of date. SHA-256 (also in `zenbridge-portable.zip.sha256`):
 
 `28f135fbeb04672d4748e94030f7b477539f2bc1f6a58771828d9006fbffd145`
 
 A rebuild gives a different ZIP checksum (file dates); compare the contents through `SHA256SUMS.txt`.
+
+**The published package** (`zenbridge-1.0.0-rc.1-windows-x64.zip`) was built from the commit tagged `v1.0.0-rc.1`. It differs from the package above only in the version number and documentation; the offline engine and the plugin are the same files. Both checks below were repeated on it, and its SHA-256 is on the [release page](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1).
 
 - `check-portable-isolated.py`: 22/22. A path with a space and "ąę", checksums, no game files or private data, stdio, HTTP with and without the token, GUI.
 - `check-portable-install.py`: 20/20 **[game]**. A real installation from the original game (read only, verified), Gothic started from the installer's copy, object added, screenshot, save and reopen. `-Recreate` on the copy made by this test: untouched, it is recreated (PowerShell 7); after the preview was used, both 5.1 and 7 refuse without changing any file.

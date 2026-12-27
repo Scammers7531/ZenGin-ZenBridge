@@ -4,18 +4,14 @@
 
 These rules are mandatory for every AI agent (regardless of vendor or model) and for people. Do not assume you remember anything from earlier sessions; this repository is the only source of continuity.
 
-**Overarching goal: completing ZenBridge 1.0.** The principles, scope and release criteria are in [GOAL.en.md](GOAL.en.md) (Polish authoritative: [GOAL.md](GOAL.md)). This document describes how to work; GOAL.md states what the work is aiming at. Finishing a stage does not finish the task — the agent moves on to the next stages until the 1.0 criteria are met.
+**Overarching goal: completing ZenBridge 1.0.** The principles, scope and release criteria are in [GOAL.en.md](GOAL.en.md) (Polish authoritative: [GOAL.md](GOAL.md)). This document describes how to work; GOAL.md states what the work is aiming at. Within an explicitly assigned 1.0 GOAL, finishing a stage does not finish that goal.
 
-## Mandatory start and resume procedure
+## Start according to your task
 
-0. Read [GOAL.en.md](GOAL.en.md) — the overarching goal and working principles.
-1. Read [PROJECT.en.md](PROJECT.en.md) — mission, boundaries, maturity criteria.
-1a. Read [docs/HANDOVER_EN.md](docs/HANDOVER_EN.md) — the current offline-backend handover (state, known bugs, plan, takeover rules).
-2. Read [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md), [docs/SPACER_PARITY_MATRIX.en.md](docs/SPACER_PARITY_MATRIX.en.md), [docs/ROADMAP.en.md](docs/ROADMAP.en.md) (task queue), [CHANGELOG.en.md](CHANGELOG.en.md), [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/SAFETY.en.md](docs/SAFETY.en.md).
-3. Check `git status` and `git log`. Uncommitted changes may be earlier work — do not revert them without checking.
-4. Check the environment: `pwsh -File scripts/verify-toolchain.ps1` (see [docs/ENVIRONMENT.en.md](docs/ENVIRONMENT.en.md)).
-5. Confirm the task falls within the GOAL.en.md scope (section 3). Carry out standard functionality within that scope without asking. Ask the owner only in the cases listed in GOAL.en.md section 5 (outside scope, irreversible or external action, missing access).
-6. When finished, update the project status, the queue ([docs/ROADMAP.en.md](docs/ROADMAP.en.md)), the changelog and affected documentation. Then continue with the next tasks per GOAL.en.md; do not end the session merely because a stage was completed.
+- **Use ZenBridge, no source changes:** read [README.en.md](README.en.md), [AI usage](docs/AI_USAGE.en.md), [APP.en.md](docs/APP.en.md) and [safety](docs/SAFETY.en.md). No need to read the entire development history.
+- **Contribute a focused fix:** check git status/log and the relevant code, tests, [project status](docs/PROJECT_STATUS.en.md), safety and [contributing](CONTRIBUTING.en.md). Read architecture, decisions, parity matrix and history only as needed for the task.
+- **Resume the maintainer's 1.0 GOAL:** follow the resume procedure in [GOAL.en.md](GOAL.en.md), including status, parity matrix and roadmap. Check the toolchain before builds. Keep the criteria and safety rules intact.
+- Update relevant PL/EN docs and evidence. Do not treat a focused task as permission to continue unrelated work; the continuous GOAL applies when explicitly working on that goal.
 
 ## Language
 - Polish is the primary language. Keep public docs in PL (`*.md`) and EN (`*.en.md`); update Polish first. Polish wins on conflict.
@@ -26,7 +22,7 @@ These rules are mandatory for every AI agent (regardless of vendor or model) and
 - Editor features, the native backend and world writing belong to the ZenBridge 1.0 scope (GOAL.en.md section 3). Carry them out in the stages of GOAL.en.md section 6 without separate approval for each standard feature. Non-experimental writing and release require the criteria of GOAL.en.md section 4.
 - Do not decide architecture, language, build system or license without an audit and owner decision.
 - Do not depend on DevBridge, a particular AI vendor, agent memory or the author's computer.
-- Do not modify DevBridge, its testbed, GO3, GO3 DEV or other projects.
+- Do not modify DevBridge, its testbed, independent mod installations or other projects.
 - Do not change the shared system toolchain without justification and owner approval.
 
 ## Preserving earlier results
