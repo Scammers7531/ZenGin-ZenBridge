@@ -9,6 +9,7 @@ modeli, ocenę miejsca, automatyczne rozmieszczenie obiektów, polecenia symulac
   python scripts/app/scenario_agent.py --only mapping,placement
 """
 import argparse
+import atexit
 import hashlib
 import http.client
 import json
@@ -25,6 +26,29 @@ ROOT = Path(__file__).resolve().parents[2]
 WORLD = ROOT / "sandbox/worlds/extracted-gothicvdfs/Worlds_Addon/_WORK/DATA/WORLDS/NEWWORLD/NEWWORLD.ZEN"
 INI = ROOT / "sandbox/native-regression/game/System/Gothic.ini"
 INI_BACKUP = INI.with_name("Gothic.ini.zenbridge-backup")
+
+
+def keep_original(path, backup, timeout=30.0):
+    """Kopiuje plik kopii testowej przed podmianą i gwarantuje jego przywrócenie przy końcu procesu.
+
+    Zwykle scenariusz sam przywraca plik w `finally`. Ta funkcja działa także wtedy, gdy tam nie dotarł: serwer nie wystartował
+    przed `try` albo wyjątek przerwał sprzątanie. Gra może chwilę trzymać plik po zakończeniu, dlatego ponawiamy."""
+    shutil.copy2(path, backup)
+
+    def restore():
+        deadline = time.time() + timeout
+        while True:
+            try:
+                if not os.path.exists(path) or sha256(path) != sha256(backup):
+                    shutil.copy2(backup, path)
+                return
+            except OSError as e:
+                if time.time() > deadline:
+                    print(f"UWAGA: nie przywrócono {path} ({e}); oryginał jest w {backup}", file=sys.stderr, flush=True)
+                    return
+                time.sleep(0.5)
+
+    atexit.register(restore)
 
 
 def ini_baseline():

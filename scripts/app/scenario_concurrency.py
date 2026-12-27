@@ -362,13 +362,14 @@ def main():
     run = sa.Run(out_dir)
     dll_hash, world_hash, ini_hash = sa.sha256(dp.GAME_DLL), sa.sha256(st.OLDWORLD), sa.ini_baseline()
     backup = out_dir / "ZenBridgeNative.dll.previous"
-    shutil.copy2(dp.GAME_DLL, backup)
+    sa.keep_original(dp.GAME_DLL, backup)
     shutil.copy2(dp.NEW_DLL, dp.GAME_DLL)
-    run.check("preconditions_no_game_running", st.count_processes("Gothic2.exe") == 0)
-    program, zb = st.start_server()
-    zb.timeout = 5400
+    program = zb = None
     saved = []
     try:
+        run.check("preconditions_no_game_running", st.count_processes("Gothic2.exe") == 0)
+        program, zb = st.start_server()
+        zb.timeout = 5400
         zb.call("open_world", path=str(st.OLDWORLD), discard=True)
         zb.call("refresh_preview")
         for part in (part_clients, part_refresh, part_load, part_compile):
@@ -387,10 +388,11 @@ def main():
             zb.call("shutdown")
         except Exception:  # noqa: BLE001
             pass
-        try:
-            program.wait(timeout=180)
-        except subprocess.TimeoutExpired:
-            program.kill()
+        if program:
+            try:
+                program.wait(timeout=180)
+            except subprocess.TimeoutExpired:
+                program.kill()
         deadline = time.time() + 20
         while time.time() < deadline and (st.count_processes("Gothic2.exe") or st.count_processes("zenbridge-offline.exe")):
             time.sleep(0.5)

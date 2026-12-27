@@ -95,7 +95,7 @@ def main():
     if LOOSE.exists() or VDF.exists():
         sys.exit("w kopii testowej są pliki ZBGA_* z przerwanego przebiegu; sprawdź je i usuń")
     dat_backup = out_dir / "PARTICLEFX.DAT.original"
-    shutil.copy2(GAME_DAT, dat_backup)
+    sa.keep_original(GAME_DAT, dat_backup)
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
     program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8")
     prefix, exported = f"zbga-{os.getpid()}", []

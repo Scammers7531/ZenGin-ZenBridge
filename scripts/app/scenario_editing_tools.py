@@ -573,7 +573,7 @@ def main():
     s = Scene(run, None)
     old_hash, world_hash, ini_hash = sa.sha256(dp.GAME_DLL), sa.sha256(sg.WORLD), sa.ini_baseline()
     backup = out_dir / "ZenBridgeNative.dll.previous"
-    shutil.copy2(dp.GAME_DLL, backup)
+    sa.keep_original(dp.GAME_DLL, backup)
     shutil.copy2(dp.NEW_DLL, dp.GAME_DLL)
     env = dict(os.environ, PYTHONPATH=str(dp.ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
     sys.path.insert(0, str(dp.ROOT / "src" / "app"))

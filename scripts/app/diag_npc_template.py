@@ -31,7 +31,7 @@ def main():
     out_dir.mkdir(parents=True)
     run = sa.Run(out_dir)
     old_hash = sa.sha256(sn.GAME_DLL)
-    shutil.copy2(sn.GAME_DLL, out_dir / "ZenBridgeNative.dll.previous")
+    sa.keep_original(sn.GAME_DLL, out_dir / "ZenBridgeNative.dll.previous")
     shutil.copy2(sn.NEW_DLL, sn.GAME_DLL)
     ini_hash = sa.ini_baseline()
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")

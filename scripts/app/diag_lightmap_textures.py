@@ -30,7 +30,7 @@ def main():
     run = sa.Run(out_dir)
     old_hash = sa.sha256(dp.GAME_DLL)
     backup = out_dir / "ZenBridgeNative.dll.previous"
-    shutil.copy2(dp.GAME_DLL, backup)
+    sa.keep_original(dp.GAME_DLL, backup)
     shutil.copy2(dp.NEW_DLL, dp.GAME_DLL)
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
     program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=ROOT, env=env,

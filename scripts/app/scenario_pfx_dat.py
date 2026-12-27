@@ -73,8 +73,8 @@ def main():
     run = sa.Run(out_dir)
     old_dll_hash, dat_hash = sa.sha256(GAME_DLL), sa.sha256(GAME_DAT)
     dll_backup, dat_backup = out_dir / "ZenBridgeNative.dll.previous", out_dir / "PARTICLEFX.DAT.original"
-    shutil.copy2(GAME_DLL, dll_backup)
-    shutil.copy2(GAME_DAT, dat_backup)
+    sa.keep_original(GAME_DLL, dll_backup)
+    sa.keep_original(GAME_DAT, dat_backup)
     shutil.copy2(NEW_DLL, GAME_DLL)
     ini_hash = sa.ini_baseline()
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")

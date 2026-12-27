@@ -188,7 +188,7 @@ def main():
     out_dir.mkdir(parents=True)
     run = sa.Run(out_dir)
     source, dll, ini = sa.sha256(sa.WORLD), sa.sha256(sn.GAME_DLL), sa.ini_baseline()
-    shutil.copy2(sn.GAME_DLL, out_dir / "ZenBridgeNative.dll.previous")
+    sa.keep_original(sn.GAME_DLL, out_dir / "ZenBridgeNative.dll.previous")
     shutil.copy2(sn.NEW_DLL, sn.GAME_DLL)
     agents = []
     try:

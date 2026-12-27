@@ -167,7 +167,7 @@ def main():
     run = sa.Run(out_dir)
     old_hash = sa.sha256(dp.GAME_DLL)
     backup = out_dir / "ZenBridgeNative.dll.previous"
-    shutil.copy2(dp.GAME_DLL, backup)
+    sa.keep_original(dp.GAME_DLL, backup)
     shutil.copy2(dp.NEW_DLL, dp.GAME_DLL)
     world_hash, ini_hash = sa.sha256(sg.WORLD), sa.ini_baseline()
     ini_text = sa.INI.read_text(encoding="latin-1").splitlines()

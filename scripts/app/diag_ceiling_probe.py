@@ -25,7 +25,7 @@ def main():
     run = sa.Run(out_dir)
     old_hash = sa.sha256(dp.GAME_DLL)
     backup = out_dir / "ZenBridgeNative.dll.previous"
-    shutil.copy2(dp.GAME_DLL, backup)
+    sa.keep_original(dp.GAME_DLL, backup)
     shutil.copy2(dp.NEW_DLL, dp.GAME_DLL)
     ini_hash = sa.ini_baseline()
     sg.house_faces_original = sg.house_faces

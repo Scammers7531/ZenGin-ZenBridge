@@ -45,8 +45,13 @@ def start_server():
     env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
     program = subprocess.Popen([sys.executable, "-m", "zenbridge", "serve"], cwd=ROOT, env=env,
                                stdout=subprocess.PIPE, text=True, encoding="utf-8")
-    hello = json.loads(program.stdout.readline())
-    return program, sa.Client(hello["url"], hello["token"])
+    try:
+        hello = json.loads(program.stdout.readline())
+        return program, sa.Client(hello["url"], hello["token"])
+    except BaseException:  # nieudany start nie może zostawić procesu, który trzyma wtyczkę
+        program.kill()
+        program.wait(timeout=60)
+        raise
 
 
 def probe_ini(expected):

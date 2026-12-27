@@ -56,7 +56,7 @@ def main():
     world_hash, ini_hash = sa.sha256(WORLD), sa.ini_baseline()
     backup = out_dir / "ZenBridgeNative.dll.previous"
     old_hash = sa.sha256(GAME_DLL)
-    shutil.copy2(GAME_DLL, backup)
+    sa.keep_original(GAME_DLL, backup)
     shutil.copy2(NEW_DLL, GAME_DLL)
     run.check("dll_swapped_in_test_copy", sa.sha256(GAME_DLL) == sa.sha256(NEW_DLL))
 
