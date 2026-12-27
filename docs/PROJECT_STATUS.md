@@ -10,6 +10,7 @@ Wyniki i ograniczenia: [RC_REPORT.md](RC_REPORT.md). Odpowiedź na każde znalez
 - **Zgodność ze Spacerem [gra]:** 25 z 25 obszarów z dowodem z gry; ze 143 funkcji 107 potwierdzonych w grze, 25 testem, 11 nie dotyczy pracy agenta ([SPACER_PARITY_AUDIT.md](SPACER_PARITY_AUDIT.md)).
 - **Pełna regresja 2026-12-26/27 na commicie `4b93eab`:** 55 pozycji, wszystkie zaliczone za pierwszym razem, w tym kompilacja OLDWORLD, NEWWORLD i ADDONWORLD oraz 30 i 100 podmian światów.
 - **Pakiet RC:** zbudowany z `4b93eab`, sprawdzony w izolacji (22/22) i w prawdziwej instalacji (20/20 [gra]), SHA-256 `28f135fb…`. Do publikacji przebudowano go z numerem wersji i dokumentacją 1.0.0-rc.1; program, silnik offline i wtyczka bez zmian. Suma opublikowanej paczki jest na stronie wydania.
+- **Publiczna paczka RC1 sprawdzona 2026-12-27 [gra]:** pobrana anonimowo z wydania, SHA-256 `8adb7985…` zgodne, zainstalowana w wyczyszczonym środowisku poza repozytorium. Tryb `stdio`, HTTP i panel przeszły cykl otwarcie, edycja, podgląd, zapis, ponowne otwarcie; żaden proces nie wczytał modułu spoza paczki i Windows, a 435 plików oryginalnej gry się nie zmieniło. Znalezione dwie drobne wady panelu naprawiono po RC1 ([CHANGELOG.md](../CHANGELOG.md)).
 - **Dowody poleceń:** 243 polecenia, każde ze sprawdzonym skutkiem; 61 operacji krytycznych ma komplet wymaganych poziomów ([API_TESTS.md](API_TESTS.md)).
 - **Pozostaje przed wydaniem 1.0:** test odbiorczy na kopii GO3 i decyzja właściciela.
 

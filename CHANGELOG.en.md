@@ -4,6 +4,14 @@
 
 Version numbers: [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+Fixes made after 1.0.0-rc.1 was published. They are not in the published RC1 package.
+
+- **Panel, the "Zakończ" (Quit) button:** it decided on a slightly old state. Right after a change made by an agent it could close the program without warning about unsaved work, and right after a save it could refuse needlessly. It now asks the program for the current state first.
+- **Panel, the status bar:** the long path of a saved file stretched the page and pushed the save field off the screen.
+- **Test scripts (P3 from the 2026-12-27 audit):** when the server did not start, 28 scripts left a swapped plugin in the test copy of the game. The original now comes back after a failed start or cleanup too (`keep_original`), guarded by `tests/app/test_scenario_restore.py`. The original game and users of the package were not affected.
+
 ## 1.0.0-rc.1 — 2026-12-27
 
 The first public release candidate for 1.0 ([GitHub release](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1), marked as a Pre-release). It is not the stable 1.0.

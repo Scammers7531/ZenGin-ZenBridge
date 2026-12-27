@@ -14,6 +14,7 @@ Results and limitations: [RC_REPORT.en.md](RC_REPORT.en.md). Answer to each audi
 - **Equivalence with Spacer [game]:** 25 of 25 areas with proof from the game; of 143 functions 107 are confirmed in the game, 25 by a test, 11 are not relevant to an agent ([SPACER_PARITY_AUDIT.md](SPACER_PARITY_AUDIT.md), Polish).
 - **Full regression 2026-12-26/27 on commit `4b93eab`:** 55 items, all passed at the first attempt, including compiling OLDWORLD, NEWWORLD and ADDONWORLD and 30 and 100 world swaps.
 - **RC package:** built from `4b93eab`, checked in isolation (22/22) and in a real installation (20/20 [game]), SHA-256 `28f135fb…`. For publication it was rebuilt with the version number and documentation of 1.0.0-rc.1; the program, offline engine and plugin are unchanged. The checksum of the published package is on the release page.
+- **Public RC1 package checked on 2026-12-27 [game]:** downloaded anonymously from the release, SHA-256 `8adb7985…` matches, installed in a cleaned environment outside the repository. The `stdio` mode, HTTP and the panel passed the cycle open, edit, preview, save, reopen; no process loaded a module from outside the package and Windows, and the 435 files of the original game did not change. Two small panel flaws found there were fixed after RC1 ([CHANGELOG.en.md](../CHANGELOG.en.md)).
 - **Command evidence:** 243 commands, each with a checked effect; 61 critical operations have every required level ([API_TESTS.en.md](API_TESTS.en.md)).
 - **Left before the 1.0 release:** the acceptance test on a GO3 copy and the owner's decision.
 

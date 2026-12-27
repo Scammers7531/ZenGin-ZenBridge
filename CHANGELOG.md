@@ -4,6 +4,14 @@
 
 Zmiany projektu zapisujemy tutaj. Numery wersji: [Semantic Versioning](https://semver.org/lang/pl/).
 
+## Niewydane
+
+Poprawki po publikacji 1.0.0-rc.1. Nie ma ich w opublikowanej paczce RC1.
+
+- **Panel, przycisk „Zakończ”:** decydował na podstawie stanu sprzed chwili. Tuż po zmianie wprowadzonej przez agenta mógł zamknąć program bez ostrzeżenia o niezapisanej pracy, a tuż po zapisie niepotrzebnie odmówić. Teraz najpierw pyta program o aktualny stan.
+- **Panel, pasek stanu:** długa ścieżka zapisanego pliku rozpychała stronę i chowała pole zapisu poza ekranem.
+- **Skrypty testowe (P3 z audytu 2026-12-27):** gdy serwer nie wystartował, 28 skryptów zostawiało w kopii testowej gry podmienioną wtyczkę. Teraz oryginał wraca także po awarii startu i sprzątania (`keep_original`), a pilnuje tego `tests/app/test_scenario_restore.py`. Oryginalnej gry i użytkowników paczki ten błąd nie dotyczył.
+
 ## 1.0.0-rc.1 — 2026-12-27
 
 Pierwszy publiczny kandydat do wydania 1.0 ([wydanie na GitHubie](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1), oznaczone jako Pre-release). To nie jest stabilna wersja 1.0.
