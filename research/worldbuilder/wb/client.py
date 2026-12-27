@@ -16,8 +16,12 @@ class ApiError(Exception):
 
 
 class ZenBridge:
-    def __init__(self):
-        env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8")
+    def __init__(self, work="zenbridge"):
+        """work: osobny katalog danych w sandbox/. Dwa programy w jednym katalogu kasują sobie pliki sesji (E7), więc testy równoległe muszą go zmienić."""
+        self.work = ROOT / "sandbox" / work
+        self.exports = self.work / "exports"
+        self.exports.mkdir(parents=True, exist_ok=True)
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src" / "app"), PYTHONIOENCODING="utf-8", ZENBRIDGE_WORK_DIR=str(self.work))
         self.process = subprocess.Popen([sys.executable, "-m", "zenbridge", "stdio"], cwd=ROOT, env=env, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, text=True, encoding="utf-8")
 

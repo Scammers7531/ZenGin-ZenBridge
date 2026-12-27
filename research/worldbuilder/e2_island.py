@@ -42,7 +42,7 @@ class Run:
 
 def build_world(run, zb, plan, name, lighting):
     """Plan -> świat: siatka przez warsztat, obiekty i WayNet jedną transakcją, kompilacja w silniku."""
-    exports = ROOT / "sandbox/zenbridge/exports"
+    exports = zb.exports
     obj = exports / "wb-island.obj"
     textures = {f[0]: island.TEXTURES.get(f[0], "" if f[0].startswith("P:") else f[0] + ".TGA") for f in plan.mesh.faces}
     plan.mesh.write_obj(obj, textures)
@@ -116,17 +116,23 @@ def walk(run, zb, plan, label, names):
     zb.call("engine_hero_teleport", position=list(plan.points[names[0]]))
     zb.call("engine_world_time", frozen=False)
     time.sleep(1.5)
-    reached, failed = 0, None
+    reached, failed, repeats = 0, None, 0
     indoors = "_H" in names[-1] or "CRYPT" in names[-1]
     for name in names[1:]:
         x, y, z = plan.points[name]
-        zb.call("engine_hero_walk", position=[x, y, z])
+        zb.call("engine_hero_walk", position=[x, y, z], turn_first=indoors)
         distance = math.dist(zb.call("engine_hero_position")["pos"], (x, y, z))
-        deadline = time.time() + 6 + distance / 90
-        ok = False
+        deadline = time.time() + 8 + distance / (60 if indoors else 90)
+        ok, last, since = False, None, time.time()
         while time.time() < deadline:
             time.sleep(0.35)
             pos = zb.call("engine_hero_position")["pos"]
+            if last is None or math.dist(pos, last) > 25:
+                last, since = pos, time.time()
+            elif time.time() - since > (4 if indoors else 2.5):  # silnik bywa, że kończy rozkaz w drodze; ponowienia są liczone w wyniku
+                zb.call("engine_hero_walk", position=[x, y, z], turn_first=indoors)
+                repeats += 1
+                last, since = pos, time.time()
             if math.hypot(pos[0] - x, pos[2] - z) < (130 if name == names[-1] or not indoors else 95) and abs(pos[1] - y) < 140:
                 ok = True
                 break
@@ -136,8 +142,8 @@ def walk(run, zb, plan, label, names):
             failed = {"to": name, "stuck_at": [round(v) for v in pos], "target": [round(x), round(y), round(z)]}
             break
     zb.call("engine_world_time", frozen=True)
-    run.data.setdefault("walks", {})[label] = {"legs": len(names) - 1, "reached": reached, "failed": failed}
-    run.check(f"walk_{label}", failed is None, f"{reached}/{len(names) - 1} odcinków {failed or ''}")
+    run.data.setdefault("walks", {})[label] = {"legs": len(names) - 1, "reached": reached, "failed": failed, "repeated_orders": repeats}
+    run.check(f"walk_{label}", failed is None, f"{reached}/{len(names) - 1} odcinków, ponowień {repeats} {failed or ''}")
 
 
 def views(plan):
@@ -180,7 +186,7 @@ def main():
             zb.call("asset_mount_game", game_dir=GAME)
             run.step(f"plan wyspy, ziarno {args.seed}")
             clock = time.perf_counter()
-            plan = island.generate(args.seed, Models(zb, ROOT / "sandbox/zenbridge/exports"))
+            plan = island.generate(args.seed, Models(zb, zb.exports))
             run.data["plan"] = {**plan.report, "faces": len(plan.mesh.faces), "objects": len(plan.ops), "waypoints": len(plan.points), "edges": len(plan.edges), "seconds": round(time.perf_counter() - clock, 1)}
             run.check("plan_has_no_problems", not plan.report["problems"], plan.report["problems"])
             saved = build_world(run, zb, plan, f"{args.name}_{int(time.time())}", args.lighting)

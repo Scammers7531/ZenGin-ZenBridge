@@ -94,7 +94,7 @@ class Cave:
 def open_mouth(mesh, z, rectangle, material, scale=350.0):
     """Ucina jaskinię płaszczyzną z = const (zostaje część z większym z) i zszywa brzeg z prostokątem (x0, y0, x1, y1) ścianą czołową.
 
-    Prostokąt musi leżeć wewnątrz przekroju. Zwraca liczbę punktów brzegu."""
+    Prostokąt musi leżeć wewnątrz przekroju (inaczej powstaje szpara, przez którą widać niebo: E2). Zwraca (punkty brzegu, pętle, zapas)."""
     kept, rim = [], []
     for material_, points, uv in mesh.faces:
         part = clip(points, uv, (0.0, 0.0, -1.0, -z), keep_inside=True)
@@ -141,4 +141,21 @@ def open_mouth(mesh, z, rectangle, material, scale=350.0):
             c = inner[(j + 1) % len(inner)]
             j += 1
         mesh.poly(material, [(a[0], a[1], z), (b[0], b[1], z), (c[0], c[1], z)], (0.0, 0.0, 1.0), scale)
-    return len(outer), len(loops)
+    return len(outer), len(loops), rectangle_margin(loop, rectangle)
+
+
+def rectangle_margin(loop, rectangle):
+    """Najmniejsza odległość prostokąta od brzegu przekroju; ujemna, gdy któryś punkt prostokąta wystaje na zewnątrz."""
+    x0, y0, x1, y1 = rectangle
+    around = [(x0 + (x1 - x0) * u, y) for u in (0, .25, .5, .75, 1) for y in (y0, y1)] + [(x, y0 + (y1 - y0) * u) for u in (.25, .5, .75) for x in (x0, x1)]
+    least = math.inf
+    for x, y in around:
+        inside, near = False, math.inf
+        for (ax, ay), (bx, by) in zip(loop, loop[1:] + loop[:1]):
+            if (ay > y) != (by > y) and x < ax + (y - ay) / (by - ay) * (bx - ax):
+                inside = not inside
+            l2 = (bx - ax) ** 2 + (by - ay) ** 2 or 1.0
+            u = max(0.0, min(1.0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l2))
+            near = min(near, math.hypot(x - ax - u * (bx - ax), y - ay - u * (by - ay)))
+        least = min(least, near if inside else -near)
+    return least

@@ -58,6 +58,16 @@ class Generators(unittest.TestCase):
             self.assertEqual(open_edges(inner), [], args)
             self.assertNotEqual(open_edges(inner[1:]), [])
 
+    def test_ruin_is_open_above_and_keeps_its_cellar(self):
+        m, info = building.house("R", storeys=2, cellar=True, style=STYLE, decay=0.7, seed=4)
+        self.assertEqual([r["name"] for r in info["rooms"]], ["RK"])
+        self.assertEqual({f[0] for f in m.faces if f[0].startswith("P:")}, {"P:RK_", "P:_RK"})
+        self.assertNotIn("ROOF", {f[0] for f in m.faces})
+        cellar = [f for f in m.faces if f[0] in ("CFLOOR", "CWALL")]
+        self.assertTrue(cellar)
+        again, _ = building.house("R", storeys=2, cellar=True, style=STYLE, decay=0.7, seed=4)
+        self.assertEqual(m.faces, again.faces)
+
     def test_clip_preserves_area(self):
         m = mesh.Mesh()
         m.poly("A", [(0, 0, 0), (1000, 0, 0), (1000, 0, 1000), (0, 0, 1000)], (0, 1, 0))
@@ -92,6 +102,12 @@ class Generators(unittest.TestCase):
             mesh.paint_strip(m, line, 330, "ROAD", 400)
         self.assertEqual(len(open_edges(m.faces, 2)), rim)
 
+    def test_mouth_outside_the_cave_is_reported(self):
+        """Regresja E2: dno jaskini wyżej niż posadzka portalu dawało szparę na progu."""
+        square = [(-100, -100), (100, -100), (100, 100), (-100, 100)]
+        self.assertAlmostEqual(cave.rectangle_margin(square, (-70, -90, 70, 60)), 10)
+        self.assertLess(cave.rectangle_margin(square, (-70, -110, 70, 60)), 0)
+
     def test_room_route_avoids_obstacles(self):
         room = nav.Room(0, 0, 800, 600, [(300, 0, 400, 480)])
         way = [(100, 100), *room.route((100, 100), (700, 100)), (700, 100)]
@@ -104,8 +120,9 @@ class Generators(unittest.TestCase):
         c = cave.Cave([((0, 0, 0), (0, 0, 900), 190, 190), ((0, 0, 900), (500, -60, 1500), 190, 330), ((0, 0, 900), (-500, 30, 1300), 170, 200)], 3)
         m = c.surface((-1100, -400, -300), (1100, 500, 2000), 80, "F", "W")
         self.assertEqual(open_edges(m.faces), [])
-        points, loops = cave.open_mouth(m, 200.0, (-70, -90, 70, 100), "W")
+        points, loops, margin = cave.open_mouth(m, 200.0, (-70, -90, 70, 100), "W")
         self.assertEqual(loops, 1)
+        self.assertGreater(margin, 4)
         m.poly("P", [(-70, -90, 200.), (70, -90, 200.), (70, 100, 200.), (-70, 100, 200.)], (0, 0, 1))
         self.assertEqual(open_edges(m.faces), [])
 

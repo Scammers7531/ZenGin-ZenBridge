@@ -1500,6 +1500,8 @@ class Core(GeometryCommands, EditingTools, Perception):
                 if not 0.0 <= weight <= 1.0:
                     raise ZbError("invalid_params", "weight: intensywność deszczu 0..1")
                 args = [round(weight, 3)]
+            elif command == "engine_hero_walk":
+                args = [*(round(float(v), 2) for v in params["position"]), *(["turn"] if params.get("turn_first") else [])]
             elif command == "engine_rain_hold_off":
                 args = ["off"]
             elif command == "engine_pfx_preview":

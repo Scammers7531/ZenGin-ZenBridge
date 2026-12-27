@@ -12,10 +12,10 @@ GAME = json.loads((ROOT / "config/local.zenbridge.json").read_text(encoding="utf
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    with ZenBridge() as zb:
+    with ZenBridge("zenbridge-check") as zb:
         zb.call("new_world", name=f"wbcheck{int(time.time())}")
         zb.call("asset_mount_game", game_dir=GAME)
-        models = Models(zb, ROOT / "sandbox/zenbridge/exports")
+        models = Models(zb, zb.exports)
         for seed in map(int, sys.argv[1:] or ["11"]):
             started = time.perf_counter()
             plan = island.generate(seed, models)

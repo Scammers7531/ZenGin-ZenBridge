@@ -93,7 +93,15 @@ def main():
             run.data["edit"] = {"removed": len(removed), "added": len(new)}
             valid = zb.call("geometry_validate")
             run.data["validate_errors"] = valid["errors"]
-            ray = lambda: zb.call("raycast", origin=[c[a] + n[a] * 50 for a in range(3)], direction=[-v for v in n])  # noqa: E731
+
+            def ray():
+                """Pierwsza widzialna powierzchnia za ścianą: raycast offline trafia także w niewidzialne portale, więc idziemy dalej za nimi."""
+                start = 50.0
+                while True:
+                    hit = zb.call("raycast", origin=[c[a] + n[a] * start for a in range(3)], direction=[-v for v in n])
+                    if not hit["hit"] or not hit["material"].startswith("P:"):
+                        return {**hit, "distance": 50 - start + hit["distance"] if hit["hit"] else math.inf}
+                    start -= hit["distance"] + 0.5
             blocked = ray()
             run.step("kompilacja OLDWORLD z nowym oknem")
             report = zb.call("compile_geometry", lighting="low", timeout=5400)

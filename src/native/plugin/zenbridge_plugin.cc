@@ -3182,6 +3182,11 @@ void ProcessCommandOnEngineThread() {
       heroNpc->SetSleeping(FALSE);
       zCEventManager* em = heroNpc->GetEM(FALSE);
       em->Clear();
+      // "turn" na koncu: postac od razu zwraca sie do celu. Bez tego biegnie juz podczas obrotu i zatacza luk ok. 1,5 m, wiec w
+      // ciasnym pokoju wpada na sciany. Komunikaty EV_TURNTOPOS i EV_SETWALKMODE w tej kolejce zatrzymywaly postac (WorldBuilder, E5).
+      if (cmd.size() > 5 && cmd.compare(cmd.size() - 5, 5, " turn") == 0) {
+        heroNpc->SetHeadingYWorld(zVEC3(tx, ty, tz));
+      }
       em->OnMessage(new oCMsgMovement(oCMsgMovement::EV_GOTOPOS, zVEC3(tx, ty, tz)), heroNpc);
       float px = 0, py = 0, pz = 0;
       heroNpc->GetPositionWorld(px, py, pz);

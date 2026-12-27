@@ -52,8 +52,8 @@ def to_world(origin, yaw, p):
     return origin[0] + x, origin[1] + p[1], origin[2] + z
 
 
-CAVE_DEPTH, CAVE_AXIS = 520.0, 110.0  # długość portalu i oś tunelu nad jego posadzką; tunel od wejścia schodzi w dół
-CAVE_TUNNELS = [((0, 110, 400), (0, 110, 700), 165, 165), ((0, 110, 700), (0, -60, 1350), 165, 185), ((0, -60, 1350), (420, -110, 2150), 185, 420),
+CAVE_DEPTH, CAVE_AXIS = 520.0, 85.0  # długość portalu i oś tunelu nad jego posadzką; tunel od wejścia schodzi w dół
+CAVE_TUNNELS = [((0, 85, 400), (0, 85, 700), 225, 215), ((0, 85, 700), (0, -60, 1350), 215, 185), ((0, -60, 1350), (420, -110, 2150), 185, 420),
                 ((0, -60, 1350), (-620, -170, 1900), 175, 190), ((-620, -170, 1900), (-1000, -220, 2550), 190, 360)]
 CAVE_PROBES = [(a[0] + (b[0] - a[0]) * u + side * (ra + (rb - ra) * u), a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u + ahead * (ra + (rb - ra) * u), (ra + (rb - ra) * u) * (1.0 if not side and not ahead else 0.4) + 40)
                for a, b, ra, rb in CAVE_TUNNELS for u in (0.25, 0.6, 1.0) for side, ahead in ((0, 0), (1, 0), (-1, 0), (0, 1))]
@@ -444,11 +444,11 @@ def _cave(plan, t, ground, models, front, yaw, seed):
     cave = Cave(tunnels, seed + 400)
     lo, hi = (-1500, axis - 800, depth - 420), (1000, axis + 520, depth + 2520)
     surface = cave.surface(lo, hi, 90.0, "NW_NATURE_KIES_01", "NW_MISC_CAVEWALL_02", 700.0)
-    rim, loops = open_mouth(surface, depth, (-85, 0, 85, 235), "NW_MISC_CAVEWALL_02", 700.0)
+    rim, loops, margin = open_mouth(surface, depth, (-85, 0, 85, 235), "NW_MISC_CAVEWALL_02", 700.0)
     cover = min(t.sample(*_xz(front, yaw, p)) - y - p[1] for _, points, _ in surface.faces for p in points if p[2] > depth + 60)
-    plan.report["cave"] = {"site": [round(x0), round(y), round(z0)], "yaw": yaw, "faces": len(surface.faces), "rim_points": rim, "rim_loops": loops, "cover": round(cover)}
-    if cover < 30 or loops != 1:
-        plan.report["problems"].append(f"jaskinia: pokrycie {cover:.0f}, pętle brzegu {loops}")
+    plan.report["cave"] = {"site": [round(x0), round(y), round(z0)], "yaw": yaw, "faces": len(surface.faces), "rim_points": rim, "rim_loops": loops, "mouth_margin": round(margin, 1), "cover": round(cover)}
+    if cover < 30 or loops != 1 or margin < 4:
+        plan.report["problems"].append(f"jaskinia: pokrycie {cover:.0f}, pętle brzegu {loops}, zapas otworu {margin:.0f}")
     subtract_prism(ground, footprint_planes(*_xz(front, yaw, (0, 0, depth / 2)), 255, depth / 2 - 5, yaw))
     plan.mesh.extend(mesh, front, yaw)
     plan.mesh.extend(surface, front, yaw)
