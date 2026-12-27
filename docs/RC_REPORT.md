@@ -2,7 +2,7 @@
 
 [English version](RC_REPORT.en.md)
 
-Stan: 2026-12-26, gałąź `claude/project-thread-yuynq2`. To **kandydat**, nie wydanie: nie ma tagu, wydania na GitHubie ani scalenia do `main`. Oznaczenia dowodów: **[gra]** — prawdziwy Gothic II NK na kopii testowej; **[pakiet]** — prawdziwy backend offline bez gry; **[test]** — testy jednostkowe.
+Stan: 2026-12-27, gałąź `claude/project-thread-yuynq2`. To **kandydat**, nie wydanie: nie ma tagu, wydania na GitHubie ani scalenia do `main`. Oznaczenia dowodów: **[gra]** — prawdziwy Gothic II NK na kopii testowej; **[pakiet]** — prawdziwy backend offline bez gry; **[test]** — testy jednostkowe.
 
 ## 1. Ocena
 
@@ -45,9 +45,12 @@ Po audycie doszły: scalanie światów i siatek, mody, tory kamer, edycja kluczy
 
 ## 3. Regresja na kodzie kandydata
 
-Pełna regresja, 54 pozycje po kolei, 2026-12-26 od 8:44 do 17:08, na commicie `5ec0b5e`. **Wszystkie przeszły za pierwszym razem.** Program, wtyczka (`3b876a7d…`), backend offline (`6e07b77b…`), źródła i oryginalne światy były na końcu takie same jak na początku (SHA-256). Późniejsze commity zmieniają dokumentację i dwa pliki panelu (`tools.js`, `index.html`: komunikat, lista, pole ścieżki). Testy w grze ich nie używają; sprawdzono je przez `ctest`, w przeglądarce i w pakiecie.
+Pełna regresja, 55 pozycji po kolei, od 2026-12-26 19:15 do 2026-12-27 2:59, na commicie `4b93eab`. **Wszystkie przeszły za pierwszym razem.** Program, wtyczka (`3b876a7d…`), backend offline (`6e07b77b…`), źródła i oryginalne światy były na końcu takie same jak na początku (SHA-256). Późniejsze commity zmieniają tylko dokumentację.
 
-To druga pełna regresja po audycie. Pierwsza, na `07ef9ab`, też przeszła 54 z 54, ale przy pisaniu raportu wyszło, że jeden jej test był zbyt łagodny: 10 z 347 map świateł wewnątrz regionu miało złe światło. Błąd naprawiono, test zaostrzono i powtórzono całość.
+To trzecia pełna regresja po audycie. Dwie poprzednie też były zielone (54 z 54), a mimo to po każdej znaleziono i naprawiono błędy, więc powtórzono całość:
+
+- po `07ef9ab`: test światła regionalnego był zbyt łagodny i przepuszczał 10 z 347 map ze złym światłem;
+- po `5ec0b5e`: nowy test kilku klientów naraz wykrył, że dziennik przypisywał cudzą zmianę odczytowi, a ponowienie liczenia światła po awarii gry zawsze zawodziło.
 
 Zielony wynik nie dowodzi braku błędów. Po zielonej regresji `1d578bc` audyt i nowe testy wykryły m.in. zapis światów uciętych, dwa wycieki silnika i mover, który nigdy nie ruszał.
 
@@ -76,6 +79,7 @@ Zielony wynik nie dowodzi braku błędów. Po zielonej regresji `1d578bc` audyt 
 | `scenario_engine_fields.py`: każde pole każdej klasy w pamięci gry | 8/8 **[gra]** |
 | `scenario_api_world_edits.py`: skutki poleceń edycji, undo, redo, zapis i otwarcie | 83/83 **[gra]** (wcześniej 89: sześć sprawdzeń pilnowało zniesionej odmowy, edycje te sprawdza teraz `scenario_mesh_edits.py`) |
 | `scenario_stability.py` (awarie gry i serwera, `Gothic.ini`) | 26/26 **[gra]** |
+| `scenario_concurrency.py` (kilku klientów naraz, zabita gra i serwer, odzyskanie sesji) | 46/46 **[gra]** |
 | `scenario_modder.py` | 14/14 **[gra]** |
 | `scenario_convert_object.py`, `scenario_material_group.py` | 15/15, 6/6 **[gra]** |
 | `scenario_compile_progress.py`, `scenario_g20_external_3ds.py` | 18/18, 17/17 **[gra]** |
@@ -83,10 +87,10 @@ Zielony wynik nie dowodzi braku błędów. Po zielonej regresji `1d578bc` audyt 
 | `scenario_npc_zen.py`, `scenario_npc.py`, `scenario_pfx_dat.py` | 21/21, 13/13, 16/16 **[gra]** |
 | `scenario_time_rain.py`, `scenario_rain_hold.py`, `scenario_render_view.py`, `scenario_view_range.py`, `scenario_pfx_preview.py` | 15/15, 16/16, 13/13, 9/9, 22/22 **[gra]** |
 | Osiem pakietów API: queries, editing, assets, world, scripts, geometry, params, refusals | 113, 243, 84, 109, 78, 100, 81, 249 **[pakiet]** |
-| `ctest` (backend offline: 173 przypadki, klasy nieznane, uszkodzone światy, skutki i odmowy poleceń; program: 239 testów) | 2/2 **[test]** |
-| Wszystkie testy `tests/app` (PowerShell 5.1) | 427, 1 pominięty (symlink wymaga uprawnień) **[test]** |
+| `ctest` (backend offline: 173 przypadki, klasy nieznane, uszkodzone światy, skutki i odmowy poleceń; program: 240 testów) | 2/2 **[test]** |
+| Wszystkie testy `tests/app` (PowerShell 5.1) | 428, 1 pominięty (symlink wymaga uprawnień) **[test]** |
 | Bezpieczeństwo instalatora, PowerShell 7 | 49 testów, 1 pominięty (symlinki wymagają uprawnień); w CI 49/49 w wersjach 5.1 i 7 **[test]** |
-| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, pakiet Windows | zielone dla commitów `5ec0b5e` i `891f10c` |
+| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, pakiet Windows | zielone dla commita `4b93eab` |
 
 Dowody dla 243 poleceń (`scripts/app/command_coverage.py --strict`): wywołanie i skutek 243 z 243, trwałość po zapisie 58 z 58, cofnięcie 52 z 52, odczyt z silnika 102 ze 102, odmowa złych danych 237 z 237. Mianownik to liczba poleceń, których dany poziom dotyczy. Zasady: [API_TESTS.md](API_TESTS.md). Audyt 143 funkcji Spacera jest zgodny z wynikami testów (`check_spacer_audit.py --results`).
 
@@ -167,9 +171,9 @@ Jednej niezgodności, z pierwszego przebiegu scenariusza NPC, nie udało się od
 
 ## 5. Pakiet
 
-`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (13 025 929 B, 124 pliki razem z `SHA256SUMS.txt`). Pakiet jest tylko lokalny, nieopublikowany. Zbudowany z commita `891f10c` 2026-12-26; wtyczka i backend offline to te same pliki, które przeszły regresję. SHA-256 (także w `zenbridge-portable.zip.sha256`):
+`python scripts/package-portable-app.py --out build/dist-rc --zip` buduje `zenbridge-portable.zip` (13 026 985 B, 124 pliki razem z `SHA256SUMS.txt`). Pakiet jest tylko lokalny, nieopublikowany. Zbudowany 2026-12-27 z commita `4b93eab`, tego samego, który przeszedł pełną regresję. Wcześniejszy pakiet `32539e38…` jest nieaktualny. SHA-256 (także w `zenbridge-portable.zip.sha256`):
 
-`32539e38d637a3a17d1201d2ba69c454d4b2b51e069fb82adefc5a7266183462`
+`28f135fbeb04672d4748e94030f7b477539f2bc1f6a58771828d9006fbffd145`
 
 Ponowna budowa da inną sumę ZIP (daty plików); zawartość porównuje się przez `SHA256SUMS.txt`.
 

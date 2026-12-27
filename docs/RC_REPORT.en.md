@@ -2,7 +2,7 @@
 
 [Wersja polska](RC_REPORT.md) — the Polish version is authoritative.
 
-State: 2026-12-26, branch `claude/project-thread-yuynq2`. This is a **candidate**, not a release: there is no tag, no GitHub release and no merge to `main`. Evidence labels: **[game]** — the real Gothic II NK on a test copy; **[suite]** — the real offline backend without the game; **[test]** — unit tests.
+State: 2026-12-27, branch `claude/project-thread-yuynq2`. This is a **candidate**, not a release: there is no tag, no GitHub release and no merge to `main`. Evidence labels: **[game]** — the real Gothic II NK on a test copy; **[suite]** — the real offline backend without the game; **[test]** — unit tests.
 
 ## 1. Assessment
 
@@ -45,9 +45,12 @@ Added after the audit: merging worlds and meshes, mods, camera paths, editing mo
 
 ## 3. Regression on the candidate code
 
-A full regression, 54 items one after another, on 2026-12-26 from 8:44 to 17:08, on commit `5ec0b5e`. **All of them passed at the first attempt.** The program, plugin (`3b876a7d…`), offline backend (`6e07b77b…`), sources and original worlds were the same at the end as at the start (SHA-256). Later commits change documentation and two panel files (`tools.js`, `index.html`: a message, a list, the path field). Game tests do not use them; they were checked with `ctest`, in the browser and in the package.
+A full regression, 55 items one after another, from 2026-12-26 19:15 to 2026-12-27 2:59, on commit `4b93eab`. **All of them passed at the first attempt.** The program, plugin (`3b876a7d…`), offline backend (`6e07b77b…`), sources and original worlds were the same at the end as at the start (SHA-256). Later commits change documentation only.
 
-This is the second full regression after the audit. The first one, on `07ef9ab`, also passed 54 of 54, but writing the report revealed that one of its tests was too lenient: 10 of 347 lightmaps inside a region had wrong light. The bug was fixed, the test tightened and everything repeated.
+This is the third full regression after the audit. The two before it were green too (54 of 54), yet bugs were found and fixed after each, so everything was repeated:
+
+- after `07ef9ab`: the regional lighting test was too lenient and let through 10 of 347 maps with wrong light;
+- after `5ec0b5e`: a new test with several clients at once showed that the journal attributed another client's change to a read, and that repeating the lighting after a game crash always failed.
 
 A green result does not prove there are no bugs. After the green regression of `1d578bc` the audit and new tests found, among others, saving of truncated worlds, two engine leaks and a mover that never moved.
 
@@ -76,6 +79,7 @@ A green result does not prove there are no bugs. After the green regression of `
 | `scenario_engine_fields.py`: every field of every class in the game's memory | 8/8 **[game]** |
 | `scenario_api_world_edits.py`: effects of editing commands, undo, redo, save and reopen | 83/83 **[game]** (89 before: six checks guarded a refusal that has been lifted; `scenario_mesh_edits.py` now checks those edits) |
 | `scenario_stability.py` (game and server crashes, `Gothic.ini`) | 26/26 **[game]** |
+| `scenario_concurrency.py` (several clients at once, killed game and server, session recovery) | 46/46 **[game]** |
 | `scenario_modder.py` | 14/14 **[game]** |
 | `scenario_convert_object.py`, `scenario_material_group.py` | 15/15, 6/6 **[game]** |
 | `scenario_compile_progress.py`, `scenario_g20_external_3ds.py` | 18/18, 17/17 **[game]** |
@@ -83,10 +87,10 @@ A green result does not prove there are no bugs. After the green regression of `
 | `scenario_npc_zen.py`, `scenario_npc.py`, `scenario_pfx_dat.py` | 21/21, 13/13, 16/16 **[game]** |
 | `scenario_time_rain.py`, `scenario_rain_hold.py`, `scenario_render_view.py`, `scenario_view_range.py`, `scenario_pfx_preview.py` | 15/15, 16/16, 13/13, 9/9, 22/22 **[game]** |
 | Eight API suites: queries, editing, assets, world, scripts, geometry, params, refusals | 113, 243, 84, 109, 78, 100, 81, 249 **[suite]** |
-| `ctest` (offline backend: 173 cases, unknown classes, damaged worlds, command effects and refusals; program: 239 tests) | 2/2 **[test]** |
-| All `tests/app` tests (PowerShell 5.1) | 427, 1 skipped (a symlink needs privileges) **[test]** |
+| `ctest` (offline backend: 173 cases, unknown classes, damaged worlds, command effects and refusals; program: 240 tests) | 2/2 **[test]** |
+| All `tests/app` tests (PowerShell 5.1) | 428, 1 skipped (a symlink needs privileges) **[test]** |
 | Installer safety, PowerShell 7 | 49 tests, 1 skipped (symlinks need privileges); in CI 49/49 in 5.1 and 7 **[test]** |
-| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, Windows package | green for commits `5ec0b5e` and `891f10c` |
+| CI: Linux GCC, Linux ASan/UBSan, Windows MSVC, Windows package | green for commit `4b93eab` |
 
 Evidence for 243 commands (`scripts/app/command_coverage.py --strict`): call and effect 243 of 243, persistence after saving 58 of 58, undo 52 of 52, reading from the engine 102 of 102, refusal of wrong input 237 of 237. The denominator is the number of commands the level applies to. Rules: [API_TESTS.en.md](API_TESTS.en.md). The audit of 143 Spacer functions agrees with the test results (`check_spacer_audit.py --results`).
 
@@ -167,9 +171,9 @@ One mismatch, from the first run of the NPC scenario, could not be reproduced or
 
 ## 5. Package
 
-`python scripts/package-portable-app.py --out build/dist-rc --zip` builds `zenbridge-portable.zip` (13,025,929 B, 124 files including `SHA256SUMS.txt`). The package is local only and not published. Built from commit `891f10c` on 2026-12-26; the plugin and offline backend are the same files that passed the regression. SHA-256 (also in `zenbridge-portable.zip.sha256`):
+`python scripts/package-portable-app.py --out build/dist-rc --zip` builds `zenbridge-portable.zip` (13,026,985 B, 124 files including `SHA256SUMS.txt`). The package is local only and not published. Built on 2026-12-27 from commit `4b93eab`, the same one that passed the full regression. The earlier package `32539e38…` is out of date. SHA-256 (also in `zenbridge-portable.zip.sha256`):
 
-`32539e38d637a3a17d1201d2ba69c454d4b2b51e069fb82adefc5a7266183462`
+`28f135fbeb04672d4748e94030f7b477539f2bc1f6a58771828d9006fbffd145`
 
 A rebuild gives a different ZIP checksum (file dates); compare the contents through `SHA256SUMS.txt`.
 

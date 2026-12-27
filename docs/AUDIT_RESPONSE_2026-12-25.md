@@ -2,7 +2,7 @@
 
 [English version](AUDIT_RESPONSE_2026-12-25.en.md)
 
-Audyt dotyczył commita `1d578bc`. Ten dokument odpowiada osobno na każde znalezisko; opisuje commit `891f10c`. ZenBridge 1.0 **nie jest wydany**: nie ma tagu, wydania ani scalenia do `main`, a kopii GO3 nie zmieniano.
+Audyt dotyczył commita `1d578bc`. Ten dokument odpowiada osobno na każde znalezisko; opisuje commit `4b93eab`. ZenBridge 1.0 **nie jest wydany**: nie ma tagu, wydania ani scalenia do `main`, a kopii GO3 nie zmieniano.
 
 Oznaczenia dowodów: **[gra]** prawdziwy Gothic II NK na kopii testowej, **[pakiet]** prawdziwy backend bez gry, **[test]** testy automatyczne w CI.
 
@@ -46,7 +46,7 @@ Przyczyną były dwa wycieki **samego silnika** przy podmianie świata. Nie był
 - Test ma próg i kontrolę, która wykrywa celowo przywrócony wyciek.
 - Gdyby pamięć mimo to przekroczyła 1200 MB, program sam uruchamia grę ponownie przed następnym wczytaniem. Świat i historia zmian są w osobnym procesie, więc nic nie ginie.
 
-Dowody: `scenario_world_reloads.py`, 30 przeładowań: 10/10, z kontrolą, która wykrywa przywrócony wyciek (ok. +28 MB na wczytanie), 100 przeładowań: 4/4, zmiana pamięci +0,13 MB (OLDWORLD) i −0,19 MB (NEWWORLD) na wczytanie **[gra]**.
+Dowody: `scenario_world_reloads.py`, 30 przeładowań: 10/10, z kontrolą, która wykrywa przywrócony wyciek (ok. +28 MB na wczytanie), 100 przeładowań: 4/4, zmiana pamięci +0,18 MB (OLDWORLD) i −0,19 MB (NEWWORLD) na wczytanie **[gra]**.
 
 ## A-04: światło regionalne
 
@@ -100,7 +100,7 @@ Ograniczenie: w trakcie kompilacji pozostałe polecenia czekają w kolejce; od r
 | 8 | zadanie odbiorcze agenta | `scenario_acceptance.py` 22/22 **[gra]** |
 | 9 | kontrola macierzy w świeżym klonie | zaliczone (CI) |
 
-Pełna regresja na commicie `5ec0b5e`: 54 z 54 pozycji zaliczone za pierwszym razem ([RC_REPORT.md](RC_REPORT.md)). CI: zielone (Windows, Linux, Linux z ASan/UBSan, pakiet).
+Pełna regresja na commicie `4b93eab`: 55 z 55 pozycji zaliczone za pierwszym razem ([RC_REPORT.md](RC_REPORT.md)). CI: zielone (Windows, Linux, Linux z ASan/UBSan, pakiet).
 
 ## Co zostaje otwarte
 

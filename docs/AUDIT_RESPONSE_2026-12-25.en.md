@@ -2,7 +2,7 @@
 
 [Wersja polska](AUDIT_RESPONSE_2026-12-25.md) (authoritative)
 
-The audit covered commit `1d578bc`. This document answers each finding separately and describes commit `891f10c`. ZenBridge 1.0 is **not released**: there is no tag, no release and no merge to `main`, and the GO3 copy was not changed.
+The audit covered commit `1d578bc`. This document answers each finding separately and describes commit `4b93eab`. ZenBridge 1.0 is **not released**: there is no tag, no release and no merge to `main`, and the GO3 copy was not changed.
 
 Evidence labels: **[game]** the real Gothic II NotR on a test copy, **[suite]** the real backend without the game, **[test]** automated tests in CI.
 
@@ -46,7 +46,7 @@ The cause was two leaks of the **engine itself** when a world is swapped. It was
 - The test has a threshold and a control that detects the leak when it is deliberately restored.
 - If memory still exceeded 1200 MB, the program restarts the game by itself before the next load. The world and its change history live in a separate process, so nothing is lost.
 
-Evidence: `scenario_world_reloads.py`, 30 reloads: 10/10, with a control that detects the restored leak (about +28 MB per load), 100 reloads: 4/4, memory change +0.13 MB (OLDWORLD) and −0.19 MB (NEWWORLD) per load **[game]**.
+Evidence: `scenario_world_reloads.py`, 30 reloads: 10/10, with a control that detects the restored leak (about +28 MB per load), 100 reloads: 4/4, memory change +0.18 MB (OLDWORLD) and −0.19 MB (NEWWORLD) per load **[game]**.
 
 ## A-04: regional lighting
 
@@ -100,7 +100,7 @@ Limitation: during a compilation other commands wait in the queue; only `compile
 | 8 | agent acceptance task | `scenario_acceptance.py` 22/22 **[game]** |
 | 9 | matrix check in a fresh clone | passed (CI) |
 
-Full regression on commit `5ec0b5e`: 54 of 54 items passed at the first attempt ([RC_REPORT.en.md](RC_REPORT.en.md)). CI: green (Windows, Linux, Linux with ASan/UBSan, package).
+Full regression on commit `4b93eab`: 55 of 55 items passed at the first attempt ([RC_REPORT.en.md](RC_REPORT.en.md)). CI: green (Windows, Linux, Linux with ASan/UBSan, package).
 
 ## What remains open
 
