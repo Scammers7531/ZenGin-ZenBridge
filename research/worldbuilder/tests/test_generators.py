@@ -1,0 +1,130 @@
+"""Testy generatorów bez gry: python research/worldbuilder/tests/test_generators.py"""
+import collections
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from wb import building, cave, cells, mesh, nav, noise, terrain  # noqa: E402
+
+STYLE = dict(floor="FLOOR", inner="INNER", ceiling="CEIL", wall="WALL", top="TOP", roof="ROOF", gable="GABLE", beam="BEAM", stairs="STAIR",
+             step="STEP", cellar_floor="CFLOOR", cellar_wall="CWALL")
+
+
+def open_edges(faces, tolerance=1):
+    """Krawędzie bez pary po zamknięciu T-złączy: dla szczelnej siatki lista jest pusta."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src" / "app"))
+    from zenbridge import geometry
+    made = [geometry.Face(i, m, tuple(p), tuple(uv)) for i, (m, p, uv) in enumerate(faces)]
+    prepared, _ = geometry.close_t_junctions(made)
+    count = collections.Counter()
+    for _, points, _ in prepared:
+        k = [tuple(round(c, tolerance) for c in p) for p in points]
+        for a, b in zip(k, k[1:] + k[:1]):
+            if a != b:
+                count[a, b] += 1
+    return [e for e, n in count.items() if count[e[1], e[0]] != n]
+
+
+class Generators(unittest.TestCase):
+    def test_noise_is_deterministic(self):
+        self.assertEqual(noise.hash2(5, 10, -3), noise.hash2(5, 10, -3))
+        self.assertEqual([round(noise.fbm(7, i * .37, i * .11), 12) for i in range(3)], [round(noise.fbm(7, i * .37, i * .11), 12) for i in range(3)])
+
+    def test_cells_box_room_is_closed(self):
+        c = cells.Cells(ground=0)
+        c.solid((0, 0, 0), (500, 400, 500))
+        c.room((40, 20, 40), (460, 360, 460), "R1")
+        c.opening(2, 0, 40, (180, 20), (320, 250), "", "R1")
+        m, info = c.build({"*": {"floor": "F", "wall": "W", "ceiling": "C"}})
+        self.assertEqual(len(info["portals"]), 1)
+        m.poly("G", [(0, 0, 0), (500, 0, 0), (500, 0, 500), (0, 0, 500)], (0, -1, 0))  # spód leży na ziemi, więc generator go nie tworzy
+        self.assertEqual(open_edges([f for f in m.faces if not f[0].startswith("P:")]), [])
+
+    def test_portals_come_in_pairs_with_opposite_facing(self):
+        m, info = building.house("H", storeys=2, cellar=True, style=STYLE)
+        portals = collections.Counter(f[0] for f in m.faces if f[0].startswith("P:"))
+        for name, n in portals.items():
+            a, b = name[2:].split("_")
+            self.assertEqual(portals[f"P:{b}_{a}"], n, name)
+        self.assertEqual({n for f in portals for n in f[2:].split("_") if n}, {r["name"] for r in info["rooms"]})  # każde pomieszczenie ma portal
+
+    def test_house_interiors_are_watertight(self):
+        """Wnętrza razem z portalami tworzą zamkniętą powierzchnię; kontrola ujemna: bez jednej ściany już nie."""
+        for args in (dict(), dict(storeys=2), dict(storeys=2, cellar=True), dict(partition=False, cellar=True)):
+            m, info = building.house("H", style=STYLE, **args)
+            sides = {r["name"] for r in info["rooms"]}
+            inner = [f for f in m.faces if f[0] in ("FLOOR", "INNER", "CEIL", "CFLOOR", "CWALL", "STAIR") or (f[0].startswith("P:") and f[0][2:].split("_")[0] in sides)]
+            self.assertEqual(open_edges(inner), [], args)
+            self.assertNotEqual(open_edges(inner[1:]), [])
+
+    def test_clip_preserves_area(self):
+        m = mesh.Mesh()
+        m.poly("A", [(0, 0, 0), (1000, 0, 0), (1000, 0, 1000), (0, 0, 1000)], (0, 1, 0))
+        mesh.subtract_prism(m, mesh.footprint_planes(500, 500, 200, 100, 30))
+        area = sum(sum(c * c for c in mesh.newell(p)) ** .5 / 2 for _, p, _ in m.faces)
+        self.assertAlmostEqual(area, 1e6 - 400 * 200, delta=5)
+
+    def test_painted_road_keeps_ground_whole(self):
+        """Malowanie pasa nie zmienia pola terenu, nie robi szczelin i daje drodze zadaną powierzchnię."""
+        t = terrain.Height(13, 500)
+        t.h = [200 * noise.fbm(3, i % 13 * .3, i // 13 * .3) for i in range(169)]
+        m = mesh.Mesh()
+        for a, b, c, _ in terrain.triangles(t, 3):
+            m.poly("G", [a, b, c], (0, 1, 0))
+        flat = lambda faces: sum(abs(mesh.newell(p)[1]) / 2 for _, p, _ in faces)  # noqa: E731
+        before, rim = flat(m.faces), len(open_edges(m.faces))
+        mesh.paint_strip(m, [(-2000, -1500), (-500, -700), (600, 400), (2000, 600)], 330, "ROAD", 400)
+        self.assertAlmostEqual(flat(m.faces), before, delta=before * 1e-4)
+        length = 1700 + 1555.6 + 1414.2
+        self.assertAlmostEqual(flat([f for f in m.faces if f[0] == "ROAD"]), 330 * length, delta=330 * length * .05)
+        self.assertEqual(len(open_edges(m.faces)), rim)  # tylko zewnętrzny brzeg
+
+    def test_three_roads_meeting_leave_no_hole(self):
+        """Regresja E2: odrzucanie skrawków zostawiało w skrzyżowaniu otwór."""
+        t = terrain.Height(13, 500)
+        t.h = [100 * noise.fbm(3, i % 13 * .3, i // 13 * .3) for i in range(169)]
+        m = mesh.Mesh()
+        for a, b, c, _ in terrain.triangles(t, 3):
+            m.poly("G", [a, b, c], (0, 1, 0))
+        rim = len(open_edges(m.faces, 2))
+        for line in ([(0, 0), (-300, -240), (-700, -300), (-1500, -900)], [(0, 0), (-250, 320), (-600, 700), (-900, 1500)], [(0, 0), (-380, 30), (-800, 90), (-1700, 60)]):
+            mesh.paint_strip(m, line, 330, "ROAD", 400)
+        self.assertEqual(len(open_edges(m.faces, 2)), rim)
+
+    def test_room_route_avoids_obstacles(self):
+        room = nav.Room(0, 0, 800, 600, [(300, 0, 400, 480)])
+        way = [(100, 100), *room.route((100, 100), (700, 100)), (700, 100)]
+        self.assertGreater(len(way), 2)
+        self.assertTrue(all(room.clear(a, b) for a, b in zip(way, way[1:])))
+        self.assertFalse(room.connected([(100, 100), (700, 100)], (300, 470, 400, 600)))  # mebel domykający przejście jest odrzucany
+        self.assertIsNone(nav.Room(0, 0, 800, 600, [(300, 0, 400, 600)]).route((100, 100), (700, 100)))
+
+    def test_cave_with_mouth_is_closed(self):
+        c = cave.Cave([((0, 0, 0), (0, 0, 900), 190, 190), ((0, 0, 900), (500, -60, 1500), 190, 330), ((0, 0, 900), (-500, 30, 1300), 170, 200)], 3)
+        m = c.surface((-1100, -400, -300), (1100, 500, 2000), 80, "F", "W")
+        self.assertEqual(open_edges(m.faces), [])
+        points, loops = cave.open_mouth(m, 200.0, (-70, -90, 70, 100), "W")
+        self.assertEqual(loops, 1)
+        m.poly("P", [(-70, -90, 200.), (70, -90, 200.), (70, 100, 200.), (-70, 100, 200.)], (0, 0, 1))
+        self.assertEqual(open_edges(m.faces), [])
+
+    def test_terrain_is_deterministic_and_road_is_gentle(self):
+        def make():
+            t = terrain.island(49, 500, 11, 9000, 4200)
+            terrain.droplets(t, 1500, 11)
+            terrain.thermal(t, 5, 48)
+            return t
+        a, b = make(), make()
+        self.assertEqual(a.h, b.h)
+        self.assertGreater(max(a.h), 1500)
+        self.assertLess(a.h[0], -500)
+        road = terrain.path(a, (0, -4000), (1000, 2500))
+        self.assertIsNotNone(road)
+        terrain.carve_road(a, road, 400, 500, "road")
+        steep = [abs(a.sample(*p) - a.sample(*q)) / max(1, ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** .5) for p, q in zip(road, road[4:])]
+        self.assertLess(sorted(steep)[int(.95 * len(steep))], 0.45)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)
