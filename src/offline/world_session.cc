@@ -2,6 +2,7 @@
 #include <ctime>
 #include <map>
 #include <future>
+#include <iterator>
 #include <limits>
 #include "offline/world_session.hh"
 
@@ -1021,6 +1022,11 @@ json WorldSession::replace_world_geometry(const std::filesystem::path& path) {
 }
 
 void WorldSession::push_op(std::function<void()> undo, std::function<void()> redo) {
+	if (keep_redo_ && cursor_ < ops_.size()) {
+		std::move(ops_.begin() + static_cast<std::ptrdiff_t>(cursor_), ops_.end(), std::back_inserter(kept_redo_));
+		keep_redo_ = false;
+	}
+	++pushes_;
 	ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(cursor_), ops_.end()); // nowa operacja unieważnia redo
 	// Każda zmiana siatki, także cofnięcie i ponowienie, unieważnia indeks raycast. Zbudowany wcześniej indeks
 	// odnosi się do dawnych numerów trójkątów i wielokątów, więc po podmianie geometrii trafienia znikały (N16).
@@ -2501,6 +2507,7 @@ void WorldSession::begin_undo_group() {
 size_t WorldSession::history_mark() const {
 	if (!edit_active_) throw OfflineError("no_edit_session", "brak aktywnej sesji edycji");
 	next_id_at_mark_[cursor_] = next_id_;  // ZB-22
+	pushes_at_mark_[cursor_] = pushes_;
 	return cursor_;
 }
 
@@ -2540,7 +2547,9 @@ void WorldSession::rollback_to(size_t mark) {
 		ops_[cursor_ - 1].undo();
 		--cursor_;
 	}
-	ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(mark), ops_.end());
+	// Bez żadnej nowej operacji od zaznaczenia nie ma czego usuwać: kroki za kursorem to redo sprzed odrzuconego polecenia.
+	const auto pushed = pushes_at_mark_.find(mark);
+	if (pushed == pushes_at_mark_.end() || pushed->second != pushes_) ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(mark), ops_.end());
 	// ZB-22: identyfikatory z cofnietych zmian wracaja do puli (wczesniej licznik szedl dalej i dry-run
 	// przewidywal ID, ktorych zmiana nie dostawala). Nigdy nie ponizej najwyzszego zywego ID.
 	if (auto it = next_id_at_mark_.find(mark); it != next_id_at_mark_.end()) {
@@ -2555,6 +2564,7 @@ void WorldSession::rollback_to(size_t mark) {
 		release_detached_from(saved);
 	}
 	next_id_at_mark_.erase(next_id_at_mark_.upper_bound(mark), next_id_at_mark_.end());
+	pushes_at_mark_.erase(pushes_at_mark_.upper_bound(mark), pushes_at_mark_.end());
 }
 
 json WorldSession::changes() const {
@@ -3306,19 +3316,31 @@ json WorldSession::geometry_analysis() const {
 
 template <class Fn> json WorldSession::atomically(Fn&& fn) {
 	if (active_group_ != 0) return fn(); // zagnieżdżone: odpowiada zewnętrzne wywołanie
+	const uint64_t pushes_before = pushes_;
 	size_t mark = cursor_;
 	active_group_ = ++group_counter_; // całe wywołanie masowe to jeden krok undo/redo
+	keep_redo_ = true; // odrzucone wywołanie nie zmienia świata, więc nie może też zabrać kroków czekających na redo
+	kept_redo_.clear();
 	try {
 		auto result = fn();
 		active_group_ = 0;
+		keep_redo_ = false;
+		kept_redo_.clear();
 		return result;
 	} catch (...) {
 		active_group_ = 0;
+		keep_redo_ = false;
 		while (cursor_ > mark) {
 			ops_[cursor_ - 1].undo();
 			--cursor_;
 		}
-		ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(mark), ops_.end());
+		if (!kept_redo_.empty()) { // pierwsza operacja wywołania unieważniła redo; stan jest znów taki jak przed nią
+			ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(mark), ops_.end());
+			std::move(kept_redo_.begin(), kept_redo_.end(), std::back_inserter(ops_));
+			kept_redo_.clear();
+		} else if (pushes_ != pushes_before) {
+			ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(mark), ops_.end());
+		}
 		throw;
 	}
 }

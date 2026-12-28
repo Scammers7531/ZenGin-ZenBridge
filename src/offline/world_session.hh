@@ -541,6 +541,10 @@ private:
 	};
 	std::vector<Op> ops_;
 	size_t cursor_ = 0;
+	uint64_t pushes_ = 0;                 ///< licznik dodanych operacji; mówi, czy odrzucone polecenie zdążyło coś zmienić
+	mutable std::map<size_t, uint64_t> pushes_at_mark_; ///< pushes_ z chwili history_mark, osobno dla każdego znacznika (podgląd bywa zagnieżdżony we wsadzie)
+	bool keep_redo_ = false;              ///< atomically: pierwsza operacja odkłada unieważnione redo zamiast je usuwać
+	std::vector<Op> kept_redo_;
 	/// ZB-22: licznik ID z chwili zaznaczenia historii (history_mark); rollback_to przywraca go.
 	mutable std::map<size_t, uint64_t> next_id_at_mark_;
 	unsigned group_counter_ = 0;

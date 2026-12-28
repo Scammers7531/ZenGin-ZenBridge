@@ -128,6 +128,49 @@ def main():
         check("reopen_waynet", call("get_waypoint", name="ZB_APP_A")["neighbours"] == ["ZB_APP_B"])
         check("source_unchanged", fixture.read_bytes() == original)
 
+        # Audyt 2026-12-28 (P2): odrzucony zestaw zmian nie zostawia śladu w świecie, historii ani dzienniku odzyskiwania.
+        def refusal(changeset, **params):
+            response = api.handle({"command": "changeset_apply", "params": {"changeset": changeset, **params}})
+            return None if response["ok"] else response["error"]
+
+        def history():
+            world = call("status")["world"]
+            return world["revision"], world["can_undo"], world["can_redo"], call("status")["recoveries"], snapshot()
+
+        first = call("add_object", type="zCVob", name="ZB_P2_A", position=[1.0, 0.0, 0.0])["id"]
+        call("add_object", type="zCVob", name="ZB_P2_B", position=[2.0, 0.0, 0.0])
+        call("undo")
+        before = history()
+        good = {"op": "add", "key": "zCVob|ZB_P2_C", "type": "zCVob", "name": "ZB_P2_C", "position": [3, 0, 0]}
+        broken = [{"op": "set", "key": "zCVob|ZB_P2_A", "old": [1, 0, 0], "new": [5, 0, 0]}, {"op": "reparent", "key": "zCVob|ZB_P2_A"}, {"op": "edge_add", "a": "ZB_APP_A"},
+                  {**good, "position": [1, 2]}, {"op": "wp_add", "name": "ZB_P2_WP", "position": [0, 0, 0]}, "add", None]
+        errors = [refusal({"format": "zenbridge-changeset-1", "ops": [good, op]}, dry_run=dry) for op in broken for dry in (False, True)]
+        check("invalid_changeset_is_a_structured_error", all(e and e["code"] == "invalid_changeset" and e["details"]["errors"][0]["index"] == 1 for e in errors), str(errors)[:600])
+        check("refusal_keeps_world_and_history", history() == before, str(history()[:4]) + str(before[:4]))
+        call("redo")
+        check("redo_after_refusal_restores_the_object", len(call("find_objects", name_contains="ZB_P2_B")["objects"]) == 1)
+        applied = call("changeset_apply", changeset={"format": "zenbridge-changeset-1", "ops": [good]}, on_conflict="abort")
+        check("valid_changeset_without_optional_fields", applied["changed"] and applied["applied_count"] == 1)
+        refusal({"format": "zenbridge-changeset-1", "ops": broken})
+        expected = history()[4]
+        offline.kill()
+        check("state_after_crash_following_a_refusal", snapshot() == expected and call("status")["recoveries"] == before[3] + 1)
+        offline.kill()  # koniec programu bez zamknięcia: następny program odzyskuje sesję z dziennika
+        other = OfflineBackend(exe, timeout=180)
+        next_api = Dispatcher(Core(config, other, NoEngine()))
+        try:
+            recovered = next_api.handle({"command": "recover_session", "params": {}})
+            objects = next_api.handle({"command": "find_objects", "params": {"limit": 1000}})["result"]["objects"] if recovered["ok"] else None
+            check("session_recovery_after_refusals", recovered["ok"] and objects == expected[0], str(recovered)[:400])
+            steps = 0
+            while next_api.handle({"command": "undo", "params": {}})["ok"]:
+                steps += 1
+            check("recovered_history_can_be_undone", steps >= 3 and not next_api.handle({"command": "find_objects", "params": {"name_contains": "ZB_P2"}})["result"]["objects"], str(steps))
+            next_api.handle({"command": "shutdown", "params": {}})
+        finally:
+            other.kill()
+        _ = first
+
         call("shutdown")
         check("backend_stopped", not offline.running)
     finally:

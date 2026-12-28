@@ -10,7 +10,10 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <optional>
 #include <set>
+#include <string>
+#include <vector>
 
 namespace zenbridge::offline {
 
@@ -45,6 +48,161 @@ std::string base_key(const json& o) {
 	if (!name.empty()) return type + "|" + name;
 	std::snprintf(pos, sizeof pos, "%.2f,%.2f,%.2f", o["position"][0].get<double>(), o["position"][1].get<double>(), o["position"][2].get<double>());
 	return type + "|@" + (o["visual"].is_string() ? o["visual"].get<std::string>() : "") + "|" + pos;
+}
+// ------------------------------------------------------------------ walidacja struktury zestawu
+//
+// Zestaw pisze często człowiek albo agent AI, więc może mieć dowolny kształt. operator[] na stałym obiekcie JSON bez danego klucza i na
+// za krótkiej tablicy to niezdefiniowane zachowanie (audyt 2026-12-28: awarie backendu przy brakującym parent i visual). Dlatego całą
+// strukturę sprawdzamy tutaj, przed pierwszą zmianą świata, tak samo dla podglądu i wykonania; dalszy kod czyta już tylko pola, które
+// przeszły tę kontrolę. Treść (nieznany typ, brak rodzica, inna wartość bazowa, nieznany rodzaj operacji) pozostaje konfliktem.
+
+enum class Shape { Text, FilledText, Number3, Number9, Bool, Integer, Object, Any };
+
+struct FieldRule {
+	const char* name;
+	Shape shape;
+	bool required;
+	bool nullable; ///< null znaczy to samo co brak pola (albo jest poprawną wartością, jak new w reparent)
+};
+
+const char* shape_text(Shape s) {
+	switch (s) {
+	case Shape::Text: return "tekst";
+	case Shape::FilledText: return "niepusty tekst";
+	case Shape::Number3: return "tablica 3 liczb";
+	case Shape::Number9: return "tablica 9 liczb";
+	case Shape::Bool: return "true albo false";
+	case Shape::Integer: return "liczba całkowita";
+	case Shape::Object: return "obiekt";
+	case Shape::Any: return "dowolna wartość";
+	}
+	return "";
+}
+
+bool number_list(const json& v, size_t count) {
+	if (!v.is_array() || v.size() != count) return false;
+	return std::all_of(v.begin(), v.end(), [](const json& x) {
+		// Liczba spoza zakresu float dałaby po konwersji nieskończoność (albo niezdefiniowany wynik).
+		return x.is_number() && std::fabs(x.get<double>()) <= static_cast<double>(std::numeric_limits<float>::max());
+	});
+}
+
+bool has_shape(const json& v, Shape s) {
+	switch (s) {
+	case Shape::Text: return v.is_string();
+	case Shape::FilledText: return v.is_string() && !v.get_ref<const std::string&>().empty();
+	case Shape::Number3: return number_list(v, 3);
+	case Shape::Number9: return number_list(v, 9);
+	case Shape::Bool: return v.is_boolean();
+	case Shape::Integer: return v.is_number_integer() && v.get<double>() >= -2147483648.0 && v.get<double>() <= 2147483647.0;
+	case Shape::Object: return v.is_object();
+	case Shape::Any: return true;
+	}
+	return false;
+}
+
+/// Pola każdego rodzaju operacji. Brak old w wp_remove i wp_set zostaje konfliktem (zestawy starszych wersji), a nie błędem struktury.
+const std::map<std::string, std::vector<FieldRule>>& operation_rules() {
+	static const std::map<std::string, std::vector<FieldRule>> rules {
+	    {"add", {{"key", Shape::FilledText, true, false}, {"type", Shape::FilledText, true, false}, {"name", Shape::Text, true, false}, {"position", Shape::Number3, true, false},
+	             {"rotation", Shape::Number9, false, true}, {"visual", Shape::Text, false, true}, {"parent", Shape::Text, false, true},
+	             {"properties", Shape::Object, false, true}, {"fields", Shape::Object, false, true}}},
+	    {"remove", {{"key", Shape::FilledText, true, false}, {"old", Shape::Object, false, true}}},
+	    {"set", {{"key", Shape::FilledText, true, false}, {"field", Shape::FilledText, true, false}, {"old", Shape::Any, true, true}, {"new", Shape::Any, true, true}}},
+	    {"reparent", {{"key", Shape::FilledText, true, false}, {"new", Shape::FilledText, true, true}, {"old", Shape::Text, false, true}}},
+	    {"wp_add", {{"name", Shape::FilledText, true, false}, {"position", Shape::Number3, true, false}, {"direction", Shape::Number3, true, false},
+	                {"in_main_list", Shape::Bool, false, false}, {"water_depth", Shape::Integer, false, false}, {"under_water", Shape::Bool, false, false}}},
+	    {"wp_remove", {{"name", Shape::FilledText, true, false}}},
+	    {"wp_set", {{"name", Shape::FilledText, true, false}, {"field", Shape::FilledText, true, false}, {"new", Shape::Any, true, true}}},
+	    {"edge_add", {{"a", Shape::FilledText, true, false}, {"b", Shape::FilledText, true, false}}},
+	    {"edge_remove", {{"a", Shape::FilledText, true, false}, {"b", Shape::FilledText, true, false}}},
+	};
+	return rules;
+}
+
+/// Rzuca invalid_changeset ze wszystkimi znalezionymi błędami (najwyżej 20 w odpowiedzi), zanim cokolwiek zostanie zmienione.
+void validate_changeset(const json& cs) {
+	if (!cs.is_object()) throw OfflineError("invalid_changeset", "zestaw zmian musi być obiektem", {{"expected", "{format, ops}"}, {"got", cs.type_name()}});
+	if (!cs.contains("format") || !cs["format"].is_string() || cs["format"].get_ref<const std::string&>() != kFormat) {
+		throw OfflineError("invalid_changeset", std::string("oczekiwano formatu ") + kFormat, {{"field", "format"}, {"expected", kFormat}});
+	}
+	if (!cs.contains("ops") || !cs["ops"].is_array()) {
+		throw OfflineError("invalid_changeset", "pole ops musi być tablicą operacji", {{"field", "ops"}, {"expected", "tablica"}, {"got", cs.contains("ops") ? cs["ops"].type_name() : "brak"}});
+	}
+	constexpr size_t kReported = 20;
+	json errors = json::array();
+	size_t count = 0;
+	auto fault = [&](size_t index, const std::string& op, const char* field, const std::string& expected, const std::string& got) {
+		if (++count <= kReported) errors.push_back({{"index", index}, {"op", op}, {"field", field ? json(field) : json(nullptr)}, {"expected", expected}, {"got", got}});
+	};
+	auto const& ops = cs["ops"];
+	for (size_t i = 0; i < ops.size(); ++i) {
+		auto const& op = ops[i];
+		if (!op.is_object()) {
+			fault(i, "", nullptr, "operacja jako obiekt {op, ...}", op.type_name());
+			continue;
+		}
+		auto kind_at = op.find("op");
+		if (kind_at == op.end() || !kind_at->is_string()) {
+			fault(i, "", "op", "rodzaj operacji: add, remove, set, reparent, wp_add, wp_remove, wp_set, edge_add albo edge_remove", kind_at == op.end() ? "brak" : kind_at->type_name());
+			continue;
+		}
+		auto const& kind = kind_at->get_ref<const std::string&>();
+		auto rules = operation_rules().find(kind);
+		if (rules == operation_rules().end()) {
+			// Nieznany rodzaj to konflikt, ale klucz i nazwa trafiają do raportu, więc muszą być tekstem.
+			for (const char* f : {"key", "name"}) if (op.contains(f) && !op[f].is_string()) fault(i, kind, f, shape_text(Shape::Text), op[f].type_name());
+			continue;
+		}
+		for (auto const& rule : rules->second) {
+			auto it = op.find(rule.name);
+			if (it == op.end()) {
+				if (rule.required) fault(i, kind, rule.name, shape_text(rule.shape), "brak");
+			} else if (it->is_null() ? !rule.nullable : !has_shape(*it, rule.shape)) {
+				std::string got = it->type_name();
+				if (it->is_array()) got += " (" + std::to_string(it->size()) + ")";
+				fault(i, kind, rule.name, shape_text(rule.shape), got);
+			}
+		}
+	}
+	if (count == 0) return;
+	auto const& first = errors.front();
+	std::string where = "operacja " + std::to_string(first["index"].get<size_t>());
+	if (!first["op"].get_ref<const std::string&>().empty()) where += " (" + first["op"].get<std::string>() + ")";
+	if (first["field"].is_string()) where += ", pole " + first["field"].get<std::string>();
+	throw OfflineError("invalid_changeset", "niepoprawny zestaw zmian; nic nie zmieniono: " + where + ": oczekiwano: " + first["expected"].get<std::string>() + ", jest: " + first["got"].get<std::string>(),
+	                   {{"error_count", count}, {"errors", errors}});
+}
+
+/// Filtr only. Nieznany klucz jest błędem: literówka w nazwie filtra oznaczała dotąd zastosowanie całego zestawu.
+void validate_only(const json& only) {
+	auto refuse = [](const char* field, const char* expected) {
+		throw OfflineError("invalid_params", std::string("only.") + field + ": " + expected, {{"param", "only"}, {"field", field}, {"expected", expected}});
+	};
+	if (!only.is_object()) throw OfflineError("invalid_params", "only musi być obiektem {indices?, kinds?, key_prefix?}");
+	for (auto const& [name, value] : only.items()) {
+		if (name == "indices") {
+			if (!value.is_array() || !std::all_of(value.begin(), value.end(), [](const json& v) { return v.is_number_integer() && (v.is_number_unsigned() || v.get<int64_t>() >= 0); })) refuse("indices", "tablica numerów operacji od 0");
+		} else if (name == "kinds") {
+			if (!value.is_array() || !std::all_of(value.begin(), value.end(), [](const json& v) { return v.is_string(); })) refuse("kinds", "tablica nazw rodzajów operacji");
+		} else if (name == "key_prefix") {
+			if (!value.is_string()) refuse("key_prefix", "tekst");
+		} else {
+			throw OfflineError("invalid_params", "only: nieznane pole " + name, {{"param", "only"}, {"field", name}, {"allowed", {"indices", "kinds", "key_prefix"}}});
+		}
+	}
+}
+
+/// Obiekt z pola opcjonalnego: brak i null znaczą to samo.
+json object_or_empty(const json& op, const char* field) {
+	auto it = op.find(field);
+	return it != op.end() && it->is_object() ? *it : json::object();
+}
+
+std::optional<std::string> optional_text(const json& op, const char* field) {
+	auto it = op.find(field);
+	if (it == op.end() || !it->is_string()) return std::nullopt;
+	return it->get<std::string>();
 }
 } // namespace
 
@@ -187,17 +345,15 @@ json WorldSession::changeset_create(const WorldSession& a, const WorldSession& b
 }
 
 json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::string& on_conflict, const json& only) {
-	if (!cs.is_object() || cs.value("format", "") != kFormat || !cs.contains("ops") || !cs["ops"].is_array()) {
-		throw OfflineError("invalid_changeset", std::string("oczekiwano formatu ") + kFormat);
-	}
 	if (on_conflict != "skip" && on_conflict != "abort") throw OfflineError("invalid_params", "on_conflict: skip | abort");
 	require_edit("changeset_apply");
+	validate_changeset(cs); // cała struktura przed pierwszą zmianą, tak samo dla podglądu i wykonania
+	if (!only.is_null()) validate_only(only);
 	std::set<size_t> index_filter;
 	std::set<std::string> kind_filter;
 	std::string key_prefix;
 	bool has_idx = false, has_kind = false;
 	if (!only.is_null()) {
-		if (!only.is_object()) throw OfflineError("invalid_params", "only musi być obiektem {indices?, kinds?, key_prefix?}");
 		if (only.contains("indices")) { has_idx = true; for (auto const& i : only["indices"]) index_filter.insert(i.get<size_t>()); }
 		if (only.contains("kinds")) { has_kind = true; for (auto const& k : only["kinds"]) kind_filter.insert(k.get<std::string>()); }
 		if (only.contains("key_prefix")) key_prefix = only["key_prefix"].get<std::string>();
@@ -247,7 +403,8 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 					for (auto const& [name, op] : removals) {
 						const json old = op->value("old", json(nullptr));
 						std::string reason;
-						if (!old.is_object() || !old.contains("node") || !old["node"].is_object() || !old.contains("edges") || !old["edges"].is_array()) {
+						if (!old.is_object() || !old.contains("node") || !old["node"].is_object() || !old.contains("edges") || !old["edges"].is_array() ||
+						    !std::all_of(old["edges"].begin(), old["edges"].end(), [](const json& x) { return x.is_string(); })) {
 							reason = "operacja nie zawiera bazowego stanu waypointu; utwórz zestaw ponownie";
 						} else if (count[name] == 0) {
 							reason = "waypoint nie istnieje w świecie docelowym";
@@ -290,27 +447,27 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 					if (kind == "add") {
 						if (id_of_key.count(key)) { conflict(i, op, "obiekt o tym kluczu już istnieje"); continue; }
 						std::optional<std::string> parent;
-						if (op["parent"].is_string()) {
-							auto it = id_of_key.find(op["parent"].get<std::string>());
+						if (auto parent_key = optional_text(op, "parent")) {
+							auto it = id_of_key.find(*parent_key);
 							if (it == id_of_key.end()) { conflict(i, op, "brak rodzica w świecie docelowym"); continue; }
 							parent = it->second;
 						}
 						std::optional<std::array<float, 9>> rot;
-						if (op.contains("rotation") && op["rotation"].is_array() && op["rotation"].size() == 9) {
+						if (op.contains("rotation") && op["rotation"].is_array()) { // 9 liczb: sprawdzone w validate_changeset
 							std::array<float, 9> r {};
 							for (size_t k = 0; k < 9; ++k) r[k] = op["rotation"][k].get<float>();
 							rot = r;
 						}
 						// Właściwości, które add_object nie przyjmie jako argument (np. tylko do odczytu), są pomijane.
-						json props = op.value("properties", json::object());
+						const json props = object_or_empty(op, "properties");
 						auto res = add_object(op["type"].get<std::string>(), op["name"].get<std::string>(), {op["position"][0].get<float>(), op["position"][1].get<float>(), op["position"][2].get<float>()},
-						                      rot, op["visual"].is_string() ? std::optional<std::string>(op["visual"].get<std::string>()) : std::nullopt, parent, json::object());
+						                      rot, optional_text(op, "visual"), parent, json::object());
 						auto nid = res["id"].get<std::string>();
 						json prop_errors = json::array();
 						for (auto const& [pn, pv] : props.items()) {
 							try { set_property(nid, pn, pv); } catch (OfflineError const& e) { prop_errors.push_back({{"property", pn}, {"error", e.code()}}); }
 						}
-						const json extra_fields = op.value("fields", json::object());
+						const json extra_fields = object_or_empty(op, "fields");
 						for (auto const& [fn, fv] : extra_fields.items()) {
 							try { set_property(nid, fn, fv); } catch (OfflineError const& e) { prop_errors.push_back({{"property", fn}, {"error", e.code()}}); }
 						}
