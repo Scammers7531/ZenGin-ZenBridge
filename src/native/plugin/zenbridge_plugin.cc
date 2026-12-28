@@ -1466,6 +1466,34 @@ std::string RunScan(oCWorld* world, zCCamera* cam, int cols, int rows) {
   return buf;
 }
 
+// Stan gry do porownania przed zapisem i po wczytaniu: swiat, gracz, liczba VObow i NPC, siatka, godzina.
+std::string GameDigest() {
+  oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+  int vobs = 0, npcs = 0, hour = 0, minute = 0;
+  float x = 0, y = 0, z = 0;
+  if (world) {
+    std::vector<zCTree<zCVob>*> stack;
+    if (world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+    while (!stack.empty()) {
+      zCTree<zCVob>* node = stack.back();
+      stack.pop_back();
+      for (zCTree<zCVob>* n = node; n; n = n->next) {
+        ++vobs;
+        if (n->firstChild) stack.push_back(n->firstChild);
+      }
+    }
+    for (zCListSort<oCNpc>* n = world->voblist_npcs; n; n = n->next) npcs += n->data ? 1 : 0;
+  }
+  if (oCNpc::player) oCNpc::player->GetPositionWorld(x, y, z);
+  if (ogame && ogame->GetWorldTimer()) ogame->GetWorldTimer()->GetTime(hour, minute);
+  std::string name;
+  for (char ch : CurrentWorldName()) { if (ch == '\\' || ch == '"') name += '\\'; name += ch; }
+  char out[512];
+  std::snprintf(out, sizeof(out), "\"world\":\"%.200s\",\"hero\":[%.1f,%.1f,%.1f],\"vobs\":%d,\"npcs\":%d,\"polygons\":%d,\"time\":[%d,%d]", name.c_str(), x, y, z, vobs, npcs,
+                world && world->bspTree.mesh ? world->bspTree.mesh->numPoly : 0, hour, minute);
+  return out;
+}
+
 // Czy w swiecie gry jest punkt WayNet o tej nazwie (sprawdzane przed SpawnNpc, zob. npc_spawn).
 static bool NpcWaypointExists(oCGame* game, const char* name) {
   oCWorld* world = game ? dynamic_cast<oCWorld*>(game->GetGameWorld()) : nullptr;
@@ -3191,6 +3219,62 @@ void ProcessCommandOnEngineThread() {
       float px = 0, py = 0, pz = 0;
       heroNpc->GetPositionWorld(px, py, pz);
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"hero_walk\",\"pos\":[%.3f,%.3f,%.3f]}", px, py, pz);
+    }
+  } else if (cmd.rfind("game_save ", 0) == 0 || cmd.rfind("game_load ", 0) == 0) {
+    // game_save <slot> / game_load <slot>: zapis i wczytanie gry funkcjami silnika (oCGame::WriteSavegame, LoadSavegame), tak jak robi to menu gry.
+    // Odpowiedz opisuje stan po operacji. Po wczytaniu VOby sa nowe, wiec program uznaje podglad za nieaktualny.
+    const bool save = cmd.rfind("game_save ", 0) == 0;
+    int slot = 0;
+    if (!ogame || !ogame->GetGameWorld() || !oCNpc::player || std::sscanf(cmd.c_str() + 10, "%d", &slot) != 1 || slot < 1 || slot > 20) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"game_%s\",\"error\":\"no_game_or_bad_slot\"}", save ? "save" : "load");
+    } else {
+      g_inCommand = true;
+      if (save) {
+        AppendLog("zenbridge-native: WriteSavegame enter");
+        ogame->WriteSavegame(slot, TRUE);
+        AppendLog("zenbridge-native: WriteSavegame exit");
+      } else {
+        RetireOwnCamera();
+        g_ownCamWorld = nullptr;
+        g_addedVob = nullptr;
+        g_hiddenVisuals.clear();
+        AppendLog("zenbridge-native: LoadSavegame enter");
+        ogame->LoadSavegame(slot, TRUE);
+        AppendLog("zenbridge-native: LoadSavegame exit");
+        ReleaseRetiredCameras();
+      }
+      g_inCommand = false;
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"game_%s\",\"slot\":%d,%s}", save ? "save" : "load", slot, GameDigest().c_str());
+    }
+  } else if (cmd == "npc_list") {
+    // npc_list: tylko odczyt. Do 16 NPC (bez gracza) najblizszych graczowi: instancja, pozycja, stan AI, zycie.
+    oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+    if (!world || !oCNpc::player) {
+      wsprintfA(resp, "{\"ok\":false,\"command\":\"npc_list\",\"error\":\"no_world_or_hero\"}");
+    } else {
+      float hx = 0, hy = 0, hz = 0;
+      oCNpc::player->GetPositionWorld(hx, hy, hz);
+      std::vector<std::pair<float, oCNpc*>> found;
+      for (zCListSort<oCNpc>* n = world->voblist_npcs; n; n = n->next) {
+        if (!n->data || n->data == oCNpc::player) continue;
+        float x = 0, y = 0, z = 0;
+        n->data->GetPositionWorld(x, y, z);
+        found.push_back({(x - hx) * (x - hx) + (y - hy) * (y - hy) + (z - hz) * (z - hz), n->data});
+      }
+      std::sort(found.begin(), found.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
+      std::string list;
+      for (std::size_t i = 0; i < found.size() && i < 16; ++i) {
+        oCNpc* npc = found[i].second;
+        float x = 0, y = 0, z = 0;
+        npc->GetPositionWorld(x, y, z);
+        zSTRING instance = npc->GetInstanceName();
+        const char* state = npc->state.curState.valid ? npc->state.curState.name.ToChar() : "";
+        char item[256];
+        std::snprintf(item, sizeof(item), "%s{\"instance\":\"%.60s\",\"pos\":[%.1f,%.1f,%.1f],\"state\":\"%.60s\",\"hp\":%d}", i ? "," : "",
+                      instance.ToChar() ? instance.ToChar() : "", x, y, z, state ? state : "", npc->GetAttribute(0));
+        list += item;
+      }
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"npc_list\",\"count\":%zu,\"npcs\":[%s]}", found.size(), list.c_str());
     }
   } else if (cmd.rfind("sound_state_at ", 0) == 0) {
     // sound_state_at <x> <y> <z>: read-only. Nearest zCVobSound within 5 units (position, not name:

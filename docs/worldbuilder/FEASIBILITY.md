@@ -14,7 +14,7 @@ Data: 2026-12-28. Gałąź `development/1.5-worldbuilder`, podstawa `9d81d24` (p
 2. **Podgląd pędzli na żywo** wymaga zmiany siatki w działającej grze. Tego nie sprawdzono.
 3. **Zwykła gra bez wtyczki.** Świat uruchamiano tylko w kopii testowej z wtyczką ZenBridge. Plik ZEN nie zawiera niczego, co by jej wymagało, ale to **hipoteza**, a nie wynik.
 
-**Stan po raporcie:** polecenia `wb_*` są już w programie, a świat z ziarna 22 działa w zwykłej grze bez wtyczki [E17]. Zapisu i wczytania gry w takim świecie jeszcze nie sprawdzono. Po pierwszej ocenie właściciela poprawiono przejścia materiałów i proporcje budynków [E14, E15]. Reszta raportu opisuje stan z etapu 1.
+**Stan po raporcie:** polecenia `wb_*` są już w programie, a świat z ziarna 22 działa w zwykłej grze bez wtyczki [E17]. Zapis i wczytanie gry sprawdzono przez wtyczkę [E20]. Po pierwszej ocenie właściciela poprawiono przejścia materiałów i proporcje budynków [E14, E15]. Reszta raportu opisuje stan z etapu 1.
 
 ## Skala ocen
 

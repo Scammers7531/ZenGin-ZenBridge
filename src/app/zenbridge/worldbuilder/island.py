@@ -64,6 +64,16 @@ CAVE_PROBES = [(a[0] + (b[0] - a[0]) * u + side * (ra + (rb - ra) * u), a[1] + (
                for a, b, ra, rb in CAVE_TUNNELS for u in (0.25, 0.6, 1.0) for side, ahead in ((0, 0), (1, 0), (-1, 0), (0, 1))]
 
 
+def _cave_zone(x, z, yaw):
+    """Środki obszaru, który może podnieść raise_over nad tunelami jaskini w (x, z)."""
+    out = []
+    for a, b, _, _ in CAVE_TUNNELS:
+        for p in (a, b):
+            ox, oz = furnish.turn(p[0], p[2] - 550, yaw)
+            out.append((x + ox, z + oz))
+    return out
+
+
 class Plan:
     def __init__(self, seed, models=None):
         self.models = models  # wymiary modeli: changeset, inaczej niż add_object, nie liczy brył otaczających (E11)
@@ -76,7 +86,7 @@ class Plan:
         s, c = math.sin(math.radians(yaw)), math.cos(math.radians(yaw))
         self.names[cls, name] += 1
         op = {"op": "add", "key": f"{cls}|{name or '@' + str(visual)}|{len(self.ops)}", "type": cls, "name": name, "position": [round(v, 3) for v in position],
-              "rotation": rotation or [c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c], "properties": properties or {}}
+              "rotation": rotation or [c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c], "parent": None, "visual": None, "properties": properties or {}}  # puste pola też: backend 1.0 czyta je bez sprawdzenia i bez nich sporadycznie pada
         fields = {k: op["properties"].pop(k) for k in ("cd_static", "cd_dynamic") if k in op["properties"]}
         reach = op["properties"].get("range") if cls == "zCVobLight" else None
         if visual:
@@ -197,8 +207,9 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
             roads.append((name, _crossings(chaikin(chaikin(_thin(road, 420))), near_river, bridges)))
         elif name.lower() in features:
             plan.report["problems"].append(f"brak drogi: {name}")
-    # jaskinia: stok, do którego da się dojść, a teren za wejściem szybko rośnie
+    # jaskinia: stok, do którego da się dojść, a teren za wejściem szybko rośnie. Pagórek nad tunelami nie może przykryć niczego, co już stoi (E21).
     best = None
+    taken = [(*p, 1500.0) for _, r in roads for p in _thin(r, 300)] + [(*town, 2300.0)] + [(*q, 2300.0) for q in (crypt, ruin) if q]
     for k in range(6, n - 6, 2) if "cave" in features else ():
         for i in range(6, n - 6, 2):
             x, z = t.world(i, k)
@@ -218,7 +229,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
                         break
                 if cover >= -700:  # brakujący grunt dosypuje raise_over
                     score = 0.8 * min(cover, 120) - front - 0.04 * math.hypot(x - town[0], z - town[1])
-                    if best is None or score > best[0]:
+                    if (best is None or score > best[0]) and all(math.dist(p, q[:2]) > q[2] for p in _cave_zone(x, z, yaw) for q in taken):
                         best = (score, x, z, yaw)
     cave_site = best and best[1:]
     if cave_site:
@@ -251,7 +262,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
 
     # place pod budynki muszą powstać przed trójkątami terenu
     progress("budynki i siatka terenu")
-    sites = _village(t, seed, house_count, town, plaza_y, roads, near_river, [q for q in (shore and (*shore, 900.0), crypt and (*crypt, 1500.0), cave_site and (*cave_site[:2], 1800.0), ruin and (*ruin, 1500.0)) if q])
+    sites = _village(t, seed, house_count, town, plaza_y, roads, near_river, [q for q in (shore and (*shore, 900.0), crypt and (*crypt, 1500.0), cave_site and (*cave_site[:2], 1500.0), *([(*p, 1450.0) for p in _cave_zone(*cave_site)] if cave_site else ()), ruin and (*ruin, 1500.0)) if q])
     if len(sites) < house_count:
         plan.report["notes"].append(f"zmieściło się {len(sites)} z {house_count} domów")
     if crypt:
@@ -313,9 +324,11 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     _water(plan, river, level)
     _roads_net(plan, t, roads, town, plaza_y, sites, bridges)
     plan.blocked.append((*town, PLAZA + 260))
+    _life(plan, t, seed, town, plaza_y, sites, near_river, lane_distance, cover)
     progress("rośliny")
     _plants(plan, t, models, seed, lane_distance, near_river, cover)
     _clear_ground(plan, t)
+    _check_ground(plan, t, sites, [part for _, part in parts])
     hub = plan.points["WB_TOWN"]
     plan.add("zCVobStartpoint", hub, name="START_WB")
     plan.add("zCZoneVobFarPlaneDefault", hub, properties={"vob_far_plane_z": 11500.0, "inner_range_percentage": 1.0})
@@ -353,6 +366,83 @@ def _lane(line, base, seed, town):
     if not inner_first:
         out.reverse()
     return [p for p, _ in out], [w for _, w in out]
+
+
+CAMPS = 4
+
+
+def _check_ground(plan, t, sites, roads):
+    """Gotowy teren wobec tego, co na nim stoi: drzwi nie mogą być zasypane ani wisieć, a droga nie może mieć ściany (E21, ziarno 11)."""
+    for index, site in enumerate(sites):
+        door = site["info"]["door"]
+        gaps = [t.sample(*_xz((site["x"], 0.0, site["z"]), site["yaw"], (door[0], 0, door[1] - far))) - site["y"] for far in (90, 220)]
+        if max(abs(g) for g in gaps) > 70:
+            plan.report["problems"].append(f"drzwi domu {index} {'zasypane' if max(gaps) > 70 else 'nad ziemią'}: {max(gaps, key=abs):.0f}")
+    steepest = 0.0
+    for road in roads:
+        line = _thin(road, 200)
+        for a, b in zip(line, line[1:]):
+            length = math.dist(a, b)
+            if length > 120:
+                steepest = max(steepest, abs(t.sample(*a) - t.sample(*b)) / length)
+    plan.report["steepest_road_deg"] = round(math.degrees(math.atan(steepest)), 1)
+    if steepest > 0.5:
+        plan.report["problems"].append(f"droga za stroma: {plan.report['steepest_road_deg']} stopni")
+
+
+def _life(plan, t, seed, town, plaza_y, sites, near_river, lane_distance, cover):
+    """Freepointy, z których korzystają skrypty gry. Odległości z NEWWORLD (E20): rozmowa 170 między parą, FP_ROAM ok. 320 od waypointu obozowiska, 20 nad gruntem."""
+    count = Counter()
+
+    def spot(kind, x, z, yaw, y=None):
+        count[kind] += 1
+        x, z = plan.edges_xz.clear_spot(x, z)
+        plan.add("zCVobSpot", (x, (t.sample(x, z) if y is None else y) + 20, z), name=f"FP_{kind}_WB_{count[kind]:02d}", yaw=yaw)
+    for pair in range(2):  # dwie pary naprzeciw siebie, obok środka placu
+        a = 2 * math.pi * (unit(seed, 81) + 0.5 * pair)
+        x, z = town[0] + 330 * math.cos(a), town[1] + 330 * math.sin(a)
+        for side in (-1, 1):
+            px, pz = x - side * 85 * math.sin(a), z + side * 85 * math.cos(a)
+            spot("SMALLTALK", px, pz, math.degrees(math.atan2(x - px, z - pz)))
+    for site in sites:
+        origin, door, back = (site["x"], site["y"], site["z"]), site["info"]["door"], site["info"]["walls"][1]
+        side = -1 if door[0] > 0 else 1
+        x, _, z = to_world(origin, site["yaw"], (door[0] + side * 190, 0, door[1] - 95))
+        spot("STAND", x, z, site["yaw"] + 180)
+        if site["info"]["kind"] != "hut":
+            for k in (-1, 1):
+                x, _, z = to_world(origin, site["yaw"], (k * 150, 0, back + 250))
+                spot("PICK", x, z, site["yaw"] + 90 * k)
+    camps = []
+    roads = [(n, p) for n, p in plan.points.items() if n.startswith("WB_ROAD")]
+    for attempt in range(1500):
+        if len(camps) == CAMPS or not roads:
+            break
+        u = lambda q: unit(seed + 640, attempt, q)  # noqa: E731, B023
+        near, p = roads[int(u(1) * len(roads))]
+        a, r = u(2) * 2 * math.pi, 1000 + 1100 * u(3)
+        x, z = p[0] + r * math.cos(a), p[2] + r * math.sin(a)
+        if math.dist((x, z), town) < 3300 or lane_distance(x, z) < 780 or any(math.dist((x, z), c) < 2600 for c in camps):
+            continue
+        ring = [(x + 320 * math.cos(k * math.pi / 2 + a), z + 320 * math.sin(k * math.pi / 2 + a)) for k in range(4)]
+        path = [(x + (p[0] - x) * s / 8, z + (p[2] - z) * s / 8) for s in range(9)]
+        if any(near_river(*q) < 900 or cover.at(*q)[1] < 300 or cover.at(*q)[0] < 100 for q in ring + path):
+            continue
+        heights = [t.sample(*q) for q in path]
+        step = r / 8
+        if max(abs(b - c) / step for b, c in zip(heights, heights[1:])) > 0.32 or max(t.sample(*q) for q in ring) - min(t.sample(*q) for q in ring) > 170:
+            continue
+        if any(math.dist(q, (s[0], s[1])) < s[2] + 160 for q in ring + path for s in plan.solid):
+            continue
+        name = plan.waypoint(f"WB_CAMP_{len(camps)}", (x, t.sample(x, z) + 95, z))
+        plan.link(near, name)
+        for q in ring:
+            spot("ROAM", *q, math.degrees(math.atan2(x - q[0], z - q[1])))
+        plan.blocked += [(x, z, 480.0)] + [(*q, 170.0) for q in path]
+        camps.append((x, z))
+    plan.report["freepoints"], plan.report["camps"] = dict(count), len(camps)
+    if len(camps) < CAMPS:
+        plan.report["notes"].append(f"zmieściło się {len(camps)} z {CAMPS} obozowisk")
 
 
 def _bridge_at(bridges, a, b):
@@ -880,7 +970,7 @@ def visuals():
 
 def _clear_ground(plan, t):
     """Odsuwa punkty stojące na terenie od krawędzi siatki i sprawdza wynik."""
-    outside = [n for n in plan.points if n == "WB_TOWN" or n.startswith("WB_ROAD") or n.endswith(("_GATE", "_DOOR_OUT")) and n.startswith("WB_H") or n in ("WB_CRYPT_OUT", "WB_CAVE_OUT", "WB_RUIN_OUT")]
+    outside = [n for n in plan.points if n == "WB_TOWN" or n.startswith(("WB_ROAD", "WB_CAMP")) or n.endswith(("_GATE", "_DOOR_OUT")) and n.startswith("WB_H") or n in ("WB_CRYPT_OUT", "WB_CAVE_OUT", "WB_RUIN_OUT")]
     for name in outside:
         x, y, z = plan.points[name]
         nx, nz = plan.edges_xz.clear_spot(x, z)

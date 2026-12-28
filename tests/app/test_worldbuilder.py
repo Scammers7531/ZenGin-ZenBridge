@@ -63,6 +63,19 @@ class Island(unittest.TestCase):
     def test_every_object_with_a_model_has_a_bounding_box(self):
         self.assertFalse([o for o in self.plan.ops if o.get("visual") and "bbox" not in o["fields"]])
 
+    def test_every_add_operation_names_its_parent_and_visual(self):
+        """Regresja: bez tych pól backend 1.0 czytał nieistniejące klucze i padał w 48 z 224 prób."""
+        self.assertTrue(self.plan.ops)
+        self.assertFalse([o for o in self.plan.ops if o["op"] == "add" and not {"parent", "visual"} <= set(o)])
+
+    def test_buried_door_is_a_plan_problem(self):
+        """Regresja (ziarno 11): pagórek nad jaskinią zasypał dom, a plan niczego nie zgłosił."""
+        t = self.plan.terrain
+        site = {"x": 0.0, "z": 0.0, "yaw": 0.0, "y": t.sample(0.0, -400.0) - 300.0, "info": {"door": (0.0, -300.0)}}
+        report = {"problems": []}
+        island._check_ground(SimpleNamespace(report=report), t, [site], [])
+        self.assertEqual(len(report["problems"]), 1, report)
+
     def test_start_and_outdoor_points_keep_away_from_terrain_edges(self):
         """Regresja: start na wierzchołku terenu wrzucał bohatera pod wyspę, a zwykła gra kończyła się awarią."""
         start = next(o for o in self.plan.ops if o["type"] == "zCVobStartpoint")["position"]

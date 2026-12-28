@@ -204,9 +204,22 @@ Koszt tworzą więc rośliny i ich zasięg, a nie siatka. Generator używa teraz
 - **Ziarno 40**, po poprawce: 24/24, wszystkie 16 tras bez ponawiania rozkazów, w tym 22 odcinki z osady przez most do piwnicy ruiny.
 - **Plany ziaren 38, 39 i 40:** bez problemów, na każdym jeden most (13,7–14,8 m). Wcześniej rzeka uchodziła zawsze na północ i nie leżała na żadnej trasie.
 
+## E20. Freepointy, zapis i wczytanie gry
+
+Pomiar NEWWORLD: 1554 `FP_ROAM` (mediana 321 od waypointu), 225 `FP_STAND`, 138 `FP_SMALLTALK` w parach co ok. 170, punkty ok. 20 nad gruntem. Generator stawia według tego pary przy placu, miejsca przy drzwiach, zbieranie za domami i 4 obozowiska po 4 `FP_ROAM`.
+
+- **Zapis i wczytanie gry** (ziarno 43, funkcje silnika wywołane przez wtyczkę): świat, pozycja gracza, liczba NPC i siatka po wczytaniu te same. Liczba obiektów różni się o 6 z 1210; przyczyny **nie wyjaśniono**.
+- **Potwory:** wstawiony wilk żyje i jest w stanie `ZS_MM_RTN_ROAM`, ale przez 90 s stał przy waypoincie i nie poszedł do `FP_ROAM`. **Nie działa**, w badaniu.
+
+## E21. Wyspa z ziarna 11 jako samodzielny mod
+
+- **Zasypany dom.** Pierwsza wersja: 16/19 tras. Pagórek nad jaskinią powstawał po drogach i domach i je przykrył. Jego strefa jest teraz od nich wolna, a plan sam zgłasza zasypane drzwi i zbyt strome drogi (kontrola ujemna: wykryte).
+- **Awaria backendu offline.** `changeset_apply` padał w 48 z 224 prób, gdy operacja `add` nie miała pól `parent` i `visual`. Plan już je podaje: 161 z 161 prób bez awarii. Poprawka w kodzie C++ jest napisana, ale jeszcze **niezbudowana**.
+- **Wynik:** 19/20 tras; dwudziesta, do piwnicy ruiny, przeszła w powtórce 3 na 3 razy.
+- **Paczka ZIP** rozpakowana do kopii gry, bez wtyczki: świat się wczytuje, klatka ok. 47 ms, menu startuje. Kliknięcia „Nowa gra” w menu i samego okna GothicStartera nie sprawdzono.
+
 ## Czego nie sprawdzono
 
-- zapisu i wczytania gry w wygenerowanym świecie;
 - NPC z rutyną, walki, dialogów, użycia mebli;
 - podglądu pędzli w silniku;
 - oceny wyglądu po zmianach E14–E15 przez człowieka (pierwsza ocena właściciela dotyczyła wcześniejszej wersji).

@@ -12,7 +12,7 @@ from ..imaging import rgb_to_png
 from . import island, knowledge, playtest
 from .assets import Models
 
-VERSION = 3  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
+VERSION = 6  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
 KEPT_PLANS = 3
 SPECS = {
     "island": {

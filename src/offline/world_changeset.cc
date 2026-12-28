@@ -288,9 +288,12 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 				}
 				try {
 					if (kind == "add") {
+						for (auto const* field : {"type", "name", "position"}) {
+							if (!op.contains(field)) throw OfflineError("invalid_changeset", std::string("operacja add bez pola ") + field);
+						}
 						if (id_of_key.count(key)) { conflict(i, op, "obiekt o tym kluczu już istnieje"); continue; }
 						std::optional<std::string> parent;
-						if (op["parent"].is_string()) {
+						if (op.contains("parent") && op["parent"].is_string()) {  // operator[] na stałym obiekcie bez tego klucza to niezdefiniowane zachowanie
 							auto it = id_of_key.find(op["parent"].get<std::string>());
 							if (it == id_of_key.end()) { conflict(i, op, "brak rodzica w świecie docelowym"); continue; }
 							parent = it->second;
@@ -304,7 +307,7 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 						// Właściwości, które add_object nie przyjmie jako argument (np. tylko do odczytu), są pomijane.
 						json props = op.value("properties", json::object());
 						auto res = add_object(op["type"].get<std::string>(), op["name"].get<std::string>(), {op["position"][0].get<float>(), op["position"][1].get<float>(), op["position"][2].get<float>()},
-						                      rot, op["visual"].is_string() ? std::optional<std::string>(op["visual"].get<std::string>()) : std::nullopt, parent, json::object());
+						                      rot, op.contains("visual") && op["visual"].is_string() ? std::optional<std::string>(op["visual"].get<std::string>()) : std::nullopt, parent, json::object());
 						auto nid = res["id"].get<std::string>();
 						json prop_errors = json::array();
 						for (auto const& [pn, pv] : props.items()) {

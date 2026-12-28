@@ -204,9 +204,22 @@ So the cost comes from plants and their range, not from the mesh. The generator 
 - **Seed 40**, after the fix: 24/24, all 16 routes without repeating an order, including 22 legs from the settlement over the bridge to the ruin's cellar.
 - **Plans for seeds 38, 39 and 40:** no problems, one bridge on each (13.7–14.8 m). Before, the river always ran north and lay on no route.
 
+## E20. Freepoints, saving and loading the game
+
+Measured in NEWWORLD: 1554 `FP_ROAM` (median 321 from a waypoint), 225 `FP_STAND`, 138 `FP_SMALLTALK` in pairs about 170 apart, points about 20 above the ground. The generator follows this with pairs by the square, places by doors, gathering spots behind houses and 4 camps with 4 `FP_ROAM` each.
+
+- **Saving and loading** (seed 43, engine functions called through the plug-in): the world, the player's position, the number of NPCs and the mesh are the same after loading. The number of objects differs by 6 out of 1210; the reason is **not known**.
+- **Monsters:** a spawned wolf is alive and in the state `ZS_MM_RTN_ROAM`, but for 90 s it stood at its waypoint and did not go to an `FP_ROAM`. **Does not work**, under investigation.
+
+## E21. The island from seed 11 as a standalone mod
+
+- **A buried house.** First version: 16/19 routes. The mound over the cave was made after the roads and houses and covered them. Its zone is now kept clear, and the plan itself reports buried doors and roads that are too steep (negative control: detected).
+- **Offline backend crash.** `changeset_apply` crashed in 48 of 224 trials when an `add` operation lacked the `parent` and `visual` fields. The plan now provides them: 161 of 161 trials without a crash. The fix in the C++ code is written but **not built** yet.
+- **Result:** 19/20 routes; the twentieth, to the ruin's cellar, passed 3 out of 3 times when repeated.
+- **The ZIP** unpacked into the game copy, without the plug-in: the world loads, a frame takes about 47 ms, the menu starts. Clicking "New game" in the menu and the GothicStarter window itself were not checked.
+
 ## Not checked
 
-- saving and loading the game in a generated world;
 - NPCs with routines, combat, dialogues, using furniture;
 - brush preview in the engine;
 - a person's judgement of the look after the E14–E15 changes (the owner's first review concerned an earlier version).

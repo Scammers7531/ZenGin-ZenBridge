@@ -1513,6 +1513,16 @@ class Core(GeometryCommands, EditingTools, Perception, WorldBuilderCommands):
                 args = [round(weight, 3)]
             elif command == "engine_hero_walk":
                 args = [*(round(float(v), 2) for v in params["position"]), *(["turn"] if params.get("turn_first") else [])]
+            elif command in ("engine_game_save", "engine_game_load"):
+                slot = params["slot"]
+                if not 1 <= slot <= 20:
+                    raise ZbError("invalid_params", "slot: 1..20", {"slot": slot})
+                exists = (Path(self.config.game_dir) / "saves" / f"savegame{slot}").exists()
+                if command == "engine_game_load" and not exists:
+                    raise ZbError("savegame_not_found", "w tym slocie nie ma zapisu", {"slot": slot})
+                if command == "engine_game_save" and exists and not params.get("overwrite"):
+                    raise ZbError("savegame_exists", "slot jest zajęty; wybierz inny albo podaj overwrite=true", {"slot": slot})
+                args = [slot]
             elif command == "engine_rain_hold_off":
                 args = ["off"]
             elif command == "engine_pfx_preview":
@@ -1528,6 +1538,9 @@ class Core(GeometryCommands, EditingTools, Perception, WorldBuilderCommands):
             result = self._engine(self.engine.runtime, plugin_command, args)
             if simulates:
                 self._engine_dirty = True
+            if command == "engine_game_load":  # silnik utworzył wszystkie obiekty od nowa, więc powiązania z podglądem są nieważne
+                self._npc_spawns = []
+                self._invalidate_preview()
             if command == "engine_npc_spawn" and isinstance(result, dict) and result.get("inserted") == 1:
                 self._npc_spawns.append({"instance": params["instance"], "waypoint": params["waypoint"], "name": result.get("name")})
             if command == "engine_world_time" and isinstance(result, dict):
