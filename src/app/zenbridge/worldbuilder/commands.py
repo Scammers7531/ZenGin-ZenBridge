@@ -12,7 +12,7 @@ from ..imaging import rgb_to_png
 from . import island, knowledge, playtest
 from .assets import Models
 
-VERSION = 2  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
+VERSION = 3  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
 KEPT_PLANS = 3
 SPECS = {
     "island": {
@@ -22,7 +22,7 @@ SPECS = {
             "radius": {"type": "number", "min": 13000, "max": 18000, "default": 15500, "description": "promień wyspy w centymetrach"},
             "peak": {"type": "number", "min": 1500, "max": 9000, "default": 5200, "description": "wysokość gór ponad wzgórza"},
             "houses": {"type": "integer", "min": 1, "max": 9, "default": 7, "description": "ile domów próbować postawić wokół placu; domy kolidujące z drogą odpadają"},
-            "features": {"type": "array", "values": ["port", "crypt", "cave"], "default": ["port", "crypt", "cave"], "description": "dodatkowe miejsca"},
+            "features": {"type": "array", "values": ["port", "crypt", "cave", "ruin"], "default": ["port", "crypt", "cave", "ruin"], "description": "dodatkowe miejsca"},
         }}}
 
 

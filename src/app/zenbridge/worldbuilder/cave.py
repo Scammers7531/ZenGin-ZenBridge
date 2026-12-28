@@ -98,6 +98,33 @@ class Cave:
         return self.level([capsule(p, a, b, ra, rb) for a, b, ra, rb in self.tunnels])
 
 
+class Outcrop(Cave):
+    """Skała widziana z zewnątrz, z przejściem wzdłuż Z: zasłania murowany portal jaskini. Bryła obejmuje prostopadłościan (±half, wysokość, 0..depth)."""
+
+    FLAT = 0.6  # skała jest szersza niż wyższa
+
+    def __init__(self, half, height, depth, gate, seed):
+        self.radius = math.hypot(half, height / 2) + 75.0
+        self.a, self.b = (0.0, height / 2, 110.0), (0.0, height / 2, depth - 40.0)
+        self.gate, self.end, self.seed = gate, depth, seed
+
+    def value(self, x, y, z):
+        s = self.seed
+        rock = capsule((x * self.FLAT, y, z), self.a, self.b, self.radius, self.radius * 1.12)[0]
+        rock += 62 * perlin(s, x / 230 + y / 400, z / 230 - y / 300) + 30 * perlin(s + 3, x / 95 - y / 110, z / 95 + y / 120)
+        # za portalem zaczyna się tunel: skała nie może wejść w jego światło (ściana w korytarzu zatrzymała postać, ziarno 37)
+        passage = max(min(self.gate[0] - abs(x), self.gate[1] - y, self.end - z), min(300 - abs(x), 345 - y, z - self.end + 60))
+        return -max(rock, passage)
+
+    def axis_at(self, p):
+        return -math.inf
+
+    def shell(self, material, scale, cell=72.0):
+        r = self.radius * 1.12 + 110
+        w = r / self.FLAT
+        return self.surface((-w, -130.0, self.a[2] - r), (w, self.a[1] + r, self.b[2] + r), cell, material, material, scale)
+
+
 def open_mouth(mesh, z, rectangle, material, scale=350.0):
     """Ucina jaskinię płaszczyzną z = const (zostaje część z większym z) i zszywa brzeg z prostokątem (x0, y0, x1, y1) ścianą czołową.
 

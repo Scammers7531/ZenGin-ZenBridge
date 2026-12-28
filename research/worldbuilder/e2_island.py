@@ -179,6 +179,16 @@ def views(plan):
             fx, fz = (p[0] - q[0]) / d, (p[2] - q[2]) / d
             eye = (p[0] + fx * 750 + fz * 650, p[2] + fz * 750 - fx * 650)
             out.append((f"2{number}_house", [eye[0], max(t.sample(*eye), p[1] - 95) + 210, eye[1]], [q[0] - fx * 300, q[1] + 60, q[2] - fz * 300]))
+    if "WB_BRIDGE0_A" in plan.points:
+        p, q = plan.points["WB_BRIDGE0_A"], plan.points["WB_BRIDGE0_B"]
+        dx, dz = q[0] - p[0], q[2] - p[2]
+        out.append(("40_bridge", [p[0] + dx * .5 - dz * 1.0, p[1] + 420, p[2] + dz * .5 + dx * 1.0], [p[0] + dx * .5, p[1] - 100, p[2] + dz * .5]))
+        out.append(("41_bridge_eye", [p[0] - dx * .35, p[1] + 120, p[2] - dz * .35], [q[0], q[1], q[2]]))
+    if "WB_RUIN_OUT" in plan.points:
+        p, q = plan.points["WB_RUIN_OUT"], plan.points["WB_RUIN_IN"]
+        dx, dz = q[0] - p[0], q[2] - p[2]
+        out.append(("42_ruin", [p[0] - dx * 2.2 - dz * 1.4, p[1] + 260, p[2] - dz * 2.2 + dx * 1.4], [q[0], q[1] + 60, q[2]]))
+        out.append(("43_ruin_in", [p[0], p[1] + 70, p[2]], [plan.points["WB_RUIN_D1"][0], q[1] + 10, plan.points["WB_RUIN_D1"][2]]))
     if "pier" in r:  # plaża wzdłuż brzegu i z góry
         s = plan.points["WB_PORT_SHORE"]
         angle = math.radians(r["pier"]["yaw"] + 90)
@@ -215,7 +225,7 @@ def main():
                 shot(run, zb, label, eye, target)
             if not args.no_walk:
                 run.step("przejścia postaci")
-                goals = [n for n in ("WB_PORT_PIER_2", "WB_CRYPT_HALL_C", "WB_CRYPT_SIDEA", "WB_CRYPT_SIDEB", "WB_CAVE_ROOM_A", "WB_CAVE_ROOM_B") if n in plan.points]
+                goals = [n for n in ("WB_PORT_PIER_2", "WB_CRYPT_HALL_C", "WB_CRYPT_SIDEA", "WB_CRYPT_SIDEB", "WB_CAVE_ROOM_A", "WB_CAVE_ROOM_B", "WB_RUIN_LOW") if n in plan.points]
                 goals += [n for n in plan.points if n.startswith("WB_H") and n.split("_")[-1][:1] == "H"]
                 for goal in goals:
                     names = route(plan, goal[:goal.index("_", 3)] + "_GATE" if goal.startswith("WB_H") else "WB_TOWN", goal)

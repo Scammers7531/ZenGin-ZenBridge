@@ -179,6 +179,7 @@ After compiling, ZenBridge now adds such faces to the leaves they cross (`bsptre
 
 - Seed 21: the game crashed at start. The start point lay exactly on a terrain vertex and the character fell under the ground. The generator now keeps the start and waypoints away from edges.
 - Seed 22: 5/5, the world works without ZenBridge. Control, OLDWORLD: 5/5.
+- Seed 41, built entirely from the panel, after the changes described below the table: 5/5, frame 38–46 ms.
 
 Frame time at the start of island 22 (OLDWORLD: about 33 ms):
 
@@ -191,6 +192,17 @@ Frame time at the start of island 22 (OLDWORLD: about 33 ms):
 | no plants | about 11 ms |
 
 So the cost comes from plants and their range, not from the mesh. The generator now uses a view distance of 11,500, and grass and bushes disappear closer (`far_clip_scale` 0.35 and 0.55).
+
+## E18. The new version end to end on unused seeds
+
+- **Seed 36**, `scripts/app/scenario_worldbuilder.py`: 18/18. The same plan in two processes, a single `undo`, recovery after killing the program, saving and reopening, 15/15 walking routes.
+- **Seed 41**, the panel in a browser: empty world, plan with a map, building, agreement check, saving and preview. No console errors.
+
+## E19. Bridges, a ruin, a rock cave entrance and the shape of the coast
+
+- **Seed 37:** 21/23. The new rock over the cave entrance cut through the passage and the character could not get in. A generator test now checks that the passage is clear on 12 seeds.
+- **Seed 40**, after the fix: 24/24, all 16 routes without repeating an order, including 22 legs from the settlement over the bridge to the ruin's cellar.
+- **Plans for seeds 38, 39 and 40:** no problems, one bridge on each (13.7–14.8 m). Before, the river always ran north and lay on no route.
 
 ## Not checked
 

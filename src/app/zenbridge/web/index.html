@@ -144,7 +144,7 @@
           <label class="muted">góry (m) <input id="wbPeak" type="number" value="52" min="15" max="90" style="width:5em"></label>
           <label class="muted">domy <input id="wbHouses" type="number" value="7" min="1" max="9" style="width:4em"></label></div>
         <div class="row"><label class="muted"><input type="checkbox" class="wbFeature" value="port" checked> port</label><label class="muted"><input type="checkbox" class="wbFeature" value="crypt" checked> krypta</label>
-          <label class="muted"><input type="checkbox" class="wbFeature" value="cave" checked> jaskinia</label></div>
+          <label class="muted"><input type="checkbox" class="wbFeature" value="cave" checked> jaskinia</label><label class="muted"><input type="checkbox" class="wbFeature" value="ruin" checked> ruina</label></div>
         <div class="row"><button id="wbPlan" class="primary">Zaplanuj</button><button id="wbApply" disabled>Zastosuj plan</button><button id="wbCheck" disabled>Sprawdź</button><button id="wbWalk" disabled>Przejdź mapę postacią</button></div>
         <pre id="wbInfo"></pre>
         <img id="wbMap" alt="Mapa planu z góry" style="display:none;max-width:100%">
@@ -601,12 +601,14 @@ let wbPlan = null;
 function wbShow(lines) { $("wbInfo").textContent = lines.join("\n"); }
 $("wbNew").onclick = () => run("Tworzę pusty świat", async () => { await call("new_world", { name: $("wbWorld").value.trim() }); return "Pusty świat gotowy. Teraz zaplanuj wyspę."; });
 $("wbPlan").onclick = () => run("Planuję wyspę", async () => {
+  if (!(await call("status")).world) throw new Error("Najpierw utwórz pusty świat: wpisz nazwę i kliknij „Nowy pusty świat”.");
   const number = id => { const v = Number($(id).value); if ($(id).value.trim() === "" || !Number.isFinite(v)) throw new Error("Wpisz liczby we wszystkich polach planu."); return v; };
   const spec = { type: "island", seed: number("wbSeed"), radius: number("wbRadius") * 100, peak: number("wbPeak") * 100, houses: number("wbHouses"),
                  features: [...document.querySelectorAll(".wbFeature:checked")].map(x => x.value) };
   wbPlan = null;
   for (const id of ["wbApply", "wbCheck", "wbWalk"]) $(id).disabled = true;
   const plan = await call("wb_plan", { spec });
+  $("busyText").textContent = "Rysuję mapę planu…";
   const view = await call("wb_plan_view", { plan: plan.plan, name: "gui-wb-plan" });
   $("wbMap").src = "/view.png?name=gui-wb-plan&token=" + encodeURIComponent(token) + "&t=" + Date.now();
   $("wbMap").style.display = "block";

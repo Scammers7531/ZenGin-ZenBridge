@@ -28,9 +28,9 @@ def slopes(t):
 
 
 class Cover:
-    """Granice wszystkich materiałów wyspy. roads: łamane XZ; quiet: koła (x, z, promień) bez lasu i skał (osada, budowle); plaza: (x, z, promień)."""
+    """Granice wszystkich materiałów wyspy. roads: łamane XZ; quiet: koła (x, z, promień) bez lasu i skał (osada, budowle); stony: koła, w których grunt jest skałą (wejście do jaskini); plaza: (x, z, promień)."""
 
-    def __init__(self, t, seed, roads=(), quiet=(), plaza=None):
+    def __init__(self, t, seed, roads=(), quiet=(), plaza=None, stony=()):
         n = t.n
         self.t, self.seed = t, seed
         nodes = [(*t.world(i, k), k * n + i) for k in range(n) for i in range(n)]
@@ -46,7 +46,7 @@ class Cover:
             tilt = (41 + 5 * perlin(seed + 50, x / 1700, z / 1700) - steep[p]) * 60
             if t.h[p] < 60:
                 tilt = max(tilt, (53 - steep[p]) * 60)
-            rock[p] = max(tilt, calm(x, z, 120))
+            rock[p] = min(max(tilt, calm(x, z, 120)), min((math.hypot(x - a, z - b) - r for a, b, r in stony), default=FAR))
         self.rock = Contour(t, rock)
         self.sand = Contour(t, [t.h[p] - 150 - 70 * perlin(seed + 51, x / 1300, z / 1300) - 30 * perlin(seed + 52, x / 420, z / 420) for x, z, p in nodes])
         self.bed = Contour(t, [t.h[p] + 150 + 50 * perlin(seed + 53, x / 1500, z / 1500) for x, z, p in nodes])

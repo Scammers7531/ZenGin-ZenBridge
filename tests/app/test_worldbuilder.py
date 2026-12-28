@@ -27,7 +27,7 @@ class FakeModels:
 class Spec(unittest.TestCase):
     def test_defaults_and_refusals(self):
         spec = commands.check_spec({"type": "island", "seed": 3})
-        self.assertEqual((spec["houses"], spec["features"]), (7, ["port", "crypt", "cave"]))
+        self.assertEqual((spec["houses"], spec["features"]), (7, ["port", "crypt", "cave", "ruin"]))
         for bad in (None, [], {}, {"type": "zamek"}, {"type": "island"}, {"type": "island", "seed": True}, {"type": "island", "seed": 1.5}, {"type": "island", "seed": 1, "radius": float("nan")},
                     {"type": "island", "seed": 1, "houses": 0}, {"type": "island", "seed": 1, "features": ["port", "port"]}, {"type": "island", "seed": 1, "x": 1}):
             with self.assertRaises(ZbError) as caught:

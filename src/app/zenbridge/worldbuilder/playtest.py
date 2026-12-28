@@ -8,7 +8,7 @@ ARRIVED_INSIDE, ARRIVED_OUTSIDE = 110.0, 130.0  # silnik kończy rozkaz 65-99 cm
 
 def goals(plan):
     """Pomieszczenia i końce dróg; każdy ma być osiągalny z osady."""
-    named = [n for n in plan.points if n in ("WB_CRYPT_HALL_C", "WB_CRYPT_SIDEA", "WB_CRYPT_SIDEB", "WB_CAVE_ROOM_A", "WB_CAVE_ROOM_B")]
+    named = [n for n in plan.points if n in ("WB_CRYPT_HALL_C", "WB_CRYPT_SIDEA", "WB_CRYPT_SIDEB", "WB_CAVE_ROOM_A", "WB_CAVE_ROOM_B", "WB_RUIN_LOW")]
     piers = sorted((n for n in plan.points if n.startswith("WB_PORT_PIER_")), key=lambda n: int(n.rsplit("_", 1)[1]))
     return piers[-1:] + named + [n for n in plan.points if n.startswith("WB_H") and n.split("_")[-1][:1] == "H"]
 

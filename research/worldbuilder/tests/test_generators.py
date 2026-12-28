@@ -116,6 +116,22 @@ class Generators(unittest.TestCase):
         self.assertEqual(touching[tuple(sorted((ground.GRASS, ground.FOREST)))], 0)
         self.assertGreater(touching[tuple(sorted((ground.GRASS, ground.SHORE)))], 10)
 
+    def test_rock_above_the_cave_leaves_the_passage_free(self):
+        """Regresja (ziarno 37): tylna ścianka skały stała w korytarzu. Od wejścia przez portal i początek tunelu nie może być żadnej ściany."""
+        def height(tri, x, z):
+            (ax, ay, az), (bx, by, bz), (cx, cy, cz) = tri
+            d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
+            if abs(d) < 1e-6:
+                return None
+            u, v = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d
+            return u * ay + v * by + (1 - u - v) * cy if min(u, v, 1 - u - v) >= 0 else None
+        for seed in range(400, 412):
+            shell = cave.Outcrop(135.0, 330.0 + 20 * (seed % 6), 520.0, (118.0, 268.0), seed).shell("ROCK", 1000.0)
+            self.assertGreater(max(p[1] for f in shell.faces for p in f[1]), 380)
+            for x, z, low, high in [(x, z, 0, 236) for x in (-84, 0, 84) for z in range(-400, 521, 40)] + [(x, z, -100, 290) for x in (-170, 0, 170) for z in range(540, 900, 60)]:
+                hits = [h for f in shell.faces if (h := height(f[1], x, z)) is not None and low < h < high]
+                self.assertEqual(hits, [], (seed, x, z))
+
     def test_signed_distance_to_a_circle(self):
         t = terrain.Height(41, 500)
         c = borders.Contour(t, [5000 - (t.world(i, k)[0] ** 2 + t.world(i, k)[1] ** 2) ** .5 for k in range(41) for i in range(41)])

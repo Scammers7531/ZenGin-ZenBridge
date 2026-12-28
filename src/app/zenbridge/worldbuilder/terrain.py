@@ -45,6 +45,10 @@ class Height:
 def island(n, cell, seed, radius, peak, sea_floor=-1200.0):
     """Wyspa o nieregularnym brzegu: plaże od południa, góry na północy, klif na zachodzie."""
     t = Height(n, cell)
+    bays = []  # zatoki (ujemne) i przylądki (dodatnie) o losowym kierunku i szerokości
+    for q in range(6):
+        a, wide = 2 * math.pi * (q + 0.8 * unit(seed, q, 911)) / 6, 0.16 + 0.12 * unit(seed, q, 912)
+        bays.append((math.cos(a) * 0.98, math.sin(a) * 0.98, wide, (-1 if unit(seed, q, 913) < 0.55 else 0.8) * (0.14 + 0.16 * unit(seed, q, 914))))
     for k in range(n):
         for i in range(n):
             x, z = t.world(i, k)
@@ -54,6 +58,10 @@ def island(n, cell, seed, radius, peak, sea_floor=-1200.0):
             angle = math.atan2(z, x)
             shore = 1.0 + 0.10 * math.sin(3 * angle + seed % 7) + 0.06 * math.sin(5 * angle)
             inland = shore - d  # > 0: ląd
+            if -0.5 < inland < 0.5:
+                u, v = x / radius, z / radius
+                inland += sum(size * math.exp(-((u - a) ** 2 + (v - b) ** 2) / wide ** 2) for a, b, wide, size in bays)
+                inland += 0.15 * fbm(seed + 6, u * 3.4, v * 3.4, 4) * (1 - smoothstep(0.2, 0.5, abs(inland)))
             cliff = smoothstep(0.2, 0.8, math.cos(angle - math.pi))  # zachód
             coast = smoothstep(0.0, 0.42 - 0.36 * cliff, inland)
             hills = 0.5 + 0.5 * fbm(seed + 3, x / radius * 2.6, z / radius * 2.6, 5)
@@ -129,8 +137,9 @@ def droplets(t, count, seed, capacity=5.0, erode=0.3, deposit=0.3, steps=48):
             x, z = nx, nz
 
 
-def path(t, start, goal, max_slope=18.0, avoid_water=True, weight=6.0, avoid=()):
-    """Trasa A* po polu wysokości: koszt rośnie z kwadratem nachylenia, więc droga trawersuje stok zamiast iść na wprost. avoid: koła (x, z, promień), przez które droga nie przechodzi."""
+def path(t, start, goal, max_slope=18.0, avoid_water=True, weight=6.0, avoid=(), ford=()):
+    """Trasa A* po polu wysokości: koszt rośnie z kwadratem nachylenia, więc droga trawersuje stok zamiast iść na wprost. avoid: koła (x, z, promień), przez które droga nie przechodzi.
+    ford: węzły rzeki, przez które wolno przejść mostem; są drogie, więc trasa wybiera krótką przeprawę."""
     n = t.n
     s, g = t.node(*start), t.node(*goal)
     ring = [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1), (2, 1), (1, 2), (-2, 1), (-1, 2), (2, -1), (1, -2), (-2, -1), (-1, -2)]
@@ -146,12 +155,13 @@ def path(t, start, goal, max_slope=18.0, avoid_water=True, weight=6.0, avoid=())
             if not (1 <= i < n - 1 and 1 <= k < n - 1):
                 continue
             h = t.h[k * n + i]
-            if avoid_water and h < 25:
+            wet = (i, k) in ford
+            if avoid_water and h < 25 and not wet:
                 continue
             if avoid and (i, k) != g and any(math.hypot(i * t.cell - t.half - x, k * t.cell - t.half - z) < r for x, z, r in avoid):
                 continue
-            grade = math.degrees(math.atan(abs(h - t.h[node[1] * n + node[0]]) / (length * t.cell)))
-            cost = base + length * (1 + weight * (grade / max_slope) ** 2 + (40 if grade > max_slope else 0))
+            grade = 0.0 if wet or node in ford else math.degrees(math.atan(abs(h - t.h[node[1] * n + node[0]]) / (length * t.cell)))
+            cost = base + length * (1 + (9 if wet else 0) + weight * (grade / max_slope) ** 2 + (40 if grade > max_slope else 0))
             if cost < best.get((i, k), math.inf):
                 best[i, k] = cost
                 previous[i, k] = node
@@ -201,7 +211,7 @@ class Line:
         return (math.inf, 0.0) if along is None else (math.sqrt(best), along)
 
 
-def carve_road(t, points, width, shoulder, flag):
+def carve_road(t, points, width, shoulder, flag, skip=()):
     """Wyrównuje teren pod drogą do wygładzonego profilu podłużnego i oznacza jezdnię."""
     lengths, total = [0.0], 0.0
     for a, b in zip(points, points[1:]):
@@ -225,6 +235,8 @@ def carve_road(t, points, width, shoulder, flag):
     i1, k1 = t.node(max(xs) + reach, max(zs) + reach)
     for k in range(max(0, k0), min(t.n, k1 + 1)):
         for i in range(max(0, i0), min(t.n, i1 + 1)):
+            if (i, k) in skip:  # koryto pod mostem
+                continue
             d, s = nearest(*t.world(i, k))
             if d < reach:
                 w = 1 - smoothstep(width / 2, reach, d)
@@ -234,8 +246,9 @@ def carve_road(t, points, width, shoulder, flag):
                     t.flags[i, k] = flag
 
 
-def river(t, source, seed, width=420.0, depth=140.0):
-    """Rzeka z punktu source w dół do morza (Dijkstra po wysokości), koryto z monotonicznie malejącym dnem."""
+def river(t, source, seed, width=420.0, depth=140.0, mouth_z=None):
+    """Rzeka z punktu source w dół do morza (Dijkstra po wysokości), koryto z monotonicznie malejącym dnem.
+    mouth_z: ujście tylko tam, gdzie z jest mniejsze; bez tego rzeka ucieka najkrótszą drogą do morza i omija środek wyspy."""
     n, s = t.n, t.node(*source)
     best, previous, queue, end = {s: 0.0}, {}, [(0.0, s)], None
     while queue:
@@ -244,6 +257,8 @@ def river(t, source, seed, width=420.0, depth=140.0):
             continue
         h = t.h[node[1] * n + node[0]]
         if h < -40:
+            if mouth_z is not None and t.world(*node)[1] > mouth_z:
+                continue  # tędy nie: morze po niewłaściwej stronie
             end = node
             break
         for a in (-1, 0, 1):
@@ -256,6 +271,8 @@ def river(t, source, seed, width=420.0, depth=140.0):
                         best[i, k] = c
                         previous[i, k] = node
                         heapq.heappush(queue, (c, (i, k)))
+    if end is None:
+        return river(t, source, seed, width, depth)
     route = [end]
     while route[-1] != s:
         route.append(previous[route[-1]])
@@ -307,7 +324,7 @@ def coast(t, seed, keep=()):
                 t.h[p] += (cap - t.h[p]) * gentle
 
 
-def flatten(t, x, z, radius, blend, level=None):
+def flatten(t, x, z, radius, blend, level=None, skip=()):
     """Wypłaszcza plac pod zabudowę; zwraca przyjętą wysokość."""
     if level is None:
         level = t.sample(x, z)
@@ -315,7 +332,7 @@ def flatten(t, x, z, radius, blend, level=None):
         for i in range(t.n):
             px, pz = t.world(i, k)
             d = math.hypot(px - x, pz - z)
-            if d < radius + blend:
+            if d < radius + blend and (i, k) not in skip:
                 w = 1 - smoothstep(radius, radius + blend, d)
                 p = k * t.n + i
                 t.h[p] = t.h[p] * (1 - w) + level * w

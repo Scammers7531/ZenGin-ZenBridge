@@ -179,6 +179,7 @@ Po kompilacji ZenBridge dopisuje takie ściany do liści, przez które przechodz
 
 - Ziarno 21: awaria gry przy starcie. Punkt startu leżał dokładnie na wierzchołku terenu, postać spadała pod teren. Generator odsuwa teraz start i waypointy od krawędzi.
 - Ziarno 22: 5/5, świat działa bez ZenBridge. Kontrola OLDWORLD: 5/5.
+- Ziarno 41, zbudowane w całości z panelu, już po zmianach z tabeli niżej: 5/5, klatka 38–46 ms.
 
 Czas klatki na starcie wyspy 22 (OLDWORLD: ok. 33 ms):
 
@@ -191,6 +192,17 @@ Czas klatki na starcie wyspy 22 (OLDWORLD: ok. 33 ms):
 | bez roślin | ok. 11 ms |
 
 Koszt tworzą więc rośliny i ich zasięg, a nie siatka. Generator używa teraz widoczności 11 500, a trawy i krzewy znikają bliżej (`far_clip_scale` 0,35 i 0,55).
+
+## E18. Pełny przebieg nowej wersji na nieużywanych ziarnach
+
+- **Ziarno 36**, `scripts/app/scenario_worldbuilder.py`: 18/18. Ten sam plan w dwóch procesach, jedno `undo`, odzyskanie po zabiciu programu, zapis i ponowne otwarcie, 15/15 tras przejść postaci.
+- **Ziarno 41**, panel w przeglądarce: pusty świat, plan z mapą, budowa, kontrola zgodności, zapis i podgląd. Bez błędów w konsoli.
+
+## E19. Mosty, ruina, skalna jaskinia i kształt brzegu
+
+- **Ziarno 37:** 21/23. Nowa skała nad wejściem do jaskini przecinała korytarz i postać nie weszła. Test generatorów sprawdza teraz drożność przejścia na 12 ziarnach.
+- **Ziarno 40**, po poprawce: 24/24, wszystkie 16 tras bez ponawiania rozkazów, w tym 22 odcinki z osady przez most do piwnicy ruiny.
+- **Plany ziaren 38, 39 i 40:** bez problemów, na każdym jeden most (13,7–14,8 m). Wcześniej rzeka uchodziła zawsze na północ i nie leżała na żadnej trasie.
 
 ## Czego nie sprawdzono
 

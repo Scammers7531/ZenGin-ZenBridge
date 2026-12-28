@@ -31,7 +31,7 @@ Etapy 2, 4 i część 5 można prowadzić równolegle po zakończeniu etapu 1. E
 7. Blokada `work_dir` przed drugim procesem.
 8. `library_build` i `library_query`.
 
-**Stan:** punkty 1–3 i 8 gotowe. Punkt 4 bez osobnego `wb_layout`. W punkcie 5 plik powstaje, ale program tylko zaznacza, że świat zmieniono, nie wskazuje co. Punkty 6 i 7 przed nami, podobnie jak własność elementów. Z etapów 2 i 3 gotowe są przejścia materiałów, profil brzegu, drogi i trzy typy domów.
+**Stan:** punkty 1–3 i 8 gotowe. Punkt 4 bez osobnego `wb_layout`. W punkcie 5 plik powstaje, ale program tylko zaznacza, że świat zmieniono, nie wskazuje co. Punkty 6 i 7 przed nami, podobnie jak własność elementów. Z etapów 2 i 3 gotowe są przejścia materiałów, profil brzegu, drogi z mostami, trzy typy domów i ruina.
 
 ## Priorytety i kryteria akceptacji
 
