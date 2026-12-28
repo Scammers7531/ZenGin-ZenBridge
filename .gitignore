@@ -11,6 +11,7 @@
 
 # Local data and generated files
 /backups/
+/demo-island/
 /build/
 /logs/
 /sandbox/**

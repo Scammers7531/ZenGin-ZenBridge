@@ -1,0 +1,36 @@
+# WorldBuilder Demo Island
+
+[English version](DEMO_ISLAND.en.md) · [Roadmapa](ROADMAP.md) · [Eksperymenty](EXPERIMENTS.md)
+
+Oficjalny świat demonstracyjny ZenBridge 1.5: wyspa wygenerowana z ziarna 11. Decyzja właściciela z 2026-12-28.
+
+**Cel:** opcjonalna, samodzielna modyfikacja do Gothic II Noc Kruka, wydana razem z ZenBridge 1.5. Gracz nie potrzebuje ZenBridge. Do premiery paczki nie publikujemy.
+
+## Zasady
+
+1. **Ulepszenia tylko przez generator.** Nowa wersja powstaje z tego samego ziarna i nowszych, uniwersalnych algorytmów. Nie poprawiamy wyspy ręcznie. Jedyny dodatek to skrzynia z pochodniami przy starcie.
+2. **Każda poprawka jest sprawdzana także na innych, nieużywanych ziarnach.** Wyspa jest wizytówką, a nie celem optymalizacji.
+3. **Wersji nie usuwamy**, także przy porządkowaniu dysku. Każda ma wpis w [demo-island.json](demo-island.json): parametry, commit generatora, odcisk planu i sumy plików.
+4. **Paczka zawiera tylko świat, plik `.ini` i instrukcję.** Modele, tekstury, dźwięki i skrypty gra bierze z instalacji gracza.
+
+## Wersje
+
+| Wersja | Generator | Stan |
+|---|---|---|
+| demo-1 (2026-12-28) | 6, commit `8a4a3cd` | pierwotna, zwiedzona przez właściciela; zachowana lokalnie w dwóch kopiach |
+
+Plan demo-1 odtworzono z tego commita: odcisk SHA-256 jest ten sam. Skompilowany plik świata nie musi być identyczny co do bajtu, bo kompiluje go silnik gry.
+
+## Uwagi właściciela po spacerze (demo-1)
+
+Ocena: mapa wystarczająco duża i ciekawa na podstawę niewielkiej modyfikacji. Do poprawy w generatorze:
+
+- **Woda.** Przyczyna znana: tafla morza leży także pod lądem i przecina piwnicę, więc kompilator przypisał całe morze do tej piwnicy. Stąd woda w piwnicy i brak wody na brzegu.
+- **Dziury w świecie.** W trakcie badania. Skan z góry i przelot kamery nie znalazły dziur w gruncie; pierwsze podejrzenie to odsłonięte dno po zniknięciu morza.
+- **Prosta architektura i otoczenie.** Więcej typów budynków i detali, bogatsze otoczenie.
+
+## Odtworzenie
+
+1. Pobierz commit generatora z tabeli.
+2. `new_world`, potem `wb_plan` ze `spec` z pliku JSON. Porównaj `sha256` planu.
+3. `wb_apply` z podanym oświetleniem, potem zmiany z `manual_changes`, `save_world` i `mod_build`.

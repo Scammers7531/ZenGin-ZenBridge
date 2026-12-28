@@ -65,6 +65,10 @@ An independent agent gets the finished package, the documentation and a one-sent
 3. The world works in an **ordinary** Gothic II NotR installation without the ZenBridge plug-in: loading, walking the main route, saving and loading the game.
 4. A person judges its look next to original locations. A clean compilation does not replace that judgement.
 
+## Demo world
+
+[WorldBuilder Demo Island](DEMO_ISLAND.en.md) (seed 11) grows with the generator: after each stage a new version is made from the same seed, without manual fixes. Before the 1.5 release it must meet the acceptance conditions above, and the owner judges it by walking through it. It is then released as an optional, standalone mod. Next tasks from the review of demo-1: sea only outside the land, holes in the world, richer architecture and surroundings.
+
 ## Risks
 
 | Risk | Likelihood | Effect | Response |

@@ -65,6 +65,10 @@ Niezależny agent dostaje gotowy pakiet, dokumentację i jednozdaniowe zadanie. 
 3. Świat działa w **zwykłej** instalacji Gothic II NK bez wtyczki ZenBridge: wczytanie, przejście głównej trasy, zapis i wczytanie gry.
 4. Człowiek ocenia wygląd obok oryginalnych lokacji. Poprawna kompilacja nie zastępuje tej oceny.
 
+## Świat demonstracyjny
+
+[WorldBuilder Demo Island](DEMO_ISLAND.md) (ziarno 11) rozwija się razem z generatorem: po każdym etapie powstaje nowa wersja z tego samego ziarna, bez ręcznych poprawek. Przed premierą 1.5 musi spełnić warunki akceptacji powyżej, a właściciel ocenia ją spacerem. Potem wychodzi jako opcjonalny, samodzielny mod. Najbliższe zadania z oceny demo-1: morze tylko poza lądem, dziury w świecie, bogatsza architektura i otoczenie.
+
 ## Ryzyka
 
 | Ryzyko | Prawdopodobieństwo | Skutek | Postępowanie |

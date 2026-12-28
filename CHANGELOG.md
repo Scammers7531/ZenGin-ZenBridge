@@ -14,6 +14,7 @@ W budowie, bez wydania.
 - **Przebudowa:** `wb_openings` i `wb_cut_opening` znajdują w istniejących budynkach miejsce na okno lub drzwi i wycinają je z ościeżem i portalami.
 - **Życie w świecie:** freepointy, obozowiska potworów; `engine_npc_list`, `engine_game_save`, `engine_game_load`.
 - **`engine_set_time`:** ustawiało zawsze okolice północy, teraz podaną godzinę. Błąd jest też w 1.0.0-rc.1.
+- **Świat demonstracyjny:** wyspa z ziarna 11 jako [WorldBuilder Demo Island](docs/worldbuilder/DEMO_ISLAND.md), do wydania razem z 1.5.
 - **Kompilacja geometrii:** kompilator Gothic II gubił w większych światach po kilka ścian i w terenie powstawały dziury. Są teraz przywracane, a wynik jest w `compiled.bsp_repair`. Wydanie 1.0.0-rc.1 tej poprawki nie ma ([szczegóły](docs/worldbuilder/EXPERIMENTS.md), E16).
 
 - **Raport:** [wykonalność](docs/worldbuilder/FEASIBILITY.md), [architektura](docs/worldbuilder/ARCHITECTURE.md), [roadmapa](docs/worldbuilder/ROADMAP.md), [eksperymenty](docs/worldbuilder/EXPERIMENTS.md).

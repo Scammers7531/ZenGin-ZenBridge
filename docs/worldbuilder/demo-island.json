@@ -1,0 +1,70 @@
+{
+ "format": "zenbridge-demo-island-1",
+ "title": "WorldBuilder Demo Island",
+ "versions": [
+  {
+   "version": "demo-1",
+   "date": "2026-12-28",
+   "status": "pierwotna wersja, zwiedzona przez właściciela; niepublikowana",
+   "spec": {
+    "type": "island",
+    "seed": 11,
+    "radius": 15500,
+    "peak": 5200,
+    "houses": 7,
+    "features": [
+     "port",
+     "crypt",
+     "cave",
+     "ruin"
+    ]
+   },
+   "generator_version": 6,
+   "generator_commit": "8a4a3cd00fb956a277f09b7f915e524b3151a329",
+   "plan_sha256": "789ee6f7cf40f90a2abfdb6509731cd6be1cc80a5a1522f21f356ed9687f7068",
+   "lighting": "mid",
+   "manual_changes": [
+    {
+     "command": "add_object",
+     "type": "oCMobContainer",
+     "visual": "CHESTBIG_NW_NORMAL_OPEN.MDS",
+     "position": [
+      -765.687,
+      176.911,
+      -11929.513
+     ],
+     "properties": {
+      "mob_name": "MOBNAME_CHEST",
+      "contents": "ItLsTorch:15,ItPo_Speed:3,ItFoApple:5"
+     },
+     "why": "pochodnie do krypty i jaskini"
+    }
+   ],
+   "mod": {
+    "name": "WBWyspa11",
+    "world_path": "WBWyspa11\\WBWyspa11.zen",
+    "player": "PC_HERO"
+   },
+   "files": {
+    "WBWyspa11-demo1.zip": {
+     "bytes": 1841625,
+     "sha256": "975709aaf5777a4c62ada1a74edae356f4eccea20e0d8017846ec27cb110ed7b",
+     "contains": [
+      "Data/ModVDF/WBWyspa11.mod",
+      "System/WBWyspa11.ini",
+      "CZYTAJ_WBWyspa11.txt"
+     ]
+    },
+    "WYSPA11.ZEN": {
+     "bytes": 3993786,
+     "sha256": "7eab8740ef93b3d061a677eda091cf0cb0ec8af554de3c041e684af959bef133"
+    }
+   },
+   "known_problems": [
+    "morze należy do sektora piwnicy domu 0: brak wody na brzegu i woda w piwnicy",
+    "dziury w świecie zgłoszone przez właściciela",
+    "prosta architektura i otoczenie"
+   ]
+  }
+ ]
+}
