@@ -25,6 +25,14 @@ def bgra_to_tga(width, height, pixels):
     return bytes(header) + pixels
 
 
+def rgb_to_png(width, height, rgb):
+    """PNG z wierszy RGB od góry."""
+    def chunk(kind, payload):
+        return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", zlib.crc32(kind + payload))
+    raw = b"".join(b"\0" + bytes(rgb[y * width * 3:(y + 1) * width * 3]) for y in range(height))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+
+
 def tga_to_png(data):
     """Zwraca (png_bytes, szerokość, wysokość)."""
     if len(data) < 18:

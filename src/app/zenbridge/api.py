@@ -49,6 +49,22 @@ def _selection():
 
 # Polecenia ZenBridge: grupa -> {nazwa: (opis, parametry)}. Każde jest metodą klasy Core o tej samej nazwie.
 ZENBRIDGE = {
+    "worldbuilder": {
+        "wb_types": ("Rodzaje światów, które umie zaplanować WorldBuilder, z parametrami i zakresami.", {}),
+        "wb_plan": ("Planuje świat ze specyfikacji, bez zmiany otwartego świata: siatka, obiekty, WayNet, sektory, problemy. Ok. 2 minuty; postęp w operation_progress. To samo ziarno daje ten sam plan.",
+                    {"spec": _req("object", "np. {\"type\": \"island\", \"seed\": 11}; pola i zakresy: wb_types")}),
+        "wb_plan_view": ("Mapa planu z góry jako PNG: rzeźba, woda, WayNet i budowle. Nie wymaga gry.",
+                         {"plan": _req("string", "identyfikator z wb_plan"), "name": _opt("string", "nazwa obrazu"), "size": _opt("integer", "bok obrazu w pikselach, domyślnie 640")}),
+        "wb_apply": ("Tworzy zaplanowany świat w pustym świecie (new_world): kompiluje siatkę w silniku, liczy światło i dodaje obiekty oraz WayNet. Jedna rewizja i jedno undo; po błędzie świat się nie zmienia.",
+                     {"plan": _req("string", "identyfikator z wb_plan"), "lighting": _opt("string", "none, vertex, low (domyślnie), mid albo hi"), "timeout": _opt("integer", "limit czasu etapu w sekundach")}),
+        "wb_check": ("Porównuje otwarty świat z planem: sektory, liczby obiektów i punktów, spójność WayNetu, diagnostyka.", {"plan": _req("string", "identyfikator z wb_plan")}),
+        "wb_playtest": ("Postać przechodzi w silniku z osady do każdego pomieszczenia i podziemia. Wymaga aktualnego podglądu; ok. 8 minut dla całej wyspy.",
+                        {"plan": _req("string", "identyfikator z wb_plan"), "goals": _opt("array", "tylko te cele (goals z wb_plan)")}),
+        "library_build": ("Wylicza z podanego świata ZEN reguły liczbowe (materiały, nachylenia, wymiary, roślinność, wyposażenie, WayNet). Zapisuje same statystyki, bez geometrii.",
+                          {"path": _req("string", "plik .ZEN, np. wypakowany z Twojej instalacji")}),
+        "library_query": ("Odczytuje bibliotekę reguł. Bez parametrów: lista wpisów.",
+                          {"entry": _opt("string", "wpis z library_build"), "section": _opt("string", "geometry, nature, rooms albo waynet"), "material": _opt("string", "reguły jednego materiału")}),
+    },
     "session": {
         "status": ("Stan programu: otwarty świat, rewizja, aktualność podglądu, backendy.", {}),
         "open_world": ("Otwiera kopię roboczą świata ZEN. Plik źródłowy nie jest zmieniany.",
@@ -319,6 +335,7 @@ ZENBRIDGE = {
 }
 
 GROUP_DESCRIPTIONS = {
+    "worldbuilder": "WorldBuilder (eksperymentalny): plan całej wyspy z ziarna, zastosowanie jedną rewizją, kontrola, przejścia w grze, biblioteka reguł",
     "session": "otwieranie, zapis, historia zmian, porównanie światów",
     "objects": "podstawowe operacje na obiektach świata",
     "waynet_basic": "podstawowe operacje na punktach WayNet",

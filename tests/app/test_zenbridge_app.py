@@ -1987,7 +1987,7 @@ class SingleLeafWorld(CoreTestCase):
         self.engine.compile_mesh = compile_mesh
         self.engine.compile_lighting = lambda *a: lit.append(a) or (_ for _ in ()).throw(ZbError("reached_lighting", "test"))
         self.engine.log_tail = lambda: []
-        self.core._combine = lambda source, target: Path(target).write_text("{}", encoding="utf-8")
+        self.core._combine = lambda source, target, changeset=None: Path(target).write_text("{}", encoding="utf-8")
         self.core._geometry_id = lambda: 1
         ws = geometry.SourceMesh()
         ws.add_face("MAT", [[0, 0, 0], [0, 0, 100], [100, 0, 100]])

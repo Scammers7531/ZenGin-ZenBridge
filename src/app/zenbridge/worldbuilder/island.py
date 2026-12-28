@@ -122,13 +122,15 @@ def choose_site(t, radius, want):
     return best and best[1:]
 
 
-def generate(seed, models, n=97, cell=500.0, radius=15500.0):
+def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses=7, features=("port", "crypt", "cave"), progress=lambda text: None):
+    house_count = houses
     plan = Plan(seed, models)
-    t = terrain.island(n, cell, seed, radius, 5200.0)
+    progress("teren")
+    t = terrain.island(n, cell, seed, radius, peak)
     terrain.droplets(t, n * n, seed + 5)
     terrain.thermal(t, 8, 52)
-    peak = max(range(n * n), key=lambda p: t.h[p])
-    px, pz = t.world(peak % n, peak // n)
+    summit = max(range(n * n), key=lambda p: t.h[p])
+    px, pz = t.world(summit % n, summit // n)
     river, level = terrain.river(t, (px * 0.75, pz * 0.6), seed)
     near_river = lambda x, z: terrain._nearest_on(river, x, z)[0]  # noqa: E731
 
@@ -139,6 +141,11 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0):
         sea = min((r for r in range(1500, 9001, 500) for a in range(0, 360, 30) if t.sample(x + r * math.cos(math.radians(a)), z + r * math.sin(math.radians(a))) < 0), default=9999)
         return None if sea < 3000 else -spread - 0.12 * abs(sea - 3500) - 0.02 * (z + radius)
     town = choose_site(t, radius, town_score)
+    if town is None:
+        plan.report["problems"].append("nie ma miejsca na osadę: zwiększ radius albo zmień ziarno")
+        plan.terrain = t
+        return plan
+    progress("układ i drogi")
     plaza_y = terrain.flatten(t, *town, 1500, 1600)
     river_nodes = {(i, k) for k in range(n) for i in range(n) if near_river(*t.world(i, k)) < 520}
     saved = {q: t.h[q[1] * n + q[0]] for q in river_nodes}
@@ -148,9 +155,9 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0):
     # port: najbliższy łagodny brzeg
     def shore_score(x, z, h, spread):
         return None if not 40 < h < 170 or near_river(x, z) < 2200 else -math.hypot(x - town[0], z - town[1]) - spread
-    shore = choose_site(t, radius * 1.25, shore_score)
+    shore = choose_site(t, radius * 1.25, shore_score) if "port" in features else None
     # krypta: wzgórze w głębi, z zapasem gruntu nad podziemiami
-    crypt = choose_site(t, radius * 0.8, lambda x, z, h, s: None if h < 500 or s > 900 or near_river(x, z) < 1700 or not 5000 < math.hypot(x - town[0], z - town[1]) < 12000 else -s - 0.05 * math.hypot(x - town[0], z - town[1]))
+    crypt = "crypt" in features and choose_site(t, radius * 0.8, lambda x, z, h, s: None if h < 500 or s > 900 or near_river(x, z) < 1700 or not 5000 < math.hypot(x - town[0], z - town[1]) < 12000 else -s - 0.05 * math.hypot(x - town[0], z - town[1]))
     roads = []
     avoid, crypt_yaw = (), None
     if crypt:  # droga prowadzi przed drzwi kaplicy i omija budynek, zejście i jaskinię od tyłu
@@ -162,11 +169,11 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0):
         road = goal and terrain.path(t, town, goal, avoid=avoid)
         if road:
             roads.append((name, road))
-        else:
+        elif name.lower() in features:
             plan.report["problems"].append(f"brak drogi: {name}")
     # jaskinia: stok, do którego da się dojść, a teren za wejściem szybko rośnie
     best = None
-    for k in range(6, n - 6, 2):
+    for k in range(6, n - 6, 2) if "cave" in features else ():
         for i in range(6, n - 6, 2):
             x, z = t.world(i, k)
             h = t.sample(x, z)
@@ -195,7 +202,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0):
             roads.append(("CAVE", road))
         else:
             plan.report["problems"].append("brak drogi: CAVE")
-    else:
+    elif "cave" in features:
         plan.report["problems"].append("nie znaleziono stoku na jaskinię")
     for q, h in saved.items():
         t.h[q[1] * n + q[0]] = h
@@ -210,7 +217,8 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0):
 
     # place pod budynki muszą powstać przed trójkątami terenu
     houses, start = [], unit(seed, 77) * 360
-    count = 7
+    count = house_count
+    progress("budynki i siatka terenu")
     for h in range(count):
         a = math.radians(start + h * 360 / count)
         x, z = town[0] + 2150 * math.cos(a), town[1] + 2150 * math.sin(a)
@@ -273,6 +281,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0):
     plan.mesh.faces += ground.faces
     _water(plan, river, level)
     _roads_net(plan, t, roads, town, plaza_y, len(houses))
+    progress("rośliny")
     _plants(plan, t, models, seed, roads, near_river, town)
     hub = (town[0], plaza_y + 100, town[1])
     plan.add("zCVobStartpoint", hub, name="START_WB")
@@ -563,12 +572,21 @@ def _roads_net(plan, t, roads, town, plaza_y, houses):
             plan.report["problems"].append(f"waypoint w budowli: {name}")
 
 
+PLANTS = [("tree", 620.0, 0.55, [("NW_NATURE_TANNE_75P.3DS", 4), ("OW_NATURE_SMALLTREE_01.3DS", 3), ("NW_NATURE_TANNE_100P.3DS", 2), ("NW_NATURE_BIGTREE_356P.3DS", 1)], 32, 30, 420),
+          ("bush", 430.0, 0.35, [("NW_NATURE_BUSH_120P.3DS", 4), ("NW_NATURE_BUSH_25P.3DS", 2), ("NW_NATURE_FARN_102P.3DS", 3)], 34, 60, 330),
+          ("plant", 420.0, 0.45, [("NW_NATURE_GRASSGROUP_01.3DS", 5), ("NW_NATURE_FARN_SMALL_102P.3DS", 3)], 30, 25, 260),
+          ("stone", 1900.0, 0.30, [("NW_NATURE_STONE_BIGFLAT_02.3DS", 1), ("MIN_LOB_COUPLESTONES.3DS", 2)], 38, 40, 700)]
+
+
+def visuals():
+    """Wszystkie modele, których używa generator: sprawdzane przed planowaniem."""
+    names = {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[3]}
+    return sorted(names | {"NW_HARBOUR_BARRELGROUP_01.3DS", "NW_HARBOUR_BARREL_01.3DS"})
+
+
 def _plants(plan, t, models, seed, roads, near_river, town):
     """Próbkowanie Poissona: gęstość zależy od strefy, nachylenia i szumu; pnie są zagłębione tak jak w oryginalnych światach."""
-    kinds = [("tree", 620.0, 0.55, [("NW_NATURE_TANNE_75P.3DS", 4), ("OW_NATURE_SMALLTREE_01.3DS", 3), ("NW_NATURE_TANNE_100P.3DS", 2), ("NW_NATURE_BIGTREE_356P.3DS", 1)], 32, 30, 420),
-             ("bush", 430.0, 0.35, [("NW_NATURE_BUSH_120P.3DS", 4), ("NW_NATURE_BUSH_25P.3DS", 2), ("NW_NATURE_FARN_102P.3DS", 3)], 34, 60, 330),
-             ("plant", 420.0, 0.45, [("NW_NATURE_GRASSGROUP_01.3DS", 5), ("NW_NATURE_FARN_SMALL_102P.3DS", 3)], 30, 25, 260),
-             ("stone", 1900.0, 0.30, [("NW_NATURE_STONE_BIGFLAT_02.3DS", 1), ("MIN_LOB_COUPLESTONES.3DS", 2)], 38, 40, 700)]
+    kinds = PLANTS
     placed, summary = [], {}
     for index, (kind, spacing, chance, visuals, steepest, sink, clear) in enumerate(kinds):
         size = spacing / math.sqrt(2)
@@ -609,3 +627,38 @@ def _plants(plan, t, models, seed, roads, near_river, town):
                 total += 1
         summary[kind] = total
     plan.report["plants"] = summary
+
+
+def map_image(plan, size):
+    """Mapa z góry (bajty RGB): cieniowana rzeźba, woda, WayNet i budowle. Góra obrazu to +Z."""
+    t = plan.terrain
+    out, step = bytearray(size * size * 3), 2 * t.half / size
+    for row in range(size):
+        z = t.half - (row + 0.5) * step
+        for column in range(size):
+            x = -t.half + (column + 0.5) * step
+            h = t.sample(x, z)
+            if h < 0:
+                depth = min(1.0, -h / 600)
+                colour = (70 - 40 * depth, 120 - 50 * depth, 160 - 40 * depth)
+            else:
+                light = max(0.45, min(1.35, 1.0 + (t.sample(x - 250, z + 250) - t.sample(x + 250, z - 250)) / -900))
+                base = (194, 178, 128) if h < 150 else (96, 128, 66) if h < 1600 else (134, 126, 112)
+                colour = tuple(min(255.0, c * light) for c in base)
+            i = 3 * (row * size + column)
+            out[i:i + 3] = bytes(int(c) for c in colour)
+
+    def dot(x, z, colour):
+        column, row = int((x + t.half) / step), int((t.half - z) / step)
+        if 0 <= column < size and 0 <= row < size:
+            i = 3 * (row * size + column)
+            out[i:i + 3] = bytes(colour)
+    for a, b in plan.edges:
+        p, q = plan.points[a], plan.points[b]
+        n = max(1, int(math.dist(p, q) / step * 1.5))
+        for k in range(n + 1):
+            dot(p[0] + (q[0] - p[0]) * k / n, p[2] + (q[2] - p[2]) * k / n, (240, 215, 60))
+    for x, z, r in plan.solid:
+        for k in range(120):
+            dot(x + r * math.cos(k * math.pi / 60), z + r * math.sin(k * math.pi / 60), (205, 40, 40))
+    return out

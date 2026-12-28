@@ -78,7 +78,8 @@ def furnish(room, kind, keep_free, models, seed, obstacles=(), key_points=()):
                     if not stands:
                         continue
                 use = [((q[0] + q[2]) / 2, (q[1] + q[3]) / 2) for q in stands[:1]]
-                if len(points + use) > 1 and not space.connected(points + use, area):
+                wide = 35.0 if how == "centre" else 0.0
+                if len(points + use) > 1 and not space.connected(points + use, (area[0] - wide, area[1] - wide, area[2] + wide, area[3] + wide)):
                     continue
                 best = (x, z, yaw, area, stands[:1])
                 break
@@ -87,7 +88,8 @@ def furnish(room, kind, keep_free, models, seed, obstacles=(), key_points=()):
                 continue
             x, z, yaw, area, stands = best
             taken.append(area)
-            space.obstacles.append(area)
+            loose = 35.0 if how == "centre" else 0.0  # przy stole na środku pokoju postać ścina zakręt i klinuje się o róg (E2, ziarna 12 i 14)
+            space.obstacles.append((area[0] - loose, area[1] - loose, area[2] + loose, area[3] + loose))
             needed += stands
             points += [((q[0] + q[2]) / 2, (q[1] + q[3]) / 2) for q in stands]
             props = dict(EXTRA.get(cls, {}))

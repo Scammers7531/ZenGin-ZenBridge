@@ -359,84 +359,92 @@ class GeometryCommands:
             errors = [p for p in problems if p["severity"] == "error"]
             if errors:
                 raise ZbError("invalid_geometry", "geometria ma błędy, które zepsułyby kompilację; świat nie został zmieniony", {"problems": errors[:50]})
-            timeout = self._stage_timeout(timeout, len(ws.faces))
             seconds = {}
+            result_file, triangles, inserted, engine_report = self._compile_source(ws, lighting, mode, timeout, seconds)
             clock = time.perf_counter()
-
-            def lap(name):
-                nonlocal clock
-                now = time.perf_counter()
-                seconds[name] = round(now - clock, 1)
-                clock = now
-
-            prepared, inserted = geometry.close_t_junctions(list(ws.faces.values()))
-            mesh_file = self._session_dir / "compile.3DS"
-            triangles = geometry.write_3ds(mesh_file, prepared, ws.textures)
-            lap("prepare")
-
-            compiled = self._geometry_file("compiled")
-            host = self._session_dir / "compile-host.ZEN"
-            _remove(host)
-            try:
-                self._read("export_preview", output=str(host))
-            except ZbError as e:
-                _remove(mesh_file)
-                if e.code != "mesh_reserialization_blocked":
-                    raise
-                raise ZbError(e.code, "stan skompilowanej siatki jest nieznany, więc kompilator nie może jej wczytać; "
-                              "otwórz świat ponownie, a zmiany materiałów i UV wykonaj jeszcze raz", e.details) from None
-            used = {f.material.upper() for f in ws.faces.values()}
-            properties = {name: dict(fields) for name, fields in ws.properties.items() if name in used}
-            for name, texture in ws.textures.items():
-                # 3DS bez tekstury nic silnikowi nie mówi: materiał świata o tej nazwie zachowałby starą teksturę mimo jej usunięcia w warsztacie.
-                if not texture and name.upper() in used and geometry.texture_for(name):
-                    properties.setdefault(name.upper(), {})["remove_texture"] = True
-            self._invalidate_preview()
-            try:
-                engine_report = self._compile_stage("geometry", lambda: self.engine.compile_mesh(host, mesh_file, mode, compiled, timeout, properties))
-            finally:
-                _remove(mesh_file)
-                _remove(host)
-            lap("compile")
-            if engine_report.get("bsp_nodes") is not None and int(engine_report["bsp_nodes"]) <= 1:
-                # Drzewo BSP z jednym liściem: silnik kończy się naruszeniem dostępu (0x0052DFF0) przy wczytaniu takiego świata,
-                # więc oświetlenie i podgląd nie mogą się udać. Odmowa od razu zamiast kilku minut prób z restartem gry.
-                self._drop_geometry_file(compiled)
-                raise ZbError("geometry_too_simple", "geometria jest zbyt prosta: drzewo BSP ma jeden liść, a Gothic nie potrafi wczytać takiego świata; dodaj więcej ścian "
-                              "(np. podłogę i budynek); świat nie został zmieniony", {"polygons": engine_report.get("polygons"), "bsp_nodes": engine_report.get("bsp_nodes")})
-
-            result_file = compiled
-            if lighting != "none":
-                combined = self._session_dir / "compile-combined.ZEN"
-                _remove(combined)
-                self._combine(compiled, combined)
-                result_file = self._geometry_file("lit")
-                try:
-                    self._light_stage(combined, lambda: self._combine(compiled, combined), lighting, result_file, timeout)
-                finally:
-                    _remove(combined)
-                    self._drop_geometry_file(compiled)
-                lap("lighting")
-
             report = self._install_geometry(result_file)
             self._geometry_of[self.revision] = self.revision
             self._workspace_base = self.revision
-            lap("install")
+            seconds["install"] = round(time.perf_counter() - clock, 1)
+            return self._compile_report(ws, problems, report, engine_report, mode, lighting, triangles, inserted, seconds)
 
-            expected = set(ws.summary()["portal_sectors"])
-            found = {s["name"].upper() for s in report["bsp"]["sectors"]}
-            warnings = [p for p in problems if p["severity"] == "warning"][:50]
-            for name in sorted(expected - found):
-                warnings.append({"severity": "warning", "problem": "sector_not_created", "sector": name,
-                                 "hint": "portal nazywa ten sektor, ale kompilator go nie utworzył; sprawdź orientację portalu i czy ściany pomieszczenia łączą się krawędziami"})
-            return {"revision": self.revision, "mode": mode, "lighting": lighting,
-                    "source": {"faces": len(ws.faces), "triangles": triangles, "t_junction_vertices": inserted},
-                    "compiled": {"polygons": report["geometry"]["polygons"], "vertices": report["geometry"]["vertices"],
-                                 "lightmaps": report["geometry"]["lightmaps"], "materials": report["geometry"]["materials"],
-                                 "bsp_nodes": report["bsp"]["nodes"], "bsp_leaves": report["bsp"]["leaves"],
-                                 "sectors": [{"name": s["name"], "portals": s["portals"]} for s in report["bsp"]["sectors"]],
-                                 "materials_kept": engine_report.get("materials_kept")},
-                    "warnings": warnings, "seconds": seconds}
+    def _compile_source(self, ws, lighting, mode, timeout, seconds, changeset=None):
+        """Kompiluje warsztat do pliku roboczego; świat w sesji się nie zmienia. changeset: plik zmian obiektów, których światła mają już świecić.
+        Zwraca (plik, trójkąty, wstawione wierzchołki, raport silnika)."""
+        timeout = self._stage_timeout(timeout, len(ws.faces))
+        clock = time.perf_counter()
+
+        def lap(name):
+            nonlocal clock
+            now = time.perf_counter()
+            seconds[name] = round(now - clock, 1)
+            clock = now
+
+        prepared, inserted = geometry.close_t_junctions(list(ws.faces.values()))
+        mesh_file = self._session_dir / "compile.3DS"
+        triangles = geometry.write_3ds(mesh_file, prepared, ws.textures)
+        lap("prepare")
+
+        compiled = self._geometry_file("compiled")
+        host = self._session_dir / "compile-host.ZEN"
+        _remove(host)
+        try:
+            self._read("export_preview", output=str(host))
+        except ZbError as e:
+            _remove(mesh_file)
+            if e.code != "mesh_reserialization_blocked":
+                raise
+            raise ZbError(e.code, "stan skompilowanej siatki jest nieznany, więc kompilator nie może jej wczytać; "
+                          "otwórz świat ponownie, a zmiany materiałów i UV wykonaj jeszcze raz", e.details) from None
+        used = {f.material.upper() for f in ws.faces.values()}
+        properties = {name: dict(fields) for name, fields in ws.properties.items() if name in used}
+        for name, texture in ws.textures.items():
+            # 3DS bez tekstury nic silnikowi nie mówi: materiał świata o tej nazwie zachowałby starą teksturę mimo jej usunięcia w warsztacie.
+            if not texture and name.upper() in used and geometry.texture_for(name):
+                properties.setdefault(name.upper(), {})["remove_texture"] = True
+        self._invalidate_preview()
+        try:
+            engine_report = self._compile_stage("geometry", lambda: self.engine.compile_mesh(host, mesh_file, mode, compiled, timeout, properties))
+        finally:
+            _remove(mesh_file)
+            _remove(host)
+        lap("compile")
+        if engine_report.get("bsp_nodes") is not None and int(engine_report["bsp_nodes"]) <= 1:
+            # Drzewo BSP z jednym liściem: silnik kończy się naruszeniem dostępu (0x0052DFF0) przy wczytaniu takiego świata,
+            # więc oświetlenie i podgląd nie mogą się udać. Odmowa od razu zamiast kilku minut prób z restartem gry.
+            self._drop_geometry_file(compiled)
+            raise ZbError("geometry_too_simple", "geometria jest zbyt prosta: drzewo BSP ma jeden liść, a Gothic nie potrafi wczytać takiego świata; dodaj więcej ścian "
+                          "(np. podłogę i budynek); świat nie został zmieniony", {"polygons": engine_report.get("polygons"), "bsp_nodes": engine_report.get("bsp_nodes")})
+
+        result_file = compiled
+        if lighting != "none":
+            combined = self._session_dir / "compile-combined.ZEN"
+            _remove(combined)
+            self._combine(compiled, combined, changeset)
+            result_file = self._geometry_file("lit")
+            try:
+                self._light_stage(combined, lambda: self._combine(compiled, combined, changeset), lighting, result_file, timeout)
+            finally:
+                _remove(combined)
+                self._drop_geometry_file(compiled)
+            lap("lighting")
+        return result_file, triangles, inserted, engine_report
+
+    def _compile_report(self, ws, problems, report, engine_report, mode, lighting, triangles, inserted, seconds):
+        expected = set(ws.summary()["portal_sectors"])
+        found = {s["name"].upper() for s in report["bsp"]["sectors"]}
+        warnings = [p for p in problems if p["severity"] == "warning"][:50]
+        for name in sorted(expected - found):
+            warnings.append({"severity": "warning", "problem": "sector_not_created", "sector": name,
+                             "hint": "portal nazywa ten sektor, ale kompilator go nie utworzył; sprawdź orientację portalu i czy ściany pomieszczenia łączą się krawędziami"})
+        return {"revision": self.revision, "mode": mode, "lighting": lighting,
+                "source": {"faces": len(ws.faces), "triangles": triangles, "t_junction_vertices": inserted},
+                "compiled": {"polygons": report["geometry"]["polygons"], "vertices": report["geometry"]["vertices"],
+                             "lightmaps": report["geometry"]["lightmaps"], "materials": report["geometry"]["materials"],
+                             "bsp_nodes": report["bsp"]["nodes"], "bsp_leaves": report["bsp"]["leaves"],
+                             "sectors": [{"name": s["name"], "portals": s["portals"]} for s in report["bsp"]["sectors"]],
+                             "materials_kept": engine_report.get("materials_kept")},
+                "warnings": warnings, "seconds": seconds}
 
     FEATHER = 400.0
 
@@ -553,7 +561,7 @@ class GeometryCommands:
             raise ZbError("compile_failed", "kompilacja nie powiodła się; świat w sesji nie został zmieniony",
                           {"stage": stage, "reason": e.message, "cause": e.code, "engine_log": self.engine.log_tail()})
 
-    def _combine(self, compiled, output):
+    def _combine(self, compiled, output, changeset=None):
         """Kopia bieżącego świata z podmienioną geometrią, w osobnej sesji backendu: sesja agenta zostaje nietknięta."""
         base = self._session_dir / "compile-base.ZEN"
         _remove(base)
@@ -563,6 +571,8 @@ class GeometryCommands:
             other = self.offline.call("open_world", path=str(base))["session"]
             self.offline.call("begin_edit", session=other)
             self.offline.call("replace_world_geometry", session=other, source=str(compiled))
+            if changeset:
+                self.offline.call("changeset_apply", session=other, path=str(changeset), on_conflict="abort")
             self.offline.call("export_preview", session=other, output=str(output))
         except BackendLost as e:
             other = None

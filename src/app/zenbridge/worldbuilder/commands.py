@@ -1,0 +1,350 @@
+"""Polecenia wb_* i library_*: plan powstaje bez zmiany świata, a zastosowanie go jest jedną rewizją (siatka, obiekty i WayNet razem)."""
+import hashlib
+import json
+import os
+import time
+from collections import Counter, defaultdict, deque
+from pathlib import Path
+
+from .. import geometry
+from ..errors import BackendLost, ZbError
+from ..imaging import rgb_to_png
+from . import island, knowledge, playtest
+from .assets import Models
+
+VERSION = 1  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
+KEPT_PLANS = 3
+SPECS = {
+    "island": {
+        "description": "Cała wyspa: teren z górami, rzeką i plażą, osada z umeblowanymi domami, drogi, roślinność, WayNet oraz port, krypta i jaskinia.",
+        "params": {
+            "seed": {"type": "integer", "min": 0, "max": 2 ** 31 - 1, "required": True, "description": "ziarno; to samo ziarno i parametry dają ten sam plan"},
+            "radius": {"type": "number", "min": 13000, "max": 18000, "default": 15500, "description": "promień wyspy w centymetrach"},
+            "peak": {"type": "number", "min": 1500, "max": 9000, "default": 5200, "description": "wysokość gór ponad wzgórza"},
+            "houses": {"type": "integer", "min": 1, "max": 9, "default": 7, "description": "ile domów próbować postawić wokół placu; domy kolidujące z drogą odpadają"},
+            "features": {"type": "array", "values": ["port", "crypt", "cave"], "default": ["port", "crypt", "cave"], "description": "dodatkowe miejsca"},
+        }}}
+
+
+def check_spec(spec):
+    """Specyfikacja z wartościami domyślnymi albo błąd ze wskazaniem pola."""
+    if not isinstance(spec, dict) or spec.get("type") not in SPECS:
+        raise ZbError("invalid_spec", "specyfikacja wymaga pola type", {"field": "type", "allowed": sorted(SPECS)})
+    params = SPECS[spec["type"]]["params"]
+    unknown = sorted(set(spec) - set(params) - {"type"})
+    if unknown:
+        raise ZbError("invalid_spec", "nieznane pola specyfikacji: " + ", ".join(unknown), {"unknown": unknown, "allowed": sorted(params)})
+    out = {"type": spec["type"]}
+    for name, rule in params.items():
+        value = spec.get(name)
+        if value is None:
+            if rule.get("required"):
+                raise ZbError("invalid_spec", f"brak pola {name}", {"field": name})
+            out[name] = rule["default"]
+            continue
+        if rule["type"] == "array":
+            valid = isinstance(value, list) and all(isinstance(v, str) and v in rule["values"] for v in value) and len(set(value)) == len(value)
+        else:
+            valid = isinstance(value, int if rule["type"] == "integer" else (int, float)) and not isinstance(value, bool) and rule["min"] <= value <= rule["max"]
+        if not valid:
+            raise ZbError("invalid_spec", f"niepoprawna wartość pola {name}", {"field": name, "value": value, **{k: rule[k] for k in ("min", "max", "values") if k in rule}})
+        out[name] = value
+    return out
+
+
+def components(names, edges):
+    near, left, sizes = defaultdict(set), set(names), []
+    for a, b in edges:
+        near[a].add(b)
+        near[b].add(a)
+    while left:
+        queue, size = deque([left.pop()]), 1
+        while queue:
+            for q in near[queue.popleft()] & left:
+                left.discard(q)
+                queue.append(q)
+                size += 1
+        sizes.append(size)
+    return sorted(sizes, reverse=True)
+
+
+class _Assets:
+    """Odczyt zasobów przez backend w postaci, której oczekuje Models."""
+
+    def __init__(self, core, folder):
+        self.core, self.folder = core, folder
+
+    def call(self, command, **params):
+        if "output" in params:
+            params["output"] = str(self.folder / params["output"])
+        return self.core._read(command, **params)
+
+
+class WorldBuilderCommands:
+    def _wb_reset(self):
+        self._wb_plans = {}
+        self._wb_models = None
+        self._wb_applied = {}  # rewizja -> pochodzenie planu
+
+    def _wb_plan(self, plan):
+        entry = self._wb_plans.get(plan)
+        if entry is None:
+            raise ZbError("plan_not_found", "nie ma planu o tym identyfikatorze; utwórz go przez wb_plan", {"plan": plan, "available": list(self._wb_plans)})
+        return entry
+
+    def _wb_load_models(self):
+        """Wymiary wszystkich modeli generatora. Brak modelu to błąd przed generowaniem, a nie w jego połowie."""
+        if self._wb_models is None:
+            folder = Path(self.config.work_dir) / "exports"
+            folder.mkdir(parents=True, exist_ok=True)
+            if not self._read("asset_list", limit=1)["entries"]:
+                self.backend_command("asset_mount_game", {"game_dir": str(self.config.game_dir)})
+            models = Models(_Assets(self, folder), folder)
+            missing = []
+            for visual in island.visuals():
+                try:
+                    models.get(visual)
+                except KeyError:
+                    missing.append(visual)
+            if missing:
+                raise ZbError("assets_missing", "w zasobach gry brakuje modeli używanych przez generator", {"visuals": missing})
+            self._wb_models = models
+        return self._wb_models
+
+    # ------------------------------------------------------------- plan
+
+    def wb_types(self):
+        return {"types": [{"type": name, **entry} for name, entry in SPECS.items()], "generator_version": VERSION}
+
+    def wb_plan(self, spec):
+        """Świat się nie zmienia. Wyliczenie trwa ok. 2 minut i nie blokuje innych poleceń; postęp pokazuje operation_progress."""
+        spec = check_spec(spec)
+        with self._lock:
+            self._require_world()
+            if getattr(self, "_operation", None) is not None:
+                raise ZbError("busy", "trwa inna długa operacja", {"operation": self._operation["operation"]})
+            models = self._wb_load_models()
+            self._op_begin("wb_plan")
+        started = time.perf_counter()
+        try:
+            arguments = {k: v for k, v in spec.items() if k not in ("type", "seed")}
+            plan = island.generate(spec["seed"], models, progress=self._op_stage, **{**arguments, "features": tuple(arguments["features"])})
+        finally:
+            timing = self._op_end()
+        changes = plan.changeset()
+        identity = hashlib.sha256(json.dumps([VERSION, spec], sort_keys=True).encode()).hexdigest()[:10]
+        content = hashlib.sha256()
+        for face in plan.mesh.faces:
+            content.update(repr(face).encode())
+        content.update(json.dumps(changes["ops"], sort_keys=True).encode())
+        entry = {"id": identity, "spec": spec, "plan": plan, "changes": changes, "sha256": content.hexdigest(),
+                 "sectors": sorted({s for f in plan.mesh.faces if f[0].startswith("P:") for s in f[0][2:].split("_") if s})}
+        with self._lock:
+            self._wb_plans.pop(identity, None)
+            self._wb_plans[identity] = entry
+            while len(self._wb_plans) > KEPT_PLANS:
+                self._wb_plans.pop(next(iter(self._wb_plans)))
+        return {**self._wb_summary(entry), "seconds": round(time.perf_counter() - started, 1), "timing": timing}
+
+    @staticmethod
+    def _wb_summary(entry):
+        plan = entry["plan"]
+        report = {k: (dict(v) if isinstance(v, Counter) else v) for k, v in plan.report.items() if k not in ("problems", "seed", "interaction_points")}
+        return {"plan": entry["id"], "spec": entry["spec"], "generator_version": VERSION, "sha256": entry["sha256"], "problems": plan.report["problems"],
+                "faces": len(plan.mesh.faces), "objects": len(plan.ops), "waypoints": len(plan.points), "edges": len(plan.edges), "sectors": entry["sectors"],
+                "goals": playtest.goals(plan), "report": report}
+
+    def wb_plan_view(self, plan, name="wb-plan", size=640):
+        """Mapa planu z góry: rzeźba, woda, drogi (WayNet), budowle i pozycje celów."""
+        entry = self._wb_plan(plan)
+        if not 128 <= size <= 1600:
+            raise ZbError("invalid_params", "size: 128..1600", {"size": size})
+        path = self._screens_path(name)
+        path.write_bytes(rgb_to_png(size, size, island.map_image(entry["plan"], size)))
+        half = entry["plan"].terrain.half
+        return {"path": str(path), "width": size, "height": size, "world_min": [-half, -half], "world_max": [half, half],
+                "legend": "góra obrazu to +Z, prawo to +X; żółte linie: WayNet, czerwone koła: budowle"}
+
+    # ----------------------------------------------------- zastosowanie
+
+    def wb_apply(self, plan, lighting="low", timeout=None):
+        """Siatka, obiekty i WayNet planu jako JEDNA rewizja. Do ostatniego kroku świat się nie zmienia, także po awarii gry."""
+        with self._lock:
+            entry = self._wb_plan(plan)
+            self._require_world()
+            if lighting not in ("none", "vertex", "low", "mid", "hi"):
+                raise ZbError("invalid_params", "lighting: none, vertex, low, mid albo hi", {"lighting": lighting})
+            problems = entry["plan"].report["problems"]
+            if problems:
+                raise ZbError("plan_has_problems", "plan ma problemy, których kompilacja nie naprawi; zmień specyfikację", {"problems": problems})
+            polygons, objects = self._read("geometry_summary")["polygons"], self._read("find_vobs", limit=1)["total_matches"]
+            if polygons or objects or self._read("waynet_export")["nodes"]:
+                raise ZbError("world_not_empty", "plan wyspy tworzy cały świat i wymaga pustego; utwórz go przez new_world", {"polygons": polygons, "objects": objects})
+            mesh = geometry.SourceMesh()
+            obj = self._session_dir / "wb-plan.obj"
+            generated = entry["plan"]
+            try:
+                generated.mesh.write_obj(obj, {f[0]: island.TEXTURES.get(f[0], "" if f[0].startswith("P:") else f[0] + ".TGA") for f in generated.mesh.faces})
+                geometry.read_obj(obj, mesh)
+            finally:
+                for leftover in (obj, obj.with_suffix(".mtl")):
+                    leftover.unlink(missing_ok=True)
+            used = {f[0] for f in generated.mesh.faces}
+            for material, properties in island.PROPERTIES.items():
+                if material in used:
+                    mesh.set_properties(material, properties)
+            faults = mesh.validate()
+            if any(p["severity"] == "error" for p in faults):
+                raise ZbError("invalid_geometry", "siatka planu ma błędy (błąd generatora); świat nie został zmieniony", {"problems": faults[:50]})
+            changeset = self._geometry_file("changeset")
+            changeset.write_text(json.dumps(entry["changes"]), encoding="utf-8")
+            seconds, lit = {}, None
+            try:
+                lit, triangles, inserted, engine_report = self._compile_source(mesh, lighting, "outdoor", timeout, seconds, changeset)
+                clock = time.perf_counter()
+                result = self._wb_commit_once(changeset, lit)
+            except (ZbError, BackendLost):
+                self._drop_geometry_file(changeset)
+                if lit is not None:
+                    self._drop_geometry_file(lit)
+                raise
+            origin = {"spec": entry["spec"], "generator_version": VERSION, "plan_sha256": entry["sha256"]}
+            self._log.append(("__wb_apply__", {"changeset": str(changeset), "source": str(lit), "origin": origin}))
+            self._advance(None)
+            self._geometry_of[self.revision] = self.revision
+            self._light_regions_of[self.revision] = []
+            self._workspace, self._workspace_base = mesh, self.revision
+            self._wb_applied[self.revision] = origin
+            seconds["install"] = round(time.perf_counter() - clock, 1)
+            report = self._compile_report(mesh, faults, result["geometry"], engine_report, "outdoor", lighting, triangles, inserted, seconds)
+            return {**report, "plan": entry["id"], "objects": len(generated.ops), "waypoints": len(generated.points), "edges": len(generated.edges),
+                    "undo_steps": 1, "next": "wb_check, refresh_preview, wb_playtest, save_world"}
+
+    def _wb_commit_once(self, changeset, source):
+        try:
+            return self._wb_commit(str(changeset), str(source))
+        except BackendLost as e:
+            self._recover(str(e))
+            raise ZbError("backend_recovered", "backend offline uległ awarii i został odtworzony do stanu sprzed wb_apply; plan nie został zastosowany", {"revision": self.revision})
+
+    def _wb_commit(self, changeset, source, origin=None):
+        """Obiekty, WayNet i siatka w jednym atomowym kroku undo backendu. Używane też przy odtwarzaniu sesji; origin jest tylko w dzienniku."""
+        reply = self._backend_call("batch", {"atomic": True, "single_undo": True, "commands": [
+            {"command": "changeset_apply", "params": {"path": changeset, "on_conflict": "abort"}},
+            {"command": "replace_world_geometry", "params": {"source": source}}]})
+        failed = next((r for r in reply["results"] if not r.get("ok")), None)
+        if failed is not None:
+            error = failed.get("error", {})
+            raise ZbError(error.get("code", "apply_failed"), "nie udało się zastosować planu; świat nie został zmieniony: " + str(error.get("message")), error.get("details"))
+        return {"geometry": reply["results"][1]["result"]}
+
+    # -------------------------------------------------------- kontrola
+
+    def wb_check(self, plan):
+        """Czy otwarty świat odpowiada planowi: sektory, liczby obiektów i punktów, spójność WayNetu, bryły obiektów."""
+        with self._lock:
+            entry = self._wb_plan(plan)
+            self._require_world()
+            generated, problems = entry["plan"], []
+
+            def expect(code, wanted, found):
+                if wanted != found:
+                    problems.append({"code": code, "expected": wanted, "found": found})
+            expect("sectors", entry["sectors"], sorted(s["name"].upper() for s in self._read("bsp_summary")["sectors"]))
+            expect("objects", len(generated.ops), self._read("find_vobs", limit=1)["total_matches"])
+            net = self._read("waynet_export")
+            expect("waypoints", len(generated.points), len(net["nodes"]))
+            expect("edges", len(generated.edges), len(net["edges"]))
+            parts = components([n["name"] for n in net["nodes"]], [(e["a"], e["b"]) for e in net["edges"]])
+            expect("waynet_components", 1, len(parts))
+            findings = self._read("diagnose_world", limit=50)
+            problems += [{"code": "diagnose_world", "finding": f} for f in findings["findings"] if f.get("severity") == "error"]
+            return {"ok": not problems, "problems": problems, "sectors": len(entry["sectors"]), "waynet_components": parts, "diagnose_findings": findings["total"]}
+
+    def wb_playtest(self, plan, goals=None):
+        """Postać idzie w silniku z osady do każdego celu, po WayNecie i z kolizjami. Wymaga refresh_preview na zapisanym lub bieżącym świecie."""
+        entry = self._wb_plan(plan)
+        known = playtest.goals(entry["plan"])
+        wanted = known if goals is None else list(goals)
+        unknown = [g for g in wanted if g not in known]
+        if unknown:
+            raise ZbError("invalid_params", "nieznane cele; lista jest w wyniku wb_plan (goals)", {"unknown": unknown[:20], "available": known})
+        with self._lock:
+            self._require_preview()
+            if self._preview_state()["state"] != "current":
+                raise ZbError("preview_stale", "podgląd nie pokazuje bieżącej rewizji; wywołaj refresh_preview")
+        return playtest.run(self.engine_command, entry["plan"], wanted)
+
+    # ------------------------------------------------- biblioteka wiedzy
+
+    def _library(self):
+        folder = Path(self.config.work_dir) / "library"
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
+    def library_build(self, path):
+        """Reguły liczbowe z jednego świata ZEN: same statystyki, bez geometrii. Świat w sesji się nie zmienia."""
+        with self._lock:
+            source = self._source_path(path)
+            obj = self._session_dir / "library.obj"
+            self._session_dir.mkdir(parents=True, exist_ok=True)
+            started = time.perf_counter()
+            self._require_world()
+            other = self._read_session_free("open_world", path=str(source))["session"]
+            try:
+                call = lambda command, **p: self.offline.call(command, session=other, **p)  # noqa: E731
+                objects = []
+                while True:
+                    page = call("find_vobs", limit=1000, offset=len(objects))
+                    objects += page["objects"]
+                    if not page["has_more"]:
+                        break
+                sectors = []
+                for i in range(0, len(objects), 1000):
+                    sectors += [e.get("sectors") or [] for e in call("bsp_summary", locate=[o["position"] for o in objects[i:i + 1000]])["locate"]]
+                net = call("waynet_export")
+                water = {knowledge.split_material(m["name"])[2] for m in call("list_materials")["items"] if m["group"] == 5}
+                obj.unlink(missing_ok=True)
+                call("export_mesh_obj", output=str(obj), normals=False)
+                rules, ground = knowledge.geometry_rules(obj, water)
+            except BackendLost as e:
+                self._recover(str(e))
+                raise ZbError("backend_recovered", "backend offline uległ awarii podczas analizy; otwarty świat został odtworzony")
+            finally:
+                obj.unlink(missing_ok=True)
+                obj.with_suffix(".mtl").unlink(missing_ok=True)
+                if self.offline.running:
+                    try:
+                        self.offline.call("close_world", session=other)
+                    except (BackendLost, ZbError):
+                        pass
+            result = {"format": "zenbridge-library-1", "world": source.stem.upper(), "units": "cm", "geometry": rules,
+                      "nature": knowledge.object_rules(objects, ground), "rooms": knowledge.room_rules(objects, sectors),
+                      "waynet": knowledge.waynet_rules(net["nodes"], {(e["a"], e["b"]) for e in net["edges"]})}
+            digest = hashlib.sha256(source.read_bytes()).hexdigest()[:8]  # NEWWORLD z G2 i z Nocy Kruka mają tę samą nazwę
+            entry = f"{source.stem.upper()}-{digest}"
+            target = self._library() / f"{entry}.json"
+            temporary = target.with_suffix(".tmp")
+            temporary.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+            os.replace(temporary, target)
+            return {"entry": entry, "polygons": rules["polygons"], "objects": len(objects), "bytes": target.stat().st_size, "seconds": round(time.perf_counter() - started, 1)}
+
+    def library_query(self, entry=None, section=None, material=None):
+        files = {p.stem: p for p in sorted(self._library().glob("*.json"))}
+        if entry is None:
+            return {"entries": list(files), "sections": ["geometry", "nature", "rooms", "waynet"]}
+        if entry not in files:
+            raise ZbError("library_entry_not_found", "nie ma takiego wpisu; utwórz go przez library_build", {"entry": entry, "available": list(files)})
+        data = json.loads(files[entry].read_text(encoding="utf-8"))
+        if material is not None:
+            found = next((m for m in data["geometry"]["materials_top"] if m["name"].upper() == material.upper()), None)
+            if found is None:
+                raise ZbError("material_not_in_library", "materiału nie ma wśród największych powierzchni tego świata", {"material": material})
+            return {"entry": entry, "material": found}
+        if section is None:
+            return {"entry": entry, **{k: data[k] for k in ("rooms", "waynet")}, "ground": data["geometry"]["ground"], "openings": data["geometry"]["openings"]}
+        if section not in ("geometry", "nature", "rooms", "waynet"):
+            raise ZbError("invalid_params", "section: geometry, nature, rooms albo waynet", {"section": section})
+        return {"entry": entry, section: data[section]}
+
+

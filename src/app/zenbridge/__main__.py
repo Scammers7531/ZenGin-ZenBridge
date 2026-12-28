@@ -3,6 +3,8 @@
   python -m zenbridge            GUI w przeglądarce + interfejs HTTP
   python -m zenbridge serve      tylko interfejs HTTP (dla agentów); pierwsza linia wyjścia to {"url": ..., "token": ...}
   python -m zenbridge stdio      polecenia JSON po jednym w wierszu na stdin, odpowiedzi na stdout
+  python -m zenbridge worldbuild --name WYSPA --seed 11 [--plan-only]
+                                 cała wyspa z ziarna: plan, budowa w silniku, kontrola i zapis; postęp na stderr, wynik JSON na stdout
 """
 import argparse
 import json
@@ -48,6 +50,30 @@ def run_stdio(core):
     return 0
 
 
+def run_worldbuild(core, name, seed, plan_only):
+    say = lambda text: print(text, file=sys.stderr, flush=True)  # noqa: E731
+    try:
+        core.new_world(name)
+        say("planowanie (ok. 2 minuty)")
+        plan = core.wb_plan({"type": "island", "seed": seed})
+        view = core.wb_plan_view(plan["plan"], name=f"worldbuild-{name}"[:64])
+        out = {"plan": plan, "map": view["path"]}
+        if plan["problems"]:
+            raise ZbError("plan_has_problems", "plan ma problemy; użyj innego ziarna", {"problems": plan["problems"]})
+        if not plan_only:
+            say("budowa w silniku")
+            out["apply"] = core.wb_apply(plan["plan"])
+            out["check"] = core.wb_check(plan["plan"])
+            out["saved"] = core.save_world(name)["path"]
+        print(json.dumps({"ok": True, "result": out}, ensure_ascii=False))
+        return 0
+    except ZbError as e:
+        print(json.dumps({"ok": False, "error": e.to_json()}, ensure_ascii=False))
+        return 1
+    finally:
+        core.shutdown()
+
+
 def run_http(core, port, open_browser):
     server = None
     dispatcher = Dispatcher(core, on_shutdown=lambda: server.stop())
@@ -70,10 +96,15 @@ def run_http(core, port, open_browser):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="zenbridge", description="Edytor światów Gothic II dla agentów AI")
-    parser.add_argument("mode", nargs="?", default="gui", choices=("gui", "serve", "stdio"))
+    parser.add_argument("mode", nargs="?", default="gui", choices=("gui", "serve", "stdio", "worldbuild"))
     parser.add_argument("--port", type=int, default=0, help="port HTTP (domyślnie wolny port)")
     parser.add_argument("--no-browser", action="store_true", help="tryb gui bez otwierania przeglądarki")
+    parser.add_argument("--name", help="worldbuild: nazwa nowego świata i zapisu")
+    parser.add_argument("--seed", type=int, help="worldbuild: ziarno")
+    parser.add_argument("--plan-only", action="store_true", help="worldbuild: tylko plan i mapa, bez gry i zapisu")
     args = parser.parse_args(argv)
+    if args.mode == "worldbuild" and (not args.name or args.seed is None):
+        parser.error("worldbuild wymaga --name i --seed")
     for stream in (sys.stdin, sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
@@ -84,6 +115,8 @@ def main(argv=None):
         return 2
     if args.mode == "stdio":
         return run_stdio(core)
+    if args.mode == "worldbuild":
+        return run_worldbuild(core, args.name, args.seed, args.plan_only)
     return run_http(core, args.port, open_browser=args.mode == "gui" and not args.no_browser)
 
 

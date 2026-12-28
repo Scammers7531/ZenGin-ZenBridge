@@ -1,0 +1,163 @@
+"""Polecenia WorldBuildera bez gry i bez zasobów: atrapa modeli, prawdziwy generator i atrapa backendu dla zastosowania planu.
+
+  python tests/app/test_worldbuilder.py
+"""
+import json
+import sys
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src" / "app"))
+from zenbridge.errors import ZbError  # noqa: E402
+from zenbridge.imaging import rgb_to_png  # noqa: E402
+from zenbridge.worldbuilder import commands, island, playtest  # noqa: E402
+
+
+class FakeModels:
+    """Każdy model to prostopadłościan z punktem użycia z przodu."""
+
+    def get(self, visual):
+        return {"min": [-45.0, 0.0, -30.0], "max": [45.0, 80.0, 30.0], "stand": [(0.0, -78.0)] if visual.endswith((".ASC", ".MDS")) else []}
+
+
+class Spec(unittest.TestCase):
+    def test_defaults_and_refusals(self):
+        spec = commands.check_spec({"type": "island", "seed": 3})
+        self.assertEqual((spec["houses"], spec["features"]), (7, ["port", "crypt", "cave"]))
+        for bad in (None, [], {}, {"type": "zamek"}, {"type": "island"}, {"type": "island", "seed": True}, {"type": "island", "seed": 1.5}, {"type": "island", "seed": 1, "radius": float("nan")},
+                    {"type": "island", "seed": 1, "houses": 0}, {"type": "island", "seed": 1, "features": ["port", "port"]}, {"type": "island", "seed": 1, "x": 1}):
+            with self.assertRaises(ZbError) as caught:
+                commands.check_spec(bad)
+            self.assertEqual(caught.exception.code, "invalid_spec", bad)
+
+    def test_components(self):
+        self.assertEqual(commands.components("abcd", [("a", "b"), ("b", "c")]), [3, 1])
+
+
+class Island(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.plan = island.generate(5, FakeModels(), houses=3, features=("port",))
+
+    def test_same_seed_gives_the_same_plan(self):
+        again = island.generate(5, FakeModels(), houses=3, features=("port",))
+        self.assertEqual(self.plan.mesh.faces, again.mesh.faces)
+        self.assertEqual(self.plan.changeset(), again.changeset())
+        other = island.generate(6, FakeModels(), houses=3, features=())
+        self.assertNotEqual(self.plan.mesh.faces, other.mesh.faces)
+
+    def test_features_can_be_left_out(self):
+        self.assertEqual(self.plan.report["problems"], [])
+        self.assertFalse([n for n in self.plan.points if "CRYPT" in n or "CAVE" in n])
+
+    def test_waynet_is_connected_and_every_goal_has_a_route(self):
+        self.assertEqual(len(commands.components(list(self.plan.points), self.plan.edges)), 1)
+        goals = playtest.goals(self.plan)
+        self.assertTrue(goals)
+        self.assertTrue(all(playtest.route(self.plan, "WB_TOWN", g) for g in goals))
+
+    def test_every_object_with_a_model_has_a_bounding_box(self):
+        self.assertFalse([o for o in self.plan.ops if o.get("visual") and "bbox" not in o["fields"]])
+
+    def test_portals_are_paired(self):
+        portals = Counter(f[0] for f in self.plan.mesh.faces if f[0].startswith("P:"))
+        self.assertTrue(portals)
+        for name, count in portals.items():
+            a, b = name[2:].split("_")
+            self.assertEqual(portals[f"P:{b}_{a}"], count)
+
+    def test_map_is_a_png(self):
+        png = rgb_to_png(64, 64, island.map_image(self.plan, 64))
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_playtest_reports_success_and_the_place_of_failure(self):
+        state = {"pos": [0.0, 0.0, 0.0], "t": 0.0}
+
+        def engine(blocked):
+            def call(command, params):
+                if command == "engine_hero_teleport" or command == "engine_hero_walk" and params["position"] != blocked:
+                    state["pos"] = list(params["position"])
+                return {"pos": state["pos"]}
+            return call
+        clock, sleep = lambda: state["t"], lambda s: state.update(t=state["t"] + s)
+        goal = playtest.goals(self.plan)[:1]
+        self.assertTrue(playtest.run(engine(None), self.plan, goal, clock, sleep)["ok"])
+        last = list(self.plan.points[goal[0]])
+        failed = playtest.run(engine(last), self.plan, goal, clock, sleep)
+        self.assertFalse(failed["ok"])
+        self.assertEqual(failed["results"][0]["failed"]["waypoint"], goal[0])
+
+
+class Commit(unittest.TestCase):
+    def core(self, replies):
+        core = commands.WorldBuilderCommands()
+        core.sent = []
+        core._backend_call = lambda command, params: core.sent.append((command, params)) or {"results": replies}
+        return core
+
+    def test_mesh_and_objects_go_as_one_atomic_undo_step(self):
+        core = self.core([{"ok": True, "result": {}}, {"ok": True, "result": {"bsp": 1}}])
+        self.assertEqual(core._wb_commit("a.json", "b.ZEN", origin={"seed": 1}), {"geometry": {"bsp": 1}})
+        command, params = core.sent[0]
+        self.assertEqual((command, params["atomic"], params["single_undo"]), ("batch", True, True))
+        self.assertEqual([c["command"] for c in params["commands"]], ["changeset_apply", "replace_world_geometry"])
+
+    def test_failure_inside_the_batch_is_an_error(self):
+        core = self.core([{"ok": True, "result": {}}, {"ok": False, "error": {"code": "x_failed", "message": "powód"}}])
+        with self.assertRaises(ZbError) as caught:
+            core._wb_commit("a.json", "b.ZEN")
+        self.assertEqual(caught.exception.code, "x_failed")
+
+
+class Recovery(unittest.TestCase):
+    def test_both_working_files_of_one_entry_survive_recovery(self):
+        """Regresja: zestaw zmian i siatka trafiały pod tę samą nazwę, więc drugi plik nadpisywał pierwszy."""
+        from zenbridge import sessionlog
+        from zenbridge.core import Core
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            session = work / "session"
+            log = sessionlog.SessionLog(session, {"source": "x.ZEN"})
+            (session / "base.ZEN").write_text("świat", encoding="utf-8")
+            changes, mesh = session / "geometry-changeset-2.ZEN", session / "geometry-lit-2.ZEN"
+            changes.write_text("zmiany", encoding="utf-8")
+            mesh.write_text("siatka", encoding="utf-8")
+            log.append(("__wb_apply__", {"changeset": str(changes), "source": str(mesh), "origin": {"spec": {"seed": 4}}}))
+            core = Core(SimpleNamespace(work_dir=folder, root=work, game_dir=work), SimpleNamespace(running=False), SimpleNamespace(running=False))
+            seen = {}
+
+            def opened(path, discard=False):
+                core._session, core._revisions, core._next_revision = "s", [1], 2
+                core._log = sessionlog.SessionLog(session, {"source": path})
+                return {}
+
+            def commit(changeset, source, origin=None):
+                seen.update(changeset=Path(changeset).read_text(encoding="utf-8"), source=Path(source).read_text(encoding="utf-8"))
+            core.open_world, core._wb_commit = opened, commit
+            self.assertEqual(core.recover_session()["restored_changes"], 1)
+            self.assertEqual(seen, {"changeset": "zmiany", "source": "siatka"})
+            self.assertEqual(core._wb_applied[core.revision], {"spec": {"seed": 4}})
+
+
+class Library(unittest.TestCase):
+    def test_query_lists_reads_and_refuses(self):
+        with tempfile.TemporaryDirectory() as folder:
+            core = commands.WorldBuilderCommands()
+            core.config = SimpleNamespace(work_dir=folder)
+            self.assertEqual(core.library_query()["entries"], [])
+            data = {"geometry": {"ground": 1, "openings": 2, "materials_top": [{"name": "GRASS", "area_m2": 5}]}, "nature": {}, "rooms": {"count": 1}, "waynet": {}}
+            (core._library() / "W-1.json").write_text(json.dumps(data), encoding="utf-8")
+            self.assertEqual(core.library_query(entry="W-1", material="grass")["material"]["area_m2"], 5)
+            self.assertEqual(core.library_query(entry="W-1", section="rooms")["rooms"], {"count": 1})
+            for arguments, code in (({"entry": "../W-1"}, "library_entry_not_found"), ({"entry": "W-1", "section": "x"}, "invalid_params"), ({"entry": "W-1", "material": "x"}, "material_not_in_library")):
+                with self.assertRaises(ZbError) as caught:
+                    core.library_query(**arguments)
+                self.assertEqual(caught.exception.code, code)
+
+
+if __name__ == "__main__":
+    unittest.main()

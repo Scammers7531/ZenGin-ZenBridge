@@ -20,12 +20,13 @@ from .errors import BackendLost, EngineLost, ZbError
 from .editing_tools import EditingTools
 from .geometry_ops import GeometryCommands
 from .perception import Perception
+from .worldbuilder.commands import WorldBuilderCommands
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _PAGE = 1000
 
 
-class Core(GeometryCommands, EditingTools, Perception):
+class Core(GeometryCommands, EditingTools, Perception, WorldBuilderCommands):
     def __init__(self, config, offline, engine):
         self.config = config
         self.offline = offline
@@ -37,6 +38,7 @@ class Core(GeometryCommands, EditingTools, Perception):
         self._session_dir = Path(config.work_dir) / "session"
         self._previous_dir = Path(config.work_dir) / "session-previous"
         self._saves_dir = Path(config.work_dir) / "saves"
+        self._wb_reset()
         self._reset_world()
         self._next_revision = 1
         self.recoveries = 0
@@ -63,6 +65,7 @@ class Core(GeometryCommands, EditingTools, Perception):
         self._history_tree = livesync.History()
         self._engine_dirty = False    # symulacja w silniku odeszła od wczytanej rewizji
         self._reset_geometry()
+        self._wb_applied = {}
 
     # ------------------------------------------------------- dziennik zmian
 
@@ -321,7 +324,7 @@ class Core(GeometryCommands, EditingTools, Perception):
                     command, params = entry["command"], dict(entry["params"])
                     for key, value in params.items():  # pliki robocze (wynik kompilacji, kamery dialogowe) zostały odłożone razem z sesją
                         if isinstance(value, str) and Path(value).parent == self._session_dir:
-                            moved = self._geometry_file("recovered")
+                            moved = self._geometry_file(f"recovered-{key}")  # wb_apply ma dwa pliki w jednym wpisie
                             shutil.copyfile(self._previous_dir / Path(value).name, moved)
                             params[key] = str(moved)
                     if command in ("undo", "redo"):
@@ -332,9 +335,11 @@ class Core(GeometryCommands, EditingTools, Perception):
                     if entry.get("revision", True):
                         self._advance(None)
                         restored += 1
-                        if command == "replace_world_geometry":
+                        if command in ("replace_world_geometry", "__wb_apply__"):
                             self._geometry_of[self.revision] = self.revision
                             self._light_regions_of[self.revision] = entry.get("light") or []
+                            if params.get("origin"):
+                                self._wb_applied[self.revision] = params["origin"]
             except (BackendLost, ZbError, OSError) as e:
                 raise ZbError("recovery_incomplete", "odtworzono tylko część zmian; otwarty świat zawiera to, co się udało", {"restored": restored, "of": len(entries), "error": str(e)})
             self._source = Path(header.get("source") or self._source)
@@ -346,6 +351,8 @@ class Core(GeometryCommands, EditingTools, Perception):
             return self._copy_from(**params)
         if command == "__merge_world__":
             return self._merge_world(**params)
+        if command == "__wb_apply__":
+            return self._wb_commit(**params)
         return self._backend_call(command, params)
 
     def _close_session(self):
@@ -423,6 +430,10 @@ class Core(GeometryCommands, EditingTools, Perception):
             self._log.mark_saved()
             if not lighting["final"]:
                 lightnote.write(output, lighting["regions"])
+            origin = next((self._wb_applied[r] for r in reversed(self._revisions[:self._cursor + 1]) if r in self._wb_applied), None)
+            if origin:  # skompilowany ZEN nie zawiera parametrów, z których powstał
+                Path(str(output) + ".zbwb.json").write_text(json.dumps({"format": "zenbridge-wb-origin-1", "sha256": lightnote.digest(output), **origin,
+                                                                          "changed_after_apply": self._revisions[self._cursor] not in self._wb_applied}, ensure_ascii=False, indent=1), encoding="utf-8")
             verification = result.get("verification", {})
             return {"path": str(output), "revision": self.revision, "verified": verification.get("differences") == 0, "lighting": lighting,
                     "verification": verification, **({"accepted_losses": self._accepted_losses} if self._accepted_losses else {})}

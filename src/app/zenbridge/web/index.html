@@ -115,6 +115,7 @@
         <button data-tab="assets">Zasoby</button>
         <button data-tab="geometry">Geometria</button>
         <button data-tab="tools">Narzędzia</button>
+        <button data-tab="worldbuilder">WorldBuilder</button>
         <button data-tab="commands">Polecenia</button>
         <button data-tab="effects">Efekty</button>
         <button data-tab="spawn">Spawn</button>
@@ -134,6 +135,19 @@
         <input id="geoImpDefault" placeholder="materiał domyślny dla ścian OBJ bez usemtl (opcjonalnie)">
         <div class="muted">Kompilacja używa oryginalnego silnika; mały świat to sekundy, Khorinis ok. godziny. Wynik jest jedną rewizją (można cofnąć).</div>
         <pre id="geoInfo"></pre>
+      </div>
+      <div id="tab-worldbuilder" class="tabpane" hidden>
+        <div class="muted">Eksperymentalne: cała wyspa z jednego ziarna. Potrzebuje pustego świata; planowanie trwa ok. 2 minuty i niczego nie zmienia.</div>
+        <div class="row"><input id="wbWorld" placeholder="nazwa nowego świata" size="18"><button id="wbNew">Nowy pusty świat</button></div>
+        <div class="row"><label class="muted">ziarno <input id="wbSeed" type="number" value="11" min="0" style="width:7em"></label>
+          <label class="muted">promień (m) <input id="wbRadius" type="number" value="155" min="130" max="180" style="width:5em"></label>
+          <label class="muted">góry (m) <input id="wbPeak" type="number" value="52" min="15" max="90" style="width:5em"></label>
+          <label class="muted">domy <input id="wbHouses" type="number" value="7" min="1" max="9" style="width:4em"></label></div>
+        <div class="row"><label class="muted"><input type="checkbox" class="wbFeature" value="port" checked> port</label><label class="muted"><input type="checkbox" class="wbFeature" value="crypt" checked> krypta</label>
+          <label class="muted"><input type="checkbox" class="wbFeature" value="cave" checked> jaskinia</label></div>
+        <div class="row"><button id="wbPlan" class="primary">Zaplanuj</button><button id="wbApply" disabled>Zastosuj plan</button><button id="wbCheck" disabled>Sprawdź</button><button id="wbWalk" disabled>Przejdź mapę postacią</button></div>
+        <pre id="wbInfo"></pre>
+        <img id="wbMap" alt="Mapa planu z góry" style="display:none;max-width:100%">
       </div>
       <div id="tab-tools" class="tabpane" hidden>
         <div class="row"><select id="toolGroup" title="rodzaj narzędzia"></select><select id="toolName" title="narzędzie"></select></div>
@@ -580,6 +594,43 @@ $("wpDisconnect").onclick = () => run("Rozłączam punkty", async () => {
   await call("disconnect_waypoints", { a: $("wpName").value.trim(), b: $("wpOther").value.trim() });
   await showWaypoint($("wpName").value.trim());
   return "Rozłączono.";
+});
+
+// ----------------------------------------------------------- WorldBuilder
+let wbPlan = null;
+function wbShow(lines) { $("wbInfo").textContent = lines.join("\n"); }
+$("wbNew").onclick = () => run("Tworzę pusty świat", async () => { await call("new_world", { name: $("wbWorld").value.trim() }); return "Pusty świat gotowy. Teraz zaplanuj wyspę."; });
+$("wbPlan").onclick = () => run("Planuję wyspę", async () => {
+  const number = id => { const v = Number($(id).value); if ($(id).value.trim() === "" || !Number.isFinite(v)) throw new Error("Wpisz liczby we wszystkich polach planu."); return v; };
+  const spec = { type: "island", seed: number("wbSeed"), radius: number("wbRadius") * 100, peak: number("wbPeak") * 100, houses: number("wbHouses"),
+                 features: [...document.querySelectorAll(".wbFeature:checked")].map(x => x.value) };
+  wbPlan = null;
+  for (const id of ["wbApply", "wbCheck", "wbWalk"]) $(id).disabled = true;
+  const plan = await call("wb_plan", { spec });
+  const view = await call("wb_plan_view", { plan: plan.plan, name: "gui-wb-plan" });
+  $("wbMap").src = "/view.png?name=gui-wb-plan&token=" + encodeURIComponent(token) + "&t=" + Date.now();
+  $("wbMap").style.display = "block";
+  $("wbMap").title = view.legend;
+  wbPlan = plan;
+  $("wbApply").disabled = plan.problems.length > 0;
+  wbShow(["Ścian: " + plan.faces + ", obiektów: " + plan.objects + ", waypointów: " + plan.waypoints + ", sektorów: " + plan.sectors.length,
+          plan.problems.length ? "Problemy planu (zmień ziarno albo ustawienia):" : "Plan bez problemów. Świat jeszcze się nie zmienił.", ...plan.problems.map(p => "• " + p)]);
+  return plan.problems.length ? "Plan ma problemy, nie można go zastosować." : "Plan gotowy.";
+});
+$("wbApply").onclick = () => run("Buduję świat w silniku", async () => {
+  const r = await call("wb_apply", { plan: wbPlan.plan });
+  $("wbCheck").disabled = $("wbWalk").disabled = false;
+  wbShow(["Zbudowano: " + r.compiled.polygons + " wielokątów, " + r.compiled.sectors.length + " sektorów, " + r.objects + " obiektów.", "Jedno „Cofnij” usuwa całość.", ...r.warnings.map(w => "• " + w.problem + (w.sector ? " " + w.sector : ""))]);
+  return "Świat zbudowany. Wczytaj podgląd, a potem zapisz.";
+});
+$("wbCheck").onclick = () => run("Porównuję świat z planem", async () => {
+  const r = await call("wb_check", { plan: wbPlan.plan });
+  wbShow([r.ok ? "Świat zgadza się z planem." : "Różnice między światem a planem:", ...r.problems.map(p => "• " + p.code + (p.expected !== undefined ? ": plan " + JSON.stringify(p.expected) + ", świat " + JSON.stringify(p.found) : ""))]);
+});
+$("wbWalk").onclick = () => run("Postać przechodzi mapę (ok. 8 minut)", async () => {
+  const r = await call("wb_playtest", { plan: wbPlan.plan });
+  wbShow(["Udane trasy: " + r.passed + " z " + r.routes, ...r.results.filter(x => !x.ok).map(x => "• " + x.goal + ": " + (x.failed ? "stanęła przed " + x.failed.waypoint : "brak trasy w WayNecie"))]);
+  return r.ok ? "Wszystkie miejsca są dostępne." : "Część miejsc jest niedostępna.";
 });
 
 // ------------------------------------------------------- zakładki i dziennik
