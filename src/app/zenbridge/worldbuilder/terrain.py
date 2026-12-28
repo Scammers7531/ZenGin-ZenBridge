@@ -167,19 +167,38 @@ def path(t, start, goal, max_slope=18.0, avoid_water=True, weight=6.0, avoid=())
     return points
 
 
-def _nearest_on(points, x, z):
-    best = (math.inf, 0.0)
-    travelled = 0.0
-    for a, b in zip(points, points[1:]):
-        ex, ez = b[0] - a[0], b[1] - a[1]
-        l2 = ex * ex + ez * ez
-        u = max(0.0, min(1.0, ((x - a[0]) * ex + (z - a[1]) * ez) / l2)) if l2 else 0.0
-        d = math.hypot(x - a[0] - u * ex, z - a[1] - u * ez)
-        length = math.sqrt(l2)
-        if d < best[0]:
-            best = (d, travelled + u * length)
-        travelled += length
-    return best
+class Line:
+    """Łamana XZ z szybkim pytaniem o najbliższy punkt: (odległość, droga wzdłuż); dalej niż reach: (nieskończoność, 0)."""
+
+    def __init__(self, points, reach):
+        self.cell, self.grid, travelled = reach, {}, 0.0
+        for (ax, az), (bx, bz) in zip(points, points[1:]):
+            ex, ez = bx - ax, bz - az
+            l2 = ex * ex + ez * ez
+            if not l2:
+                continue
+            length = math.sqrt(l2)
+            for i in range(int((min(ax, bx) - reach) // reach), int((max(ax, bx) + reach) // reach) + 1):
+                for k in range(int((min(az, bz) - reach) // reach), int((max(az, bz) + reach) // reach) + 1):
+                    self.grid.setdefault((i, k), []).append((ax, az, ex, ez, l2, length, travelled))
+            travelled += length
+
+    def __call__(self, x, z):
+        best, along = self.cell * self.cell, None
+        for ax, az, ex, ez, l2, length, travelled in self.grid.get((int(x // self.cell), int(z // self.cell)), ()):
+            px, pz = x - ax, z - az
+            u = (px * ex + pz * ez) / l2
+            if u > 0.0:
+                if u > 1.0:
+                    u = 1.0
+                px -= u * ex
+                pz -= u * ez
+            else:
+                u = 0.0
+            d = px * px + pz * pz
+            if d < best:
+                best, along = d, travelled + u * length
+        return (math.inf, 0.0) if along is None else (math.sqrt(best), along)
 
 
 def carve_road(t, points, width, shoulder, flag):
@@ -200,12 +219,13 @@ def carve_road(t, points, width, shoulder, flag):
         span = lengths[hi] - lengths[lo] or 1.0
         return profile[lo] + (profile[hi] - profile[lo]) * (s - lengths[lo]) / span
     reach = width / 2 + shoulder
+    nearest = Line(points, reach)
     xs, zs = [p[0] for p in points], [p[1] for p in points]
     i0, k0 = t.node(min(xs) - reach, min(zs) - reach)
     i1, k1 = t.node(max(xs) + reach, max(zs) + reach)
     for k in range(max(0, k0), min(t.n, k1 + 1)):
         for i in range(max(0, i0), min(t.n, i1 + 1)):
-            d, s = _nearest_on(points, *t.world(i, k))
+            d, s = nearest(*t.world(i, k))
             if d < reach:
                 w = 1 - smoothstep(width / 2, reach, d)
                 p = k * t.n + i
@@ -252,10 +272,11 @@ def river(t, source, seed, width=420.0, depth=140.0):
         level.append(floor)
     level = [max(v, 0.0) for v in level]  # lustro wody; przy ujściu poziom morza
     reach = width * 1.6
+    nearest = Line(points, reach)
     for k in range(n):
         for i in range(n):
             x, z = t.world(i, k)
-            d, along = _nearest_on(points, x, z)
+            d, along = nearest(x, z)
             if d < reach:
                 j = min(range(len(lengths)), key=lambda q: abs(lengths[q] - along))
                 bed = level[j] - depth
@@ -263,6 +284,27 @@ def river(t, source, seed, width=420.0, depth=140.0):
                 p = k * n + i
                 t.h[p] = min(t.h[p], t.h[p] * (1 - w) + bed * w)
     return points, level
+
+
+def coast(t, seed, keep=()):
+    """Profil brzegu: na przemian łagodne plaże (około 10 stopni) i urwiska; o rodzaju decyduje wolny szum. keep: koła (x, z, r), w których zawsze jest plaża."""
+    from .borders import Contour
+    line = Contour(t, list(t.h), cell=1200.0, smooth=1)
+    for k in range(t.n):
+        for i in range(t.n):
+            p = k * t.n + i
+            if t.h[p] <= 25:
+                continue
+            x, z = t.world(i, k)
+            d = line.nearest(x, z, 4)[0]
+            if d > 5000:
+                continue
+            gentle = smoothstep(-0.12, 0.10, perlin(seed + 81, x / 5200, z / 5200) + 0.08)
+            for a, b, r in keep:
+                gentle = max(gentle, 1 - smoothstep(r, r + 1800, math.hypot(x - a, z - b)))
+            cap = 20 + 0.17 * d + 260 * (d / 1500) ** 2
+            if t.h[p] > cap:
+                t.h[p] += (cap - t.h[p]) * gentle
 
 
 def flatten(t, x, z, radius, blend, level=None):

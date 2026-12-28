@@ -171,7 +171,21 @@ def views(plan):
     room = home.replace("DOOR_IN", home.split("_")[1] + "0A")
     p, q = plan.points[home], plan.points[room]
     out.append(("13_room", [p[0], p[1] + 70, p[2]], [q[0] + (q[0] - p[0]), q[1] - 40, q[2] + (q[2] - p[2])]))
-    _ = t
+    for number in (0, 1, 2, 3):  # domy z zewnątrz, z wysokości oczu i z ukosa
+        name = f"WB_H{number}_DOOR_"
+        if name + "OUT" in plan.points:
+            p, q = plan.points[name + "OUT"], plan.points[name + "IN"]
+            d = math.hypot(p[0] - q[0], p[2] - q[2])
+            fx, fz = (p[0] - q[0]) / d, (p[2] - q[2]) / d
+            eye = (p[0] + fx * 750 + fz * 650, p[2] + fz * 750 - fx * 650)
+            out.append((f"2{number}_house", [eye[0], max(t.sample(*eye), p[1] - 95) + 210, eye[1]], [q[0] - fx * 300, q[1] + 60, q[2] - fz * 300]))
+    if "pier" in r:  # plaża wzdłuż brzegu i z góry
+        s = plan.points["WB_PORT_SHORE"]
+        angle = math.radians(r["pier"]["yaw"] + 90)
+        eye = (s[0] + 500 * math.sin(angle), s[2] + 500 * math.cos(angle))
+        far = (s[0] + 4500 * math.sin(angle), s[2] + 4500 * math.cos(angle))
+        out.append(("30_beach_eye", [eye[0], max(0, t.sample(*eye)) + 190, eye[1]], [far[0], 60, far[1]]))
+        out.append(("31_beach_above", [eye[0], 1500, eye[1]], [far[0] - (far[0] - eye[0]) * .5, 0, far[1] - (far[1] - eye[1]) * .5]))
     return out
 
 

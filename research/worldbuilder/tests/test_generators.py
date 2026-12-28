@@ -5,10 +5,10 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from wb import building, cave, cells, mesh, nav, noise, terrain  # noqa: E402
+from wb import borders, building, cave, cells, cottage, ground, mesh, nav, noise, terrain  # noqa: E402
 
 STYLE = dict(floor="FLOOR", inner="INNER", ceiling="CEIL", wall="WALL", top="TOP", roof="ROOF", gable="GABLE", beam="BEAM", stairs="STAIR",
-             step="STEP", cellar_floor="CFLOOR", cellar_wall="CWALL")
+             step="STEP", roof_under="UNDER", tie="INNER", cellar_floor="CFLOOR", cellar_wall="CWALL")
 
 
 def open_edges(faces, tolerance=1):
@@ -76,6 +76,51 @@ class Generators(unittest.TestCase):
         self.assertTrue(cellar)
         again, _ = building.house("R", storeys=2, cellar=True, style=STYLE, decay=0.7, seed=4)
         self.assertEqual(m.faces, again.faces)
+
+    def test_cottages_are_closed_and_have_measured_proportions(self):
+        """Wnętrze razem z portalami i połacią dachu jest szczelne; okap i kalenica mieszczą się w przedziałach z NEWWORLD."""
+        limits = {"hut": ((190, 215), (370, 430)), "cottage": ((250, 275), (520, 610)), "farm": ((315, 340), (740, 900))}
+        for kind, (eaves, ridges) in limits.items():
+            for seed in range(6):
+                m, info = cottage.cottage("H", kind, seed, STYLE, cellar=kind == "farm" and seed % 2 == 0)
+                sides = {r["name"] for r in info["rooms"]}
+                inner = [f for f in m.faces if f[0] in ("FLOOR", "INNER", "CEIL", "CFLOOR", "CWALL", "STAIR") or (f[0].startswith("P:") and f[0][2:].split("_")[0] in sides)]
+                self.assertEqual(open_edges(inner), [], (kind, seed))
+                eave = info["eave"] - cottage.FLOOR
+                self.assertTrue(eaves[0] <= eave <= eaves[1], (kind, seed, eave))
+                self.assertTrue(ridges[0] <= info["top"] - 26 - cottage.FLOOR <= ridges[1], (kind, seed, info["top"]))
+        self.assertNotEqual(open_edges(inner[1:]), [])
+
+    def test_material_bands_keep_the_ground_whole(self):
+        """Pasy przejściowe: pole bez zmian, bez szczelin, V od 0 do 1 w poprzek, a trawa nigdy nie styka się wprost z piaskiem ani ściółką."""
+        t = terrain.island(49, 500, 7, 9000, 4200)
+        triangles = terrain.triangles(t, 7)
+        plain = mesh.Mesh()
+        for a, b, c, _ in triangles:
+            plain.poly("G", [a, b, c], (0, 1, 0))
+        painted = ground.Cover(t, 7).paint(triangles)
+        flat = lambda faces: sum(abs(mesh.newell(p)[1]) / 2 for _, p, _ in faces)  # noqa: E731
+        self.assertAlmostEqual(flat(painted.faces), flat(plain.faces), delta=flat(plain.faces) * 1e-6)
+        self.assertEqual(len(open_edges(painted.faces, 2)), len(open_edges(plain.faces, 2)))
+        used = {f[0] for f in painted.faces}
+        self.assertTrue({ground.GRASS, ground.SAND, ground.SHORE, ground.FOREST, ground.FOREST_EDGE} <= used, used)
+        owner = collections.defaultdict(set)
+        for material, points, uv in painted.faces:
+            if material in ground.BAND:
+                self.assertTrue(all(0 <= v <= 1 for _, v in uv))
+            k = [tuple(round(c, 1) for c in p) for p in points]
+            for a, b in zip(k, k[1:] + k[:1]):
+                owner[min(a, b), max(a, b)].add(material)
+        touching = collections.Counter(tuple(sorted(s)) for (a, b), s in owner.items() if len(s) == 2 and sum((x - y) ** 2 for x, y in zip(a, b)) > 100)
+        self.assertEqual(touching[tuple(sorted((ground.GRASS, ground.SAND)))], 0)
+        self.assertEqual(touching[tuple(sorted((ground.GRASS, ground.FOREST)))], 0)
+        self.assertGreater(touching[tuple(sorted((ground.GRASS, ground.SHORE)))], 10)
+
+    def test_signed_distance_to_a_circle(self):
+        t = terrain.Height(41, 500)
+        c = borders.Contour(t, [5000 - (t.world(i, k)[0] ** 2 + t.world(i, k)[1] ** 2) ** .5 for k in range(41) for i in range(41)])
+        for x, z, d in ((4800, 0, 200), (5300, 0, -300), (0, 5040, -40), (-3500, 3500, 50)):
+            self.assertAlmostEqual(c.signed(x, z), d, delta=45)
 
     def test_clip_preserves_area(self):
         m = mesh.Mesh()

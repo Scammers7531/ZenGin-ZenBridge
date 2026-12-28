@@ -138,16 +138,22 @@ class Edges:
                         self.grid.setdefault((i, k), []).append((a[0], a[2], b[0], b[2]))
 
     def distance(self, x, z):
-        least = self.cell
+        least = self.cell * self.cell
         i, k = int(x // self.cell), int(z // self.cell)
         for u in (-1, 0, 1):
             for v in (-1, 0, 1):
                 for ax, az, bx, bz in self.grid.get((i + u, k + v), ()):
                     dx, dz = bx - ax, bz - az
                     l2 = dx * dx + dz * dz
-                    t = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / l2)) if l2 else 0.0
-                    least = min(least, math.hypot(x - ax - t * dx, z - az - t * dz))
-        return least
+                    px, pz = x - ax, z - az
+                    t = (px * dx + pz * dz) / l2 if l2 else 0.0
+                    if t > 0.0:
+                        t = min(t, 1.0)
+                        px, pz = px - t * dx, pz - t * dz
+                    d = px * px + pz * pz
+                    if d < least:
+                        least = d
+        return math.sqrt(least)
 
     def clear_spot(self, x, z, need=14.0, reach=90.0):
         """Najbliższe (x, z) odległe o need od każdej krawędzi; gdy w zasięgu takiego nie ma, najlepsze znalezione."""
@@ -164,14 +170,16 @@ class Edges:
         return best[1], best[2]
 
 
-def paint_strip(mesh, line, width, material, scale):
+def paint_strip(mesh, line, width, material, scale):  # width: liczba albo lista szerokości w punktach łamanej
     """Maluje pas wzdłuż łamanej XZ: trójkąty terenu są przecinane na krawędzi pasa, więc droga ma dokładną szerokość mimo rzadkiej siatki."""
+    widths = list(width) if isinstance(width, (list, tuple)) else [width] * len(line)
     offsets = []
     for i, p in enumerate(line):
         a, b = line[max(0, i - 1)], line[min(len(line) - 1, i + 1)]
         dx, dz = b[0] - a[0], b[1] - a[1]
         size = math.hypot(dx, dz) or 1.0
-        offsets.append(((p[0] - dz / size * width / 2, p[1] + dx / size * width / 2), (p[0] + dz / size * width / 2, p[1] - dx / size * width / 2)))
+        half = widths[i] / 2
+        offsets.append(((p[0] - dz / size * half, p[1] + dx / size * half), (p[0] + dz / size * half, p[1] - dx / size * half)))
     painted = 0
     grid = {}
     cell = 1000.0
@@ -182,15 +190,18 @@ def paint_strip(mesh, line, width, material, scale):
                 grid.setdefault((i, k), []).append(index)
     faces = {i: [f] for i, f in enumerate(mesh.faces)}  # numer pierwotnego trójkąta -> jego kawałki
     travelled = 0.0
-    for (a, b), (d, c) in zip(offsets, offsets[1:]):
+    for number, ((a, b), (d, c)) in enumerate(zip(offsets, offsets[1:])):
         quad = [a, b, c, d]
         sx, sz, ex, ez = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (c[0] + d[0]) / 2, (c[1] + d[1]) / 2
         length = math.hypot(ex - sx, ez - sz) or 1.0
         ux, uz, start = (ex - sx) / length, (ez - sz) / length, travelled
         travelled += length
+        w0, w1 = widths[number], widths[number + 1]
 
         def along(p):  # tekstury ścieżek Gothica mają pobocze na obu brzegach, więc U biegnie w poprzek drogi, a V wzdłuż
-            return ((p[0] - sx) * -uz + (p[2] - sz) * ux) / width + 0.5, (start + (p[0] - sx) * ux + (p[2] - sz) * uz) / scale
+            forward = (p[0] - sx) * ux + (p[2] - sz) * uz
+            wide = w0 + (w1 - w0) * min(1.0, max(0.0, forward / length))  # noqa: B023
+            return ((p[0] - sx) * -uz + (p[2] - sz) * ux) / wide + 0.5, (start + forward) / scale  # noqa: B023
         area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(quad, quad[1:] + quad[:1]))
         if area < 0:
             quad.reverse()

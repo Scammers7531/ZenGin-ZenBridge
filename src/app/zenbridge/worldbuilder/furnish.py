@@ -12,6 +12,13 @@ SETS = {
                 ("zCVob", "NW_CITY_CUPBOARD_POOR_01.3DS", 1, "wall"), ("oCMobInter", "CHAIR_NW_NORMAL_01.ASC", 1, "wall")],
     "living": [("oCMobInter", "STOVE_NW_CITY_01.ASC", 1, "wall"), ("zCVob", "NW_CITY_CUPBOARD_POOR_02.3DS", 1, "wall"), ("zCVob", "NW_CITY_TABLE_PEASANT_01.3DS", 1, "centre"),
                ("oCMobInter", "BENCH_NW_CITY_02.ASC", 1, "wall"), ("oCMobInter", "CHAIR_NW_NORMAL_01.ASC", 2, "wall")],
+    "hut": [("oCMobDoor", "BEDHIGH_NW_NORMAL_01.ASC", 1, "wall"), ("zCVob", "NW_CITY_TABLE_PEASANT_01.3DS", 1, "centre"), ("oCMobContainer", "CHESTBIG_NW_NORMAL_OPEN.MDS", 1, "wall"),
+            ("oCMobInter", "CHAIR_NW_NORMAL_01.ASC", 1, "wall")],
+    "cottage": [("oCMobDoor", "BEDHIGH_NW_NORMAL_01.ASC", 1, "wall"), ("oCMobInter", "STOVE_NW_CITY_01.ASC", 1, "wall"), ("zCVob", "NW_CITY_TABLE_PEASANT_01.3DS", 1, "centre"),
+                ("zCVob", "NW_CITY_CUPBOARD_POOR_02.3DS", 1, "wall"), ("oCMobContainer", "CHESTBIG_NW_NORMAL_OPEN.MDS", 1, "wall"), ("oCMobInter", "CHAIR_NW_NORMAL_01.ASC", 1, "wall")],
+    "farm": [("oCMobDoor", "BEDHIGH_NW_NORMAL_01.ASC", 2, "wall"), ("oCMobInter", "STOVE_NW_CITY_01.ASC", 1, "wall"), ("zCVob", "NW_CITY_TABLE_PEASANT_01.3DS", 1, "centre"),
+             ("zCVob", "NW_CITY_CUPBOARD_POOR_01.3DS", 1, "wall"), ("zCVob", "NW_CITY_CUPBOARD_POOR_02.3DS", 1, "wall"), ("oCMobInter", "BENCH_NW_CITY_02.ASC", 1, "wall"),
+             ("oCMobContainer", "CHESTBIG_NW_NORMAL_OPEN.MDS", 1, "wall"), ("oCMobInter", "CHAIR_NW_NORMAL_01.ASC", 2, "wall"), ("zCVob", "NW_HARBOUR_BARREL_01.3DS", 1, "wall")],
     "cellar": [("zCVob", "NW_HARBOUR_BARREL_01.3DS", 4, "wall"), ("oCMobContainer", "CHESTBIG_NW_NORMAL_OPEN.MDS", 1, "wall"), ("zCVob", "NW_HARBOUR_BARRELGROUP_01.3DS", 1, "wall")],
     "crypt": [("oCMobContainer", "CHESTBIG_OCCHESTMEDIUM.MDS", 1, "wall"), ("zCVob", "ADDON_DUNGEON_BROKENSTONE_03.3DS", 1, "wall")],
 }

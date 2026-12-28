@@ -6,32 +6,37 @@ import math
 from collections import Counter
 
 from . import building, furnish, nav, terrain
+from .borders import chaikin
 from .cave import Cave, open_mouth
 from .cells import LINK, OUTSIDE, Cells
+from .cottage import cottage
+from .ground import BAND, BED, FOREST, GRASS, GRAVEL, ROCK, SAND, Cover, Distance
 from .mesh import Edges, Mesh, footprint_planes, paint_strip, subtract_prism
-from .noise import fbm, unit
+from .noise import perlin, unit
 
-PALETTE = {"grass": "NW_NATURE_WALDBODEN_03", "forest": "NW_NATURE_DARKWOOD_BODEN_01", "beach": "NW_NATURE_GREATSEA_SAND_01", "seabed": "NW_NATURE_GREATSEA_SAND_03",
-           "rock": "NW_NATURE_STEIN_03", "scree": "NW_NATURE_STEIN_02", "road": "NW_NATURE_PATH_06", "plaza": "NW_NATURE_KIES_01"}
-UV = {"NW_NATURE_WALDBODEN_03": 502, "NW_NATURE_DARKWOOD_BODEN_01": 504, "NW_NATURE_GREATSEA_SAND_01": 1048, "NW_NATURE_GREATSEA_SAND_03": 3008,
-      "NW_NATURE_STEIN_03": 1960, "NW_NATURE_STEIN_02": 1550, "NW_NATURE_PATH_06": 444, "NW_NATURE_KIES_01": 645}  # mediany z NEWWORLD (E1)
-STYLES = [
-    dict(floor="NW_CITY_BODENDIELEN_01", inner="NW_CITY_INSIDEWALL_12", ceiling="NW_CITY_ROOF_INSIDE_01", wall="NW_MISC_BAUERNHAUS_01", top="NW_CITY_BODENDIELEN_02", roof="NW_CITY_ROOF_04",
-         gable="NW_CITY_HAFEN_HOLZWAND_01", beam="NW_CITY_WOODBEAM_02", stairs="NW_CITY_BODENDIELEN_02", step="NW_MISC_STRONG_STONEWALL_01", cellar_floor="NW_CITY_DUNGEONFLOOR_02", cellar_wall="NW_CITY_DUNGEONWALL_05"),
-    dict(floor="NW_CITY_BODENDIELEN_02", inner="NW_CITY_HAFEN_HOLZWAND_02", ceiling="NW_CITY_ROOF_INSIDE_01", wall="NW_CITY_HAFEN_HOLZWAND_01", top="NW_CITY_BODENDIELEN_02", roof="NW_MISC_ROOF_01",
-         gable="NW_CITY_HAFEN_HOLZWAND_01", beam="NW_CITY_WOODBEAM_02", stairs="NW_CITY_BODENDIELEN_02", step="NW_CITY_BODENDIELEN_02", cellar_floor="NW_CITY_DUNGEONFLOOR_02", cellar_wall="NW_CITY_DUNGEONWALL_05"),
+PALETTE = {"grass": GRASS, "forest": FOREST, "beach": SAND, "seabed": BED, "rock": ROCK, "road": "NW_NATURE_PATH_06", "plaza": GRAVEL}
+ROAD_SCALE = 445.0  # jednostek na powtórzenie wzdłuż drogi (E14)
+DEEP = 3008.0  # dno widoczne tylko z daleka
+_COMMON = dict(ceiling="NW_CITY_ROOF_INSIDE_01", beam="NW_CITY_WOODBEAM_02", roof_under="NW_CITY_HAFEN_HOLZWAND_02", stairs="NW_CITY_BODENDIELEN_02", top="NW_CITY_BODENDIELEN_02",
+               step="NW_MISC_STRONG_STONEWALL_01", cellar_floor="NW_CITY_DUNGEONFLOOR_02", cellar_wall="NW_CITY_DUNGEONWALL_05")
+STYLES = [  # zestawy materiałów współwystępujących w domach NEWWORLD (E1, E15)
+    dict(_COMMON, floor="NW_CITY_BODENDIELEN_01", inner="NW_CITY_INSIDEWALL_12", wall="NW_MISC_BAUERNHAUS_01", roof="NW_CITY_ROOF_04", gable="NW_CITY_HAFEN_HOLZWAND_01", wall_scale=411.0),
+    dict(_COMMON, floor="NW_CITY_BODENDIELEN_02", inner="NW_CITY_HAFEN_HOLZWAND_02", wall="NW_CITY_HAFEN_HOLZWAND_01", roof="NW_MISC_ROOF_01", gable="NW_CITY_HAFEN_HOLZWAND_01", wall_scale=300.0),
+    dict(_COMMON, floor="NW_CITY_BODENDIELEN_01", inner="NW_CITY_INSIDEWALL_12", wall="NW_CITY_FACHWERKBASEMENT_EMPTY_01", roof="NW_CITY_ROOF_04", gable="NW_CITY_HAFEN_HOLZWAND_02", wall_scale=350.0),
+    dict(_COMMON, floor="NW_CITY_BODENDIELEN_02", inner="NW_CITY_INSIDEWALL_12", wall="NW_MISC_BAUERNHAUS_04", roof="NW_MISC_ROOF_01", gable="NW_CITY_HAFEN_HOLZWAND_01", wall_scale=368.0),
 ]
+VILLAGE = ("farm", "cottage", "hut", "cottage", "cottage", "hut", "farm", "cottage", "hut")  # kolejność typów domów
 STONE, STONE_FLOOR = "NW_CITY_DUNGEONWALL_05", "NW_CITY_DUNGEONFLOOR_02"
 WATER = "NW_MISC_SWAMPWATER_SEA_01"
 WATER_TEXTURE = "NW_WATER_LAKE01_A0.TGA"
 PROPERTIES = {
-    **{m: {"group": "EARTH", "smooth_angle": 90} for k, m in PALETTE.items() if k not in ("rock", "scree")},
-    **{PALETTE[k]: {"group": "STONE", "smooth_angle": 90} for k in ("rock", "scree")},
+    **{m: {"group": "EARTH", "smooth_angle": 90} for m in (*PALETTE.values(), *BAND)},
+    **{m: {"group": "STONE", "smooth_angle": 90} for m in (ROCK, "NW_NATURE_STEIN_02")},
     "ZB_SEA": {"group": "WATER", "alpha_func": 2, "environment_mapping": True, "environment_mapping_strength": 0.4, "texture_anim_fps": 8,
                "wave_mode": 1, "wave_speed": 1, "wave_max_amplitude": 20, "wave_grid_size": 500},
     "ZB_RIVER": {"group": "WATER", "alpha_func": 2, "environment_mapping": True, "environment_mapping_strength": 0.4, "texture_anim_fps": 8},
     **{m: {"group": "WOOD"} for m in ("NW_CITY_BODENDIELEN_01", "NW_CITY_BODENDIELEN_02", "NW_CITY_HAFEN_HOLZWAND_01", "NW_CITY_HAFEN_HOLZWAND_02", "NW_CITY_WOODBEAM_02", "NW_CITY_ROOF_INSIDE_01")},
-    **{m: {"group": "STONE"} for m in (STONE, STONE_FLOOR, "NW_MISC_STRONG_STONEWALL_01", "NW_CITY_INSIDEWALL_12", "NW_MISC_BAUERNHAUS_01", "NW_MISC_CAVEWALL_02")},
+    **{m: {"group": "STONE"} for m in (STONE, STONE_FLOOR, "NW_MISC_STRONG_STONEWALL_01", "NW_CITY_INSIDEWALL_12", "NW_MISC_BAUERNHAUS_01", "NW_MISC_BAUERNHAUS_04", "NW_CITY_FACHWERKBASEMENT_EMPTY_01", "NW_MISC_CAVEWALL_02")},
 }
 TEXTURES = {"ZB_SEA": WATER_TEXTURE, "ZB_RIVER": WATER_TEXTURE}
 
@@ -131,22 +136,24 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     terrain.thermal(t, 8, 52)
     summit = max(range(n * n), key=lambda p: t.h[p])
     px, pz = t.world(summit % n, summit // n)
+    terrain.coast(t, seed)
     river, level = terrain.river(t, (px * 0.75, pz * 0.6), seed)
-    near_river = lambda x, z: terrain._nearest_on(river, x, z)[0]  # noqa: E731
+    river_line = terrain.Line(river, 4000.0)
+    near_river = lambda x, z: river_line(x, z)[0]  # noqa: E731
 
     # osada: płasko, nad morzem, z dala od rzeki, bliżej południa
     def town_score(x, z, h, spread):
         if not 150 < h < 1100 or near_river(x, z) < 3600:
             return None
         sea = min((r for r in range(1500, 9001, 500) for a in range(0, 360, 30) if t.sample(x + r * math.cos(math.radians(a)), z + r * math.sin(math.radians(a))) < 0), default=9999)
-        return None if sea < 3000 else -spread - 0.12 * abs(sea - 3500) - 0.02 * (z + radius)
+        return None if sea < 3000 else -spread - 0.12 * abs(sea - 3500) - 0.02 * (z + radius) - 0.35 * max(0.0, h - 350)
     town = choose_site(t, radius, town_score)
     if town is None:
         plan.report["problems"].append("nie ma miejsca na osadę: zwiększ radius albo zmień ziarno")
         plan.terrain = t
         return plan
     progress("układ i drogi")
-    plaza_y = terrain.flatten(t, *town, 1500, 1600)
+    plaza_y = terrain.flatten(t, *town, 850, 2600)
     river_nodes = {(i, k) for k in range(n) for i in range(n) if near_river(*t.world(i, k)) < 520}
     saved = {q: t.h[q[1] * n + q[0]] for q in river_nodes}
     for q in river_nodes:  # rzeka jest przeszkodą dla dróg; most to osobny generator (roadmapa)
@@ -168,7 +175,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     for name, goal in (("PORT", shore), ("CRYPT", crypt and (crypt[0] + front[0], crypt[1] + front[1]))):
         road = goal and terrain.path(t, town, goal, avoid=avoid)
         if road:
-            roads.append((name, road))
+            roads.append((name, chaikin(chaikin(_thin(road, 420)))))
         elif name.lower() in features:
             plan.report["problems"].append(f"brak drogi: {name}")
     # jaskinia: stok, do którego da się dojść, a teren za wejściem szybko rośnie
@@ -199,7 +206,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         dx, dz = furnish.turn(0, 1, cave_site[2])
         road = terrain.path(t, town, (cave_site[0] - dx * 900, cave_site[1] - dz * 900), avoid=avoid)
         if road:
-            roads.append(("CAVE", road))
+            roads.append(("CAVE", chaikin(chaikin(_thin(road, 420)))))
         else:
             plan.report["problems"].append("brak drogi: CAVE")
     elif "cave" in features:
@@ -211,24 +218,15 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     for k in range(n):
         for i in range(n):
             x, z = t.world(i, k)
-            if math.hypot(x - town[0], z - town[1]) < 1000:
+            if math.hypot(x - town[0], z - town[1]) < PLAZA:
                 t.flags[i, k] = "plaza"
     plan.report.update(town=town, port=shore, crypt=crypt, cave=cave_site, roads={n_: round(sum(math.dist(a, b) for a, b in zip(r, r[1:]))) for n_, r in roads}, plaza_y=round(plaza_y))
 
     # place pod budynki muszą powstać przed trójkątami terenu
-    houses, start = [], unit(seed, 77) * 360
-    count = house_count
     progress("budynki i siatka terenu")
-    for h in range(count):
-        a = math.radians(start + h * 360 / count)
-        x, z = town[0] + 2150 * math.cos(a), town[1] + 2150 * math.sin(a)
-        if min((terrain._nearest_on(r, x, z)[0] for _, r in roads), default=9999) < 720:
-            a += math.radians(180 / count)
-            x, z = town[0] + 2300 * math.cos(a), town[1] + 2300 * math.sin(a)
-        if min((terrain._nearest_on(r, x, z)[0] for _, r in roads), default=9999) < 650 or any(math.hypot(x - q[0], z - q[1]) < 1250 for q in houses):
-            continue
-        y = terrain.flatten(t, x, z, 650, 500, plaza_y + (t.sample(x, z) - plaza_y) * 0.4)
-        houses.append((x, z, y, math.degrees(math.atan2(-(town[0] - x), -(town[1] - z)))))
+    sites = _village(t, seed, house_count, town, plaza_y, roads, near_river, [q for q in (shore and (*shore, 900.0), crypt and (*crypt, 1500.0), cave_site and (*cave_site[:2], 1800.0)) if q])
+    if len(sites) < house_count:
+        plan.report["problems"].append(f"zmieściło się {len(sites)} z {house_count} domów")
     if crypt:
         crypt_y = terrain.flatten(t, *crypt, 900, 900)
     if cave_site:
@@ -242,35 +240,32 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         plan.report["cave_lift"] = round(lift)
 
     t.h = [max(h, SEA_FLOOR) for h in t.h]
-    ground = Mesh()
-    kinds = Counter()
-    for tri in terrain.triangles(t, seed, floor=SEA_FLOOR):
-        material = terrain.classify(t, tri, seed, PALETTE)
-        kinds[material] += 1
-        a, b, c, _ = tri
-        steep = material in (PALETTE["rock"], PALETTE["scree"])
-        if steep:
-            ground.poly(material, [a, b, c], (0.0, 1.0, 0.0), UV[material])
-        else:
-            ground.poly(material, [a, b, c], (0.0, 1.0, 0.0), uv=[(p[0] / UV[material], p[2] / UV[material]) for p in (a, b, c)])
-    for name, road in roads:
-        plan.report.setdefault("road_faces", {})[name] = paint_strip(ground, _thin(road, 380), 330.0, PALETTE["road"], UV[PALETTE["road"]])
+    lanes = [_lane(r, 385.0, seed + 7 * q, town) for q, (_, r) in enumerate(roads)] + [_lane(site["lane"], 205.0, seed + 90 + q, town) for q, site in enumerate(sites) if site["lane"]]
+    lane_distance = Distance([line for line, _ in lanes])
+    quiet = [(site["x"], site["z"], 0.62 * max(site["size"])) for site in sites] + [(*town, PLAZA)] + ([(*crypt, 700.0)] if crypt else [])
+    cover = Cover(t, seed, [line for line, _ in lanes], quiet, (*town, PLAZA))
+    ground = cover.paint(terrain.triangles(t, seed, floor=SEA_FLOOR))
+    kinds = Counter(f[0] for f in ground.faces)
+    for number, (line, widths) in enumerate(lanes):
+        painted = paint_strip(ground, line, widths, PALETTE["road"], ROAD_SCALE)
+        if number < len(roads):
+            plan.report.setdefault("road_faces", {})[roads[number][0]] = painted
     for x0, z0, x1, z1 in terrain.flat_cells(t, SEA_FLOOR):
-        ground.poly(PALETTE["seabed"], [(x0, SEA_FLOOR, z0), (x1, SEA_FLOOR, z0), (x1, SEA_FLOOR, z1), (x0, SEA_FLOOR, z1)], (0.0, 1.0, 0.0), 3008.0)
+        ground.poly(PALETTE["seabed"], [(x0, SEA_FLOOR, z0), (x1, SEA_FLOOR, z0), (x1, SEA_FLOOR, z1), (x0, SEA_FLOOR, z1)], (0.0, 1.0, 0.0), DEEP)
     plan.report["terrain"] = {"triangles": len(ground.faces), "materials": dict(kinds), "highest": round(max(t.h)), "land_m2": round(sum(1 for h in t.h if h > 0) * cell * cell / 1e4)}
 
     rooms_done = []
-    for index, (x, z, y, yaw) in enumerate(houses):
-        w, d = 860.0 + 40 * int(unit(seed, index, 3) * 5), 880.0 + 40 * int(unit(seed, index, 4) * 3)
-        storeys = 2 if unit(seed, index, 5) < 0.45 else 1
-        mesh, info = building.house(f"H{index}", w, d, storeys, 270.0, cellar=index % 3 == 0, style=STYLES[index % len(STYLES)], rise=300.0 + 60 * int(unit(seed, index, 6) * 3))
+    for index, site in enumerate(sites):
+        x, z, y, yaw, mesh, info = (site[k] for k in ("x", "z", "y", "yaw", "mesh", "info"))
+        w, d = info["size"]
         subtract_prism(ground, footprint_planes(x, z, w / 2 - 5, d / 2 - 5, yaw))
         plan.mesh.extend(mesh, (x, y, z), yaw)
-        plan.blocked.append((x, z, 0.75 * max(w, d)))
+        plan.blocked.append((x, z, 0.72 * max(w, d)))
         plan.solid.append((x, z, 0.5 * min(w, d)))
         _outfit(plan, models, info, (x, y, z), yaw, seed + index * 31, f"H{index}", town, plaza_y)
+        _yard(plan, t, models, info, (x, y, z), yaw, seed + index * 37, lane_distance)
         rooms_done.append(len(info["rooms"]))
-    plan.report["houses"] = {"count": len(houses), "rooms": sum(rooms_done)}
+    plan.report["houses"] = {"count": len(sites), "rooms": sum(rooms_done), "kinds": dict(Counter(site["info"]["kind"] for site in sites))}
 
     if shore and roads and roads[0][0] == "PORT":
         _pier(plan, t, shore, roads[0][1])
@@ -281,16 +276,147 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     plan.edges_xz = Edges(ground.faces)
     plan.mesh.faces += ground.faces
     _water(plan, river, level)
-    _roads_net(plan, t, roads, town, plaza_y, len(houses))
+    _roads_net(plan, t, roads, town, plaza_y, sites)
+    plan.blocked.append((*town, PLAZA + 260))
     progress("rośliny")
-    _plants(plan, t, models, seed, roads, near_river, town)
+    _plants(plan, t, models, seed, lane_distance, near_river, cover)
     _clear_ground(plan, t)
     hub = plan.points["WB_TOWN"]
     plan.add("zCVobStartpoint", hub, name="START_WB")
-    plan.add("zCZoneVobFarPlaneDefault", hub, properties={"vob_far_plane_z": 22000.0, "inner_range_percentage": 0.7})
-    plan.add("zCZoneZFogDefault", hub, properties={"range_center": 26000.0, "inner_range_percentage": 0.4, "color": [120, 130, 140, 255], "fade_out_sky": False, "override_color": False})
+    plan.add("zCZoneVobFarPlaneDefault", hub, properties={"vob_far_plane_z": 11500.0, "inner_range_percentage": 1.0})
+    plan.add("zCZoneZFogDefault", hub, properties={"range_center": 14000.0, "inner_range_percentage": 0.7, "color": [120, 130, 140, 255], "fade_out_sky": False, "override_color": False})
     plan.terrain = t
     return plan
+
+
+PLAZA = 720.0
+
+
+def _widths(line, base, seed):
+    """Szerokość drogi waha się o kilkanaście procent, jak wydeptana ścieżka."""
+    out, s = [], 0.0
+    for a, b in zip(line, line[1:] + line[-1:]):
+        out.append(base * (1 + 0.24 * perlin(seed + 71, s / 900, 0.5)))
+        s += math.dist(a, b)
+    return out
+
+
+def _lane(line, base, seed, town):
+    """(łamana, szerokości) bez odcinka na placu; koniec przy placu zwęża się, więc droga rozpływa się w żwirze, a nie kończy prostokątem."""
+    widths = _widths(line, base, seed)
+    outside = [math.dist(p, town) > PLAZA * 0.86 for p in line]
+    if all(outside) or sum(outside) < 2:
+        return line, widths
+    inner_first = not outside[0]
+    points = [(p, w) for p, w, o in zip(line, widths, outside) if o]
+    if not inner_first:
+        points.reverse()
+    run, out = 0.0, []
+    for q, (p, w) in enumerate(points):
+        run += math.dist(p, points[q - 1][0]) if q else 0.0
+        out.append((p, w * (0.35 + 0.65 * min(1.0, run / 420))))
+    if not inner_first:
+        out.reverse()
+    return [p for p, _ in out], [w for _, w in out]
+
+
+def _village(t, seed, count, town, plaza_y, roads, near_river, reserved):
+    """Domy przy placu i drogach, a nie na okręgu: każdy frontem do najbliższej drogi, w nierównych odstępach, na możliwie płaskim gruncie."""
+    lines = [r for _, r in roads]
+    sites = []
+
+    def nearest(x, z):
+        """Punkt drogi albo brzegu placu, do którego dom ma ścieżkę."""
+        d = math.hypot(x - town[0], z - town[1]) or 1.0
+        rim = (town[0] + (x - town[0]) / d * PLAZA * 0.8, town[1] + (z - town[1]) / d * PLAZA * 0.8)
+        spots = [(math.dist((x, z), rim), rim)] + [(math.dist((x, z), p), p) for r in lines for p in r]
+        return min(spots)
+    for index in range(count):
+        kind = VILLAGE[index % len(VILLAGE)]
+        mesh, info = cottage(f"H{index}", kind, seed * 13 + index, STYLES[int(unit(seed, index, 41) * len(STYLES))], cellar=index % 4 == 0)
+        half = 0.5 * math.hypot(*info["size"])
+        best = None
+        for attempt in range(420):
+            u = lambda q: unit(seed + 500 + index, attempt, q)  # noqa: E731, B023
+            a, r = u(1) * 2 * math.pi, PLAZA + half + 60 + u(2) ** 1.4 * 3600
+            x, z = town[0] + r * math.cos(a), town[1] + r * math.sin(a)
+            h = t.sample(x, z)
+            if h < 170 or near_river(x, z) < 1100 + half or any(math.hypot(x - q[0], z - q[1]) < q[2] + half for q in reserved):
+                continue
+            if any(math.hypot(x - q["x"], z - q["z"]) < half + q["half"] + 190 for q in sites):
+                continue
+            gap, goal = nearest(x, z)
+            if gap < half + 230 or gap > half + 1500:
+                continue
+            around = [t.sample(x + half * math.cos(k * 0.785), z + half * math.sin(k * 0.785)) for k in range(8)]
+            score = max(around) - min(around) + 0.16 * (r - PLAZA) + 0.25 * abs(gap - half - 420) + 90 * u(3)
+            if best is None or score < best[0]:
+                best = (score, x, z, goal, u(4))
+        if best is None:
+            continue
+        _, x, z, goal, turn = best
+        yaw = math.degrees(math.atan2(-(goal[0] - x), -(goal[1] - z))) + (turn - 0.5) * 34
+        sites.append(dict(x=x, z=z, yaw=yaw, mesh=mesh, info=info, size=info["size"], half=half, goal=goal))
+    for site in sites:  # podłoga na średniej wysokości gruntu, więc fundament widać tylko od strony stoku
+        x, z = site["x"], site["z"]
+        level = sum(t.sample(x + a * site["half"] * 0.7, z + b * site["half"] * 0.7) for a in (-1, 0, 1) for b in (-1, 0, 1)) / 9
+        site["y"] = terrain.flatten(t, x, z, site["half"] + 120, 420, max(level, 150.0))
+        door = furnish.turn(site["info"]["door"][0], site["info"]["door"][1] - 70, site["yaw"])
+        step = furnish.turn(site["info"]["door"][0], site["info"]["door"][1] - 330, site["yaw"])
+        start, middle = (x + door[0], z + door[1]), (x + step[0], z + step[1])
+        at_plaza = math.dist(middle, town) < PLAZA * 1.15  # drzwi wychodzą wprost na żwir: ścieżka byłaby zawijasem bez sensu
+        site["lane"] = None if at_plaza else chaikin(chaikin([start, middle, site["goal"]])) if math.dist(middle, site["goal"]) > 120 else [start, middle]
+        site["gate"] = middle if at_plaza else site["lane"][-1]
+    return sites
+
+
+YARD = [("OC_FIREWOOD_V2.3DS", 0.8, 0), ("NW_HARBOUR_BARREL_01.3DS", 0.7, 0), ("NW_HARBOUR_CRATE_01.3DS", 0.45, 0), ("NW_MISC_STRAW_01.3DS", 0.5, 14), ("OC_SAECKE_01.3DS", 0.35, 0), ("NW_CITY_CART_01.3DS", 0.3, 0)]
+
+
+def _yard(plan, t, models, info, origin, yaw, seed, lane_distance):
+    """Otoczenie domu: okna i okiennice, zapasy pod okapem, trawa przy murze i płot ogródka na tyłach."""
+    X, Z = info["walls"]
+    u = lambda a, b=0: unit(seed, 700 + a, b)  # noqa: E731
+
+    def put(visual, x, z, turn, y=None, sink=0.0, solid=True):
+        wx, _, wz = to_world(origin, yaw, (x, 0.0, z))
+        ground = t.sample(wx, wz) if y is None else origin[1] + y
+        base = -models.get(visual)["min"][1] - sink if y is None else 0.0
+        plan.add("zCVob", (wx, ground + base, wz), visual, (turn + yaw) % 360, properties={"cd_static": solid, "cd_dynamic": solid})
+    for w in info["windows"]:
+        x, y, z = w["at"]
+        side = 1 if x > 0 else -1
+        put("NW_CITY_WINDOW_WOOD_OUT_01.3DS", x + 5 * side, z, w["yaw"], y=y, solid=False)
+    taken = []
+    for number, (visual, chance, sink) in enumerate(YARD):
+        if u(number, 1) > chance:
+            continue
+        box = furnish.rectangle(models.get(visual), 0.0, 0.0, 0.0)
+        side = 1 if u(number, 2) < 0.5 else -1
+        half = max(box[2] - box[0], box[3] - box[1]) / 2
+        z = -Z + 160 + u(number, 3) * (2 * Z - 260)
+        x = side * (X + half + 14)
+        if any(s == side and abs(z - q) < half + r + 15 for s, q, r in taken):
+            continue
+        taken.append((side, z, half))
+        put(visual, x, z, 90.0 * int(u(number, 4) * 4) + (u(number, 5) - 0.5) * 22, sink=sink)
+    for number in range(9):  # kępy przy murze zasłaniają ostrą krawędź między ścianą a ziemią
+        side, z = (1 if number % 2 else -1), -Z + 80 + u(40 + number) * (2 * Z - 160)
+        if number < 7:
+            if not any(s == side and abs(z - q) < r + 90 for s, q, r in taken):
+                put("NW_NATURE_SIDEPLANT_01.3DS", side * (X + 22), z, -90.0 * side, sink=4, solid=False)
+        else:
+            put("NW_NATURE_SIDEPLANT_01.3DS", (u(60 + number) - 0.5) * 1.5 * X, Z + 22, 180.0, sink=4, solid=False)
+    if info["kind"] != "hut" and u(80) < 0.75:  # ogródek: trzy boki płotu, przęsło 320
+        wide, deep = 3, 2
+        x0 = -160.0 * wide
+        z0 = Z + 60
+        panels = [(x0 + 160 + 320 * k, z0 + 320 * deep, 0.0) for k in range(wide) if k != 1] + [(s * 160.0 * wide, z0 + 160 + 320 * k, 90.0) for s in (-1, 1) for k in range(deep)]
+        for x, z, turn in panels:
+            wx, _, wz = to_world(origin, yaw, (x, 0.0, z))
+            if lane_distance(wx, wz) > 330 and not any(math.hypot(wx - q[0], wz - q[1]) < q[2] * 0.7 for q in plan.solid[:-1]):
+                put("NW_NATURE_FENCE_01.3DS", x, z, turn, sink=22)
+                plan.blocked.append((wx, wz, 130.0))
 
 
 def _outfit(plan, models, info, origin, yaw, seed, tag, town, plaza_y):
@@ -319,8 +445,8 @@ def _outfit(plan, models, info, origin, yaw, seed, tag, town, plaza_y):
     for room in info["rooms"]:
         name, lo, hi = room["name"], room["min"], room["max"]
         free = [(x - 60, z - 60, x + 60, z + 60) for _, x, z in ports[name]]
-        blocks = [s["opening"] for s in stairs if name in (s["from"], s["to"])]
-        kind = "cellar" if room["level"] < 0 else "living" if name.endswith("0A") else "bedroom"
+        blocks = [s["opening"] for s in stairs if name in (s["from"], s["to"])] + info["blocks"].get(name, [])
+        kind = "cellar" if room["level"] < 0 else info["kind"]
         items, skipped, space = furnish.furnish(room, kind, free + blocks, models, seed + room["level"] * 7 + ord(name[-1]), blocks, [(x, z) for _, x, z in ports[name]])
         for v in skipped:
             plan.report.setdefault("furniture_skipped", Counter())[v] += 1
@@ -330,7 +456,9 @@ def _outfit(plan, models, info, origin, yaw, seed, tag, town, plaza_y):
             for sx, sz in item["stand"]:
                 plan.report.setdefault("interaction_points", []).append([round(v, 1) for v in to_world(origin, yaw, (sx, lo[1], sz))])
         centre = ((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2)
-        plan.light(to_world(origin, yaw, (centre[0], hi[1] - 60, centre[1])), (225, 170, 110) if room["level"] >= 0 else (170, 120, 80), 950)
+        long = hi[2] - lo[2] > 1100
+        for part in (-0.27, 0.27) if long else (0.0,):
+            plan.light(to_world(origin, yaw, (centre[0], hi[1] - 60, centre[1] + part * (hi[2] - lo[2]))), (225, 170, 110) if room["level"] >= 0 else (170, 120, 80), 1100)
         cells = space.grid(radius=nav.RADIUS + 8) or space.grid()
         spot = space.point(min(cells, key=lambda c: math.dist(space.point(c), centre))) if cells else centre
         node = place(name, spot[0], lo[1], spot[1])
@@ -379,6 +507,10 @@ def _pier(plan, t, shore, road):
         previous = w
     for index, (x, z, visual) in enumerate(((-480, length + 110, "NW_HARBOUR_BARRELGROUP_01.3DS"), (430, length + 120, "NW_HARBOUR_BARREL_01.3DS"), (500, length + 240, "NW_HARBOUR_BARREL_01.3DS"))):
         plan.add("zCVob", to_world(origin, yaw, (x, deck + (98 if "GROUP" in visual else 56), z)), visual, yaw, properties={"cd_static": True, "cd_dynamic": True})
+    for side, share in ((1, 0.62), (-1, 0.86)):  # łodzie cumują tam, gdzie jest dość głęboko
+        at = to_world(origin, yaw, (side * 390, 0.0, length * share))
+        if t.sample(at[0], at[2]) < -120:
+            plan.add("zCVob", at, "NW_HARBOUR_SMALL_BOAT_01.3DS" if side > 0 else "NW_HARBOUR_SMALL_BOAT_02.3DS", yaw + (0 if side > 0 else 180), properties={"cd_static": True, "cd_dynamic": True, "far_clip_scale": 1.5})
     plan.blocked.append((shore[0], shore[1], 700))
     plan.report["pier"] = {"length": round(length + 380), "yaw": yaw, "deck": round(deck)}
 
@@ -439,6 +571,7 @@ def _crypt(plan, t, ground, models, site, y, seed, yaw):
         for z in (hall + 260, hall + 840):
             c.solid((x, D, z), (x + 60, D + 340, z + 60), STONE)
     mesh, info = c.build({"*": {"floor": STONE_FLOOR, "wall": STONE, "ceiling": STONE}, "": {"floor": STONE, "wall": "NW_MISC_STRONG_STONEWALL_01", "ceiling": STONE}})
+    mesh.extend(building.gable_roof(800, 900, floor + H + 40, 430, 75, "NW_CITY_ROOF_04", "NW_MISC_STRONG_STONEWALL_01", "NW_CITY_HAFEN_HOLZWAND_02", 24.0), (0.0, 0.0, 0.0), 90)
     origin = (site[0], y, site[1])
     subtract_prism(ground, footprint_planes(*_xz(origin, yaw, (0, 0, 0)), 445, 395, yaw))
     out = max(z1 for _, z1, ceiling in segments if ceiling + 40 > -60)  # zejście wystaje z ziemi do tego miejsca
@@ -522,7 +655,7 @@ def _water(plan, river, level):
     # za krawędzią terenu dno widoczne pod wodą
     half = plan_half = 24000.0
     for x0, z0, x1, z1 in ((-reach, -reach, reach, -half), (-reach, half, reach, reach), (-reach, -half, -half, half), (half, -plan_half, reach, half)):
-        plan.mesh.poly(PALETTE["seabed"], [(x0, SEA_FLOOR, z0), (x1, SEA_FLOOR, z0), (x1, SEA_FLOOR, z1), (x0, SEA_FLOOR, z1)], (0, 1, 0), 3008.0)
+        plan.mesh.poly(PALETTE["seabed"], [(x0, SEA_FLOOR, z0), (x1, SEA_FLOOR, z0), (x1, SEA_FLOOR, z1), (x0, SEA_FLOOR, z1)], (0, 1, 0), DEEP)
     wide = 430.0
     rows, along = [], 0.0
     keep = [0]
@@ -542,22 +675,19 @@ def _water(plan, river, level):
         plan.mesh.poly("ZB_RIVER", [a, d, c], (0, 1, 0), uv=[(0, v0), (1, v1), (0, v1)])
 
 
-def _roads_net(plan, t, roads, town, plaza_y, houses):
+def _roads_net(plan, t, roads, town, plaza_y, sites):
     centre = plan.waypoint("WB_TOWN", (town[0], plaza_y + 95, town[1]))
-    ring = []
-    for name in [p for p in plan.points if p.endswith("_DOOR_OUT")]:
-        x, _, z = plan.points[name]
-        gx, gz = town[0] + (x - town[0]) * 0.55, town[1] + (z - town[1]) * 0.55
+    gates = []
+    for index, site in enumerate(sites):  # dom łączy się ścieżką z placem albo z drogą, przy której stoi
+        name = f"WB_H{index}_DOOR_OUT"
+        px, _, pz = plan.points[name]
+        plan.points[name] = (px, t.sample(px, pz) + 95, pz)
+        gx, gz = site["gate"]
         gate = plan.waypoint(name.replace("DOOR_OUT", "GATE"), (gx, t.sample(gx, gz) + 95, gz))
         plan.link(name, gate)
-        ring.append(gate)
-        plan.link(gate, centre)
-        px, py, pz = plan.points[name]
-        plan.points[name] = (px, t.sample(px, pz) + 95, pz)
-    for a, b in zip(ring, ring[1:] + ring[:1]):
-        if len(ring) > 2:
-            plan.link(a, b)
+        gates.append((gate, gx, gz))
     ends = {"PORT": "WB_PORT_SHORE", "CRYPT": "WB_CRYPT_OUT", "CAVE": "WB_CAVE_OUT"}
+    along = [(centre, *town)]
     for name, road in roads:
         previous, travelled, index = centre, 0.0, 0
         for a, b in zip(road, road[1:]):
@@ -567,23 +697,27 @@ def _roads_net(plan, t, roads, town, plaza_y, houses):
                 w = plan.waypoint(f"WB_ROAD_{name}_{index:02d}", (b[0], t.sample(*b) + 95, b[1]))
                 plan.link(previous, w)
                 previous = w
+                along.append((w, *b))
         if ends[name] in plan.points:
             plan.link(previous, ends[name])
+    for gate, gx, gz in gates:
+        plan.link(gate, min(along, key=lambda q: math.hypot(q[1] - gx, q[2] - gz))[0])
     for name, p in plan.points.items():  # waypoint drogi wewnątrz budowli jest nieosiągalny (E2, ziarno 13)
         if name.startswith("WB_ROAD") and any(math.hypot(p[0] - x, p[2] - z) < r for x, z, r in plan.solid):
             plan.report["problems"].append(f"waypoint w budowli: {name}")
 
 
-PLANTS = [("tree", 620.0, 0.55, [("NW_NATURE_TANNE_75P.3DS", 4), ("OW_NATURE_SMALLTREE_01.3DS", 3), ("NW_NATURE_TANNE_100P.3DS", 2), ("NW_NATURE_BIGTREE_356P.3DS", 1)], 32, 30, 420),
-          ("bush", 430.0, 0.35, [("NW_NATURE_BUSH_120P.3DS", 4), ("NW_NATURE_BUSH_25P.3DS", 2), ("NW_NATURE_FARN_102P.3DS", 3)], 34, 60, 330),
-          ("plant", 420.0, 0.45, [("NW_NATURE_GRASSGROUP_01.3DS", 5), ("NW_NATURE_FARN_SMALL_102P.3DS", 3)], 30, 25, 260),
-          ("stone", 1900.0, 0.30, [("NW_NATURE_STONE_BIGFLAT_02.3DS", 1), ("MIN_LOB_COUPLESTONES.3DS", 2)], 38, 40, 700)]
+# (rodzaj, odstęp, gęstość w lesie, gęstość na łące, modele, największe nachylenie, zagłębienie, odstęp od drogi, zasięg widoczności)
+PLANTS = [("tree", 640.0, 0.62, 0.05, [("NW_NATURE_TANNE_75P.3DS", 4), ("OW_NATURE_SMALLTREE_01.3DS", 3), ("NW_NATURE_TANNE_100P.3DS", 2), ("NW_NATURE_BIGTREE_356P.3DS", 1)], 34, 30, 420, 1.3),
+          ("bush", 640.0, 0.42, 0.12, [("NW_NATURE_BUSH_120P.3DS", 4), ("NW_NATURE_BUSH_25P.3DS", 2), ("NW_NATURE_FARN_102P.3DS", 3)], 36, 60, 330, 0.55),
+          ("plant", 640.0, 0.45, 0.30, [("NW_NATURE_GRASSGROUP_01.3DS", 5), ("NW_NATURE_FARN_SMALL_102P.3DS", 3)], 30, 25, 260, 0.35),
+          ("stone", 1900.0, 0.30, 0.22, [("NW_NATURE_STONE_BIGFLAT_02.3DS", 1), ("MIN_LOB_COUPLESTONES.3DS", 2)], 38, 40, 700, 0.8)]
 
 
 def visuals():
     """Wszystkie modele, których używa generator: sprawdzane przed planowaniem."""
-    names = {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[3]}
-    return sorted(names | {"NW_HARBOUR_BARRELGROUP_01.3DS", "NW_HARBOUR_BARREL_01.3DS"})
+    names = {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
+    return sorted(names | {"NW_HARBOUR_BARRELGROUP_01.3DS", "NW_HARBOUR_BARREL_01.3DS", "NW_CITY_WINDOW_WOOD_OUT_01.3DS", "NW_NATURE_SIDEPLANT_01.3DS", "NW_NATURE_FENCE_01.3DS", "NW_HARBOUR_SMALL_BOAT_01.3DS", "NW_HARBOUR_SMALL_BOAT_02.3DS"})
 
 
 def _clear_ground(plan, t):
@@ -597,11 +731,11 @@ def _clear_ground(plan, t):
             plan.report["problems"].append(f"punkt na krawędzi terenu: {name}")
 
 
-def _plants(plan, t, models, seed, roads, near_river, town):
+def _plants(plan, t, models, seed, lane_distance, near_river, cover):
     """Próbkowanie Poissona: gęstość zależy od strefy, nachylenia i szumu; pnie są zagłębione tak jak w oryginalnych światach."""
     kinds = PLANTS
     placed, summary = [], {}
-    for index, (kind, spacing, chance, visuals, steepest, sink, clear) in enumerate(kinds):
+    for index, (kind, spacing, wood, meadow, visuals, steepest, sink, clear, reach) in enumerate(kinds):
         size = spacing / math.sqrt(2)
         half, grid, total = t.half, {}, 0
         cells = int(2 * half / size)
@@ -616,11 +750,15 @@ def _plants(plan, t, models, seed, roads, near_river, town):
                 i, k = t.node(x, z)
                 if t.slope(i, k) > steepest or t.flags.get((i, k)) or near_river(x, z) < 560:
                     continue
-                forest = fbm(seed + 60, x / 5200, z / 5200, 3) > 0.12
-                density = chance * (1.0 if forest else 0.22 if kind == "tree" else 0.5)
+                edge = cover.forest.signed(x, z)  # ujemne w lesie; na skraju gęstość maleje stopniowo
+                share = terrain.smoothstep(260, -420, edge)
+                density = meadow * (1 + 0.8 * perlin(s + 9, x / 1500, z / 1500)) + (wood - meadow) * share
                 if unit(s + 2, a, b) > density or any(math.hypot(x - q[0], z - q[1]) < q[2] for q in plan.blocked):
                     continue
-                if min((terrain._nearest_on(r, x, z)[0] for _, r in roads), default=1e9) < clear:
+                rock, sand = cover.at(x, z)[:2]
+                if sand < 500 or (kind in ("tree", "plant") and rock < 60):
+                    continue
+                if lane_distance(x, z) < clear:
                     continue
                 if any(math.hypot(x - q[0], z - q[1]) < spacing for u in (-2, -1, 0, 1, 2) for v in (-2, -1, 0, 1, 2) for q in grid.get((a + u, b + v), ())):
                     continue
@@ -633,8 +771,9 @@ def _plants(plan, t, models, seed, roads, near_river, town):
                     if pick <= 0:
                         break
                 model = models.get(visual)
-                low = min(t.sample(x + u, z + v) for u in (-60, 60) for v in (-60, 60))
-                plan.add("zCVob", (x, low - model["min"][1] - sink, z), visual, unit(s + 4, a, b) * 360, properties={"cd_static": kind in ("tree", "stone"), "cd_dynamic": kind in ("tree", "stone")})
+                foot = 60 if kind == "tree" else max(60.0, min(0.6 * max(model["max"][0], model["max"][2]), 260.0))
+                low = min(t.sample(x + u, z + v) for u in (-foot, 0, foot) for v in (-foot, 0, foot))
+                plan.add("zCVob", (x, low - model["min"][1] - sink, z), visual, unit(s + 4, a, b) * 360, properties={"cd_static": kind in ("tree", "stone"), "cd_dynamic": kind in ("tree", "stone"), "far_clip_scale": reach})
                 if kind == "tree":
                     placed.append((x, z))
                 total += 1

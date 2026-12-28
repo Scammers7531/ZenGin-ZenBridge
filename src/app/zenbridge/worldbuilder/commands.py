@@ -6,13 +6,13 @@ import time
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 
-from .. import geometry
+from .. import bsptree, geometry
 from ..errors import BackendLost, ZbError
 from ..imaging import rgb_to_png
 from . import island, knowledge, playtest
 from .assets import Models
 
-VERSION = 1  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
+VERSION = 2  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
 KEPT_PLANS = 3
 SPECS = {
     "island": {
@@ -257,6 +257,13 @@ class WorldBuilderCommands:
             expect("edges", len(generated.edges), len(net["edges"]))
             parts = components([n["name"] for n in net["nodes"]], [(e["a"], e["b"]) for e in net["edges"]])
             expect("waynet_components", 1, len(parts))
+            copy = self._session_dir / "check-bsp.ZEN"  # ściany spoza drzewa BSP są niewidoczne w grze, choć siatka jest kompletna
+            copy.unlink(missing_ok=True)
+            try:
+                self._read("export_preview", output=str(copy))
+                expect("polygons_outside_bsp", 0, len(bsptree.orphans(copy)))
+            finally:
+                copy.unlink(missing_ok=True)
             findings = self._read("diagnose_world", limit=50)
             problems += [{"code": "diagnose_world", "finding": f} for f in findings["findings"] if f.get("severity") == "error"]
             return {"ok": not problems, "problems": problems, "sectors": len(entry["sectors"]), "waynet_components": parts, "diagnose_findings": findings["total"]}
