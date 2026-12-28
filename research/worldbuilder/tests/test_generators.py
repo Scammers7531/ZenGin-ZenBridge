@@ -49,6 +49,15 @@ class Generators(unittest.TestCase):
             self.assertEqual(portals[f"P:{b}_{a}"], n, name)
         self.assertEqual({n for f in portals for n in f[2:].split("_") if n}, {r["name"] for r in info["rooms"]})  # każde pomieszczenie ma portal
 
+    def test_stairs_are_walkable(self):
+        """E5: postać wchodzi po schodach do 30,5 stopnia; budynek za płytki na taki bieg jest odrzucany."""
+        _, info = building.house("H", storeys=2, cellar=True, style=STYLE)
+        for s in [q for q in info["links"] if q["kind"] == "stairs"]:
+            rise = s["top"][1] - s["bottom"][1]
+            self.assertLess(rise / (s["opening"][3] - s["opening"][1]), 0.58)
+        with self.assertRaises(ValueError):
+            building.house("H", depth=640, storeys=2, style=STYLE)
+
     def test_house_interiors_are_watertight(self):
         """Wnętrza razem z portalami tworzą zamkniętą powierzchnię; kontrola ujemna: bez jednej ściany już nie."""
         for args in (dict(), dict(storeys=2), dict(storeys=2, cellar=True), dict(partition=False, cellar=True)):

@@ -6,6 +6,7 @@ from .noise import perlin, unit
 DOOR = (140.0, 230.0)    # mediana otworów drzwiowych OLDWORLD: 140 x 220 (E1)
 WINDOW = (100.0, 110.0)
 WALL, INNER, SLAB = 40.0, 30.0, 30.0
+STAIR_RUN = 1.8  # długość biegu / wysokość: 29 stopni. W silniku postać wchodzi na 30,5, a na 35,5 już nie (E5)
 
 
 def gable_roof(width, depth, base, rise, overhang, material, gable_material, underside, thickness=18.0):
@@ -32,7 +33,7 @@ def gable_roof(width, depth, base, rise, overhang, material, gable_material, und
     return m
 
 
-def house(name, width=900.0, depth=700.0, storeys=1, height=300.0, cellar=False, partition=True, floor=15.0, style=None, rise=320.0, foundation=250.0, decay=0.0, seed=1):
+def house(name, width=900.0, depth=900.0, storeys=1, height=270.0, cellar=False, partition=True, floor=15.0, style=None, rise=320.0, foundation=250.0, decay=0.0, seed=1):
     """Dom ze środkiem w (0, 0) i terenem na y=0, drzwi w ścianie -z. Zwraca (siatka, opis pomieszczeń i portali).
 
     decay 0..1: zniszczenie. Dach znika, korona murów jest wyszczerbiona, a kondygnacje nad ziemią stają się zewnętrzem (bez sektorów i portali);
@@ -77,7 +78,10 @@ def house(name, width=900.0, depth=700.0, storeys=1, height=300.0, cellar=False,
 
     def flight(low_room, high_room, y_low, y_high, x0):
         """Bieg w stronę +z przy ścianie bocznej (x0..x0+130) z otworem w stropie; przed i za schodami zostaje miejsce na wejście."""
-        run = min(2 * iz - 220, (y_high - y_low) * 1.35)  # po co najmniej 110 na wejście i zejście
+        run = (y_high - y_low) * STAIR_RUN
+        landing = iz - run / 2
+        if landing < 120:  # postać ścina zakręt o ok. 80 cm, więc podest musi być głębszy
+            raise ValueError(f"budynek za płytki na schody: potrzeba {run + 240 + 2 * WALL:.0f}, jest {depth:.0f}")
         x1 = x0 + 130.0
         z0 = -run / 2
         z1 = z0 + run
@@ -85,7 +89,7 @@ def house(name, width=900.0, depth=700.0, storeys=1, height=300.0, cellar=False,
         c.room((x0, y_high - SLAB, z0), (x1, middle, z1), low_room)
         c.room((x0, middle, z0), (x1, y_high, z1), high_room)
         c.stairs((x0, y_low, z0), (x1, y_high, z1), "+z", max(4, round((y_high - y_low) / 20.0)), s.get("stairs"))
-        links.append({"kind": "stairs", "from": low_room, "to": high_room, "bottom": (x0 + 65, y_low, z0 - 55), "top": (x0 + 65, y_high, z1 + 55), "opening": (x0, z0, x1, z1)})
+        links.append({"kind": "stairs", "from": low_room, "to": high_room, "bottom": (x0 + 65, y_low, z0 - landing / 2), "top": (x0 + 65, y_high, z1 + landing / 2), "opening": (x0, z0, x1, z1)})
     for level in range(storeys - 1):
         y = floor + level * (height + SLAB)
         flight(ground_room(level, "A"), ground_room(level + 1, "A"), y, y + height + SLAB, -ix)

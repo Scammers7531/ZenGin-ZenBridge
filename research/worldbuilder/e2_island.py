@@ -65,6 +65,10 @@ def build_world(run, zb, plan, name, lighting):
     run.check("undo_removes_everything", zb.call("find_objects", limit=1)["total_matches"] == 0 and not zb.call("waynet_export")["nodes"])
     zb.call("redo")
     run.check("redo_restores_everything", zb.call("find_objects", limit=1)["total_matches"] == changes["counts"]["add"])
+    empty = sum(1 for o in changes["ops"] if o["op"] == "add" and o.get("visual") and "bbox" not in o.get("fields", {}))
+    sample = zb.call("find_objects", visual_contains=".", limit=40)["objects"]
+    zero = sum(1 for o in sample if zb.call("get_object", id=o["id"])["bbox"]["max"] == [0.0, 0.0, 0.0])
+    run.check("objects_have_bounding_boxes", not empty and sample and not zero, f"bez bryły w planie: {empty}, zerowe w świecie: {zero}/{len(sample)}")
     run.step(f"kompilacja w silniku: {len(plan.mesh.faces)} ścian, oświetlenie {lighting}")
     report = zb.call("compile_geometry", lighting=lighting, mode="outdoor", timeout=5400)
     run.data["compile"] = report
@@ -117,7 +121,7 @@ def walk(run, zb, plan, label, names):
     zb.call("engine_world_time", frozen=False)
     time.sleep(1.5)
     reached, failed, repeats = 0, None, 0
-    indoors = "_H" in names[-1] or "CRYPT" in names[-1]
+    indoors = "_H" in names[-1] or "CRYPT" in names[-1] or "RUIN" in names[-1]  # silnik sam kończy rozkaz 65-85 cm przed celem, więc próg 95 to jego dokładność, a nie pobłażliwość testu
     for name in names[1:]:
         x, y, z = plan.points[name]
         zb.call("engine_hero_walk", position=[x, y, z], turn_first=indoors)
@@ -133,7 +137,7 @@ def walk(run, zb, plan, label, names):
                 zb.call("engine_hero_walk", position=[x, y, z], turn_first=indoors)
                 repeats += 1
                 last, since = pos, time.time()
-            if math.hypot(pos[0] - x, pos[2] - z) < (130 if name == names[-1] or not indoors else 95) and abs(pos[1] - y) < 140:
+            if math.hypot(pos[0] - x, pos[2] - z) < (95 if indoors else 130) and abs(pos[1] - y) < 140:
                 ok = True
                 break
         if ok:

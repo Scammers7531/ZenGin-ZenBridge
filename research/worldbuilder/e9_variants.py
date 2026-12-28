@@ -22,7 +22,7 @@ def main():
             zb.call("new_world", name=f"wbe9-{int(time.time())}")
             zb.call("asset_mount_game", game_dir=GAME)
             models = Models(zb, ROOT / "sandbox/zenbridge/exports")
-            plan = island.Plan(21)
+            plan = island.Plan(21, models)
             style = island.STYLES[0]
             for index, variant in enumerate(("whole", "abandoned", "ruin", "winter")):
                 ox = index * 2400.0
@@ -35,8 +35,8 @@ def main():
                         p = [(a, height(a, b), b) for a, b in ((x, z), (x + cell, z), (x + cell, z + cell), (x, z + cell))]
                         for tri in ((p[0], p[1], p[2]), (p[0], p[2], p[3])):
                             ground.poly("NW_NATURE_WALDBODEN_03", list(tri), (0, 1, 0), 502.0)
-                mesh, info = building.house(f"V{index}", 900, 740, 2, 300, cellar=True, style=style, decay=0.65 if variant == "ruin" else 0.0, seed=21)
-                subtract_prism(ground, footprint_planes(ox, 0, 445, 365, 0))
+                mesh, info = building.house(f"V{index}", 900, 960, 2, 270, cellar=True, style=style, decay=0.65 if variant == "ruin" else 0.0, seed=21)
+                subtract_prism(ground, footprint_planes(ox, 0, 445, 475, 0))
                 part = Mesh()
                 part.extend(mesh, (ox, 0, 0))
                 part.faces += ground.faces
@@ -48,7 +48,7 @@ def main():
                 else:
                     s = next(q for q in info["links"] if q["kind"] == "stairs" and q["from"] == "V2K")
                     names = [plan.waypoint(f"WB_RUIN_{t}", (ox + p[0], p[1] + 95, p[2])) for t, p in
-                             (("OUT", (-185, 0, -560)), ("IN", (-185, 15, -260)), ("MID", (-185, 15, -100)), ("D1", (-20, 15, -100)), ("D2", (130, 15, -100)), ("TOP0", (150, 15, 280)), ("TOP", s["top"]), ("LOW", s["bottom"]))]
+                             (("OUT", (-185, 0, -680)), ("IN", (-185, 15, -370)), ("MID", (-185, 15, -100)), ("D1", (-20, 15, -100)), ("D2", (130, 15, -100)), ("TOP0", (150, 15, 370)), ("TOP", s["top"]), ("LOW", s["bottom"]))]
                     for a, b in zip(names, names[1:]):
                         plan.link(a, b)
                 if variant in ("abandoned", "ruin"):  # zarastanie: krzewy i paprocie przy murach i w środku ruiny

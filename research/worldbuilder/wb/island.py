@@ -60,7 +60,8 @@ CAVE_PROBES = [(a[0] + (b[0] - a[0]) * u + side * (ra + (rb - ra) * u), a[1] + (
 
 
 class Plan:
-    def __init__(self, seed):
+    def __init__(self, seed, models=None):
+        self.models = models  # wymiary modeli: changeset, inaczej niż add_object, nie liczy brył otaczających (E11)
         self.seed, self.mesh, self.ops, self.report = seed, Mesh(), [], {"seed": seed, "problems": []}
         self.points, self.edges, self.names = {}, [], Counter()
         self.blocked = []  # koła XZ, w których nie rosną rośliny
@@ -70,8 +71,20 @@ class Plan:
         self.names[cls, name] += 1
         op = {"op": "add", "key": f"{cls}|{name or '@' + str(visual)}|{len(self.ops)}", "type": cls, "name": name, "position": [round(v, 3) for v in position],
               "rotation": rotation or [c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c], "properties": properties or {}}
+        fields = {k: op["properties"].pop(k) for k in ("cd_static", "cd_dynamic") if k in op["properties"]}
+        reach = op["properties"].get("range") if cls == "zCVobLight" else None
         if visual:
             op["visual"] = visual
+            fields.update(show_visual=True, vob_static=True)
+            if self.models:
+                box = self.models.get(visual)
+                corners = [furnish.turn(x, z, yaw) for x in (box["min"][0], box["max"][0]) for z in (box["min"][2], box["max"][2])]
+                fields["bbox"] = {"min": [round(position[0] + min(q[0] for q in corners), 3), round(position[1] + box["min"][1], 3), round(position[2] + min(q[1] for q in corners), 3)],
+                                  "max": [round(position[0] + max(q[0] for q in corners), 3), round(position[1] + box["max"][1], 3), round(position[2] + max(q[1] for q in corners), 3)]}
+        elif reach:
+            fields["bbox"] = {"min": [round(v - reach, 3) for v in position], "max": [round(v + reach, 3) for v in position]}
+        if fields:
+            op["fields"] = fields
         self.ops.append(op)
 
     def light(self, position, colour, reach):
@@ -109,7 +122,7 @@ def choose_site(t, radius, want):
 
 
 def generate(seed, models, n=97, cell=500.0, radius=15500.0):
-    plan = Plan(seed)
+    plan = Plan(seed, models)
     t = terrain.island(n, cell, seed, radius, 5200.0)
     terrain.droplets(t, n * n, seed + 5)
     terrain.thermal(t, 8, 52)
@@ -233,9 +246,9 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0):
 
     rooms_done = []
     for index, (x, z, y, yaw) in enumerate(houses):
-        w, d = 860.0 + 40 * int(unit(seed, index, 3) * 5), 700.0 + 40 * int(unit(seed, index, 4) * 3)
+        w, d = 860.0 + 40 * int(unit(seed, index, 3) * 5), 880.0 + 40 * int(unit(seed, index, 4) * 3)
         storeys = 2 if unit(seed, index, 5) < 0.45 else 1
-        mesh, info = building.house(f"H{index}", w, d, storeys, 300.0, cellar=index % 3 == 0, style=STYLES[index % len(STYLES)], rise=300.0 + 60 * int(unit(seed, index, 6) * 3))
+        mesh, info = building.house(f"H{index}", w, d, storeys, 270.0, cellar=index % 3 == 0, style=STYLES[index % len(STYLES)], rise=300.0 + 60 * int(unit(seed, index, 6) * 3))
         subtract_prism(ground, footprint_planes(x, z, w / 2 - 5, d / 2 - 5, yaw))
         plan.mesh.extend(mesh, (x, y, z), yaw)
         plan.blocked.append((x, z, 0.75 * max(w, d)))
@@ -352,13 +365,15 @@ def _pier(plan, t, shore, road):
 
 
 def _crypt(plan, t, ground, models, site, y, seed):
-    """Kamienna kaplica z zejściem do krypty: korytarz, sala z filarami i dwie boczne komory."""
-    H, D = 320.0, -520.0  # wysokość pomieszczeń, poziom posadzki podziemi względem terenu
-    boxes = {"CORR": ((-110, D, 560), (110, D + 260, 1500)), "HALL": ((-650, D, 1540), (650, D + 420, 2700)),
-             "SIDEA": ((-1180, D, 1800), (-690, D + 280, 2300)), "SIDEB": ((690, D, 1800), (1180, D + 280, 2300))}
+    """Kamienna kaplica, prosty bieg w dół pod opadającym stropem, sala z filarami i dwie boczne komory."""
+    H, D, floor = 320.0, -460.0, 15.0  # wysokość kaplicy, poziom posadzki podziemi i kaplicy względem terenu
+    top, run = 500.0, (floor - D) * building.STAIR_RUN
+    low = top + run
+    hall = 1540.0
+    boxes = {"HALL": ((-650, D, hall), (650, D + 340, hall + 1160)), "SIDEA": ((-1180, D, hall + 260), (-690, D + 280, hall + 760)), "SIDEB": ((690, D, hall + 260), (1180, D + 280, hall + 760))}
     chosen = None
     for yaw in range(0, 360, 15):
-        cover = min(t.sample(*(lambda p: (site[0] + p[0], site[1] + p[1]))(furnish.turn(x, z, yaw))) - (y + b[1][1]) for b in boxes.values()
+        cover = min(t.sample(*_xz((site[0], y, site[1]), yaw, (x, 0, z))) - (y + b[1][1]) for b in boxes.values()
                     for x in (b[0][0], (b[0][0] + b[1][0]) / 2, b[1][0]) for z in (b[0][2], (b[0][2] + b[1][2]) / 2, b[1][2]))
         if chosen is None or cover > chosen[0]:
             chosen = (cover, yaw)
@@ -367,58 +382,58 @@ def _crypt(plan, t, ground, models, site, y, seed):
     if cover < 60:
         plan.report["problems"].append(f"za mało gruntu nad kryptą: {cover:.0f}")
     c = Cells(ground=D - 40)
-    floor = 15.0
-    c.solid((-450, D - 40, -400), (450, floor + H + 40, 560))
+    c.solid((-450, D - 40, -400), (450, floor + H + 40, 400))
+    segments, parts = [], 5
+    for i in range(-1, parts):  # -1: podest na górze; strop każdego odcinka 240 nad jego najwyższym stopniem
+        z0, z1 = (390.0, top) if i < 0 else (top + run * i / parts, top + run * (i + 1) / parts)
+        ceiling = floor + 240 - (floor - D) * max(i, 0) / parts
+        segments.append((z0, z1, ceiling))
+        c.solid((-105, D - 40, z0), (105, ceiling + 40, z1))
+    c.solid((-150, D - 40, low), (150, D + 290, hall))
+    c.solid((-1220, D - 40, hall - 40), (1220, D + 380, hall + 1200))
     c.room((-410, floor, -360), (410, floor + H, 360), "CHAPEL")
     c.opening(2, -400, 40, (-80, floor), (80, floor + 240), OUTSIDE, "CHAPEL")
+    c.opening(2, 360, 30, (-65, floor), (65, floor + 230), "CHAPEL", "CORR")
     c.solid((-120, D - 40, -460), (120, floor - 7, -400), STONE)
-    # zejście: szyb wzdłuż ściany tylnej, bieg w stronę +x, potem korytarz
-    c.room((-330, D, 390), (330, floor - 20, 520), "CORR")
-    c.room((-410, D, 390), (-330, D + 260, 520), "CORR")
-    c.room((-410, D, 390), (110, D + 260, 560), "CORR")
-    c.opening(2, 360, 30, (200, floor), (330, floor + 230), "CHAPEL", "CORR")
-    c.room((200, floor - 20, 390), (410, floor + 260, 520), "CORR")
-    c.room((-330, floor - 20, 390), (200, floor + 260, 520), "CORR")
-    run_low, run_high = -300.0, 230.0
-    c.stairs((run_low, D, 390), (run_high, floor, 520), "+x", 27, STONE_FLOOR)
-    c.solid((run_high, D, 390), (410, floor, 520), STONE_FLOOR)
-    c.solid((-150, D - 40, 520), (150, D + 300, 1540))
-    c.solid((-1220, D - 40, 1500), (1220, D + 460, 2740))
-    c.room(*boxes["CORR"], "CORR")
-    c.room(*boxes["HALL"], "HALL")
-    c.room(*boxes["SIDEA"], "SIDEA")
-    c.room(*boxes["SIDEB"], "SIDEB")
-    c.room((-410, D, 390), (-300, D + 260, 560), "CORR")
-    c.room((-300, D, 520), (110, D + 260, 560), "CORR")
-    c.opening(2, 1500, 40, (-100, D), (100, D + 250), "CORR", "HALL")
-    c.opening(0, -690, 40, (D, 1960), (D + 230, 2120), "SIDEA", "HALL")
-    c.opening(0, 650, 40, (D, 1960), (D + 230, 2120), "HALL", "SIDEB")
+    for z0, z1, ceiling in segments:
+        c.room((-65, D, z0), (65, ceiling, z1), "CORR")
+    c.solid((-65, D, 390), (65, floor, top), STONE_FLOOR)
+    c.stairs((-65, D, top), (65, floor, low), "-z", 24, STONE_FLOOR)
+    c.room((-110, D, low), (110, D + 250, hall - 40), "CORR")
+    for name, box in boxes.items():
+        c.room(*box, name)
+    c.opening(2, hall - 40, 40, (-65, D), (65, D + 240), "CORR", "HALL")
+    c.opening(0, -690, 40, (D, hall + 420), (D + 230, hall + 580), "SIDEA", "HALL")
+    c.opening(0, 650, 40, (D, hall + 420), (D + 230, hall + 580), "HALL", "SIDEB")
     for x in (-330, 270):
-        for z in (1800, 2380):
-            c.solid((x, D, z), (x + 60, D + 420, z + 60), STONE)
+        for z in (hall + 260, hall + 840):
+            c.solid((x, D, z), (x + 60, D + 340, z + 60), STONE)
     mesh, info = c.build({"*": {"floor": STONE_FLOOR, "wall": STONE, "ceiling": STONE}, "": {"floor": STONE, "wall": "NW_MISC_STRONG_STONEWALL_01", "ceiling": STONE}})
     origin = (site[0], y, site[1])
-    subtract_prism(ground, footprint_planes(*_xz(origin, yaw, (0, 0, 80)), 445, 475, yaw))
+    subtract_prism(ground, footprint_planes(*_xz(origin, yaw, (0, 0, 0)), 445, 395, yaw))
+    out = max(z1 for _, z1, ceiling in segments if ceiling + 40 > -60)  # zejście wystaje z ziemi do tego miejsca
+    subtract_prism(ground, footprint_planes(*_xz(origin, yaw, (0, 0, (395 + out) / 2)), 100, (out - 395) / 2, yaw))
     plan.mesh.extend(mesh, origin, yaw)
     plan.report["crypt_portals"] = len(info["portals"])
-    plan.blocked.append((site[0], site[1], 900))
+    for z in (0, 600, 1000):
+        plan.blocked.append((*_xz(origin, yaw, (0, 0, z)), 900 if z == 0 else 420))
     w = lambda name, x, h, z: plan.waypoint(f"WB_CRYPT_{name}", to_world(origin, yaw, (x, h + 95, z)))  # noqa: E731
-    chain = [w("OUT", 0, 0, -620), w("DOOR", 0, floor, -300), w("CHAPEL", 265, floor, 280), w("STAIR_TOP", 300, floor, 455), w("STAIR_LOW", -355, D, 455), w("CORR_A", -355, D, 540) if False else w("CORR_A", 0, D, 545),
-             w("CORR_B", 0, D, 1420), w("HALL_A", 0, D, 1640), w("HALL_B", 0, D, 2040), w("HALL_C", 0, D, 2600)]
+    chain = [w("OUT", 0, t.sample(*_xz(origin, yaw, (0, 0, -620))) - y, -620), w("DOOR", 0, floor, -300), w("CHAPEL", 0, floor, 250), w("STAIR_TOP", 0, floor, 445), w("STAIR_LOW", 0, D, low + 70),
+             w("HALL_A", 0, D, hall + 100), w("HALL_B", 0, D, hall + 500), w("HALL_C", 0, D, hall + 1060)]
     for a, b in zip(chain, chain[1:]):
         plan.link(a, b)
-    plan.link(chain[8], w("SIDEA", -935, D, 2040))
-    plan.link(chain[8], w("SIDEB", 935, D, 2040))
-    for name, height, reach in (("CHAPEL", 0, 900), ("HALL", 0, 1500), ("SIDEA", 0, 700), ("SIDEB", 0, 700)):
+    plan.link(chain[6], w("SIDEA", -935, D, hall + 500))
+    plan.link(chain[6], w("SIDEB", 935, D, hall + 500))
+    for name, reach in (("CHAPEL", 900), ("HALL", 1500), ("SIDEA", 700), ("SIDEB", 700)):
         lo, hi = ((-410, floor, -360), (410, floor + H, 360)) if name == "CHAPEL" else boxes[name]
         plan.light(to_world(origin, yaw, ((lo[0] + hi[0]) / 2, hi[1] - 80, (lo[2] + hi[2]) / 2)), (200, 150, 95), reach)
-    for z in (700, 1300):
-        plan.light(to_world(origin, yaw, (0, D + 200, z)), (190, 130, 80), 600)
-    plan.light(to_world(origin, yaw, (-100, D + 480, 455)), (190, 130, 80), 700)
+    for z0, z1, ceiling in segments[1::2]:
+        plan.light(to_world(origin, yaw, (0, ceiling - 40, (z0 + z1) / 2)), (190, 130, 80), 550)
     for side in ("SIDEA", "SIDEB"):
         lo, hi = boxes[side]
-        door = (hi[0] - 130, 1900, hi[0], 2180) if side == "SIDEA" else (lo[0], 1900, lo[0] + 130, 2180)
-        items, _, _ = furnish.furnish({"min": lo, "max": hi}, "crypt", [door, (min(-935, 935, key=lambda v: abs(v - lo[0])) - 60, 1980, lo[0] + 300, 2100)], models, seed + len(side) + ord(side[-1]))
+        near = hi[0] - 60 if side == "SIDEA" else lo[0] + 60
+        items, _, _ = furnish.furnish({"min": lo, "max": hi}, "crypt", [(near - 70, hall + 420, near + 70, hall + 580), (min(near, (lo[0] + hi[0]) / 2) - 50, hall + 450, max(near, (lo[0] + hi[0]) / 2) + 50, hall + 550)],
+                                      models, seed + len(side) + ord(side[-1]), (), [(near, hall + 500), ((lo[0] + hi[0]) / 2, hall + 500)])
         for item in items:
             plan.add(item["type"], to_world(origin, yaw, item["position"]), item["visual"], (item["yaw"] + yaw) % 360, properties={**item["properties"], "cd_static": True, "cd_dynamic": True})
 

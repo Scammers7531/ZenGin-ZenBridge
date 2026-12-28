@@ -3,7 +3,8 @@ import heapq
 import math
 
 STEP = 15.0
-RADIUS = 38.0
+SHORT = 80.0  # silnik uznaje punkt za osiągnięty 65-85 cm wcześniej i stamtąd rusza do następnego (E2)
+RADIUS = 44.0  # silnik przepuszcza postać przez 60 cm (E5); zapas jest na bryły mebli, które są większe niż pudełka modeli
 
 
 class Room:
@@ -83,10 +84,14 @@ class Room:
         while path[-1] != s:
             path.append(previous[path[-1]])
         path = [self.point(c) for c in reversed(path)]
-        out, current, i = [], path[0], 0
-        while i < len(path) - 1:  # naciąganie sznurka: najdalszy punkt widoczny z bieżącego
-            j = max((n for n in range(i + 1, len(path)) if self.clear(current, path[n])), default=i + 1)
+        out, current, stop, i = [], path[0], path[0], 0
+        while i < len(path) - 1:  # naciąganie sznurka: najdalszy punkt widoczny z bieżącego i z miejsca, w którym postać naprawdę stanie
+            seen = [n for n in range(i + 1, len(path)) if self.clear(current, path[n])]
+            j = max((n for n in seen if self.clear(stop, path[n])), default=max(seen, default=i + 1))
             if j < len(path) - 1 or not out:
                 out.append(path[j])
+            length = math.dist(current, path[j]) or 1.0
+            back = min(SHORT, length) / length
+            stop = (path[j][0] + (current[0] - path[j][0]) * back, path[j][1] + (current[1] - path[j][1]) * back)
             current, i = path[j], j
         return ([path[0]] if math.dist(path[0], a) > 25 else []) + [p for p in out if math.dist(p, b) > 25]
