@@ -30,5 +30,6 @@ add_test(NAME zenbridge_offline COMMAND zenbridge_offline_tests)
 # Testy programu ZenBridge (src/app) na atrapach backendów; wersja z prawdziwym backendem jest przypadkiem w offline_tests.cc.
 if(Python3_Interpreter_FOUND)
   add_test(NAME zenbridge_app COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/app/test_zenbridge_app.py")
+  add_test(NAME zenbridge_bsptree COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/app/test_bsptree.py")
   add_test(NAME zenbridge_scenario_restore COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/app/test_scenario_restore.py")
 endif()

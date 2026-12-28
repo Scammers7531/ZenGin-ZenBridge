@@ -8,10 +8,11 @@ Całość jest jedną rewizją (jeden undo). Dopóki krok 3 się nie wykona, św
 """
 import math
 import os
+import struct
 import time
 from pathlib import Path
 
-from . import geometry
+from . import bsptree, geometry
 from .errors import BackendLost, EngineLost, ZbError
 
 LIGHTING = ("none", "vertex", "low", "mid", "hi")
@@ -404,6 +405,11 @@ class GeometryCommands:
                 self._drop_geometry_file(compiled)
                 raise ZbError("geometry_too_simple", "geometria jest zbyt prosta: drzewo BSP ma jeden liść, a Gothic nie potrafi wczytać takiego świata; dodaj więcej ścian "
                               "(np. podłogę i budynek); świat nie został zmieniony", {"polygons": engine_report.get("polygons"), "bsp_nodes": engine_report.get("bsp_nodes")})
+            try:  # przed światłem: silnik wczytuje już pełne drzewo
+                engine_report["bsp_repair"] = bsptree.repair(compiled)
+            except (bsptree.BspError, struct.error, IndexError, OSError) as e:  # nieznany zapis: wynik kompilatora zostaje bez zmian, ale raport to mówi
+                engine_report["bsp_repair"] = {"error": str(e)}
+            lap("bsp")
 
             result_file = compiled
             if lighting != "none":
@@ -429,13 +435,17 @@ class GeometryCommands:
             for name in sorted(expected - found):
                 warnings.append({"severity": "warning", "problem": "sector_not_created", "sector": name,
                                  "hint": "portal nazywa ten sektor, ale kompilator go nie utworzył; sprawdź orientację portalu i czy ściany pomieszczenia łączą się krawędziami"})
+            repair = engine_report.get("bsp_repair") or {}
+            if repair.get("error") or repair.get("orphans", 0) != repair.get("repaired", 0):
+                warnings.append({"severity": "warning", "problem": "bsp_orphans", "detail": repair,
+                                 "hint": "kompilator silnika mógł zgubić ściany (nie należą do żadnego liścia BSP), a naprawa się nie udała; w terenie może być dziura"})
             return {"revision": self.revision, "mode": mode, "lighting": lighting,
                     "source": {"faces": len(ws.faces), "triangles": triangles, "t_junction_vertices": inserted},
                     "compiled": {"polygons": report["geometry"]["polygons"], "vertices": report["geometry"]["vertices"],
                                  "lightmaps": report["geometry"]["lightmaps"], "materials": report["geometry"]["materials"],
                                  "bsp_nodes": report["bsp"]["nodes"], "bsp_leaves": report["bsp"]["leaves"],
                                  "sectors": [{"name": s["name"], "portals": s["portals"]} for s in report["bsp"]["sectors"]],
-                                 "materials_kept": engine_report.get("materials_kept")},
+                                 "materials_kept": engine_report.get("materials_kept"), "bsp_repair": engine_report.get("bsp_repair")},
                     "warnings": warnings, "seconds": seconds}
 
     FEATHER = 400.0
