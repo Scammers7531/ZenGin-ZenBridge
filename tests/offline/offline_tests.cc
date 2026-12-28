@@ -4399,6 +4399,45 @@ TEST_CASE("stage 11: original-world rotation drift is accepted as legacy data, n
 	CHECK_THROWS_AS(bad->save_experimental(bout), OfflineError);
 }
 
+TEST_CASE("audit 2026-12-28 P2: malformed changesets are refused before any change, in preview and in execution, for every operation kind") {
+	run_python_test({ZENBRIDGE_CHANGESET_TEST, ZENBRIDGE_VERIFIER_EXE}, "changeset_input_py");
+}
+
+TEST_CASE("audit 2026-12-28 P2: a refused call keeps the redo steps, also with nested history marks") {
+	auto s = WorldSession::open("s", make_fixture("p2_redo.zen"));
+	s->begin_edit();
+	s->add_object("zCVob", "P2_ONE", {1, 0, 0}, std::nullopt, std::nullopt, std::nullopt);
+	s->add_object("zCVob", "P2_TWO", {2, 0, 0}, std::nullopt, std::nullopt, std::nullopt);
+	const auto both = s->fingerprint();
+	s->undo(1);
+	const auto one = s->fingerprint();
+	const json add {{"op", "add"}, {"key", "zCVob|P2_X"}, {"type", "zCVob"}, {"name", "P2_X"}, {"position", {1, 2, 3}}};
+	auto set_of = [](json ops) { return json {{"format", "zenbridge-changeset-1"}, {"ops", std::move(ops)}}; };
+	// zła struktura: odmowa przed pierwszą operacją
+	CHECK_THROWS_AS(s->changeset_apply(set_of(json::array({add, json {{"op", "edge_add"}, {"a", "WP_A"}}})), false, "skip", nullptr), OfflineError);
+	CHECK(s->undo(0)["available_redo"] == 1);
+	// konflikt w trybie abort: pierwsza operacja już zmieniła świat, a jej cofnięcie oddaje także redo
+	CHECK_THROWS_AS(s->changeset_apply(set_of(json::array({add, add})), false, "abort", nullptr), OfflineError);
+	CHECK(s->fingerprint() == one);
+	CHECK(s->undo(0)["available_redo"] == 1);
+	// podgląd zestawu też nie zabiera redo
+	CHECK(s->changeset_apply(set_of(json::array({add})), true, "skip", nullptr)["applied_count"] == 1);
+	CHECK(s->undo(0)["available_redo"] == 1);
+	// znacznik bez żadnej zmiany; znacznik zagnieżdżony po zmianie nie może wskrzesić wycofanych operacji
+	s->rollback_to(s->history_mark());
+	CHECK(s->undo(0)["available_redo"] == 1);
+	s->redo(1);
+	CHECK(s->fingerprint() == both);
+	const size_t outer = s->history_mark();
+	s->add_object("zCVob", "P2_THREE", {3, 0, 0}, std::nullopt, std::nullopt, std::nullopt);
+	const size_t inner = s->history_mark();
+	s->add_object("zCVob", "P2_FOUR", {4, 0, 0}, std::nullopt, std::nullopt, std::nullopt);
+	s->rollback_to(inner);
+	s->rollback_to(outer);
+	CHECK(s->fingerprint() == both);
+	CHECK(s->undo(0)["available_redo"] == 0);
+}
+
 TEST_CASE("stage 11: changeset A->B round-trips onto a copy of A, detects conflicts, supports selective apply and dry run") {
 	auto a = WorldSession::open("a", make_fixture("cs_a.zen"));
 	auto b = WorldSession::open("b", make_fixture("cs_b.zen"));

@@ -23,6 +23,7 @@ target_compile_definitions(zenbridge_offline_tests PRIVATE
   ZENBRIDGE_EFFECTS_TEST="${CMAKE_SOURCE_DIR}/scripts/app/suite_effects.py"
   ZENBRIDGE_REFUSALS_TEST="${CMAKE_SOURCE_DIR}/scripts/app/suite_refusals.py"
   ZENBRIDGE_DAMAGED_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_damaged_worlds.py"
+  ZENBRIDGE_CHANGESET_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_changeset_input.py"
   ZENBRIDGE_ACCEPTANCE_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_acceptance_script.py")
 add_dependencies(zenbridge_offline_tests zenbridge-offline)
 add_test(NAME zenbridge_offline COMMAND zenbridge_offline_tests)
