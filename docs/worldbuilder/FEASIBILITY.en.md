@@ -14,6 +14,8 @@ Date: 2026-12-28. Branch `development/1.5-worldbuilder`, based on `9d81d24` (aft
 2. **Live brush preview** needs changes to the mesh of the running game. This was not tested.
 3. **The ordinary game without the plug-in.** The world ran only in the test copy with the ZenBridge plug-in. The ZEN file contains nothing that would need it, but that is a **hypothesis**, not a result.
 
+**Since the report:** the `wb_*` commands are in the program, and the world from seed 22 runs in the ordinary game without the plug-in [E17]. Saving and loading the game in such a world has not been checked yet. After the owner's first review, material transitions and building proportions were corrected [E14, E15]. The rest of the report describes the state at stage 1.
+
 ## Rating scale
 
 - **confirmed**: works in the prototype and was checked in game or on real worlds;

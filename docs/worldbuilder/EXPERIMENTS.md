@@ -135,9 +135,66 @@ Połowę czasu przy średnim terenie zajmuje **nasz** Python (głównie zamykani
 
 Próby E5–E9 wykonano na wcześniejszych commitach tej samej gałęzi. Po nich zmieniły się tylko generator wyspy i jaskini oraz próg testu przejść.
 
+## E14. Przejścia materiałów w oryginalnych światach
+
+Zmierzono granice materiałów w NEWWORLD, OLDWORLD i ADDONWORLD. Silnik nie miesza tekstur, a 22–41% długości granic zajmują **osobne tekstury przejściowe** z jednym materiałem na górnym brzegu i drugim na dolnym. V biegnie w poprzek pasa dokładnie raz, U wzdłuż granicy.
+
+| Granica | Tekstura pasa | Szerokość pasa (V) | Powtórzenie wzdłuż (U) |
+|---|---|---|---|
+| trawa – piasek | `NW_NATURE_SEESTRAND_01` | ok. 900 | ok. 670 |
+| trawa – ściółka | `NW_NATURE_WALDBODEN_TRANS_01` | ok. 360 (140–580) | ok. 430 |
+| trawa – skała | `NW_NATURE_STEIN_02` | ok. 1100 | ok. 1020 |
+| żwir – trawa | `NW_NATURE_TRANS_KIES_WALDBODEN_01` | ok. 960 | ok. 975 |
+| piasek – dno | `NW_NATURE_SEESTRAND_TRANS_BODEN_01` | ok. 880 | ok. 610 |
+
+Pierwszy generator wybierał materiał dla całego trójkąta, stąd ostre granice zgłoszone przez właściciela. Teraz granica jest gładką izolinią, trójkąty są cięte na obu brzegach pasa, a materiały bez wspólnej tekstury przejściowej rozdziela trawa. Test sprawdza, że trawa nie styka się wprost z piaskiem ani ze ściółką, a pole terenu się nie zmienia. Obejrzano w silniku na ziarnach 31 i 35.
+
+## E15. Proporcje budynków
+
+Pomiar 62 sektorów mieszkalnych NEWWORLD: 49 ma jedną kondygnację, typowe wnętrze to 7–9 × 9–11,5 m, drzwi 160 × 240, a otwartych okien jest w całym świecie 18 (reszta to modele i tekstury).
+
+| Typ | Okap nad podłogą | Kalenica nad podłogą | Wzór |
+|---|---|---|---|
+| chata | 193 | 376 | `GRPWALDHUETTE01` |
+| dom | 258 | 539 | `HAFEN02` |
+| zagroda | 326 | 909–968 | `FARM01`, `GRPBAUER01` |
+
+Generator `cottage` trzyma się tych przedziałów (test na 18 domach). Domy stoją przy placu i drogach, frontem do nich, a nie na okręgu.
+
+## E16. Ściany gubione przez kompilator silnika
+
+Na ziarnie 35 w plaży była dziura, choć siatka była kompletna. Przyczyna: kompilator Gothic II nie wpisał kilku ścian do **żadnego liścia drzewa BSP**, więc silnik ich nie rysuje.
+
+| Świat | Ściany | Zgubione |
+|---|---|---|
+| NEWWORLD, ADDONWORLD | 461 283 i 316 430 | 0 |
+| wyspy z ziaren 11–35 | 16–28 tys. | 0–35 |
+| małe światy E8, E9 | 0,6–4 tys. | 0 |
+
+Po kompilacji ZenBridge dopisuje takie ściany do liści, przez które przechodzą (`bsptree.py`). Regułę sprawdzono na co siódmej ścianie świata: w 3849 przypadkach wybrane liście zawsze obejmowały wszystkie wskazane przez silnik. Po naprawie dziura zniknęła w grze. Dotyczy to każdego `compile_geometry`, więc także **wydania 1.0.0-rc.1**, w którym tej naprawy nie ma. Nie sprawdzono osobno, czy na zgubionej ścianie działały kolizje.
+
+## E17. Zwykła gra bez wtyczki i czas klatki
+
+`scripts/app/scenario_plain_game.py` buduje mod, usuwa wtyczkę na czas próby i czyta stan gry z pamięci procesu.
+
+- Ziarno 21: awaria gry przy starcie. Punkt startu leżał dokładnie na wierzchołku terenu, postać spadała pod teren. Generator odsuwa teraz start i waypointy od krawędzi.
+- Ziarno 22: 5/5, świat działa bez ZenBridge. Kontrola OLDWORLD: 5/5.
+
+Czas klatki na starcie wyspy 22 (OLDWORLD: ok. 33 ms):
+
+| Wariant | Klatka |
+|---|---|
+| widoczność 22 000 | 100 ms |
+| widoczność 11 500, jak w NEWWORLD | ok. 70 ms |
+| widoczność 6000 | ok. 35 ms |
+| bez traw i krzewów | ok. 45 ms |
+| bez roślin | ok. 11 ms |
+
+Koszt tworzą więc rośliny i ich zasięg, a nie siatka. Generator używa teraz widoczności 11 500, a trawy i krzewy znikają bliżej (`far_clip_scale` 0,35 i 0,55).
+
 ## Czego nie sprawdzono
 
-- uruchomienia świata w zwykłej grze bez wtyczki, zapisu i wczytania gry;
+- zapisu i wczytania gry w wygenerowanym świecie;
 - NPC z rutyną, walki, dialogów, użycia mebli;
-- podglądu pędzli w silniku i czasu klatki;
-- oceny wyglądu przez człowieka.
+- podglądu pędzli w silniku;
+- oceny wyglądu po zmianach E14–E15 przez człowieka (pierwsza ocena właściciela dotyczyła wcześniejszej wersji).

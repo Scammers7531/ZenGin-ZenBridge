@@ -135,9 +135,66 @@ For the middle terrain, half of the time is **our** Python (mostly closing T-jun
 
 Trials E5–E9 ran on earlier commits of the same branch. Only the island and cave generator and the walking test threshold changed after them.
 
+## E14. Material transitions in the original worlds
+
+Material borders were measured in NEWWORLD, OLDWORLD and ADDONWORLD. The engine does not blend textures; 22–41% of border length uses **separate transition textures** with one material on the top edge and the other on the bottom. V crosses the strip exactly once, U runs along the border.
+
+| Border | Strip texture | Strip width (V) | Repeat along (U) |
+|---|---|---|---|
+| grass – sand | `NW_NATURE_SEESTRAND_01` | about 900 | about 670 |
+| grass – forest floor | `NW_NATURE_WALDBODEN_TRANS_01` | about 360 (140–580) | about 430 |
+| grass – rock | `NW_NATURE_STEIN_02` | about 1100 | about 1020 |
+| gravel – grass | `NW_NATURE_TRANS_KIES_WALDBODEN_01` | about 960 | about 975 |
+| sand – seabed | `NW_NATURE_SEESTRAND_TRANS_BODEN_01` | about 880 | about 610 |
+
+The first generator chose a material per whole triangle, which caused the hard edges the owner reported. A border is now a smooth isoline, triangles are cut on both edges of the strip, and grass separates materials that share no transition texture. A test checks that grass never touches sand or forest floor directly and that the ground area does not change. Viewed in the engine on seeds 31 and 35.
+
+## E15. Building proportions
+
+62 residential sectors of NEWWORLD were measured: 49 have one storey, a typical interior is 7–9 × 9–11.5 m, doors are 160 × 240, and the whole world has 18 open windows (the rest are models and textures).
+
+| Type | Eaves above floor | Ridge above floor | Example |
+|---|---|---|---|
+| hut | 193 | 376 | `GRPWALDHUETTE01` |
+| cottage | 258 | 539 | `HAFEN02` |
+| farm | 326 | 909–968 | `FARM01`, `GRPBAUER01` |
+
+The `cottage` generator stays within these ranges (tested on 18 houses). Houses stand by the square and the roads, facing them, not on a circle.
+
+## E16. Faces lost by the engine's compiler
+
+On seed 35 there was a hole in the beach although the mesh was complete. The cause: the Gothic II compiler had not put a few faces into **any leaf of the BSP tree**, so the engine does not draw them.
+
+| World | Faces | Lost |
+|---|---|---|
+| NEWWORLD, ADDONWORLD | 461,283 and 316,430 | 0 |
+| islands from seeds 11–35 | 16,000–28,000 | 0–35 |
+| small worlds E8, E9 | 600–4,000 | 0 |
+
+After compiling, ZenBridge now adds such faces to the leaves they cross (`bsptree.py`). The rule was checked on every seventh face of a world: in 3,849 cases the chosen leaves always included all those the engine had chosen. After the repair the hole was gone in the game. This concerns every `compile_geometry`, so also **release 1.0.0-rc.1**, which does not have the repair. Whether collisions worked on a lost face was not checked separately.
+
+## E17. The ordinary game without the plug-in, and frame time
+
+`scripts/app/scenario_plain_game.py` builds a mod, removes the plug-in for the trial and reads the game's state from process memory.
+
+- Seed 21: the game crashed at start. The start point lay exactly on a terrain vertex and the character fell under the ground. The generator now keeps the start and waypoints away from edges.
+- Seed 22: 5/5, the world works without ZenBridge. Control, OLDWORLD: 5/5.
+
+Frame time at the start of island 22 (OLDWORLD: about 33 ms):
+
+| Variant | Frame |
+|---|---|
+| view distance 22,000 | 100 ms |
+| view distance 11,500, as in NEWWORLD | about 70 ms |
+| view distance 6,000 | about 35 ms |
+| no grass or bushes | about 45 ms |
+| no plants | about 11 ms |
+
+So the cost comes from plants and their range, not from the mesh. The generator now uses a view distance of 11,500, and grass and bushes disappear closer (`far_clip_scale` 0.35 and 0.55).
+
 ## Not checked
 
-- running the world in the ordinary game without the plug-in, saving and loading the game;
+- saving and loading the game in a generated world;
 - NPCs with routines, combat, dialogues, using furniture;
-- brush preview in the engine, and frame time;
-- a person's judgement of the look.
+- brush preview in the engine;
+- a person's judgement of the look after the E14–E15 changes (the owner's first review concerned an earlier version).

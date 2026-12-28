@@ -2,7 +2,7 @@
 
 [English version](ARCHITECTURE.en.md) · [Wykonalność](FEASIBILITY.md) · [Roadmapa](ROADMAP.md) · [Eksperymenty](EXPERIMENTS.md)
 
-**Status: projekt.** Istnieje kod eksperymentalny w [`research/worldbuilder`](../../research/worldbuilder), którym sprawdzono główne założenia. Poleceń `wb_*` opisanych niżej **jeszcze nie ma** w programie. Fragmenty oznaczone [E*n*] mają dowód w [eksperymentach](EXPERIMENTS.md).
+**Status: w budowie.** Na tej gałęzi działa pierwsza część: osiem poleceń z rozdziału 6, jeden typ planu (`island`) i zakładka panelu. Reszta dokumentu to projekt. Próby są w [`research/worldbuilder`](../../research/worldbuilder). Fragmenty oznaczone [E*n*] mają dowód w [eksperymentach](EXPERIMENTS.md).
 
 ## 1. Zasady
 
@@ -133,9 +133,11 @@ class Generator(Protocol):
 
 Nowe generatory rejestruje się w tabeli typów. Wtyczki użytkownika z zewnętrznym kodem Pythona są poza zakresem 1.5, bo wymagają osobnego modelu zaufania.
 
-## 6. Polecenia (projekt)
+## 6. Polecenia
 
-Nowa grupa `worldbuilder` w `describe`. Każde polecenie działa tak samo przez HTTP, `stdio`, CLI i GUI.
+Grupa `worldbuilder` w `describe`. Każde polecenie działa tak samo przez HTTP, `stdio`, CLI i GUI.
+
+**Działają:** `wb_types`, `wb_plan`, `wb_plan_view` (mapa z góry), `wb_apply`, `wb_check`, `wb_playtest`, `library_build`, `library_query`. Pozostałe w tabeli to projekt, podobnie jak parametr `nodes` i pole `budget`. Dokładne parametry podaje `describe`.
 
 | Polecenie | Działanie | Zmienia świat |
 |---|---|---|
@@ -169,7 +171,7 @@ Plan z błędem o wadze `error` jest odrzucany przez `wb_apply`, zanim ruszy kom
 
 **Sprawdzone [E2]:** `changeset_apply` dodaje ponad 2500 obiektów, punktów i krawędzi jako jedną rewizję, a `undo` i `redo` cofają i przywracają całość. `compile_geometry` podmienia siatkę jako drugą rewizję.
 
-**Do zrobienia:** zastosowanie planu to dziś dwie rewizje. `wb_apply` potrzebuje rewizji złożonej:
+**Zrobione:** `wb_apply` tworzy jedną rewizję z siatki, obiektów i WayNetu, a dziennik odtwarza ją po awarii programu. Plik `.zbwb.json` obok zapisanego świata podaje specyfikację, wersję generatora i to, czy świat zmieniono po zastosowaniu planu. Kolejność:
 
 1. sprawdź, czy plan powstał z bieżącej rewizji (`stale_plan`);
 2. zbuduj warsztat i skompiluj siatkę **z obiektami planu w kopii świata**, bo oświetlenie potrzebuje nowych świateł;
@@ -206,6 +208,8 @@ Każdy poziom złapał w eksperymentach coś, czego nie widział poprzedni [E2]:
 | Pomieszczenie musi stykać się krawędziami z portalem; T-złącza zamyka program | sektor nie powstaje, brak lightmap | 1.0, [E2] |
 | Świat z jednym liściem BSP nie wczytuje się | awaria gry; program odmawia | 1.0 |
 | `EV_TURNTOPOS` przy postaci zwróconej do celu blokuje kolejkę rozkazów | test przejść daje fałszywe porażki | [E5] |
+| Kompilator silnika gubi po kilka ścian w większych światach; program dopisuje je do drzewa BSP | niewidoczna ściana, dziura w terenie | [E16] |
+| Silnik nie miesza tekstur: granica materiałów to pas z teksturą przejściową | granica jak odcięta nożem | [E14] |
 | Raycast offline trafia w niewidzialne portale | fałszywe „zamurowane” okno | [E7] |
 
 Reguły trafią do jednego modułu z testem dla każdej, żeby nowy generator nie odkrywał ich od nowa.
@@ -220,7 +224,7 @@ Reguły trafią do jednego modułu z testem dla każdej, żeby nowy generator ni
 
 ## 11. GUI i pędzle
 
-Panel dostaje kartę „WorldBuilder”: specyfikacja jako formularz z `wb_types`, mapa układu, lista problemów z przejściem do miejsca, przyciski Zaplanuj, Zastosuj, Cofnij.
+Panel ma kartę „WorldBuilder”: formularz, mapa planu, lista problemów, przyciski planowania, zastosowania, kontroli i przejść postaci. Przejścia od problemu do miejsca jeszcze nie ma.
 
 Pędzel potrzebuje obrazu w ułamku sekundy, a kompilacja siatki trwa kilkadziesiąt sekund. Dlatego projekt rozdziela trzy rzeczy:
 

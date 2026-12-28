@@ -31,6 +31,8 @@ Etapy 2, 4 i część 5 można prowadzić równolegle po zakończeniu etapu 1. E
 7. Blokada `work_dir` przed drugim procesem.
 8. `library_build` i `library_query`.
 
+**Stan:** punkty 1–3 i 8 gotowe. Punkt 4 bez osobnego `wb_layout`. W punkcie 5 plik powstaje, ale program tylko zaznacza, że świat zmieniono, nie wskazuje co. Punkty 6 i 7 przed nami, podobnie jak własność elementów. Z etapów 2 i 3 gotowe są przejścia materiałów, profil brzegu, drogi i trzy typy domów.
+
 ## Priorytety i kryteria akceptacji
 
 Priorytet: **P1** potrzebne do wyspy akceptacyjnej, **P2** pełny zakres 1.5, **P3** wartościowe, ale ostatnie. „W grze” oznacza dowód w Gothic II NK na kopii testowej. O ile nie napisano inaczej, kryterium obowiązuje dla 10 kolejnych ziaren, a nie dla jednego wybranego.

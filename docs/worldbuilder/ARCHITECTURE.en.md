@@ -2,7 +2,7 @@
 
 [Polish version](ARCHITECTURE.md) (authoritative) · [Feasibility](FEASIBILITY.en.md) · [Roadmap](ROADMAP.en.md) · [Experiments](EXPERIMENTS.en.md)
 
-**Status: design.** Experimental code in [`research/worldbuilder`](../../research/worldbuilder) tested the main assumptions. The `wb_*` commands described below **do not exist** in the program yet. Items marked [E*n*] have evidence in the [experiments](EXPERIMENTS.en.md).
+**Status: under construction.** The first part works on this branch: eight commands from chapter 6, one plan type (`island`) and a panel tab. The rest of the document is design. The trials are in [`research/worldbuilder`](../../research/worldbuilder). Items marked [E*n*] have evidence in the [experiments](EXPERIMENTS.en.md).
 
 ## 1. Principles
 
@@ -133,9 +133,11 @@ class Generator(Protocol):
 
 New generators are registered in a type table. User plug-ins with external Python code are out of scope for 1.5, because they need a separate trust model.
 
-## 6. Commands (design)
+## 6. Commands
 
-A new `worldbuilder` group in `describe`. Every command works the same through HTTP, `stdio`, CLI and GUI.
+The `worldbuilder` group in `describe`. Every command works the same through HTTP, `stdio`, CLI and GUI.
+
+**Working:** `wb_types`, `wb_plan`, `wb_plan_view` (a map from above), `wb_apply`, `wb_check`, `wb_playtest`, `library_build`, `library_query`. The others in the table are design, as are the `nodes` parameter and the `budget` field. `describe` gives the exact parameters.
 
 | Command | Action | Changes the world |
 |---|---|---|
@@ -169,7 +171,7 @@ Example `wb_plan` reply:
 
 **Verified [E2]:** `changeset_apply` adds more than 2,500 objects, points and edges as one revision, and `undo` and `redo` remove and restore all of them. `compile_geometry` replaces the mesh as a second revision.
 
-**To do:** applying a plan takes two revisions today. `wb_apply` needs a compound revision:
+**Done:** `wb_apply` makes one revision out of the mesh, objects and WayNet, and the journal restores it after a program crash. A `.zbwb.json` file next to the saved world gives the specification, the generator version and whether the world was changed after the plan was applied. The order:
 
 1. check that the plan was made from the current revision (`stale_plan`);
 2. build the workshop and compile the mesh **with the plan's objects in a copy of the world**, because lighting needs the new lights;
@@ -206,6 +208,8 @@ In the experiments every level caught something the previous one had missed [E2]
 | A room must share edges with its portal; the program closes T-junctions | the sector is not created, no lightmaps | 1.0, [E2] |
 | A world with a single BSP leaf cannot be loaded | the game crashes; the program refuses | 1.0 |
 | `EV_TURNTOPOS` for a character already facing the target blocks the order queue | walking tests report false failures | [E5] |
+| In larger worlds the engine's compiler loses a few faces; the program adds them to the BSP tree | an invisible face, a hole in the terrain | [E16] |
+| The engine does not blend textures: a material border is a strip with a transition texture | a border that looks cut with a knife | [E14] |
 | The offline raycast hits invisible portals | a window looks "bricked up" | [E7] |
 
 The rules will live in one module with a test for each, so that a new generator does not rediscover them.
@@ -220,7 +224,7 @@ The rules will live in one module with a test for each, so that a new generator 
 
 ## 11. GUI and brushes
 
-The panel gets a "WorldBuilder" tab: the specification as a form built from `wb_types`, a layout map, a problem list that jumps to the place, and Plan, Apply and Undo buttons.
+The panel has a "WorldBuilder" tab: a form, a map of the plan, a problem list, and buttons for planning, applying, checking and walking. Jumping from a problem to its place does not exist yet.
 
 A brush needs an image within a fraction of a second, while mesh compilation takes tens of seconds. The design therefore separates three things:
 

@@ -31,6 +31,8 @@ Stages 2, 4 and part of 5 can run in parallel once stage 1 is done. Stage 1 is t
 7. A `work_dir` lock against a second process.
 8. `library_build` and `library_query`.
 
+**State:** items 1–3 and 8 are done. Item 4 lacks a separate `wb_layout`. For item 5 the file is written, but the program only notes that the world was changed, not what changed. Items 6 and 7 are ahead, as is element ownership. From stages 2 and 3, material transitions, the shore profile, roads and three house types are done.
+
 ## Priorities and acceptance criteria
 
 Priority: **P1** needed for the acceptance island, **P2** full 1.5 scope, **P3** valuable but last. "In game" means evidence in Gothic II NotR on a test copy. Unless stated otherwise, a criterion applies to 10 consecutive seeds, not one chosen seed.
