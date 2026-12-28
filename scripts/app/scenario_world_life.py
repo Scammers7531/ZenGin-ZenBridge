@@ -65,9 +65,11 @@ def main():
             track = []
             for _ in range(45):
                 time.sleep(2)
-                mine = [n for n in zb.call("engine_npc_list")["npcs"] if n["instance"].upper() == args.monster and math.dist(n["pos"], centre) < 2500]
+                seen = zb.call("engine_npc_list")["npcs"]
+                data["last_seen"] = seen[:4]
+                mine = [n for n in seen if n["instance"].upper() == args.monster and math.dist(n["pos"], centre) < 2500]
                 if mine:
-                    track.append(mine[0])
+                    track.append(min(mine, key=lambda n: math.dist(n["pos"], centre)))  # sąsiednie obozowisko też bywa w zasięgu
             path = [t["pos"] for t in track]
             walked = sum(math.dist(a, b) for a, b in zip(path, path[1:]))
             used = {i for i, f in enumerate(roam) for p in path if math.hypot(p[0] - f[0], p[2] - f[2]) < 110}
@@ -84,7 +86,7 @@ def main():
         moved = zb.call("engine_hero_position")["pos"]
         after = zb.call("engine_game_load", slot=slot)
         data["game"] = {"before": before, "after": after}
-        same = all(before[k] == after[k] for k in ("world", "vobs", "npcs", "polygons", "time"))
+        same = all(before[k] == after[k] for k in ("world", "vobs", "npcs", "polygons")) and abs(before["hours"] - after["hours"]) < 0.05 and 12 <= before["hours"] < 18
         check("loaded_game_matches_the_saved_one", same and math.dist(before["hero"], after["hero"]) < 60 and math.dist(moved, after["hero"]) > 500, data["game"])
         check("preview_is_marked_stale_after_loading", zb.refused("engine_hero_position") is not None)
         zb.call("refresh_preview")

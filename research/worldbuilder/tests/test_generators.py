@@ -116,6 +116,66 @@ class Generators(unittest.TestCase):
         self.assertEqual(touching[tuple(sorted((ground.GRASS, ground.FOREST)))], 0)
         self.assertGreater(touching[tuple(sorted((ground.GRASS, ground.SHORE)))], 10)
 
+    def test_openings_are_found_in_a_house_but_not_in_its_cellar(self):
+        """Dom z piwnicą na płaskim terenie: okno i drzwi tylko nad ziemią, wycięcie domyka się z ościeżem i parą portali."""
+        from wb import openings, rebuild
+        house, info = cottage.cottage("H", "farm", 4, STYLE, cellar=True)
+        ground = mesh.Mesh()
+        ground.poly("GRASS", [(-3000, 0, -3000), (3000, 0, -3000), (3000, 0, 3000), (-3000, 0, 3000)], (0, 1, 0))
+        X, Z = info["walls"]
+        mesh.subtract_prism(ground, mesh.footprint_planes(0, 0, X, Z, 0))
+        rooms = {r["name"]: r for r in info["rooms"]}
+
+        def tag(material, points):  # kompilator dopisuje sektor do nazwy materiału ścian pomieszczenia
+            c = [sum(p[a] for p in points) / len(points) for a in range(3)]
+            for name, r in rooms.items():
+                if material in ("FLOOR", "INNER", "CEIL", "CFLOOR", "CWALL") and all(r["min"][a] - 2 <= c[a] <= r["max"][a] + (900 if a == 1 and r["level"] == 0 else 2) for a in range(3)):
+                    return f"S:{name}_{material}"
+            return material
+        world = [(tag(m, p), p) for m, p, _ in house.faces + ground.faces if not m.startswith("P:")]
+
+        def ray(o, d):
+            best = None
+            for material, p in world:
+                n = mesh.newell(p)  # wskazuje stronę niewidoczną
+                slope = sum(n[a] * d[a] for a in range(3))
+                if abs(slope) < 1e-6:
+                    continue
+                t = sum(n[a] * (p[0][a] - o[a]) for a in range(3)) / slope
+                if t <= 1e-3 or best and t >= best[0]:
+                    continue
+                q = [o[a] + d[a] * t for a in range(3)]
+                u, v = [a for a in range(3) if a != max(range(3), key=lambda a: abs(n[a]))]
+                signs = [(b[u] - a[u]) * (q[v] - a[v]) - (b[v] - a[v]) * (q[u] - a[u]) for a, b in zip(p, p[1:] + p[:1])]
+                if min(signs) >= -1e-6 or max(signs) <= 1e-6:
+                    best = (t, material, slope > 0)
+            return best
+        faces = []
+        for i, (m, p, uv) in enumerate(house.faces + ground.faces):
+            n = mesh.newell(p)
+            size = sum(c * c for c in n) ** .5
+            faces.append({"id": i, "material": m, "vertices": [list(q) for q in p], "uv": [list(t) for t in uv], "facing": [-c / size for c in n]})
+        index = rebuild.Index(faces)
+        for kind in ("window", "door"):
+            places = openings.find(index, openings.candidates(faces), kind, ray)
+            self.assertTrue(places, kind)
+            self.assertEqual({p["sector"] for p in places}, {"H0A"}, kind)
+            for p in places:
+                removed, made = openings.cut(index, p)
+                self.assertTrue(removed)
+                self.assertEqual({m for m, _, _ in made if m.startswith("P:")}, {"P:H0A_", "P:_H0A"})
+                before = sum(rebuild.area(faces[i]["vertices"]) for i in removed)
+                size = openings.KINDS[kind]
+                after = sum(rebuild.area(q) for m, q, _ in made if m in {faces[i]["material"] for i in removed})
+                reveal = 2 * (size["width"] + size["height"]) * p["thickness"]
+                extra = before - after - (2 * size["width"] * size["height"] - reveal)
+                self.assertTrue(-30 <= extra <= size["width"] * 14 + 30, extra)  # nadmiar to tylko półka podmurówki
+                lo, hi = openings.zone(kind, p["centre"], p["normal"], p["thickness"])
+                shelf = [("vob:1", "REGAL.3DS", lo, hi)]
+                again = openings.find(index, openings.candidates(faces), kind, ray, objects=lambda a, b: shelf)
+                self.assertFalse(again[0]["blocked_by"])
+                self.assertFalse(any(q["centre"] == p["centre"] and not q["blocked_by"] for q in again))
+
     def test_rock_above_the_cave_leaves_the_passage_free(self):
         """Regresja (ziarno 37): tylna ścianka skały stała w korytarzu. Od wejścia przez portal i początek tunelu nie może być żadnej ściany."""
         def height(tri, x, z):

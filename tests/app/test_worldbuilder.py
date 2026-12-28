@@ -63,6 +63,13 @@ class Island(unittest.TestCase):
     def test_every_object_with_a_model_has_a_bounding_box(self):
         self.assertFalse([o for o in self.plan.ops if o.get("visual") and "bbox" not in o["fields"]])
 
+    def test_freepoints_have_their_box_at_their_position(self):
+        """Regresja: bryła w (0, 0, 0) ukrywała freepointy przed potworami."""
+        spots = [o for o in self.plan.ops if o.get("type") in ("zCVobSpot", "zCVobStartpoint")]
+        self.assertGreater(len(spots), 5)
+        for o in spots:
+            self.assertEqual((o["fields"]["bbox"]["min"], o["fields"]["bbox"]["max"]), (o["position"], o["position"]), o["name"])
+
     def test_every_add_operation_names_its_parent_and_visual(self):
         """Regresja: bez tych pól backend 1.0 czytał nieistniejące klucze i padał w 48 z 224 prób."""
         self.assertTrue(self.plan.ops)

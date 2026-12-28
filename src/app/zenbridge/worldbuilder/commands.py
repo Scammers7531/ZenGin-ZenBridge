@@ -9,10 +9,10 @@ from pathlib import Path
 from .. import bsptree, geometry
 from ..errors import BackendLost, ZbError
 from ..imaging import rgb_to_png
-from . import island, knowledge, playtest
+from . import island, knowledge, openings, playtest, rebuild
 from .assets import Models
 
-VERSION = 6  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
+VERSION = 8  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
 KEPT_PLANS = 3
 SPECS = {
     "island": {
@@ -281,6 +281,60 @@ class WorldBuilderCommands:
             if self._preview_state()["state"] != "current":
                 raise ZbError("preview_stale", "podgląd nie pokazuje bieżącej rewizji; wywołaj refresh_preview")
         return playtest.run(self.engine_command, entry["plan"], wanted)
+
+    # ------------------------------------------------- przebudowa istniejących budynków
+
+    def _wb_index(self, ws):
+        """Indeks ścian warsztatu; liczony ponownie dopiero po zmianie zestawu ścian."""
+        key = (id(ws), len(ws.faces), max(ws.faces, default=0))
+        if getattr(self, "_wb_index_key", None) != key:
+            self._wb_index_key, self._wb_index_value = key, rebuild.Index([f.to_json() for f in ws.faces.values()])
+        return self._wb_index_value
+
+    def wb_openings(self, kind="window", sector=None, near=None, radius=2000.0, limit=10):
+        """Świat i warsztat się nie zmieniają. Promienie pochodzą ze skompilowanego świata, więc warsztat musi mu odpowiadać."""
+        with self._lock:
+            ws = self._ws()
+            if kind not in openings.KINDS:
+                raise ZbError("invalid_params", "kind: window albo door", {"kind": kind, "allowed": sorted(openings.KINDS)})
+            if sector is None and near is None:
+                raise ZbError("invalid_params", "podaj sector (nazwa pomieszczenia) albo near (punkt [x,y,z])")
+            if near is not None and (len(near) != 3 or not 100 <= radius <= 10000):
+                raise ZbError("invalid_params", "near: [x,y,z], radius: 100..10000", {"near": near, "radius": radius})
+            if self._workspace_base != self._geometry_id():
+                raise ZbError("stale_workspace", "warsztat nie odpowiada geometrii świata; wywołaj ponownie geometry_open")
+            index = self._wb_index(ws)
+
+            def ray(origin, direction):
+                hit = self._read("raycast", origin=list(origin), direction=list(direction))
+                return (hit["distance"], hit["material"], not hit["front_face"]) if hit["hit"] else None  # front_face: trafienie od strony niewidocznej (E22)
+            def objects(lo, hi):
+                hits = self._read("find_in_box", min=list(lo), max=list(hi), intersect=True, limit=200)["objects"]
+                solid = [(o["id"], (o.get("visual") or "").upper()) for o in hits if o["type"] != "zCVobLevelCompo"]
+                return [(i, v, lo, hi) for i, v in solid if v.endswith((".3DS", ".ASC", ".MDS", ".MMS")) and "PLANT" not in v and "GRASS" not in v]
+            walls = openings.candidates(index.faces, near, radius)
+            places = openings.find(index, walls, kind, ray, sector, max(1, min(int(limit), 50)), objects)
+            self._wb_places = {f"place:{n}": p for n, p in enumerate(places)}
+            return {"kind": kind, "walls_checked": len(walls), "places": [{"place": k, **p} for k, p in self._wb_places.items()],
+                    "hint": "wb_cut_opening wycina otwór w warsztacie, a compile_geometry zapisuje zmiany w świecie jako jedną rewizję"}
+
+    def wb_cut_opening(self, place):
+        """Zmienia tylko warsztat; geometry_undo cofa całe wycięcie."""
+        with self._lock:
+            ws = self._ws()
+            wanted = getattr(self, "_wb_places", {}).get(place)
+            if wanted is None:
+                raise ZbError("place_not_found", "nie ma takiego miejsca; identyfikatory podaje ostatnie wb_openings", {"place": place})
+            made = openings.cut(self._wb_index(ws), wanted)
+            if made is None:
+                raise ZbError("wall_changed", "mur w tym miejscu zmienił się od wyszukania; wywołaj ponownie wb_openings", {"place": place})
+            removed, faces = made
+
+            def change(ws):
+                ws.remove([ws.faces[i] for i in removed])
+                ids = [ws.add_face(m, [list(p) for p in points], None, [list(t) for t in uv]) for m, points, uv in faces]
+                return {"place": place, "removed": len(removed), "added": len(ids), "portals": [m for m, _, _ in faces if m.startswith("P:")]}
+            return self._edit(change)
 
     # ------------------------------------------------- biblioteka wiedzy
 

@@ -11,6 +11,9 @@ Under construction, no release.
 - **Commands:** `wb_types`, `wb_plan`, `wb_plan_view`, `wb_apply` (one revision), `wb_check`, `wb_playtest`, `library_build`, `library_query`; a "WorldBuilder" tab in the panel and the mode `python -m zenbridge worldbuild --name NAME --seed N`. The only plan type so far is `island`.
 - **Look:** strips with transition textures instead of hard borders, houses in proportions measured in NEWWORLD, a settlement along a square and roads, gentle beaches, bays and headlands, a rock cave entrance.
 - **New places:** a bridge where a road crosses the river, and a ruined watch house with a cellar (`features: ruin`, on by default).
+- **Rebuilding:** `wb_openings` and `wb_cut_opening` find a place for a window or door in existing buildings and cut it with a reveal and portals.
+- **Life in the world:** freepoints, monster camps; `engine_npc_list`, `engine_game_save`, `engine_game_load`.
+- **`engine_set_time`:** always set a time around midnight, now the given hour. 1.0.0-rc.1 has this bug too.
 - **Geometry compilation:** in larger worlds the Gothic II compiler lost a few faces, leaving holes in the terrain. They are now restored, and the result is in `compiled.bsp_repair`. Release 1.0.0-rc.1 does not have this fix ([details](docs/worldbuilder/EXPERIMENTS.en.md), E16).
 
 - **Report:** [feasibility](docs/worldbuilder/FEASIBILITY.en.md), [architecture](docs/worldbuilder/ARCHITECTURE.en.md), [roadmap](docs/worldbuilder/ROADMAP.en.md), [experiments](docs/worldbuilder/EXPERIMENTS.en.md).

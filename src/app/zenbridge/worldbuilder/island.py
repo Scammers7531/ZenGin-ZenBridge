@@ -97,6 +97,9 @@ class Plan:
                 corners = [furnish.turn(x, z, yaw) for x in (box["min"][0], box["max"][0]) for z in (box["min"][2], box["max"][2])]
                 fields["bbox"] = {"min": [round(position[0] + min(q[0] for q in corners), 3), round(position[1] + box["min"][1], 3), round(position[2] + min(q[1] for q in corners), 3)],
                                   "max": [round(position[0] + max(q[0] for q in corners), 3), round(position[1] + box["max"][1], 3), round(position[2] + max(q[1] for q in corners), 3)]}
+        elif cls in ("zCVobSpot", "zCVobStartpoint"):  # silnik szuka freepointów po bryle; z bryłą w (0, 0, 0) potwory ich nie widzą (E20)
+            point = [round(v, 3) for v in position]
+            fields.update(cd_static=False, cd_dynamic=False, show_visual=True, bbox={"min": point, "max": point})
         elif reach:
             fields["bbox"] = {"min": [round(v - reach, 3) for v in position], "max": [round(v + reach, 3) for v in position]}
         if fields:
@@ -234,7 +237,10 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     cave_site = best and best[1:]
     if cave_site:
         dx, dz = furnish.turn(0, 1, cave_site[2])
-        road = terrain.path(t, town, (cave_site[0] - dx * 900, cave_site[1] - dz * 900), avoid=avoid, ford=river_nodes)
+        mouth = (cave_site[0] - dx * 900, cave_site[1] - dz * 900)
+        # droga obchodzi pagórek nad tunelami, także gdy wejście jest od strony przeciwnej niż osada (ziarno 46)
+        mound = [(*p, min(1250.0, math.dist(p, mouth) - 60)) for p in _cave_zone(*cave_site)]
+        road = terrain.path(t, town, mouth, avoid=(*avoid, *mound), ford=river_nodes)
         if road:
             roads.append(("CAVE", _crossings(chaikin(chaikin(_thin(road, 420))), near_river, bridges)))
         else:

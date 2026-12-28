@@ -2,7 +2,7 @@
 
 [Polish version](ARCHITECTURE.md) (authoritative) · [Feasibility](FEASIBILITY.en.md) · [Roadmap](ROADMAP.en.md) · [Experiments](EXPERIMENTS.en.md)
 
-**Status: under construction.** The first part works on this branch: eight commands from chapter 6, one plan type (`island`) and a panel tab. The rest of the document is design. The trials are in [`research/worldbuilder`](../../research/worldbuilder). Items marked [E*n*] have evidence in the [experiments](EXPERIMENTS.en.md).
+**Status: under construction.** The first part works on this branch: ten commands from chapter 6, one plan type (`island`) and a panel tab. The rest of the document is design. The trials are in [`research/worldbuilder`](../../research/worldbuilder). Items marked [E*n*] have evidence in the [experiments](EXPERIMENTS.en.md).
 
 ## 1. Principles
 
@@ -137,7 +137,7 @@ New generators are registered in a type table. User plug-ins with external Pytho
 
 The `worldbuilder` group in `describe`. Every command works the same through HTTP, `stdio`, CLI and GUI.
 
-**Working:** `wb_types`, `wb_plan`, `wb_plan_view` (a map from above), `wb_apply`, `wb_check`, `wb_playtest`, `library_build`, `library_query`. The others in the table are design, as are the `nodes` parameter and the `budget` field. `describe` gives the exact parameters.
+**Working:** `wb_types`, `wb_plan`, `wb_plan_view` (a map from above), `wb_apply`, `wb_check`, `wb_playtest`, `wb_openings`, `wb_cut_opening` (windows and doors), `library_build`, `library_query`. The others in the table are design, as are the `nodes` parameter and the `budget` field. `describe` gives the exact parameters.
 
 | Command | Action | Changes the world |
 |---|---|---|

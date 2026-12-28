@@ -208,8 +208,12 @@ So the cost comes from plants and their range, not from the mesh. The generator 
 
 Measured in NEWWORLD: 1554 `FP_ROAM` (median 321 from a waypoint), 225 `FP_STAND`, 138 `FP_SMALLTALK` in pairs about 170 apart, points about 20 above the ground. The generator follows this with pairs by the square, places by doors, gathering spots behind houses and 4 camps with 4 `FP_ROAM` each.
 
-- **Saving and loading** (seed 43, engine functions called through the plug-in): the world, the player's position, the number of NPCs and the mesh are the same after loading. The number of objects differs by 6 out of 1210; the reason is **not known**.
-- **Monsters:** a spawned wolf is alive and in the state `ZS_MM_RTN_ROAM`, but for 90 s it stood at its waypoint and did not go to an `FP_ROAM`. **Does not work**, under investigation.
+The world from seed 46, `scripts/app/scenario_world_life.py`: 9/9.
+
+- **Monsters:** wolves spawned in 3 camps walked between 2–3 `FP_ROAM` for 90 s and stayed within 310. Before, they stood still, because the freepoints had their box at (0, 0, 0) and the engine searches by box.
+- **Saving and loading** (engine functions called through the plug-in): the world, player, 1250 objects, NPCs, mesh and hour agree.
+- **Spawning after compilation:** compiling geometry switched off NPC spawning in the same game process. `engine_npc_spawn` now switches it on.
+- Human NPCs with a daily routine were not checked: the routine lives in the game's scripts and names waypoints of the original worlds.
 
 ## E21. The island from seed 11 as a standalone mod
 
@@ -217,6 +221,19 @@ Measured in NEWWORLD: 1554 `FP_ROAM` (median 321 from a waypoint), 225 `FP_STAND
 - **Offline backend crash.** `changeset_apply` crashed in 48 of 224 trials when an `add` operation lacked the `parent` and `visual` fields. The plan now provides them: 161 of 161 trials without a crash. The fix in the C++ code is written but **not built** yet.
 - **Result:** 19/20 routes; the twentieth, to the ruin's cellar, passed 3 out of 3 times when repeated.
 - **The ZIP** unpacked into the game copy, without the plug-in: the world loads, a frame takes about 47 ms, the menu starts. Clicking "New game" in the menu and the GothicStarter window itself were not checked.
+
+## E22. Doors and windows in existing buildings
+
+`wb_openings` searches for places, `wb_cut_opening` cuts the opening in the workshop, and `compile_geometry` stores it as one revision.
+
+- **Coverage in OLDWORLD:** places for a window in 27 of 38 rooms and for a door in 16 (including between rooms). The first trial (E7) found 2 places in the whole world. The numbers were taken before two conditions were added: an unobstructed passage, and rejecting walls below ground.
+- **In game** (`scripts/app/scenario_rebuild.py`): 14/14. A door in the castle room `HH1` and a window in `EG2`, all rooms kept, the character walked through the door both ways, `undo` restores the building.
+- **What the trials taught:** a point's sector must not be read from its BSP leaf, which confuses the outside with a cellar below it; the first door was blocked by a shelf.
+- Storeys, cellars and extensions do not exist yet. NEWWORLD and ADDONWORLD were not checked.
+
+## E23. The hour in the engine
+
+Since version 1.0 `engine_set_time` always set a time around midnight: it passed the number of hours, while the engine counts 250,000 units per hour. Reading back in the same wrong unit confirmed success. After the fix, 12:00 shows daylight in the picture. **Release 1.0.0-rc.1 has this bug.**
 
 ## Not checked
 

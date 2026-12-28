@@ -1466,10 +1466,13 @@ std::string RunScan(oCWorld* world, zCCamera* cam, int cols, int rows) {
   return buf;
 }
 
+constexpr float kTicksPerHour = 250000.0f;  // jednostki oCWorldTimer na godzine doby
+
 // Stan gry do porownania przed zapisem i po wczytaniu: swiat, gracz, liczba VObow i NPC, siatka, godzina.
 std::string GameDigest() {
   oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
-  int vobs = 0, npcs = 0, hour = 0, minute = 0;
+  int vobs = 0, temporary = 0, npcs = 0;
+  float full = 0;
   float x = 0, y = 0, z = 0;
   if (world) {
     std::vector<zCTree<zCVob>*> stack;
@@ -1478,19 +1481,20 @@ std::string GameDigest() {
       zCTree<zCVob>* node = stack.back();
       stack.pop_back();
       for (zCTree<zCVob>* n = node; n; n = n->next) {
-        ++vobs;
+        // obiekty tymczasowe (kamera wtyczki, efekty) silnik z zalozenia pomija w zapisie gry
+        if (n->data && n->data->dontWriteIntoArchive) ++temporary; else ++vobs;
         if (n->firstChild) stack.push_back(n->firstChild);
       }
     }
     for (zCListSort<oCNpc>* n = world->voblist_npcs; n; n = n->next) npcs += n->data ? 1 : 0;
   }
   if (oCNpc::player) oCNpc::player->GetPositionWorld(x, y, z);
-  if (ogame && ogame->GetWorldTimer()) ogame->GetWorldTimer()->GetTime(hour, minute);
+  if (ogame && ogame->GetWorldTimer()) full = ogame->GetWorldTimer()->GetFullTime() / kTicksPerHour;
   std::string name;
   for (char ch : CurrentWorldName()) { if (ch == '\\' || ch == '"') name += '\\'; name += ch; }
   char out[512];
-  std::snprintf(out, sizeof(out), "\"world\":\"%.200s\",\"hero\":[%.1f,%.1f,%.1f],\"vobs\":%d,\"npcs\":%d,\"polygons\":%d,\"time\":[%d,%d]", name.c_str(), x, y, z, vobs, npcs,
-                world && world->bspTree.mesh ? world->bspTree.mesh->numPoly : 0, hour, minute);
+  std::snprintf(out, sizeof(out), "\"world\":\"%.200s\",\"hero\":[%.1f,%.1f,%.1f],\"vobs\":%d,\"temporary_vobs\":%d,\"npcs\":%d,\"polygons\":%d,\"hours\":%.3f", name.c_str(), x, y, z, vobs, temporary, npcs,
+                world && world->bspTree.mesh ? world->bspTree.mesh->numPoly : 0, full);
   return out;
 }
 
@@ -3818,6 +3822,9 @@ void ProcessCommandOnEngineThread() {
         // Sprawdzamy punkt przed SpawnNpc: wcześniej odrzucony waypoint i tak tworzył NPC (N19).
         std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"npc_spawn\",\"error\":\"waypoint_not_found\",\"instance\":\"%s\",\"waypoint\":\"%s\"}", instBuf, wpBuf);
       } else {
+        // Kompilacja geometrii w tym samym procesie wylacza spawn i AI; bez tego NPC zostawal w kolejce i nie wchodzil do swiata.
+        sm->SetSpawningEnabled(TRUE);
+        oCNpc::SetNpcAIDisabled(FALSE);
         oCNpc* npc = sm->SpawnNpc(idx, zSTRING(wpBuf), 0.0f);
         if (!npc) {
           std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"npc_spawn\",\"error\":\"spawn_returned_null\",\"instance\":\"%s\",\"waypoint\":\"%s\"}", instBuf, wpBuf);
@@ -4347,12 +4354,12 @@ void ProcessCommandOnEngineThread() {
     } else if (!ogame || !ogame->GetWorldTimer()) {
       std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"set_time\",\"error\":\"no_world_timer\"}");
     } else {
-      // SetFullTime ze srodkiem minuty: GetTime wylicza minute przez obciecie, wiec 7:30 zostaje 7:30, a nie 7:29.
-      ogame->GetWorldTimer()->SetFullTime(hour + (minute + 0.5f) / 60.0f);
-      // GetTime nie zwraca tu wiarygodnie godziny (odczyt 0:00 przy 7,5 h), więc godzinę i minutę liczymy z GetFullTime.
-      const float full = ogame->GetWorldTimer()->GetFullTime();
-      const int h = static_cast<int>(full);
-      const int m = static_cast<int>((full - h) * 60.0f + 0.001f);
+      // Czas swiata liczy sie w jednostkach 250000 na godzine. Dawniej szla tu liczba godzin, wiec 12:00 dawalo polnoc, a odczyt w tej samej
+      // blednej jednostce potwierdzal sukces (obraz z gry, WorldBuilder E22). Srodek minuty, bo GetTime obcina: 7:30 zostaje 7:30, a nie 7:29.
+      ogame->GetWorldTimer()->SetFullTime((hour + (minute + 0.5f) / 60.0f) * kTicksPerHour);
+      const float full = ogame->GetWorldTimer()->GetFullTime() / kTicksPerHour;
+      int h = -1, m = -1;
+      ogame->GetWorldTimer()->GetTime(h, m);  // niezalezny odczyt funkcja silnika
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"set_time\",\"hour\":%d,\"minute\":%d,\"full_time\":%.4f}", h, m, full);
     }
   } else if (cmd.rfind("set_rain ", 0) == 0) {

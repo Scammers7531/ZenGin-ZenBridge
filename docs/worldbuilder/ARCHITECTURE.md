@@ -2,7 +2,7 @@
 
 [English version](ARCHITECTURE.en.md) · [Wykonalność](FEASIBILITY.md) · [Roadmapa](ROADMAP.md) · [Eksperymenty](EXPERIMENTS.md)
 
-**Status: w budowie.** Na tej gałęzi działa pierwsza część: osiem poleceń z rozdziału 6, jeden typ planu (`island`) i zakładka panelu. Reszta dokumentu to projekt. Próby są w [`research/worldbuilder`](../../research/worldbuilder). Fragmenty oznaczone [E*n*] mają dowód w [eksperymentach](EXPERIMENTS.md).
+**Status: w budowie.** Na tej gałęzi działa pierwsza część: dziesięć poleceń z rozdziału 6, jeden typ planu (`island`) i zakładka panelu. Reszta dokumentu to projekt. Próby są w [`research/worldbuilder`](../../research/worldbuilder). Fragmenty oznaczone [E*n*] mają dowód w [eksperymentach](EXPERIMENTS.md).
 
 ## 1. Zasady
 
@@ -137,7 +137,7 @@ Nowe generatory rejestruje się w tabeli typów. Wtyczki użytkownika z zewnętr
 
 Grupa `worldbuilder` w `describe`. Każde polecenie działa tak samo przez HTTP, `stdio`, CLI i GUI.
 
-**Działają:** `wb_types`, `wb_plan`, `wb_plan_view` (mapa z góry), `wb_apply`, `wb_check`, `wb_playtest`, `library_build`, `library_query`. Pozostałe w tabeli to projekt, podobnie jak parametr `nodes` i pole `budget`. Dokładne parametry podaje `describe`.
+**Działają:** `wb_types`, `wb_plan`, `wb_plan_view` (mapa z góry), `wb_apply`, `wb_check`, `wb_playtest`, `wb_openings`, `wb_cut_opening` (okna i drzwi), `library_build`, `library_query`. Pozostałe w tabeli to projekt, podobnie jak parametr `nodes` i pole `budget`. Dokładne parametry podaje `describe`.
 
 | Polecenie | Działanie | Zmienia świat |
 |---|---|---|

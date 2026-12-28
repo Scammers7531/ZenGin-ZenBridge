@@ -208,8 +208,12 @@ Koszt tworzą więc rośliny i ich zasięg, a nie siatka. Generator używa teraz
 
 Pomiar NEWWORLD: 1554 `FP_ROAM` (mediana 321 od waypointu), 225 `FP_STAND`, 138 `FP_SMALLTALK` w parach co ok. 170, punkty ok. 20 nad gruntem. Generator stawia według tego pary przy placu, miejsca przy drzwiach, zbieranie za domami i 4 obozowiska po 4 `FP_ROAM`.
 
-- **Zapis i wczytanie gry** (ziarno 43, funkcje silnika wywołane przez wtyczkę): świat, pozycja gracza, liczba NPC i siatka po wczytaniu te same. Liczba obiektów różni się o 6 z 1210; przyczyny **nie wyjaśniono**.
-- **Potwory:** wstawiony wilk żyje i jest w stanie `ZS_MM_RTN_ROAM`, ale przez 90 s stał przy waypoincie i nie poszedł do `FP_ROAM`. **Nie działa**, w badaniu.
+Świat z ziarna 46, `scripts/app/scenario_world_life.py`: 9/9.
+
+- **Potwory:** wilki wstawione w 3 obozowiskach przez 90 s chodziły między 2–3 `FP_ROAM` i nie oddalały się o więcej niż 310. Wcześniej stały w miejscu, bo freepointy miały bryłę w punkcie (0, 0, 0), a silnik szuka ich po bryle.
+- **Zapis i wczytanie gry** (funkcje silnika wywołane przez wtyczkę): świat, gracz, 1250 obiektów, NPC, siatka i godzina zgodne.
+- **Spawn po kompilacji:** kompilacja geometrii wyłączała w tym samym procesie gry wstawianie NPC. `engine_npc_spawn` teraz je włącza.
+- NPC ludzkich z rutyną dnia nie sprawdzono: rutyna jest w skryptach gry i wskazuje waypointy oryginalnych światów.
 
 ## E21. Wyspa z ziarna 11 jako samodzielny mod
 
@@ -217,6 +221,19 @@ Pomiar NEWWORLD: 1554 `FP_ROAM` (mediana 321 od waypointu), 225 `FP_STAND`, 138 
 - **Awaria backendu offline.** `changeset_apply` padał w 48 z 224 prób, gdy operacja `add` nie miała pól `parent` i `visual`. Plan już je podaje: 161 z 161 prób bez awarii. Poprawka w kodzie C++ jest napisana, ale jeszcze **niezbudowana**.
 - **Wynik:** 19/20 tras; dwudziesta, do piwnicy ruiny, przeszła w powtórce 3 na 3 razy.
 - **Paczka ZIP** rozpakowana do kopii gry, bez wtyczki: świat się wczytuje, klatka ok. 47 ms, menu startuje. Kliknięcia „Nowa gra” w menu i samego okna GothicStartera nie sprawdzono.
+
+## E22. Drzwi i okna w istniejących budynkach
+
+`wb_openings` szuka miejsc, `wb_cut_opening` wycina otwór w warsztacie, a `compile_geometry` zapisuje go jako jedną rewizję.
+
+- **Zasięg w OLDWORLD:** miejsca na okno w 27 z 38 pomieszczeń, na drzwi w 16 (w tym między pomieszczeniami). Pierwsza próba (E7) znalazła 2 miejsca w całym świecie. Liczby pochodzą sprzed dodania dwóch warunków: niezastawionego przejścia i odrzucania ścian pod ziemią.
+- **W grze** (`scripts/app/scenario_rebuild.py`): 14/14. Drzwi w pomieszczeniu `HH1` zamku i okno w `EG2`, wszystkie pomieszczenia zachowane, postać przeszła przez drzwi w obie strony, `undo` przywraca budynek.
+- **Czego nauczyły próby:** sektora punktu nie wolno czytać z liścia BSP, bo myli zewnętrze z podziemiem pod nim; pierwsze drzwi zastawiał regał.
+- Pięter, piwnic i rozbudowy jeszcze nie ma. NEWWORLD i ADDONWORLD nie były sprawdzane.
+
+## E23. Godzina w silniku
+
+`engine_set_time` od wersji 1.0 ustawiało zawsze okolice północy: podawało silnikowi liczbę godzin, a on liczy 250 000 jednostek na godzinę. Odczyt w tej samej błędnej jednostce potwierdzał sukces. Po poprawce 12:00 daje na obrazie dzień. **Wydanie 1.0.0-rc.1 ma ten błąd.**
 
 ## Czego nie sprawdzono
 
