@@ -121,7 +121,7 @@ def walk(run, zb, plan, label, names):
     zb.call("engine_world_time", frozen=False)
     time.sleep(1.5)
     reached, failed, repeats = 0, None, 0
-    indoors = "_H" in names[-1] or "CRYPT" in names[-1] or "RUIN" in names[-1]  # silnik sam kończy rozkaz 65-85 cm przed celem, więc próg 95 to jego dokładność, a nie pobłażliwość testu
+    indoors = "_H" in names[-1] or "CRYPT" in names[-1] or "RUIN" in names[-1]  # silnik sam kończy rozkaz 65-99 cm przed celem (E2, ziarna 11 i 12), więc próg 110 to jego dokładność, a nie pobłażliwość testu
     for name in names[1:]:
         x, y, z = plan.points[name]
         zb.call("engine_hero_walk", position=[x, y, z], turn_first=indoors)
@@ -137,7 +137,7 @@ def walk(run, zb, plan, label, names):
                 zb.call("engine_hero_walk", position=[x, y, z], turn_first=indoors)
                 repeats += 1
                 last, since = pos, time.time()
-            if math.hypot(pos[0] - x, pos[2] - z) < (95 if indoors else 130) and abs(pos[1] - y) < 140:
+            if math.hypot(pos[0] - x, pos[2] - z) < (110 if indoors else 130) and abs(pos[1] - y) < 140:
                 ok = True
                 break
         if ok:

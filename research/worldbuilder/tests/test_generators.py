@@ -117,6 +117,21 @@ class Generators(unittest.TestCase):
         self.assertAlmostEqual(cave.rectangle_margin(square, (-70, -90, 70, 60)), 10)
         self.assertLess(cave.rectangle_margin(square, (-70, -110, 70, 60)), 0)
 
+    def test_cave_floor_has_no_step_at_the_fork(self):
+        """Regresja E2, ziarno 13: dno skakało tam, gdzie zmieniał się najbliższy tunel."""
+        tunnels = [((0, 0, 0), (0, 0, 600), 180, 180), ((0, 0, 600), (400, -60, 1400), 180, 300), ((0, 0, 600), (-600, -160, 1200), 175, 190)]
+        c = cave.Cave(tunnels, 3)
+        levels = [c.axis_at((x, -50, 900)) for x in range(-300, 301, 5)]
+        self.assertLess(max(abs(a - b) for a, b in zip(levels, levels[1:])), 8)
+        sharp = [min((cave.capsule((x, -50, 900), *t[:2], *t[2:]) for t in tunnels), key=lambda q: q[0])[1] for x in range(-300, 301, 5)]
+        self.assertGreater(max(abs(a - b) for a, b in zip(sharp, sharp[1:])), 20)  # kontrola: stara reguła miała tu uskok
+
+    def test_road_goes_around(self):
+        t = terrain.Height(31, 500)
+        t.h = [200.0] * 961
+        road = terrain.path(t, (-5000, 0), (5000, 0), avoid=((0, 0, 1500),))
+        self.assertGreater(min((x * x + z * z) ** .5 for x, z in road), 1200)
+
     def test_room_route_avoids_obstacles(self):
         room = nav.Room(0, 0, 800, 600, [(300, 0, 400, 480)])
         way = [(100, 100), *room.route((100, 100), (700, 100)), (700, 100)]

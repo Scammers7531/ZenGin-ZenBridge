@@ -26,16 +26,23 @@ class Cave:
 
     def value(self, x, y, z):
         """< 0: wnętrze jaskini."""
-        d, nearest, axis_y = 1e9, 1e9, 0.0
+        d, near = 1e9, []
         for a, b, ra, rb in self.tunnels:
             q, level = capsule((x, y, z), a, b, ra, rb)
             d = smooth_min(d, q, 90.0) if d < 1e8 else q
-            if q < nearest:
-                nearest, axis_y = q, level
+            near.append((q, level))
+        axis_y = self.level(near)
         s = self.seed
         d += self.rough * (perlin(s, x / 210 + y / 340, z / 210 - y / 290) + 0.5 * perlin(s + 9, x / 95 - y / 120, z / 95 + y / 130))
         floor = axis_y - self.drop + 10 * perlin(s + 5, x / 160, z / 160) - y
         return max(d, floor)
+
+    @staticmethod
+    def level(near):
+        """Poziom osi zmieszany z pobliskich tuneli. Poziom samego najbliższego dawał w rozwidleniu uskok, na którym postać stawała (E2, ziarno 13)."""
+        least = min(q for q, _ in near)
+        weights = [math.exp(-(q - least) / 70.0) for q, _ in near]
+        return sum(w * level for w, (_, level) in zip(weights, near)) / sum(weights)
 
     def surface(self, lo, hi, cell, floor_material, wall_material, scale=350.0):
         """Naive surface nets w pudle lo..hi: jeden wierzchołek na komórkę, czworokąt na każdą krawędź przecinającą powierzchnię."""
@@ -88,7 +95,7 @@ class Cave:
         return m
 
     def axis_at(self, p):
-        return min((capsule(p, a, b, ra, rb) for a, b, ra, rb in self.tunnels), key=lambda q: q[0])[1]
+        return self.level([capsule(p, a, b, ra, rb) for a, b, ra, rb in self.tunnels])
 
 
 def open_mouth(mesh, z, rectangle, material, scale=350.0):

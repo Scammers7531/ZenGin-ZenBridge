@@ -3,7 +3,7 @@ import heapq
 import math
 
 STEP = 15.0
-SHORT = 80.0  # silnik uznaje punkt za osiągnięty 65-85 cm wcześniej i stamtąd rusza do następnego (E2)
+SHORT = 80.0  # silnik uznaje punkt za osiągnięty 65-99 cm wcześniej i stamtąd rusza do następnego (E2)
 RADIUS = 44.0  # silnik przepuszcza postać przez 60 cm (E5); zapas jest na bryły mebli, które są większe niż pudełka modeli
 
 

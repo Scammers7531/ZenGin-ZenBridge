@@ -1079,6 +1079,13 @@ class Api(CoreTestCase):
         self.assertEqual(self.core.refresh_preview()["sync"]["mode"], "full")
         self.assertNotIn("simulated", self.core.status()["preview"])
 
+    def test_hero_walk_turns_first_only_when_asked(self):
+        self.call("refresh_preview")
+        self.call("engine_hero_walk", position=[1, 2, 3])
+        self.assertEqual(self.engine.synced[-1], ("hero_walk", [1.0, 2.0, 3.0]))
+        self.call("engine_hero_walk", position=[1, 2, 3], turn_first=True)
+        self.assertEqual(self.engine.synced[-1], ("hero_walk", [1.0, 2.0, 3.0, "turn"]))
+
     def test_read_only_engine_command_does_not_mark_the_preview(self):
         self.core.refresh_preview()
         self.call("engine_trigger_state", name="EVT_TEST")

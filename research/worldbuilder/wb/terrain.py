@@ -129,8 +129,8 @@ def droplets(t, count, seed, capacity=5.0, erode=0.3, deposit=0.3, steps=48):
             x, z = nx, nz
 
 
-def path(t, start, goal, max_slope=18.0, avoid_water=True, weight=6.0):
-    """Trasa A* po polu wysokości: koszt rośnie z kwadratem nachylenia, więc droga trawersuje stok zamiast iść na wprost."""
+def path(t, start, goal, max_slope=18.0, avoid_water=True, weight=6.0, avoid=()):
+    """Trasa A* po polu wysokości: koszt rośnie z kwadratem nachylenia, więc droga trawersuje stok zamiast iść na wprost. avoid: koła (x, z, promień), przez które droga nie przechodzi."""
     n = t.n
     s, g = t.node(*start), t.node(*goal)
     ring = [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1), (2, 1), (1, 2), (-2, 1), (-1, 2), (2, -1), (1, -2), (-2, -1), (-1, -2)]
@@ -147,6 +147,8 @@ def path(t, start, goal, max_slope=18.0, avoid_water=True, weight=6.0):
                 continue
             h = t.h[k * n + i]
             if avoid_water and h < 25:
+                continue
+            if avoid and (i, k) != g and any(math.hypot(i * t.cell - t.half - x, k * t.cell - t.half - z) < r for x, z, r in avoid):
                 continue
             grade = math.degrees(math.atan(abs(h - t.h[node[1] * n + node[0]]) / (length * t.cell)))
             cost = base + length * (1 + weight * (grade / max_slope) ** 2 + (40 if grade > max_slope else 0))

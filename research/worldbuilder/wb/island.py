@@ -64,6 +64,7 @@ class Plan:
         self.models = models  # wymiary modeli: changeset, inaczej niż add_object, nie liczy brył otaczających (E11)
         self.seed, self.mesh, self.ops, self.report = seed, Mesh(), [], {"seed": seed, "problems": []}
         self.points, self.edges, self.names = {}, [], Counter()
+        self.solid = []  # koła XZ zajęte przez budowle
         self.blocked = []  # koła XZ, w których nie rosną rośliny
 
     def add(self, cls, position, visual=None, yaw=0.0, name="", rotation=None, properties=None):
@@ -151,8 +152,14 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0):
     # krypta: wzgórze w głębi, z zapasem gruntu nad podziemiami
     crypt = choose_site(t, radius * 0.8, lambda x, z, h, s: None if h < 500 or s > 900 or near_river(x, z) < 1700 or not 5000 < math.hypot(x - town[0], z - town[1]) < 12000 else -s - 0.05 * math.hypot(x - town[0], z - town[1]))
     roads = []
-    for name, goal in (("PORT", shore), ("CRYPT", crypt)):
-        road = goal and terrain.path(t, town, goal)
+    avoid, crypt_yaw = (), None
+    if crypt:  # droga prowadzi przed drzwi kaplicy i omija budynek, zejście i jaskinię od tyłu
+        crypt_yaw = _crypt_yaw(t, crypt, t.sample(*crypt), CRYPT_BOXES)[1]
+        behind = furnish.turn(0, 700, crypt_yaw)
+        avoid = ((*crypt, 760.0), (crypt[0] + behind[0], crypt[1] + behind[1], 620.0))
+        front = furnish.turn(0, -1150, crypt_yaw)
+    for name, goal in (("PORT", shore), ("CRYPT", crypt and (crypt[0] + front[0], crypt[1] + front[1]))):
+        road = goal and terrain.path(t, town, goal, avoid=avoid)
         if road:
             roads.append((name, road))
         else:
@@ -183,7 +190,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0):
     cave_site = best and best[1:]
     if cave_site:
         dx, dz = furnish.turn(0, 1, cave_site[2])
-        road = terrain.path(t, town, (cave_site[0] - dx * 900, cave_site[1] - dz * 900))
+        road = terrain.path(t, town, (cave_site[0] - dx * 900, cave_site[1] - dz * 900), avoid=avoid)
         if road:
             roads.append(("CAVE", road))
         else:
@@ -252,6 +259,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0):
         subtract_prism(ground, footprint_planes(x, z, w / 2 - 5, d / 2 - 5, yaw))
         plan.mesh.extend(mesh, (x, y, z), yaw)
         plan.blocked.append((x, z, 0.75 * max(w, d)))
+        plan.solid.append((x, z, 0.5 * min(w, d)))
         _outfit(plan, models, info, (x, y, z), yaw, seed + index * 31, f"H{index}", town, plaza_y)
         rooms_done.append(len(info["rooms"]))
     plan.report["houses"] = {"count": len(houses), "rooms": sum(rooms_done)}
@@ -259,7 +267,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0):
     if shore and roads and roads[0][0] == "PORT":
         _pier(plan, t, shore, roads[0][1])
     if crypt:
-        _crypt(plan, t, ground, models, crypt, crypt_y, seed)
+        _crypt(plan, t, ground, models, crypt, crypt_y, seed, crypt_yaw)
     if cave_site:
         _cave(plan, t, ground, models, (fx, cave_y, fz), cave_yaw, seed)
     plan.mesh.faces += ground.faces
@@ -364,20 +372,31 @@ def _pier(plan, t, shore, road):
     plan.report["pier"] = {"length": round(length + 380), "yaw": yaw, "deck": round(deck)}
 
 
-def _crypt(plan, t, ground, models, site, y, seed):
-    """Kamienna kaplica, prosty bieg w dół pod opadającym stropem, sala z filarami i dwie boczne komory."""
-    H, D, floor = 320.0, -460.0, 15.0  # wysokość kaplicy, poziom posadzki podziemi i kaplicy względem terenu
-    top, run = 500.0, (floor - D) * building.STAIR_RUN
-    low = top + run
-    hall = 1540.0
-    boxes = {"HALL": ((-650, D, hall), (650, D + 340, hall + 1160)), "SIDEA": ((-1180, D, hall + 260), (-690, D + 280, hall + 760)), "SIDEB": ((690, D, hall + 260), (1180, D + 280, hall + 760))}
-    chosen = None
+CRYPT_D, CRYPT_HALL = -460.0, 1540.0
+CRYPT_BOXES = {"HALL": ((-650, CRYPT_D, CRYPT_HALL), (650, CRYPT_D + 340, CRYPT_HALL + 1160)),
+               "SIDEA": ((-1180, CRYPT_D, CRYPT_HALL + 260), (-690, CRYPT_D + 280, CRYPT_HALL + 760)),
+               "SIDEB": ((690, CRYPT_D, CRYPT_HALL + 260), (1180, CRYPT_D + 280, CRYPT_HALL + 760))}
+
+
+def _crypt_yaw(t, site, y, boxes):
+    """(najmniejszy grunt nad podziemiami, obrót), przy którym jest go najwięcej."""
+    best = None
     for yaw in range(0, 360, 15):
         cover = min(t.sample(*_xz((site[0], y, site[1]), yaw, (x, 0, z))) - (y + b[1][1]) for b in boxes.values()
                     for x in (b[0][0], (b[0][0] + b[1][0]) / 2, b[1][0]) for z in (b[0][2], (b[0][2] + b[1][2]) / 2, b[1][2]))
-        if chosen is None or cover > chosen[0]:
-            chosen = (cover, yaw)
-    cover, yaw = chosen
+        if best is None or cover > best[0]:
+            best = (cover, yaw)
+    return best
+
+
+def _crypt(plan, t, ground, models, site, y, seed, yaw):
+    """Kamienna kaplica, prosty bieg w dół pod opadającym stropem, sala z filarami i dwie boczne komory."""
+    H, D, floor = 320.0, CRYPT_D, 15.0  # wysokość kaplicy, poziom posadzki podziemi i kaplicy względem terenu
+    top, run = 500.0, (floor - D) * building.STAIR_RUN
+    low = top + run
+    hall, boxes = CRYPT_HALL, CRYPT_BOXES
+    cover = min(t.sample(*_xz((site[0], y, site[1]), yaw, (x, 0, z))) - (y + b[1][1]) for b in boxes.values()
+                for x in (b[0][0], (b[0][0] + b[1][0]) / 2, b[1][0]) for z in (b[0][2], (b[0][2] + b[1][2]) / 2, b[1][2]))
     plan.report["crypt_cover"] = round(cover)
     if cover < 60:
         plan.report["problems"].append(f"za mało gruntu nad kryptą: {cover:.0f}")
@@ -415,6 +434,7 @@ def _crypt(plan, t, ground, models, site, y, seed):
     subtract_prism(ground, footprint_planes(*_xz(origin, yaw, (0, 0, (395 + out) / 2)), 100, (out - 395) / 2, yaw))
     plan.mesh.extend(mesh, origin, yaw)
     plan.report["crypt_portals"] = len(info["portals"])
+    plan.solid += [(site[0], site[1], 430.0), (*_xz(origin, yaw, (0, 0, 700)), 130.0)]
     for z in (0, 600, 1000):
         plan.blocked.append((*_xz(origin, yaw, (0, 0, z)), 900 if z == 0 else 420))
     w = lambda name, x, h, z: plan.waypoint(f"WB_CRYPT_{name}", to_world(origin, yaw, (x, h + 95, z)))  # noqa: E731
@@ -538,6 +558,9 @@ def _roads_net(plan, t, roads, town, plaza_y, houses):
                 previous = w
         if ends[name] in plan.points:
             plan.link(previous, ends[name])
+    for name, p in plan.points.items():  # waypoint drogi wewnątrz budowli jest nieosiągalny (E2, ziarno 13)
+        if name.startswith("WB_ROAD") and any(math.hypot(p[0] - x, p[2] - z) < r for x, z, r in plan.solid):
+            plan.report["problems"].append(f"waypoint w budowli: {name}")
 
 
 def _plants(plan, t, models, seed, roads, near_river, town):
