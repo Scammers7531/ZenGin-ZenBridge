@@ -1466,6 +1466,8 @@ std::string RunScan(oCWorld* world, zCCamera* cam, int cols, int rows) {
   return buf;
 }
 
+constexpr float kTicksPerHour = 250000.0f;  // jednostki oCWorldTimer na godzine doby
+
 // Czy w swiecie gry jest punkt WayNet o tej nazwie (sprawdzane przed SpawnNpc, zob. npc_spawn).
 static bool NpcWaypointExists(oCGame* game, const char* name) {
   oCWorld* world = game ? dynamic_cast<oCWorld*>(game->GetGameWorld()) : nullptr;
@@ -4258,12 +4260,12 @@ void ProcessCommandOnEngineThread() {
     } else if (!ogame || !ogame->GetWorldTimer()) {
       std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"set_time\",\"error\":\"no_world_timer\"}");
     } else {
-      // SetFullTime ze srodkiem minuty: GetTime wylicza minute przez obciecie, wiec 7:30 zostaje 7:30, a nie 7:29.
-      ogame->GetWorldTimer()->SetFullTime(hour + (minute + 0.5f) / 60.0f);
-      // GetTime nie zwraca tu wiarygodnie godziny (odczyt 0:00 przy 7,5 h), więc godzinę i minutę liczymy z GetFullTime.
-      const float full = ogame->GetWorldTimer()->GetFullTime();
-      const int h = static_cast<int>(full);
-      const int m = static_cast<int>((full - h) * 60.0f + 0.001f);
+      // Czas swiata liczy sie w jednostkach 250000 na godzine. Dawniej szla tu liczba godzin, wiec 12:00 dawalo polnoc, a odczyt w tej samej
+      // blednej jednostce potwierdzal sukces. Srodek minuty, bo GetTime obcina: 7:30 zostaje 7:30, a nie 7:29.
+      ogame->GetWorldTimer()->SetFullTime((hour + (minute + 0.5f) / 60.0f) * kTicksPerHour);
+      const float full = ogame->GetWorldTimer()->GetFullTime() / kTicksPerHour;
+      int h = -1, m = -1;
+      ogame->GetWorldTimer()->GetTime(h, m);  // niezalezny odczyt funkcja silnika
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"set_time\",\"hour\":%d,\"minute\":%d,\"full_time\":%.4f}", h, m, full);
     }
   } else if (cmd.rfind("set_rain ", 0) == 0) {
