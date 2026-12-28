@@ -199,6 +199,9 @@ In the experiments every level caught something the previous one had missed [E2]
 | A waypoint, start point or spawn must not lie exactly on a mesh vertex | the character falls below the terrain | [E2] |
 | Path textures have verges on both edges: U across the road, V along it | a road of crosswise stripes | [E2] |
 | The entrance rectangle must fit inside the cave section | a gap with sky behind it | [E2] |
+| A movement order ends 65–99 cm before its point | the character cuts corners and gets stuck on landings and furniture | [E2] |
+| Climbing stairs up to 30.5°, ceilings from 180 cm, passages from 60 cm | storeys and underground out of reach | [E5] |
+| A cave floor must be continuous at forks, and a road must end in front of the door | the character stops halfway | [E2] |
 | `on` is not stored for static lights | `save_world` refuses the world | [E2] |
 | A room must share edges with its portal; the program closes T-junctions | the sector is not created, no lightmaps | 1.0, [E2] |
 | A world with a single BSP leaf cannot be loaded | the game crashes; the program refuses | 1.0 |

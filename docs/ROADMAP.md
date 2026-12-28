@@ -134,5 +134,7 @@ Do wykonania (zgodnie z wizją z 2026-12-11):
 
 ## Po wersji 1.0
 
+- **1.5 WorldBuilder:** osobna gałąź `development/1.5-worldbuilder`, [roadmapa](worldbuilder/ROADMAP.md).
+
 - Autorskie możliwości ZenBridge.
 - Opcjonalna współpraca z DevBridge.

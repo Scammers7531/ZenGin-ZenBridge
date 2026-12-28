@@ -4,6 +4,14 @@
 
 Zmiany projektu zapisujemy tutaj. Numery wersji: [Semantic Versioning](https://semver.org/lang/pl/).
 
+## 1.5 WorldBuilder (w badaniach, gałąź `development/1.5-worldbuilder`)
+
+Etap 1: badanie wykonalności, bez gotowych poleceń WorldBuildera i bez wydania.
+
+- **Raport:** [wykonalność](docs/worldbuilder/FEASIBILITY.md), [architektura](docs/worldbuilder/ARCHITECTURE.md), [roadmapa](docs/worldbuilder/ROADMAP.md), [eksperymenty](docs/worldbuilder/EXPERIMENTS.md).
+- **Prototyp** w `research/worldbuilder`: z jednego ziarna powstaje wyspa z osadą, portem, wnętrzami, kryptą, jaskinią i WayNetem, skompilowana w Gothic II i sprawdzona przejściami postaci.
+- **`engine_hero_walk turn_first`:** postać od razu zwraca się do celu. Bez tego skręca w biegu łukiem ok. 1,5 m i w pokoju wpada na ściany. Domyślne działanie się nie zmieniło. Wymaga wtyczki zbudowanej z tej gałęzi.
+
 ## Niewydane
 
 Poprawki po publikacji 1.0.0-rc.1. Nie ma ich w opublikowanej paczce RC1.

@@ -6,7 +6,7 @@ Data: 2026-12-28. Gałąź `development/1.5-worldbuilder`, podstawa `9d81d24` (p
 
 ## Wniosek
 
-**WorldBuilder jest wykonalny w całym zakresie wizji.** Żadna z 15 funkcji nie okazała się technicznie niemożliwa. Kod eksperymentalny z jednego ziarna wygenerował wyspę z osadą, portem, drogami, umeblowanymi domami, kryptą, jaskinią, lasem i WayNetem. Oryginalny silnik ją skompilował, a postać przeszła po niej w grze.
+**WorldBuilder jest wykonalny w całym zakresie wizji.** Żadna z 15 funkcji nie okazała się technicznie niemożliwa. Kod eksperymentalny z jednego ziarna wygenerował wyspę z osadą, portem, drogami, umeblowanymi domami, kryptą, jaskinią, lasem i WayNetem. Oryginalny silnik skompilował ją dla czterech ziaren (90/90 sektorów), a postać przeszła w grze 87 z 90 tras.
 
 **To nie jest jeszcze gotowa funkcja.** Powstał prototyp w `research/worldbuilder`, a nie polecenia programu. Trzy rzeczy pozostają otwarte i mogą zmienić plan:
 
@@ -26,9 +26,9 @@ Data: 2026-12-28. Gałąź `development/1.5-worldbuilder`, podstawa `9d81d24` (p
 |---|---|---|---|---|
 | 1 | Teren | **potwierdzone** | wyspa, góry, klif, plaże, koryto rzeki, drogi o dokładnej szerokości; do 100 tys. trójkątów skompilowanych w grze [E2, E10] | mosty, jeziora, wodospady, materiały przejściowe, naturalniejsze klify |
 | 2 | Rozmieszczanie | **potwierdzone** | ok. 2200 roślin i kamieni z odstępem, nachyleniem, strefami i omijaniem dróg oraz budynków [E2] | kolizje na trójkątach zamiast brył; kompozycja (polany, skupiska, martwe drzewa) |
-| 3 | Budynki, podziemia | **potwierdzone** | domy z piętrami, piwnicą, oknami i schodami, krypta, jaskinia z rozwidleniem, pomost; 24/24 sektory [E2] | więcej typów, krzywe ściany, zamki, kopalnie; bogatsze bryły |
+| 3 | Budynki, podziemia | **potwierdzone** | domy z piętrami, piwnicą, oknami i schodami, krypta, jaskinia z rozwidleniem, pomost; 90/90 sektorów na 4 ziarnach [E2] | więcej typów, krzywe ściany, zamki, kopalnie; bogatsze bryły |
 | 4 | Modele 3D | **potwierdzone** | studnia z UV; silnik sam zamienia `.3DS` w `.MRM`, który działa bez źródła i ma kolizję [E6] | animowane i interaktywne obiekty (MDS/MDL) wymagają osobnego badania |
-| 5 | Wyposażenie | **potwierdzone** | meble z wolnym punktem użycia `ZS_POS`, przejścia zachowane [E2] | potwierdzenie użycia w grze; węzły `ZS_POS` w API; więcej stylów |
+| 5 | Wyposażenie | **potwierdzone** | meble z wolnym punktem użycia `ZS_POS`; przejścia zachowane poza 3 trasami z 90 [E2] | większy zapas przy meblach; potwierdzenie użycia w grze; węzły `ZS_POS` w API; więcej stylów |
 | 6 | WayNet, freepointy, logika | **częściowo** | jeden spójny graf, trasy w pokojach, przejścia w grze [E2, E11] | freepointy, rutyny NPC, triggery i kamery z planu; polecenia do nich już są w 1.0 |
 | 7 | Przebudowa | **potwierdzone** dla okna | okno w murze OLDWORLD w miejscu znalezionym przez algorytm, z ościeżem i portalem; 38/38 sektorów zachowanych [E7] | drzwi, piętra, piwnice; mury nierówne: algorytm znalazł tylko 2 miejsca w całym świecie |
 | 8 | Przenoszenie | **częściowo** | chata z OLDWORLD z sektorem, materiałami i obiektami w nowym świecie [E8] | zszycie z terenem (widoczna szpara), łańcuchy triggerów, NPC, WayNet fragmentu |
@@ -39,7 +39,7 @@ Data: 2026-12-28. Gałąź `development/1.5-worldbuilder`, podstawa `9d81d24` (p
 | 13 | Historia | **częściowo** | różnica i przywracanie wybranych kafli siatki [E13]; dla obiektów istnieje `compare_with` | połączenie obu, widok w GUI |
 | 14 | Projektowanie | **analiza** | układ wybiera miejsca wg funkcji oceny (odległość, nachylenie, morze) | cele walki, eksploracji i fabuły jako mierzalne warunki |
 | 15 | DevBridge | **analiza** | v1.0.0 ma 85 poleceń, m.in. `player_navigate`, `vob_interact`, `waynet_check` | adapter i wspólny format wyników; osobna instalacja gry |
-| – | Biblioteka wiedzy | **potwierdzone** | 6 światów, w tym Irdorath; ok. 15–100 s na świat [E1] | więcej reguł: dachy, detale fasad, układ osad |
+| – | Biblioteka wiedzy | **potwierdzone** | 6 światów, w tym Irdorath; ok. 15–108 s na świat [E1] | więcej reguł: dachy, detale fasad, układ osad |
 
 ## Biblioteka wiedzy
 
@@ -107,7 +107,7 @@ Licencje i stan repozytoriów sprawdzono 2026-12-27 w API GitHuba. Żadna nie je
 
 Z literatury najbliżej celu F3 i F14 są prace o generowaniu wiosek na dowolnym terenie, zwłaszcza [Emilien i in., 2012](https://hal.archives-ouvertes.fr/hal-00694525): sieć dróg, potem działki, potem budynki. Zapoznano się z opisem, a nie z pełnym tekstem.
 
-**Zalecenie:** zacząć bez zależności. Czysty Python wystarczył do wszystkich prób, a jego koszt (ok. 90 s na plan wyspy na komputerze z dwoma rdzeniami 1,65 GHz) da się zmniejszyć lepszymi strukturami danych. Biblioteki natywne dodać dopiero tam, gdzie pomiar pokaże potrzebę.
+**Zalecenie:** zacząć bez zależności. Czysty Python wystarczył do wszystkich prób, a jego koszt (ok. 105–130 s na plan wyspy na komputerze z dwoma rdzeniami 1,65 GHz) da się zmniejszyć lepszymi strukturami danych. Biblioteki natywne dodać dopiero tam, gdzie pomiar pokaże potrzebę.
 
 ## DevBridge
 
@@ -116,7 +116,7 @@ DevBridge 1.0.0 jest osobną wtyczką z protokołem plikowym JSON i działa w in
 ## Ograniczenia tego badania
 
 - Jeden komputer i jedna kopia gry. Czasy dotyczą słabego sprzętu.
-- Wyspę kompilowano dla dwóch ziaren (11 i 12), a plany bez błędów powstały dla trzech.
+- Wyspę kompilowano dla czterech ziaren (11–14). Trzy trasy w umeblowanych pokojach nadal zawodzą.
 - Układ krypty, przebieg tuneli jaskini i style domów są zapisane w kodzie prototypu. Algorytm dobiera im miejsce.
 - Przejścia wykonuje gracz sterowany rozkazem silnika. NPC z rutyną może zachowywać się inaczej.
 - Nie sprawdzano zapisu i wczytania gry w wygenerowanym świecie, walki ani fabuły.

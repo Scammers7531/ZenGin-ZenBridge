@@ -119,3 +119,7 @@ Order follows the owner's instruction of 2026-12-13. Stage numbering follows [GO
 - Extended editing (WayNet, special classes), bulk operations, fragment import/export.
 - Optional engine back end (Union, x86) for world/light compilation and geometry.
 - Distribution without a compiler, user docs, compatibility tests; optional DevBridge cooperation.
+
+## After 1.0
+
+- **1.5 WorldBuilder:** separate branch `development/1.5-worldbuilder`, [roadmap](worldbuilder/ROADMAP.en.md).

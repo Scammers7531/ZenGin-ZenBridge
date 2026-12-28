@@ -4,6 +4,14 @@
 
 Version numbers: [Semantic Versioning](https://semver.org/).
 
+## 1.5 WorldBuilder (research, branch `development/1.5-worldbuilder`)
+
+Stage 1: a feasibility study, with no finished WorldBuilder commands and no release.
+
+- **Report:** [feasibility](docs/worldbuilder/FEASIBILITY.en.md), [architecture](docs/worldbuilder/ARCHITECTURE.en.md), [roadmap](docs/worldbuilder/ROADMAP.en.md), [experiments](docs/worldbuilder/EXPERIMENTS.en.md).
+- **Prototype** in `research/worldbuilder`: one seed gives an island with a settlement, port, interiors, crypt, cave and WayNet, compiled and walkable in Gothic II.
+- **`engine_hero_walk turn_first`:** the character faces the target at once. Without it, it turns while running in an arc of about 1.5 m and hits the walls of a room. The default behaviour has not changed. Needs the plug-in built from this branch.
+
 ## Unreleased
 
 Fixes made after 1.0.0-rc.1 was published. They are not in the published RC1 package.

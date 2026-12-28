@@ -199,6 +199,9 @@ Każdy poziom złapał w eksperymentach coś, czego nie widział poprzedni [E2]:
 | Punkt WayNet, start i spawn nie mogą leżeć dokładnie na wierzchołku siatki | postać spada pod teren | [E2] |
 | Tekstury ścieżek mają pobocze na brzegach: U w poprzek drogi, V wzdłuż | droga w poprzeczne pasy | [E2] |
 | Prostokąt wejścia musi mieścić się w przekroju jaskini | szpara, przez którą widać niebo | [E2] |
+| Rozkaz dojścia kończy się 65–99 cm przed punktem | postać ścina zakręty i blokuje się na podestach i meblach | [E2] |
+| Schody w górę do 30,5°, strop od 180 cm, przejście od 60 cm | piętra i podziemia niedostępne | [E5] |
+| Dno jaskini musi być ciągłe w rozwidleniach, a droga kończyć się przed drzwiami | postać staje w połowie trasy | [E2] |
 | `on` nie jest zapisywane dla świateł statycznych | `save_world` odrzuca świat | [E2] |
 | Pomieszczenie musi stykać się krawędziami z portalem; T-złącza zamyka program | sektor nie powstaje, brak lightmap | 1.0, [E2] |
 | Świat z jednym liściem BSP nie wczytuje się | awaria gry; program odmawia | 1.0 |
