@@ -1,6 +1,7 @@
 """Polecenia wb_* i library_*: plan powstaje bez zmiany świata, a zastosowanie go jest jedną rewizją (siatka, obiekty i WayNet razem)."""
 import hashlib
 import json
+import math
 import os
 import time
 from collections import Counter, defaultdict, deque
@@ -9,8 +10,9 @@ from pathlib import Path
 from .. import bsptree, geometry
 from ..errors import BackendLost, ZbError
 from ..imaging import rgb_to_png
-from . import island, knowledge, openings, playtest, rebuild
+from . import furnish, island, knowledge, openings, playtest, rebuild, transplant
 from .assets import Models
+from .mesh import Mesh, newell
 
 VERSION = 8  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
 KEPT_PLANS = 3
@@ -335,6 +337,160 @@ class WorldBuilderCommands:
                 ids = [ws.add_face(m, [list(p) for p in points], None, [list(t) for t in uv]) for m, points, uv in faces]
                 return {"place": place, "removed": len(removed), "added": len(ids), "portals": [m for m, _, _ in faces if m.startswith("P:")]}
             return self._edit(change)
+
+    # ------------------------------------------------- fragmenty innych światów
+
+    def wb_fragment(self, path, sector, include=None, margin=140.0):
+        """Otwarty świat się nie zmienia. Fragment żyje w pamięci programu do zamknięcia świata."""
+        with self._lock:
+            self._require_world()
+            source = self._source_path(path)
+            if not 40 <= margin <= 600:
+                raise ZbError("invalid_params", "margin: 40..600", {"margin": margin})
+            self._session_dir.mkdir(parents=True, exist_ok=True)
+            blank, sessions = self._session_dir / "fragment-empty.ZEN", []
+            named, plain = self._session_dir / "fragment-named.obj", self._session_dir / "fragment-plain.obj"
+            blank.write_text(self.EMPTY_WORLD, encoding="ascii", newline="\n")
+            try:
+                for p in (blank, source):
+                    sessions.append(self._read_session_free("open_world", path=str(p))["session"])
+                integrity = self.offline.call("source_integrity", session=sessions[1])
+                if not integrity["ok"]:
+                    raise ZbError("reader_errors_unresolved", "świat źródłowy nie został odczytany w całości", {"losses": integrity["losses"][:20]})
+                meshes = []
+                for obj, stripped in ((named, False), (plain, True)):
+                    for f in (obj, obj.with_suffix(".mtl")):
+                        f.unlink(missing_ok=True)
+                    self.offline.call("export_mesh_obj", session=sessions[1], output=str(obj), normals=False, source=stripped)
+                    mesh = geometry.SourceMesh()
+                    geometry.read_obj(obj, mesh, exact_textures=True)
+                    meshes.append(mesh)
+                changes = self.offline.call("changeset_create", base_session=sessions[0], target_session=sessions[1], include_waynet=True)["ops"]
+                materials = {m["name"].upper(): m for m in self.offline.call("list_materials", session=sessions[1])["items"]}
+            finally:
+                if self.offline.running:
+                    for s in sessions:
+                        self.offline.call("close_world", session=s)
+                for f in (blank, named, plain, named.with_suffix(".mtl"), plain.with_suffix(".mtl")):
+                    f.unlink(missing_ok=True)
+            inside = [f for f in meshes[0].faces.values() if (openings.room_of(f.material) or "").upper() == sector.upper()]
+            if not inside:
+                rooms = sorted({openings.room_of(f.material) for f in meshes[0].faces.values()} - {None})
+                raise ZbError("sector_not_found", "świat źródłowy nie ma takiego pomieszczenia", {"sector": sector, "available": rooms[:200]})
+            lo = [min(p[a] for f in inside for p in f.points) for a in range(3)]
+            hi = [max(p[a] for f in inside for p in f.points) for a in range(3)]
+            if max(hi[0] - lo[0], hi[2] - lo[2]) > 6000:
+                raise ZbError("fragment_too_large", "pomieszczenie jest większe niż 60 m; taki fragment przenieś przez geometry_import_world i merge_world", {"size": [round(b - a) for a, b in zip(lo, hi)]})
+            low, high = [lo[0] - margin, lo[1] - 60, lo[2] - margin], [hi[0] + margin, hi[1] + 700, hi[2] + margin]
+            near = meshes[1].select(None, None, low, high, touching=True)
+            house, ground = transplant.cut_out([(f.material, f.points, f.uv) for f in near], low, high, lo, hi, {transplant.centre_key(f.points) for f in inside})
+            level = transplant.ground_level(ground, lo, hi)
+            house += transplant.skirts(house, level, {transplant.centre_key(f.points) for f in inside})
+            chosen = transplant.objects_inside(changes, [v - 25 for v in lo], [v + 25 for v in hi], include or ())
+            points = {o["name"] for o in changes if o["op"] == "wp_add" and all(low[a] - 150 <= o["position"][a] <= high[a] + 150 for a in range(3))}
+            net = [o for o in changes if o["op"] == "wp_add" and o["name"] in points] + [o for o in changes if o["op"] == "edge_add" and {o["a"], o["b"]} <= points]
+            open_ends = sorted({(o["a"] if o["a"] in points else o["b"]) for o in changes if o["op"] == "edge_add" and len({o["a"], o["b"]} & points) == 1})
+            sectors = sorted({s for m, _, _ in house if m.upper().startswith("P:") for s in m[2:].split("_") if s})
+            outside = [s for s in sectors if s.upper() != sector.upper()]
+            entry = {"id": f"fragment:{sector.upper()}", "sector": sector.upper(), "anchor": [(lo[0] + hi[0]) / 2, level, (lo[2] + hi[2]) / 2], "faces": house, "ops": chosen + net,
+                     "floors": [list(f.points) for f in inside if transplant.facing(f.points)[1] > 0.7], "materials": materials, "half": [(hi[0] - lo[0]) / 2, (hi[2] - lo[2]) / 2],
+                     "textures": {m: meshes[1].textures.get(m, "") for m, _, _ in house}}
+            self._wb_fragments = {**getattr(self, "_wb_fragments", {}), entry["id"]: entry}
+            links = transplant.dependencies(changes, chosen)
+            warnings = [f"fragment ma portal do pomieszczenia {s}, które nie jest przenoszone" for s in outside]
+            return {"fragment": entry["id"], "size": [round(b - a) for a, b in zip(lo, hi)], "faces": len(house), "objects": dict(Counter(o["type"] for o in chosen)), "waypoints": len(points),
+                    "waypoints_to_connect": open_ends, "dependencies": links, "warnings": warnings,
+                    "hint": "dependencies.needs to obiekty, bez których coś przestanie działać; dołącz je przez include=[nazwy]"}
+
+    def wb_transplant(self, fragment, position, yaw=0.0, waypoint_prefix="", lighting="low", timeout=None):
+        """Siatka, obiekty i WayNet fragmentu jako jedna rewizja. position: [x, z] albo [x, y, z]; bez y budynek staje na gruncie."""
+        with self._lock:
+            self._require_world()
+            entry = getattr(self, "_wb_fragments", {}).get(fragment)
+            if entry is None:
+                raise ZbError("fragment_not_found", "nie ma takiego fragmentu; utwórz go przez wb_fragment", {"fragment": fragment})
+            if len(position) not in (2, 3) or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in [*position, yaw]):
+                raise ZbError("invalid_params", "position: [x, z] albo [x, y, z], yaw: stopnie")
+            if lighting not in ("none", "vertex", "low", "mid", "hi"):
+                raise ZbError("invalid_params", "lighting: none, vertex, low, mid albo hi", {"lighting": lighting})
+            rooms = {s["name"].upper() for s in self._read("bsp_summary")["sectors"]}
+            if entry["sector"] in rooms:
+                raise ZbError("sector_exists", "świat ma już pomieszczenie o tej nazwie; dwa takie same stałyby się jednym sektorem", {"sector": entry["sector"]})
+            names = {n["name"].upper() for n in self._read("waynet_export")["nodes"]}
+            taken = sorted(o["name"] for o in entry["ops"] if o["op"] == "wp_add" and (waypoint_prefix + o["name"]).upper() in names)
+            if taken:
+                raise ZbError("waypoint_exists", "świat ma już waypointy o tych nazwach; podaj waypoint_prefix", {"names": taken[:20]})
+            x, z = position[0], position[-1]
+            hit = self._read("raycast", origin=[x, 100000.0, z], direction=[0, -1, 0])
+            if not hit["hit"]:
+                raise ZbError("no_ground", "w tym miejscu nie ma gruntu", {"position": list(position)})
+            target = [x, position[1] if len(position) == 3 else hit["point"][1], z]
+            if self._workspace is None or self._workspace_base != self._geometry_id():
+                self.geometry_open()
+            ws = self._workspace
+
+            def distance(px, pz):
+                """Odległość XZ od obróconego prostokąta pomieszczenia."""
+                a, b = furnish.turn(px - x, pz - z, -yaw)
+                return math.hypot(max(0.0, abs(a) - entry["half"][0]), max(0.0, abs(b) - entry["half"][1]))
+            reach = 920.0
+            zone = max(entry["half"]) * 1.5 + reach
+            region = ws.select(None, None, [x - zone, target[1] - 1500, z - zone], [x + zone, target[1] + 1500, z + zone], touching=True)
+            ground, walls = [], Counter()
+            for f in region:
+                up = transplant.facing(f.points)[1]
+                close = min(distance(p[0], p[2]) for p in f.points)
+                if up > 0.5 and not f.material.upper().startswith(("P:", "ZB_SEA", "ZB_RIVER")):
+                    ground.append(f)
+                elif abs(up) < 0.35 and close < 150 and max(p[1] for p in f.points) > target[1] + 30 and not f.material.upper().startswith("P:"):
+                    walls[f.material] += 1
+            if walls:
+                raise ZbError("place_occupied", "w tym miejscu stoi już inna budowla albo ściana skalna", {"materials": dict(walls.most_common(5))})
+            objects = [o for o in self._read("find_in_box", min=[x - zone, target[1] - 200, z - zone], max=[x + zone, target[1] + 600, z + zone], limit=1000)["objects"]
+                       if o.get("visual") and distance(o["position"][0], o["position"][2]) < 130]
+            move = lambda p: tuple(transplant.placed(p, entry["anchor"], target, yaw))  # noqa: E731
+            floors = [[move(p) for p in points] for points in entry["floors"]]
+            under, deep = transplant.under_floors(floors, target[1])
+            levelled, moved = transplant.level_ground([(f.material, list(f.points), list(f.uv)) for f in ground], distance, under)
+            part = Mesh()
+            part.faces = levelled
+            transplant.cut_under_floors(part, deep)
+            house = [(m, [move(p) for p in points], uv) for m, points, uv in entry["faces"]]
+            changes = transplant.move_ops(entry["ops"], entry["anchor"], target, yaw, f"wb{self.revision}", waypoint_prefix)
+            here = {m["name"].upper() for m in self._read("list_materials")["items"]}
+            ws.checkpoint()
+            seconds, lit, changeset = {}, None, self._geometry_file("changeset")
+            try:
+                ws.remove(ground)
+                for material, points, uv in part.faces + house:
+                    if sum(c * c for c in newell(points)) > 1.0:
+                        ws._new(material, points, uv)
+                for material in {m for m, _, _ in house} - {"GHOSTOCCLUDER"}:
+                    theirs = entry["materials"].get(material.upper())
+                    if theirs and material.upper() not in here and not material.upper().startswith(("P:", "PN:", "PI:")):
+                        ws.textures[material] = entry["textures"].get(material) or theirs["texture"]
+                        ws.set_properties(material, {k: theirs[k] for k in geometry.MATERIAL_PROPERTIES if k in theirs})
+                faults = ws.validate()
+                if any(p["severity"] == "error" for p in faults):
+                    raise ZbError("invalid_geometry", "siatka po dołączeniu fragmentu ma błędy; świat nie został zmieniony", {"problems": [p for p in faults if p["severity"] == "error"][:20]})
+                changeset.write_text(json.dumps({"format": "zenbridge-changeset-1", "base": "fragment", "target": entry["id"], "op_count": len(changes), "ops": changes}), encoding="utf-8")
+                lit, triangles, inserted, engine_report = self._compile_source(ws, lighting, "outdoor", timeout, seconds, changeset)
+                result = self._wb_commit_once(changeset, lit)
+            except (ZbError, BackendLost):
+                ws.undo()
+                self._drop_geometry_file(changeset)
+                if lit is not None:
+                    self._drop_geometry_file(lit)
+                raise
+            self._log.append(("__wb_apply__", {"changeset": str(changeset), "source": str(lit), "origin": None}))
+            self._advance(None)
+            self._geometry_of[self.revision] = self.revision
+            self._light_regions_of[self.revision] = []
+            self._workspace_base = self.revision
+            report = self._compile_report(ws, faults, result["geometry"], engine_report, "outdoor", lighting, triangles, inserted, seconds)
+            return {**report, "fragment": fragment, "position": target, "yaw": yaw, "ground_moved_up_to": round(moved, 1), "undo_steps": 1,
+                    "objects_added": sum(1 for o in changes if o["op"] == "add"), "waypoints_added": [o["name"] for o in changes if o["op"] == "wp_add"],
+                    "in_the_way": [{"id": o["id"], "visual": o["visual"]} for o in objects][:50]}
 
     # ------------------------------------------------- biblioteka wiedzy
 

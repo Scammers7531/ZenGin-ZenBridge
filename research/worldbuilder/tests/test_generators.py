@@ -176,6 +176,74 @@ class Generators(unittest.TestCase):
                 self.assertFalse(again[0]["blocked_by"])
                 self.assertFalse(any(q["centre"] == p["centre"] and not q["blocked_by"] for q in again))
 
+    def test_transplant_levels_ground_without_holes(self):
+        """Grunt pod przeniesionym budynkiem: bez szczelin, płaski przy murach, niezmieniony poza strefą i wycięty tylko pod podłogą."""
+        from wb import transplant
+        t = terrain.island(33, 500, 3, 6000, 1500)
+        faces = [("GRASS", [a, b, c], [(p[0] / 500, p[2] / 500) for p in (a, b, c)]) for a, b, c, _ in terrain.triangles(t, 3)]
+        distance = lambda x, z: max(0.0, max(abs(x) - 300, abs(z) - 250))  # noqa: E731
+        done, moved = transplant.level_ground(faces, distance, 400.0)
+        self.assertGreater(moved, 1)
+        self.assertEqual(len(open_edges([f for f in done if min(distance(p[0], p[2]) for p in f[1]) < 900], 2)) > 0, True)  # obwód wycinka
+        inner = collections.Counter()
+        for _, points, _ in done:
+            for p in points:
+                d = distance(p[0], p[2])
+                if d <= 220:
+                    self.assertAlmostEqual(p[1], 400.0, delta=0.01)
+                elif d > 921:
+                    self.assertAlmostEqual(p[1], next((q for q in (p[1],)), 0))
+            k = [tuple(round(c, 1) for c in p) for p in points]
+            if all(distance(p[0], p[2]) < 600 for p in points):
+                for a, b in zip(k, k[1:] + k[:1]):
+                    inner[a, b] += 1
+        loose = [e for e in inner if (e[1], e[0]) not in inner and all(distance(p[0], p[2]) < 350 for p in e)]
+        self.assertEqual(loose, [])
+        flat = lambda items: sum(abs(mesh.newell(p)[1]) / 2 for _, p, _ in items)  # noqa: E731
+        self.assertAlmostEqual(flat(done), flat(faces), delta=1)
+        ground = mesh.Mesh()
+        ground.faces = done
+        transplant.cut_under_floors(ground, [[(-300, 420, -250), (300, 420, -250), (300, 420, 250), (-300, 420, 250)]])
+        self.assertAlmostEqual(flat(faces) - flat(ground.faces), 600 * 500, delta=5)
+
+    def test_ground_is_cut_only_above_a_cellar(self):
+        from wb import transplant
+        at = lambda y: [(0, y, 0), (0, y, 100), (100, y, 100), (100, y, 0)]  # noqa: E731
+        self.assertEqual(transplant.under_floors([at(12), at(8)], 0.0), (-4.0, []))
+        self.assertEqual(transplant.under_floors([at(-20)], 0.0), (-24.0, []))
+        under, deep = transplant.under_floors([at(10), at(-300)], 0.0)
+        self.assertEqual((under, deep), (-4.0, [at(-300)]))
+
+    def test_transplanted_walls_reach_below_the_ground(self):
+        """Mur, którego dolna krawędź jest wspólna z podłogą, też schodzi pod grunt; ściany pomieszczenia nie."""
+        from wb import transplant
+        outer = ("WALL", [(0, 5, 0), (400, 5, 0), (400, 300, 0), (0, 300, 0)], [(0, 0)] * 4)
+        inner = ("INNER", [(0, 5, 30), (0, 300, 30), (400, 300, 30), (400, 5, 30)], [(0, 0)] * 4)
+        floor = ("FLOOR", [(0, 5, 0), (0, 5, 300), (400, 5, 300), (400, 5, 0)], [(0, 0)] * 4)
+        made = transplant.skirts([outer, inner, floor], 0.0, {transplant.centre_key(inner[1])})
+        self.assertEqual([m for m, _, _ in made], ["WALL"])
+        self.assertEqual((min(p[1] for p in made[0][1]), max(p[1] for p in made[0][1])), (-transplant.SKIRT, 5))
+        self.assertGreater(sum(a * b for a, b in zip(transplant.facing(made[0][1]), transplant.facing(outer[1]))), 0.99)
+
+    def test_transplant_moves_objects_as_one_rigid_body(self):
+        from wb import transplant
+        q = [0.0, -0.15643402934074402, 0.0, 0.9876883625984192]
+        s, c = 2 * q[1] * q[3], 1 - 2 * q[1] ** 2
+        matrix = [c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c]
+        box = {"min": [90, 0, -10], "max": [110, 20, 10]}
+        ops = [{"op": "add", "key": "A", "parent": "OBCY", "type": "zCMover", "name": "BRAMA", "position": [100, 0, 0], "rotation": matrix, "fields": {"bbox": box},
+                "properties": {"keyframes": [{"position": [100, 0, 0], "rotation": q}, {"position": [100, 50, 0], "rotation": q}], "vob_target": "DZWIGNIA"}},
+               {"op": "add", "key": "B", "parent": "A", "type": "zCVob", "name": "", "position": [100, 0, 40], "rotation": matrix, "fields": {"bbox": box}, "properties": {}}]
+        a, b = transplant.move_ops(ops, [0, 0, 0], [1000, 10, 0], 90.0, "t")
+        self.assertEqual((a["parent"], b["parent"]), (None, a["key"]))
+        self.assertAlmostEqual(sum((x - y) ** 2 for x, y in zip(a["position"], b["position"])) ** .5, 40, places=3)
+        self.assertEqual([round(v, 3) for v in a["properties"]["keyframes"][0]["position"]], [round(v, 3) for v in a["position"]])
+        x, y, z, w = a["properties"]["keyframes"][0]["rotation"]
+        self.assertAlmostEqual(2 * y * w, a["rotation"][2], places=5)  # klucz movera i macierz obiektu obracają się tak samo
+        self.assertAlmostEqual(1 - 2 * y * y, a["rotation"][0], places=5)
+        links = transplant.dependencies([*ops, {"op": "add", "key": "C", "type": "zCTrigger", "name": "DZWIGNIA", "properties": {"target": "BRAMA"}}], ops)
+        self.assertEqual((links["needs"][0]["missing"], links["used_by_outside"][0]["uses"]), ("DZWIGNIA", "BRAMA"))
+
     def test_rock_above_the_cave_leaves_the_passage_free(self):
         """Regresja (ziarno 37): tylna ścianka skały stała w korytarzu. Od wejścia przez portal i początek tunelu nie może być żadnej ściany."""
         def height(tri, x, z):
