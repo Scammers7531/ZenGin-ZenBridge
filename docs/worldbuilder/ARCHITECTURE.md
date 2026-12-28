@@ -238,8 +238,15 @@ Integracja jest adapterem w `playtest`, a nie zależnością. Bez DevBridge dzia
 - Generowanie planu jest niezależne od gry i może działać w osobnym procesie. Kompilacje idą po kolei, bo kopia gry jest jedna.
 - Pliki pośrednie mają stałe nazwy i znikają po użyciu, zgodnie z zasadami dysku w [AGENTS.md](../../AGENTS.md).
 
-## 14. Decyzje dla właściciela
+## 14. Decyzje właściciela
 
-1. **Zależności opcjonalne** (np. Manifold do operacji boolowskich, NumPy do dużych terenów): tak czy nie, i czy mogą wejść do paczki.
-2. **Nazwa i rozszerzenie pliku towarzyszącego** oraz to, czy ma być domyślnie dołączany do kopii zapasowych moda.
-3. **Tekstury własne** w stylu gry: czy projekt ma je tworzyć i na jakiej licencji.
+**2026-12-28:**
+
+- **Push:** zgoda na regularny, zwykły push gałęzi `development/1.5-worldbuilder`. Bez zmian w `main` i w wydaniach 1.0.
+- **Biblioteki:** opcjonalne biblioteki open source, w tym Manifold, są dopuszczone, jeśli użycie jest uzasadnione technicznie, licencja zgodna, a instalacja możliwie prosta.
+- **Tekstury:** projekt może tworzyć własne tekstury, także proceduralne, w stylistyce Gothica: tekstury na CC0, generatory na MIT. Bez chronionych zasobów gry i ich przeróbek.
+- **Kierunek:** pełna roadmapa. Poprawiać generatory, a nie pojedynczą wyspę, i sprawdzać je na nieużywanych wcześniej ziarnach.
+
+Otwarte:
+
+1. **Nazwa i rozszerzenie pliku towarzyszącego** oraz to, czy ma być domyślnie dołączany do kopii zapasowych moda.

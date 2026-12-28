@@ -8,7 +8,7 @@ from collections import Counter
 from . import building, furnish, nav, terrain
 from .cave import Cave, open_mouth
 from .cells import LINK, OUTSIDE, Cells
-from .mesh import Mesh, footprint_planes, paint_strip, subtract_prism
+from .mesh import Edges, Mesh, footprint_planes, paint_strip, subtract_prism
 from .noise import fbm, unit
 
 PALETTE = {"grass": "NW_NATURE_WALDBODEN_03", "forest": "NW_NATURE_DARKWOOD_BODEN_01", "beach": "NW_NATURE_GREATSEA_SAND_01", "seabed": "NW_NATURE_GREATSEA_SAND_03",
@@ -278,12 +278,14 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         _crypt(plan, t, ground, models, crypt, crypt_y, seed, crypt_yaw)
     if cave_site:
         _cave(plan, t, ground, models, (fx, cave_y, fz), cave_yaw, seed)
+    plan.edges_xz = Edges(ground.faces)
     plan.mesh.faces += ground.faces
     _water(plan, river, level)
     _roads_net(plan, t, roads, town, plaza_y, len(houses))
     progress("rośliny")
     _plants(plan, t, models, seed, roads, near_river, town)
-    hub = (town[0], plaza_y + 100, town[1])
+    _clear_ground(plan, t)
+    hub = plan.points["WB_TOWN"]
     plan.add("zCVobStartpoint", hub, name="START_WB")
     plan.add("zCZoneVobFarPlaneDefault", hub, properties={"vob_far_plane_z": 22000.0, "inner_range_percentage": 0.7})
     plan.add("zCZoneZFogDefault", hub, properties={"range_center": 26000.0, "inner_range_percentage": 0.4, "color": [120, 130, 140, 255], "fade_out_sky": False, "override_color": False})
@@ -582,6 +584,17 @@ def visuals():
     """Wszystkie modele, których używa generator: sprawdzane przed planowaniem."""
     names = {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[3]}
     return sorted(names | {"NW_HARBOUR_BARRELGROUP_01.3DS", "NW_HARBOUR_BARREL_01.3DS"})
+
+
+def _clear_ground(plan, t):
+    """Odsuwa punkty stojące na terenie od krawędzi siatki i sprawdza wynik."""
+    outside = [n for n in plan.points if n == "WB_TOWN" or n.startswith("WB_ROAD") or n.endswith(("_GATE", "_DOOR_OUT")) and n.startswith("WB_H") or n in ("WB_CRYPT_OUT", "WB_CAVE_OUT")]
+    for name in outside:
+        x, y, z = plan.points[name]
+        nx, nz = plan.edges_xz.clear_spot(x, z)
+        plan.points[name] = (nx, y + t.sample(nx, nz) - t.sample(x, z), nz)
+        if plan.edges_xz.distance(nx, nz) < 6:
+            plan.report["problems"].append(f"punkt na krawędzi terenu: {name}")
 
 
 def _plants(plan, t, models, seed, roads, near_river, town):

@@ -76,6 +76,7 @@ Sam udany build nie potwierdza działania funkcji. Nie deklaruj gotowości edyto
 ## Publikacja
 - Nie publikuj zmian (push, tagi, wydania, PR, zmiany na GitHubie) bez wyraźnej zgody właściciela w bieżącym zadaniu.
 - **Stała zgoda właściciela (od 2026-12-14, obowiązuje w ramach GOAL.md):** agent może wypychać zmiany na gałąź roboczą `claude/project-thread-yuynq2` regularnie, zwykłym push bez force. Nie wykonuje push na `main`, nie wykonuje force push, nie tworzy tagów, wydań ani PR bez osobnej zgody. Przed każdym push sprawdza zakres zmian pod kątem ścieżek prywatnych, plików gry i sekretów.
+- **Zgoda właściciela (2026-12-28) dla 1.5:** agent może regularnie wypychać gałąź `development/1.5-worldbuilder` zwykłym push bez force. Nadal bez `main`, tagów, wydań i PR. Pozostałe decyzje: [ARCHITECTURE.md WorldBuildera](docs/worldbuilder/ARCHITECTURE.md), rozdz. 14.
 - Przed publikacją sprawdź, czy w zmianach nie ma ścieżek prywatnych, danych gry, logów ani sekretów.
 
 ## Zgody, pytania i zapobieganie pętlom (obowiązuje od 2026-12-14)

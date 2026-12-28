@@ -238,8 +238,15 @@ The integration is an adapter in `playtest`, not a dependency. Without DevBridge
 - Making a plan does not need the game and can run in a separate process. Compilations run one after another, because there is one game copy.
 - Intermediate files have fixed names and disappear after use, following the disk rules in [AGENTS.en.md](../../AGENTS.en.md).
 
-## 14. Decisions for the owner
+## 14. Owner's decisions
 
-1. **Optional dependencies** (such as Manifold for boolean operations or NumPy for large terrain): yes or no, and may they go into the package.
-2. **Name and extension of the sidecar file**, and whether mod backups should include it by default.
-3. **Own textures** in the game's style: should the project make them, and under what licence.
+**2026-12-28:**
+
+- **Push:** regular, ordinary pushes of the branch `development/1.5-worldbuilder` are approved. No changes to `main` or the 1.0 releases.
+- **Libraries:** optional open source libraries, including Manifold, are allowed when technically justified, licence-compatible and as simple to install as possible.
+- **Textures:** the project may make its own textures, including procedural ones, in Gothic's style: textures under CC0, generators under MIT. No protected game assets or derivatives of them.
+- **Direction:** the full roadmap. Improve the generators, not a single island, and check them on seeds not used before.
+
+Open:
+
+1. **Name and extension of the sidecar file**, and whether mod backups should include it by default.

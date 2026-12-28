@@ -125,6 +125,45 @@ def subtract_prism(mesh, planes, only=None):
     return touched
 
 
+class Edges:
+    """Krawędzie siatki w rzucie XZ. Silnik gubi podłoże pod punktem leżącym na wierzchołku albo krawędzi: postać spada pod teren, a zwykła gra
+    kończy się wtedy awarią przy rysowaniu nieba (zmierzone bez wtyczki, ziarno 21)."""
+
+    def __init__(self, faces, cell=400.0):
+        self.cell, self.grid = cell, {}
+        for _, points, _ in faces:
+            for a, b in zip(points, points[1:] + points[:1]):
+                for i in range(int(min(a[0], b[0]) // cell), int(max(a[0], b[0]) // cell) + 1):
+                    for k in range(int(min(a[2], b[2]) // cell), int(max(a[2], b[2]) // cell) + 1):
+                        self.grid.setdefault((i, k), []).append((a[0], a[2], b[0], b[2]))
+
+    def distance(self, x, z):
+        least = self.cell
+        i, k = int(x // self.cell), int(z // self.cell)
+        for u in (-1, 0, 1):
+            for v in (-1, 0, 1):
+                for ax, az, bx, bz in self.grid.get((i + u, k + v), ()):
+                    dx, dz = bx - ax, bz - az
+                    l2 = dx * dx + dz * dz
+                    t = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / l2)) if l2 else 0.0
+                    least = min(least, math.hypot(x - ax - t * dx, z - az - t * dz))
+        return least
+
+    def clear_spot(self, x, z, need=14.0, reach=90.0):
+        """Najbliższe (x, z) odległe o need od każdej krawędzi; gdy w zasięgu takiego nie ma, najlepsze znalezione."""
+        best = (self.distance(x, z), x, z)
+        radius = 10.0
+        while best[0] < need and radius <= reach:
+            for step in range(16):
+                a = step * math.pi / 8
+                p = (x + radius * math.cos(a), z + radius * math.sin(a))
+                d = self.distance(*p)
+                if d > best[0]:
+                    best = (d, *p)
+            radius += 10.0
+        return best[1], best[2]
+
+
 def paint_strip(mesh, line, width, material, scale):
     """Maluje pas wzdłuż łamanej XZ: trójkąty terenu są przecinane na krawędzi pasa, więc droga ma dokładną szerokość mimo rzadkiej siatki."""
     offsets = []

@@ -63,6 +63,16 @@ class Island(unittest.TestCase):
     def test_every_object_with_a_model_has_a_bounding_box(self):
         self.assertFalse([o for o in self.plan.ops if o.get("visual") and "bbox" not in o["fields"]])
 
+    def test_start_and_outdoor_points_keep_away_from_terrain_edges(self):
+        """Regresja: start na wierzchołku terenu wrzucał bohatera pod wyspę, a zwykła gra kończyła się awarią."""
+        start = next(o for o in self.plan.ops if o["type"] == "zCVobStartpoint")["position"]
+        self.assertGreaterEqual(self.plan.edges_xz.distance(start[0], start[2]), 6)
+        for name, p in self.plan.points.items():
+            if name == "WB_TOWN" or name.startswith("WB_ROAD"):
+                self.assertGreaterEqual(self.plan.edges_xz.distance(p[0], p[2]), 6, name)
+        node = self.plan.terrain.world(40, 40)
+        self.assertLess(self.plan.edges_xz.distance(*node), 200)
+
     def test_portals_are_paired(self):
         portals = Counter(f[0] for f in self.plan.mesh.faces if f[0].startswith("P:"))
         self.assertTrue(portals)

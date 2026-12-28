@@ -67,6 +67,7 @@ A successful build does not prove a feature works. Do not claim editor readiness
 - Do not publish (push, tags, releases, PRs, GitHub changes) without the owner's explicit approval in the current task.
 - **Standing owner consent (from 2026-12-14, within GOAL.en.md):** the agent may push to the working branch `claude/project-thread-yuynq2` regularly, as an ordinary push without force. No push to `main`, no force push, no tags, releases or PRs without separate consent. Before each push, check the scope of changes for private paths, game files and secrets.
 - Before publishing, check changes for private paths, game data, logs and secrets.
+- **Owner's approval (2026-12-28) for 1.5:** the agent may regularly push the branch `development/1.5-worldbuilder` with an ordinary push, no force. Still no `main`, tags, releases or PRs. Other decisions: chapter 14 of the [WorldBuilder architecture](docs/worldbuilder/ARCHITECTURE.en.md).
 
 ## Consent, questions and avoiding loops (in force from 2026-12-14)
 - Ask the owner a question once, in one place, and only when the decision really belongs to the owner. Record the question in `docs/ROADMAP.en.md` (consent and decision section) and continue independent work.
