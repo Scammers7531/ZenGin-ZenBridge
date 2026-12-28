@@ -443,6 +443,16 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 					skipped.push_back(i);
 					continue;
 				}
+				// Operacja zgłoszona jako konflikt nie może zostać w świecie wykonana do połowy.
+				const size_t op_start = cursor_;
+				const uint64_t pushes_at_start = pushes_;
+				auto undo_partial = [&]() {
+					while (cursor_ > op_start) {
+						ops_[cursor_ - 1].undo();
+						--cursor_;
+					}
+					if (pushes_ != pushes_at_start) ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(cursor_), ops_.end());
+				};
 				try {
 					if (kind == "add") {
 						if (id_of_key.count(key)) { conflict(i, op, "obiekt o tym kluczu już istnieje"); continue; }
@@ -465,11 +475,11 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 						auto nid = res["id"].get<std::string>();
 						json prop_errors = json::array();
 						for (auto const& [pn, pv] : props.items()) {
-							try { set_property(nid, pn, pv); } catch (OfflineError const& e) { prop_errors.push_back({{"property", pn}, {"error", e.code()}}); }
+							try { set_property(nid, pn, pv); } catch (OfflineError const& e) { prop_errors.push_back({{"property", pn}, {"error", e.code()}}); } catch (json::exception const&) { prop_errors.push_back({{"property", pn}, {"error", "invalid_value"}}); }
 						}
 						const json extra_fields = object_or_empty(op, "fields");
 						for (auto const& [fn, fv] : extra_fields.items()) {
-							try { set_property(nid, fn, fv); } catch (OfflineError const& e) { prop_errors.push_back({{"property", fn}, {"error", e.code()}}); }
+							try { set_property(nid, fn, fv); } catch (OfflineError const& e) { prop_errors.push_back({{"property", fn}, {"error", e.code()}}); } catch (json::exception const&) { prop_errors.push_back({{"property", fn}, {"error", "invalid_value"}}); }
 						}
 						// ZB-06: każda właściwość, której nie udało się ustawić, jest konfliktem (nie znika po cichu).
 							for (auto const& pe : prop_errors) conflict(i, op, "właściwość nie została ustawiona: " + pe.dump().substr(0, 120));
@@ -587,7 +597,12 @@ json WorldSession::changeset_apply(const json& cs, bool dry_run, const std::stri
 					}
 				} catch (OfflineError const& e) {
 					if (std::string(e.code()) == "changeset_conflict") throw;
+					undo_partial();
 					conflict(i, op, std::string(e.code()) + ": " + e.what());
+				} catch (json::exception const&) {
+					undo_partial();
+					// Wartość, której kształt zależy od pola (np. position [[1], 8, 9]), odrzuca dopiero konwersja: to treść operacji, więc konflikt.
+					conflict(i, op, "invalid_value: wartość ma nieodpowiedni typ dla tego pola");
 				}
 			}
 			json r {{"applied", applied}, {"conflicts", conflicts}, {"skipped", skipped}, {"applied_count", applied.size()}, {"conflict_count", conflicts.size()}, {"dry_run", dry_run}};

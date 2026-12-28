@@ -3325,6 +3325,10 @@ template <class Fn> json WorldSession::atomically(Fn&& fn) {
 		auto result = fn();
 		active_group_ = 0;
 		keep_redo_ = false;
+		if (cursor_ == mark && !kept_redo_.empty()) { // wywołanie samo wycofało wszystkie swoje operacje: nic się nie zmieniło, więc redo wraca
+			std::move(kept_redo_.begin(), kept_redo_.end(), std::back_inserter(ops_));
+			pushes_ = pushes_before;
+		}
 		kept_redo_.clear();
 		return result;
 	} catch (...) {
@@ -3341,6 +3345,7 @@ template <class Fn> json WorldSession::atomically(Fn&& fn) {
 		} else if (pushes_ != pushes_before) {
 			ops_.erase(ops_.begin() + static_cast<std::ptrdiff_t>(mark), ops_.end());
 		}
+		pushes_ = pushes_before; // historia jest dokładnie taka jak przed wywołaniem, więc zewnętrzny rollback_to nie ma czego usuwać
 		throw;
 	}
 }
