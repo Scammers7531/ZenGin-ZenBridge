@@ -125,10 +125,10 @@ class World:
         self.zb.start()
         self.open()
 
-    def state(self):
+    def state(self, journal=True):
         objects = [self.zb.call("get_object", session=self.s, id=o["id"]) for o in self.zb.call("find_vobs", session=self.s, limit=1000)["objects"]]
         net, history = self.zb.call("waynet_export", session=self.s), self.zb.call("undo", session=self.s, steps=0)
-        return json.dumps([objects, net, history, self.zb.call("journal", session=self.s)["count"]], sort_keys=True)
+        return json.dumps([objects, net, history, self.zb.call("journal", session=self.s)["count"] if journal else None], sort_keys=True)
 
 
 def operations():
@@ -267,6 +267,41 @@ def semantics_tests(world):
         world.restart()
         r = world.zb.request({"command": "changeset_apply", "params": {"session": world.s, "changeset": changeset([dict(ops["wp_add"], name="WP_OBOK"), op]), "on_conflict": "abort"}})
         check(f"konflikt (abort) cofa wszystko i zachowuje redo: {label}", not r["ok"] and r["error"]["code"] == "changeset_conflict" and world.state() == world.base, r)
+        world.restart()
+
+
+def value_tests(world):
+    """Każde pole obiektu i punktu z niepasującą wartością: konflikt albo zmiana, którą da się dokładnie cofnąć. Nigdy błąd całości ani ślad."""
+    zb, bad, runs = world.zb, [], 0
+    values = [None, True, -1, 1e300, "tekst", [], [[1], 8, 9], [7, 8, [1]], [1, None, 3], {"min": [1, 2, 3], "max": [1, [2], 3]}, {"x": 1}]
+    cases = []
+    for o in zb.call("find_vobs", session=world.s, limit=100)["objects"]:
+        o = zb.call("get_object", session=world.s, id=o["id"])
+        fields = {**{k: v for k, v in o.items() if k != "properties"}, **o["properties"]}
+        cases += [{"op": "set", "key": f"{o['type']}|{o['name']}", "field": k, "old": v} for k, v in fields.items()]
+    node = next(n for n in zb.call("waynet_export", session=world.s)["nodes"] if n["name"] == "WP_C")
+    cases += [{"op": "wp_set", "name": "WP_C", "field": k, "old": v} for k, v in node.items()]
+    for case in cases:
+        for value in values:
+            runs += 1
+            before = world.state(journal=False)  # dziennik zapisuje także przyjęte wywołanie z samymi konfliktami
+            r = zb.request({"command": "changeset_apply", "params": {"session": world.s, "changeset": changeset([dict(case, new=value)])}})
+            changed = r["ok"] and r["result"]["applied_count"]
+            if changed:
+                zb.call("undo", session=world.s)
+            after = world.state(journal=False)
+            if not r["ok"] or (json.loads(after)[:2] != json.loads(before)[:2] if changed else after != before):
+                bad.append((case["op"], case.get("key", "WP_C"), case["field"], value, r.get("error")))
+    check(f"złe wartości wszystkich pól: {len(cases)} pól", not bad and runs > 300, (len(bad), bad[:5]))
+    world.restart()
+    ops = operations()
+    r = zb.request({"command": "changeset_apply", "params": {"session": world.s, "changeset": changeset([dict(ops["add"], properties={"far_clip_scale": [1]}, fields={"position": [[1], 2, 3]})])}})
+    check("add ze złą wartością właściwości dodaje obiekt i zgłasza property_errors", r["ok"] and r["result"]["applied_count"] == 1 and len(r["result"]["applied"][0]["property_errors"]) == 2, r)
+    world.restart()
+    failing = changeset([dict(ops["wp_set"]), dict(ops["set"], new=[[1], 8, 9])])
+    for label, request in (("podgląd protokołu", {"dry_run": True}), ("abort", {})):
+        r = zb.request({"command": "changeset_apply", **request, "params": {"session": world.s, "changeset": failing, "on_conflict": "abort"}})
+        check(f"konflikt po udanej operacji zachowuje redo: {label}", not r["ok"] and r["error"]["code"] == "changeset_conflict" and world.state() == world.base, r)
         world.restart()
 
 
@@ -424,6 +459,7 @@ def main():
         else:
             structure_tests(world)
             semantics_tests(world)
+            value_tests(world)
             history_tests(world)
             export_test(world, folder)
             result = bulk(world)
