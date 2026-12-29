@@ -12,7 +12,7 @@ One program for editing Gothic II Night of the Raven worlds, **made first of all
 
 Editing, the WayNet and saving also work without the game.
 
-Other paths can be given with `ZENBRIDGE_OFFLINE_EXE`, `ZENBRIDGE_GAME_DIR`, `ZENBRIDGE_PLUGIN_DLL`, `ZENBRIDGE_WORK_DIR`, or in `config/local.zenbridge.json` (keys: `offline_exe`, `game_dir`, `plugin_dll`, `work_dir`).
+Other paths can be given with `ZENBRIDGE_OFFLINE_EXE`, `ZENBRIDGE_GAME_DIR`, `ZENBRIDGE_PLUGIN_DLL`, `ZENBRIDGE_WORK_DIR`, or in `config/local.zenbridge.json` (keys: `offline_exe`, `game_dir`, `plugin_dll`, `work_dir`). Only one program at a time can use a `work_dir`; a second one exits with code 2 and an error about the directory in use.
 
 ## Running it
 

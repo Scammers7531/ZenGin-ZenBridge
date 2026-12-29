@@ -14,6 +14,8 @@ W budowie, bez wydania.
 - **Przebudowa:** `wb_openings` i `wb_cut_opening` znajdują w istniejących budynkach miejsce na okno lub drzwi i wycinają je z ościeżem i portalami.
 - **Życie w świecie:** freepointy, obozowiska potworów; `engine_npc_list`, `engine_game_save`, `engine_game_load`.
 - **`engine_set_time`:** ustawiało zawsze okolice północy, teraz podaną godzinę. Błąd jest też w 1.0.0-rc.1.
+- **Woda (generator 9):** morze i rzeka leżą tylko tam, gdzie grunt schodzi do ich poziomu. Wcześniej tafla pod lądem przecinała piwnicę i całe morze znikało z brzegu ([E24](docs/worldbuilder/EXPERIMENTS.md)). `wb_check` zgłasza wodę w pomieszczeniu.
+- **Katalog danych:** drugi program z tym samym `work_dir` kończy się błędem `work_dir_in_use`, zamiast skasować pierwszemu pliki sesji.
 - **Świat demonstracyjny:** wyspa z ziarna 11 jako [WorldBuilder Demo Island](docs/worldbuilder/DEMO_ISLAND.md), do wydania razem z 1.5.
 - **Kompilacja geometrii:** kompilator Gothic II gubił w większych światach po kilka ścian i w terenie powstawały dziury. Są teraz przywracane, a wynik jest w `compiled.bsp_repair`. Wydanie 1.0.0-rc.1 tej poprawki nie ma ([szczegóły](docs/worldbuilder/EXPERIMENTS.md), E16).
 

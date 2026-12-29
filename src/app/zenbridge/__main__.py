@@ -12,7 +12,7 @@ import sys
 import time
 import webbrowser
 
-from . import config as config_module
+from . import config as config_module, workdir
 from .api import Dispatcher
 from .core import Core
 from .engine_backend import EngineBackend
@@ -109,7 +109,9 @@ def main(argv=None):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     try:
-        core = build_core(config_module.load())
+        config = config_module.load()
+        held = workdir.acquire(config.work_dir, args.mode)  # przed Core, które odkłada pliki przerwanej sesji; trwa do końca procesu  # noqa: F841
+        core = build_core(config)
     except ZbError as e:
         print(f"zenbridge: {e.message}", file=sys.stderr)
         return 2

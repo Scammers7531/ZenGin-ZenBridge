@@ -31,7 +31,7 @@ Stages 2, 4 and part of 5 can run in parallel once stage 1 is done. Stage 1 is t
 7. A `work_dir` lock against a second process.
 8. `library_build` and `library_query`.
 
-**State:** items 1–3 and 8 are done. Item 4 lacks a separate `wb_layout`. For item 5 the file is written, but the program only notes that the world was changed, not what changed. Items 6 and 7 are ahead, as is element ownership. From stages 2 and 3, material transitions, the shore profile, roads with bridges, three house types and a ruin are done.
+**State:** items 1–3 and 8 are done. Item 4 lacks a separate `wb_layout`. For item 5 the file is written, but the program only notes that the world was changed, not what changed. Item 7 is done: a second program with the same data directory ends with the error `work_dir_in_use`. Item 6 is ahead, as is element ownership. From stages 2 and 3, material transitions, the shore profile, roads with bridges, three house types and a ruin are done.
 
 ## Priorities and acceptance criteria
 
@@ -67,7 +67,7 @@ An independent agent gets the finished package, the documentation and a one-sent
 
 ## Demo world
 
-[WorldBuilder Demo Island](DEMO_ISLAND.en.md) (seed 11) grows with the generator: after each stage a new version is made from the same seed, without manual fixes. Before the 1.5 release it must meet the acceptance conditions above, and the owner judges it by walking through it. It is then released as an optional, standalone mod. Next tasks from the review of demo-1: sea only outside the land, holes in the world, richer architecture and surroundings.
+[WorldBuilder Demo Island](DEMO_ISLAND.en.md) (seed 11) grows with the generator: after each stage a new version is made from the same seed, without manual fixes. Before the 1.5 release it must meet the acceptance conditions above, and the owner judges it by walking through it. It is then released as an optional, standalone mod. The sea only outside the land is done in generator 9 (E24). Next tasks from the review of demo-1: holes in the world, richer architecture and surroundings.
 
 ## Risks
 

@@ -250,6 +250,18 @@ The sea surface used to lie under the whole island. Where it cut through a cella
 - **Not reproduced:** an earlier trial, whose results were not kept, suggested that the surface under the land holds the character below the ground (26 of 40 points). In both old worlds above it never happened, so we do not list it as an effect of the surface.
 - **Holes in the world** reported by the owner: the exposed seabed fits the description, but this is a **hypothesis** until the next walk.
 
+## E25. Moving a building as a command
+
+`wb_fragment` cuts a room out of another world with its building, objects and WayNet, and `wb_transplant` places it in the open world as one revision and fits the ground to it. This continues trial E8, which left a gap at the ground.
+
+`scripts/app/scenario_transplant.py`, huts from OLDWORLD (`NCLO01`) and NEWWORLD (`GRPWALDHUETTE01`), 13/13 each:
+
+- the room is added and the others stay; the ground has no holes; the character walks in;
+- the NEWWORLD hut brings 19 objects, including a door, 3 interactive objects and 5 lights, and its waypoints;
+- an occupied place and a second copy of the same room are refused; one `undo` restores the world.
+
+NPCs, triggers, movers and buildings with several rooms were not checked.
+
 ## Not checked
 
 - NPCs with routines, combat, dialogues, using furniture;

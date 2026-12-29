@@ -2,7 +2,7 @@
 
 [Polish version](ARCHITECTURE.md) (authoritative) · [Feasibility](FEASIBILITY.en.md) · [Roadmap](ROADMAP.en.md) · [Experiments](EXPERIMENTS.en.md)
 
-**Status: under construction.** The first part works on this branch: ten commands from chapter 6, one plan type (`island`) and a panel tab. The rest of the document is design. The trials are in [`research/worldbuilder`](../../research/worldbuilder). Items marked [E*n*] have evidence in the [experiments](EXPERIMENTS.en.md).
+**Status: under construction.** The first part works on this branch: twelve commands from chapter 6, one plan type (`island`) and a panel tab. The rest of the document is design. The trials are in [`research/worldbuilder`](../../research/worldbuilder). Items marked [E*n*] have evidence in the [experiments](EXPERIMENTS.en.md).
 
 ## 1. Principles
 
@@ -137,7 +137,7 @@ New generators are registered in a type table. User plug-ins with external Pytho
 
 The `worldbuilder` group in `describe`. Every command works the same through HTTP, `stdio`, CLI and GUI.
 
-**Working:** `wb_types`, `wb_plan`, `wb_plan_view` (a map from above), `wb_apply`, `wb_check`, `wb_playtest`, `wb_openings`, `wb_cut_opening` (windows and doors), `library_build`, `library_query`. The others in the table are design, as are the `nodes` parameter and the `budget` field. `describe` gives the exact parameters.
+**Working:** `wb_types`, `wb_plan`, `wb_plan_view` (a map from above), `wb_apply`, `wb_check`, `wb_playtest`, `wb_openings`, `wb_cut_opening` (windows and doors), `wb_fragment`, `wb_transplant` (a building from another world), `library_build`, `library_query`. The others in the table are design, as are the `nodes` parameter and the `budget` field. `describe` gives the exact parameters.
 
 | Command | Action | Changes the world |
 |---|---|---|
@@ -238,7 +238,7 @@ The integration is an adapter in `playtest`, not a dependency. Without DevBridge
 
 ## 13. Data and concurrency
 
-- Two program processes must not use one `work_dir`: the second deletes the first one's session files [E7]. WorldBuilder should lock the directory and return a clear error.
+- Two program processes must not use one `work_dir`: the second would delete the first one's session files [E7]. **Done:** the program locks the directory (`workdir.py`), and a second one exits with code 2 and the error `work_dir_in_use`, naming the process that holds it. The lock also disappears when the program is killed.
 - Making a plan does not need the game and can run in a separate process. Compilations run one after another, because there is one game copy.
 - Intermediate files have fixed names and disappear after use, following the disk rules in [AGENTS.en.md](../../AGENTS.en.md).
 

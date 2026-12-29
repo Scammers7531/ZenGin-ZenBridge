@@ -2,7 +2,7 @@
 
 [English version](ARCHITECTURE.en.md) · [Wykonalność](FEASIBILITY.md) · [Roadmapa](ROADMAP.md) · [Eksperymenty](EXPERIMENTS.md)
 
-**Status: w budowie.** Na tej gałęzi działa pierwsza część: dziesięć poleceń z rozdziału 6, jeden typ planu (`island`) i zakładka panelu. Reszta dokumentu to projekt. Próby są w [`research/worldbuilder`](../../research/worldbuilder). Fragmenty oznaczone [E*n*] mają dowód w [eksperymentach](EXPERIMENTS.md).
+**Status: w budowie.** Na tej gałęzi działa pierwsza część: dwanaście poleceń z rozdziału 6, jeden typ planu (`island`) i zakładka panelu. Reszta dokumentu to projekt. Próby są w [`research/worldbuilder`](../../research/worldbuilder). Fragmenty oznaczone [E*n*] mają dowód w [eksperymentach](EXPERIMENTS.md).
 
 ## 1. Zasady
 
@@ -137,7 +137,7 @@ Nowe generatory rejestruje się w tabeli typów. Wtyczki użytkownika z zewnętr
 
 Grupa `worldbuilder` w `describe`. Każde polecenie działa tak samo przez HTTP, `stdio`, CLI i GUI.
 
-**Działają:** `wb_types`, `wb_plan`, `wb_plan_view` (mapa z góry), `wb_apply`, `wb_check`, `wb_playtest`, `wb_openings`, `wb_cut_opening` (okna i drzwi), `library_build`, `library_query`. Pozostałe w tabeli to projekt, podobnie jak parametr `nodes` i pole `budget`. Dokładne parametry podaje `describe`.
+**Działają:** `wb_types`, `wb_plan`, `wb_plan_view` (mapa z góry), `wb_apply`, `wb_check`, `wb_playtest`, `wb_openings`, `wb_cut_opening` (okna i drzwi), `wb_fragment`, `wb_transplant` (budynek z innego świata), `library_build`, `library_query`. Pozostałe w tabeli to projekt, podobnie jak parametr `nodes` i pole `budget`. Dokładne parametry podaje `describe`.
 
 | Polecenie | Działanie | Zmienia świat |
 |---|---|---|
@@ -238,7 +238,7 @@ Integracja jest adapterem w `playtest`, a nie zależnością. Bez DevBridge dzia
 
 ## 13. Dane i równoległość
 
-- Dwa procesy programu nie mogą używać jednego `work_dir`: drugi kasuje pierwszemu pliki sesji [E7]. WorldBuilder ma zakładać blokadę katalogu i zwracać czytelny błąd.
+- Dwa procesy programu nie mogą używać jednego `work_dir`: drugi kasowałby pierwszemu pliki sesji [E7]. **Zrobione:** program blokuje katalog (`workdir.py`), a drugi kończy się kodem 2 i błędem `work_dir_in_use` z numerem procesu, który go trzyma. Blokada znika także po zabiciu programu.
 - Generowanie planu jest niezależne od gry i może działać w osobnym procesie. Kompilacje idą po kolei, bo kopia gry jest jedna.
 - Pliki pośrednie mają stałe nazwy i znikają po użyciu, zgodnie z zasadami dysku w [AGENTS.md](../../AGENTS.md).
 

@@ -16,6 +16,20 @@ Date: 2026-12-28. Branch `development/1.5-worldbuilder`, based on `9d81d24` (aft
 
 **Since the report:** the `wb_*` commands are in the program, and the world from seed 22 runs in the ordinary game without the plug-in [E17]. Saving and loading the game was checked through the plug-in [E20]. After the owner's first review, material transitions and building proportions were corrected [E14, E15]. The rest of the report describes the state at stage 1.
 
+**Added since the report (as of 2026-12-29):**
+
+| F | Added, with evidence from the game | Still missing |
+|---|---|---|
+| 1 | transition strips, bays, bridges [E14, E19]; sea only outside the land [E24] | lakes, waterfalls |
+| 3 | houses in measured proportions, a ruin with a cellar [E15, E19] | castles, mines, walls with a gate, richer shapes |
+| 6 | freepoints and camps, used by monsters [E20] | NPC routines, triggers and cameras from the plan |
+| 7 | doors and windows as commands [E22] | storeys, cellars, extensions |
+| 8 | a building with its objects and WayNet as a command, no gaps at the ground [E25] | NPCs, triggers, movers, several rooms |
+| 10 | repair of faces lost by the compiler [E16] | repair of existing worlds, a set of broken worlds |
+| 11 | frame-time measurement and plant view range [E17] | occluders, LOD, budget report |
+
+Features 2, 4, 5, 9, 12, 13, 14 and 15 stand where the table below puts them.
+
 ## Rating scale
 
 - **confirmed**: works in the prototype and was checked in game or on real worlds;

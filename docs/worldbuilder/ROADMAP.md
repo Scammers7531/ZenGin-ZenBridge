@@ -31,7 +31,7 @@ Etapy 2, 4 i część 5 można prowadzić równolegle po zakończeniu etapu 1. E
 7. Blokada `work_dir` przed drugim procesem.
 8. `library_build` i `library_query`.
 
-**Stan:** punkty 1–3 i 8 gotowe. Punkt 4 bez osobnego `wb_layout`. W punkcie 5 plik powstaje, ale program tylko zaznacza, że świat zmieniono, nie wskazuje co. Punkty 6 i 7 przed nami, podobnie jak własność elementów. Z etapów 2 i 3 gotowe są przejścia materiałów, profil brzegu, drogi z mostami, trzy typy domów i ruina.
+**Stan:** punkty 1–3 i 8 gotowe. Punkt 4 bez osobnego `wb_layout`. W punkcie 5 plik powstaje, ale program tylko zaznacza, że świat zmieniono, nie wskazuje co. Punkt 7 gotowy: drugi program z tym samym katalogiem danych kończy się błędem `work_dir_in_use`. Punkt 6 przed nami, podobnie jak własność elementów. Z etapów 2 i 3 gotowe są przejścia materiałów, profil brzegu, drogi z mostami, trzy typy domów i ruina.
 
 ## Priorytety i kryteria akceptacji
 
@@ -67,7 +67,7 @@ Niezależny agent dostaje gotowy pakiet, dokumentację i jednozdaniowe zadanie. 
 
 ## Świat demonstracyjny
 
-[WorldBuilder Demo Island](DEMO_ISLAND.md) (ziarno 11) rozwija się razem z generatorem: po każdym etapie powstaje nowa wersja z tego samego ziarna, bez ręcznych poprawek. Przed premierą 1.5 musi spełnić warunki akceptacji powyżej, a właściciel ocenia ją spacerem. Potem wychodzi jako opcjonalny, samodzielny mod. Najbliższe zadania z oceny demo-1: morze tylko poza lądem, dziury w świecie, bogatsza architektura i otoczenie.
+[WorldBuilder Demo Island](DEMO_ISLAND.md) (ziarno 11) rozwija się razem z generatorem: po każdym etapie powstaje nowa wersja z tego samego ziarna, bez ręcznych poprawek. Przed premierą 1.5 musi spełnić warunki akceptacji powyżej, a właściciel ocenia ją spacerem. Potem wychodzi jako opcjonalny, samodzielny mod. Morze tylko poza lądem jest gotowe w generatorze 9 (E24). Najbliższe zadania z oceny demo-1: dziury w świecie, bogatsza architektura i otoczenie.
 
 ## Ryzyka
 

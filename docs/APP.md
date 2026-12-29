@@ -12,7 +12,7 @@ Jeden program do edycji światów Gothic II Noc Kruka, **przeznaczony przede wsz
 
 Edycja, WayNet i zapis działają także bez gry.
 
-Inne ścieżki można podać zmiennymi `ZENBRIDGE_OFFLINE_EXE`, `ZENBRIDGE_GAME_DIR`, `ZENBRIDGE_PLUGIN_DLL`, `ZENBRIDGE_WORK_DIR` albo w pliku `config/local.zenbridge.json` (klucze: `offline_exe`, `game_dir`, `plugin_dll`, `work_dir`).
+Inne ścieżki można podać zmiennymi `ZENBRIDGE_OFFLINE_EXE`, `ZENBRIDGE_GAME_DIR`, `ZENBRIDGE_PLUGIN_DLL`, `ZENBRIDGE_WORK_DIR` albo w pliku `config/local.zenbridge.json` (klucze: `offline_exe`, `game_dir`, `plugin_dll`, `work_dir`). Z jednego katalogu `work_dir` może korzystać tylko jeden program naraz; drugi kończy się kodem 2 i błędem o zajętym katalogu.
 
 ## Uruchomienie
 

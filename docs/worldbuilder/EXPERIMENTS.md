@@ -250,6 +250,18 @@ Tafla morza leżała pod całą wyspą. Gdy przecinała piwnicę, kompilator prz
 - **Niepowtórzone:** wcześniejsza, niezachowana próba wskazywała, że tafla pod lądem zatrzymuje postać pod gruntem (26 z 40 punktów). W obu starych światach powyżej nie zdarzyło się to ani razu, więc nie podajemy tego jako skutku tafli.
 - **Dziury w świecie** zgłoszone przez właściciela: odsłonięte dno pasuje do opisu, ale to **hipoteza** do czasu ponownego spaceru.
 
+## E25. Przenoszenie budynku jako polecenie
+
+`wb_fragment` wycina z innego świata pomieszczenie z jego budynkiem, obiektami i WayNetem, a `wb_transplant` stawia je w otwartym świecie jako jedną rewizję i dopasowuje grunt. To rozwinięcie próby E8, w której przy gruncie zostawała szpara.
+
+`scripts/app/scenario_transplant.py`, chaty z OLDWORLD (`NCLO01`) i NEWWORLD (`GRPWALDHUETTE01`), każda 13/13:
+
+- pomieszczenie dochodzi, a pozostałe zostają; dziur w gruncie nie ma; postać wchodzi do środka;
+- z chatą z NEWWORLD przechodzi 19 obiektów, w tym drzwi, 3 obiekty interaktywne i 5 świateł, oraz jej waypointy;
+- zajęte miejsce i powtórne wstawienie tego samego pomieszczenia są odrzucane; jedno `undo` przywraca świat.
+
+Nie sprawdzono NPC, triggerów, moverów ani budynków z wieloma pomieszczeniami.
+
 ## Czego nie sprawdzono
 
 - NPC z rutyną, walki, dialogów, użycia mebli;

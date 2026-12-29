@@ -16,6 +16,20 @@ Data: 2026-12-28. Gałąź `development/1.5-worldbuilder`, podstawa `9d81d24` (p
 
 **Stan po raporcie:** polecenia `wb_*` są już w programie, a świat z ziarna 22 działa w zwykłej grze bez wtyczki [E17]. Zapis i wczytanie gry sprawdzono przez wtyczkę [E20]. Po pierwszej ocenie właściciela poprawiono przejścia materiałów i proporcje budynków [E14, E15]. Reszta raportu opisuje stan z etapu 1.
 
+**Co doszło od raportu (stan na 2026-12-29):**
+
+| F | Doszło, z dowodem w grze | Nadal brakuje |
+|---|---|---|
+| 1 | pasy przejściowe, zatoki, mosty [E14, E19]; morze tylko poza lądem [E24] | jeziora, wodospady |
+| 3 | domy w zmierzonych proporcjach, ruina z piwnicą [E15, E19] | zamki, kopalnie, mury z bramą, bogatsze bryły |
+| 6 | freepointy i obozowiska; potwory z nich korzystają [E20] | rutyny NPC, triggery i kamery z planu |
+| 7 | drzwi i okna jako polecenia [E22] | piętra, piwnice, rozbudowa |
+| 8 | budynek z obiektami i WayNetem jako polecenie, grunt bez szpar [E25] | NPC, triggery, movery, wiele pomieszczeń |
+| 10 | naprawa ścian zgubionych przez kompilator [E16] | naprawa istniejących światów, zestaw światów z błędami |
+| 11 | pomiar czasu klatki i zasięg widoczności roślin [E17] | zasłony, LOD, raport budżetu |
+
+Funkcje 2, 4, 5, 9, 12, 13, 14 i 15 są tam, gdzie w tabeli niżej.
+
 ## Skala ocen
 
 - **potwierdzone**: działa w prototypie i zostało sprawdzone w grze lub na prawdziwych światach;
