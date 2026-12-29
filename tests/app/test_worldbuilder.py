@@ -75,6 +75,15 @@ class Island(unittest.TestCase):
             if y > 250:
                 self.assertFalse(under(x, z), name)
 
+    def test_fog_hides_the_end_of_the_sea_but_not_the_island(self):
+        """Silnik nie rysuje terenu za mgłą, więc krótka mgła rozrywa góry na wiszące kawałki (E26)."""
+        widest = commands.SPECS["island"]["params"]["radius"]["max"]
+        fog = [o for o in self.plan.ops if o.get("type") == "zCZoneZFogDefault"]
+        self.assertEqual(len(fog), 1)
+        self.assertEqual(fog[0]["properties"]["range_center"], island.FOG)
+        self.assertGreater(island.FOG, 1.5 * widest)
+        self.assertLessEqual(island.FOG, island.SEA_REACH - widest)
+
     def test_waynet_is_connected_and_every_goal_has_a_route(self):
         self.assertEqual(len(commands.components(list(self.plan.points), self.plan.edges)), 1)
         goals = playtest.goals(self.plan)

@@ -65,6 +65,63 @@
     "dziury w świecie zgłoszone przez właściciela",
     "prosta architektura i otoczenie"
    ]
+  },
+  {
+   "version": "demo-2",
+   "date": "2026-12-29",
+   "status": "wersja pośrednia, nieoceniana; zastąpiona przez demo-3 z powodu krótkiej mgły (E26); niepublikowana",
+   "spec": {
+    "type": "island",
+    "seed": 11,
+    "radius": 15500,
+    "peak": 5200,
+    "houses": 7,
+    "features": [
+     "port",
+     "crypt",
+     "cave",
+     "ruin"
+    ]
+   },
+   "generator_version": 9,
+   "generator_commit": "f478d06f96bd80fd437e656e3e4667e2dd973fa5",
+   "plan_sha256": "da9a7563e2685ffdb5c8fb19475e91d9df8898352dda20d7309f3fdc2d85b72c",
+   "lighting": "mid",
+   "manual_changes": [
+    {
+     "command": "add_object",
+     "type": "oCMobContainer",
+     "visual": "CHESTBIG_NW_NORMAL_OPEN.MDS",
+     "position": [
+      -765.687,
+      176.911,
+      -11929.513
+     ],
+     "properties": {
+      "mob_name": "MOBNAME_CHEST",
+      "contents": "ItLsTorch:15,ItPo_Speed:3,ItFoApple:5"
+     },
+     "why": "pochodnie do krypty i jaskini"
+    }
+   ],
+   "mod": {
+    "name": "WBWyspa11d2",
+    "world_path": "WBWyspa11d2\\WBWyspa11d2.zen",
+    "player": "PC_HERO"
+   },
+   "files": {
+    "WBWyspa11d2.zip": {
+     "bytes": 1892627,
+     "sha256": "9811d7412ce624480918bc48a69e8273e5cb2e9b891edc81900de6e7d997db13"
+    },
+    "WYSPA11.ZEN": {
+     "bytes": 4176138,
+     "sha256": "dd73b864408ca38aad77e55a770ef2b87f392192f284876651e38d8cbca04c80"
+    }
+   },
+   "known_problems": [
+    "mgła 14000 odcina góry po drugiej stronie wyspy: widać wiszące kawałki"
+   ]
   }
  ]
 }

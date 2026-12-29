@@ -5,7 +5,7 @@ Składa z zapisu moda (mod_build), wkłada go do KOPII TESTOWEJ, na czas próby 
 z parametrami -game:<mod>.ini -zwindow -nomenu. Dowody: lista modułów procesu (bez ZenBridgeNative.dll), zajęte archiwum moda oraz stan odczytany z pamięci: wczytany świat, bohater i czas klatek.
 Po próbie przywraca wtyczkę i Gothic.ini oraz usuwa moda.
 
-  python scripts/app/scenario_plain_game.py <zapisany świat .ZEN>     -> build/app-plain-game/<znacznik>/
+  python scripts/app/scenario_plain_game.py <zapisany świat .ZEN albo gotowa paczka .ZIP>     -> build/app-plain-game/<znacznik>/
 """
 import argparse
 import ctypes
@@ -17,6 +17,7 @@ import struct
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -124,12 +125,21 @@ def main():
     volume, mod_ini = game / "Data" / "ModVDF" / f"{name}.mod", system / f"{name}.ini"
     if volume.exists() or mod_ini.exists():
         sys.exit("pozostałość po przerwanej próbie; sprawdź i usuń")
-    zb = Program()
-    try:
-        zb.call("new_world", name=f"plain-{int(time.time())}")
-        built = zb.call("mod_build", name=f"{name}{int(time.time())}", world=str(args.world.resolve()), title="WorldBuilder plain game test")
-    finally:
-        zb.close()
+    if args.world.suffix.lower() == ".zip":  # dokładnie to, co dostaje gracz
+        folder = out / "paczka"
+        with zipfile.ZipFile(args.world) as z:
+            z.extractall(folder)
+        archive, packed = next(folder.glob("Data/ModVDF/*.mod")), next(folder.glob("System/*.ini"))
+        world = next(line.split("=", 1)[1].strip() for line in packed.read_text(encoding="cp1250").splitlines() if line.startswith("World="))
+        built = {"archive": str(archive), "ini": str(packed), "world": world, "bytes": archive.stat().st_size, "files": [], "folder": str(folder)}
+    else:
+        zb = Program()
+        try:
+            zb.call("new_world", name=f"plain-{int(time.time())}")
+            built = zb.call("mod_build", name=f"{name}{int(time.time())}", world=str(args.world.resolve()), title="WorldBuilder plain game test")
+        finally:
+            zb.close()
+    stem = Path(built["world"].replace("\\", "/")).stem.upper()
     data["mod"] = {k: built[k] for k in ("bytes", "world", "files")}
     shutil.copyfile(ini, out / "Gothic.ini")
     process = None
@@ -156,7 +166,7 @@ def main():
             held = True
         check("game_uses_the_mod_archive", held)
         inside = [f for f in data["frames"] if f.get("hero") and f.get("world")]
-        check("the_game_entered_the_world", len(inside) >= 3 and Path(inside[-1]["world"].replace("\\", "/")).stem.upper() == args.world.stem.upper(), inside[-1:])
+        check("the_game_entered_the_world", len(inside) >= 3 and Path(inside[-1]["world"].replace("\\", "/")).stem.upper() == stem, inside[-1:])
         check("time_runs_in_the_world", len(inside) >= 3 and inside[-1]["total_ms"] - inside[-3]["total_ms"] > 3000, [f.get("total_ms") for f in inside[-3:]])
     finally:
         if process and process.poll() is None:

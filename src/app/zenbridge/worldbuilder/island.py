@@ -42,6 +42,8 @@ TEXTURES = {"ZB_SEA": WATER_TEXTURE, "ZB_RIVER": WATER_TEXTURE}
 
 
 SEA_FLOOR = -600.0
+SEA_REACH = 48000.0
+FOG = 30000.0  # silnik nie rysuje terenu za mgłą: przy 14000 z gór po drugiej stronie wyspy zostawały wiszące kawałki (E26); mniej niż od brzegu do końca morza
 SHORE = 4.0  # tafla sięga do miejsca, w którym grunt jest tyle nad morzem
 
 
@@ -344,7 +346,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     hub = plan.points["WB_TOWN"]
     plan.add("zCVobStartpoint", hub, name="START_WB")
     plan.add("zCZoneVobFarPlaneDefault", hub, properties={"vob_far_plane_z": 11500.0, "inner_range_percentage": 1.0})
-    plan.add("zCZoneZFogDefault", hub, properties={"range_center": 14000.0, "inner_range_percentage": 0.7, "color": [120, 130, 140, 255], "fade_out_sky": False, "override_color": False})
+    plan.add("zCZoneZFogDefault", hub, properties={"range_center": FOG, "inner_range_percentage": 0.7, "color": [120, 130, 140, 255], "fade_out_sky": False, "override_color": False})
     plan.terrain = t
     return plan
 
@@ -918,7 +920,7 @@ def _sea_cells(t, ground):
 
 
 def _water(plan, t, river, level, sea):
-    reach, half, size = 48000.0, t.half, t.cell / 2
+    reach, half, size = SEA_REACH, t.half, t.cell / 2
     around = ((-reach, -reach, reach, -half), (-reach, half, reach, reach), (-reach, -half, -half, half), (half, -half, reach, half))
     inside = [(a * size - half, b * size - half, c * size - half, d * size - half) for a, b, c, d in rectangles(sea)]
     for x0, z0, x1, z1 in (*around, *inside):
