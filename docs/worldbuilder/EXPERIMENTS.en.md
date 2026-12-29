@@ -246,6 +246,7 @@ The sea surface used to lie under the whole island. Where it cut through a cella
 | 11 (demo-1) | in the cellar of house 0 | outside | 0 / 0 of 150 points | 5/5 |
 | 46 | outside | outside | 0 / 0 of 150 points | 5/5 |
 
+- **Full run on the unused seed 52** (`scenario_worldbuilder.py`): 18/18, including 19/19 routes and session recovery after killing the program, with the data directory lock on.
 - **Confirmed:** in the demo-1 frames the shore shows only the seabed; after the fix it shows the sea.
 - **Not reproduced:** an earlier trial, whose results were not kept, suggested that the surface under the land holds the character below the ground (26 of 40 points). In both old worlds above it never happened, so we do not list it as an effect of the surface.
 - **Holes in the world** reported by the owner: the exposed seabed fits the description, but this is a **hypothesis** until the next walk.

@@ -246,6 +246,7 @@ Tafla morza leżała pod całą wyspą. Gdy przecinała piwnicę, kompilator prz
 | 11 (demo-1) | w piwnicy domu 0 | na zewnątrz | 0 / 0 na 150 punktów | 5/5 |
 | 46 | na zewnątrz | na zewnątrz | 0 / 0 na 150 punktów | 5/5 |
 
+- **Pełny przebieg na nieużywanym ziarnie 52** (`scenario_worldbuilder.py`): 18/18, w tym 19/19 tras i odzyskanie sesji po zabiciu programu z włączoną blokadą katalogu danych.
 - **Potwierdzone:** na klatkach demo-1 z brzegu jest samo dno, po poprawce morze.
 - **Niepowtórzone:** wcześniejsza, niezachowana próba wskazywała, że tafla pod lądem zatrzymuje postać pod gruntem (26 z 40 punktów). W obu starych światach powyżej nie zdarzyło się to ani razu, więc nie podajemy tego jako skutku tafli.
 - **Dziury w świecie** zgłoszone przez właściciela: odsłonięte dno pasuje do opisu, ale to **hipoteza** do czasu ponownego spaceru.
