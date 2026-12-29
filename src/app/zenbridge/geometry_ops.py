@@ -12,10 +12,18 @@ import struct
 import time
 from pathlib import Path
 
-from . import bsptree, geometry
+from . import bsptree, geometry, lightpatch
 from .errors import BackendLost, EngineLost, ZbError
 
 LIGHTING = ("none", "vertex", "low", "mid", "hi")
+
+
+def _patch_light(world):
+    """Mapy światła dla ścian pominiętych przez silnik (E29). Nieznany zapis zostaje bez zmian, ale raport to mówi."""
+    try:
+        return lightpatch.repair(world)
+    except (lightpatch.LightPatchError, struct.error, IndexError, OSError) as e:
+        return {"error": str(e)}
 
 
 def _light_box(region):
@@ -433,6 +441,7 @@ class GeometryCommands:
             finally:
                 _remove(combined)
                 self._drop_geometry_file(compiled)
+            engine_report["light_repair"] = _patch_light(result_file)
             lap("lighting")
         return result_file, triangles, inserted, engine_report
 
@@ -453,7 +462,7 @@ class GeometryCommands:
                              "lightmaps": report["geometry"]["lightmaps"], "materials": report["geometry"]["materials"],
                              "bsp_nodes": report["bsp"]["nodes"], "bsp_leaves": report["bsp"]["leaves"],
                              "sectors": [{"name": s["name"], "portals": s["portals"]} for s in report["bsp"]["sectors"]],
-                             "materials_kept": engine_report.get("materials_kept"), "bsp_repair": engine_report.get("bsp_repair")},
+                             "materials_kept": engine_report.get("materials_kept"), "bsp_repair": engine_report.get("bsp_repair"), "light_repair": engine_report.get("light_repair")},
                 "warnings": warnings, "seconds": seconds}
 
     FEATHER = 400.0
@@ -483,12 +492,13 @@ class GeometryCommands:
                 engine_report = self._light_stage(host, lambda: self._read("export_preview", output=str(host)), quality, lit, timeout, box, feather if box is not None else 0)
             finally:
                 _remove(host)
+            light_repair = _patch_light(lit) if box is None else None  # poza regionem nic nie może się zmienić
             geometry_id = self._geometry_id()
             regions = [] if box is None else [*self._light_regions(), {"min": [round(v, 3) for v in asked[0]], "max": [round(v, 3) for v in asked[1]], "quality": quality}]
             report = self._install_geometry(lit, regions)
             self._geometry_of[self.revision] = geometry_id  # postać źródłowa się nie zmienia, warsztat zostaje aktualny
             result = {"revision": self.revision, "quality": quality, "lightmaps": report["geometry"]["lightmaps"],
-                      "seconds": round(time.perf_counter() - started, 1), "lighting": self._light_note()}
+                      "seconds": round(time.perf_counter() - started, 1), "lighting": self._light_note(), "light_repair": light_repair}
             if box is not None:
                 result["region"] = {"min": [round(v, 3) for v in asked[0]], "max": [round(v, 3) for v in asked[1]], "feather": feather}
                 # Raport wtyczki: ile rogów poza pudłem zapamiętano i przywrócono (G-10).
