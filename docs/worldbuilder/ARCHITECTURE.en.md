@@ -213,7 +213,7 @@ In the experiments every level caught something the previous one had missed [E2]
 | The engine does not draw terrain beyond the fog; its range must exceed the island and stay below the distance to the end of the sea | pieces of mountains floating in the air | [E26] |
 | The offline raycast hits invisible portals | a window looks "bricked up" | [E7] |
 
-The rules will live in one module with a test for each, so that a new generator does not rediscover them.
+**Done:** in `wb_plan`, `rules.py` checks the rules that are visible in the plan itself (10, among them a point on a vertex, a point without a floor, portal pairs, an edge that is too steep, a missing bounding box, fog range). A broken rule is a problem of the plan, so `wb_apply` refuses it. Each has a test with deliberate damage, and the test does not let a new rule through without one.
 
 ## 10. Knowledge library
 

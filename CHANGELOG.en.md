@@ -17,7 +17,10 @@ Under construction, no release.
 - **Water (generator 9):** the sea and the river lie only where the ground goes down to their level. Before, the surface under the land cut through a cellar and the whole sea vanished from the shore ([E24](docs/worldbuilder/EXPERIMENTS.en.md)). `wb_check` reports water in a room.
 - **Fog (generator 10):** range 30,000 instead of 14,000; mountains on the far side of the island no longer break into floating pieces (E26).
 - **`wb_playtest`:** the character turns on the spot on the route to the ruin too; the test used to report false failures there.
-- **River and goals (generator 11):** the river has bends, and the crypt, ruin and cave lie farther apart. Checked on plans, not in the game yet (E27).
+- **River and goals (generator 11):** the river has bends, and the crypt, ruin and cave lie farther apart. Checked in the game (E27).
+- **Facades (generator 12):** walls made of whole bays and house families measured in NEWWORLD, a two-storey town house, a beach only along the water (E28). The look in the game has not been judged yet.
+- **Engine rules:** `wb_plan` checks 10 rules and rejects a plan that breaks them.
+- **Origin of a world:** `open_world` returns `worldbuilder.spec`, and later saves no longer lose it.
 - **Plan map:** `wb_plan_view` shows the river and the plan report has `river`; `wb_check` lists the kinds of warnings in `diagnose_codes` (E27).
 - **Portable package:** links to documents outside the package lead to the repository.
 - **Agent guide:** a recipe for a new world from a seed in [AGENT_GUIDE.en.md](docs/AGENT_GUIDE.en.md).

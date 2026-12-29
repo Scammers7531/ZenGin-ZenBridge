@@ -463,6 +463,24 @@ class OpenSaveClose(CoreTestCase):
         self.assertTrue(self.core.status()["world"]["unsaved_changes"])
         self.core.undo()
 
+    def test_world_remembers_the_plan_it_was_made_from(self):
+        """Pochodzenie WorldBuildera przeżywa ponowne otwarcie i kolejny zapis, a brak planu podpowiada specyfikację."""
+        made = {"spec": {"type": "island", "seed": 3}, "generator_version": 1, "plan_sha256": "ab"}
+        self.assertNotIn("worldbuilder", self.core.open_world(str(self.source)))
+        self.core._wb_applied[self.core.revision] = made
+        first = self.core.save_world("first")["path"]
+        opened = self.core.open_world(first)["worldbuilder"]
+        self.assertEqual((opened["spec"], opened["changed_after_apply"]), (made["spec"], False))
+        refused = self.assertCode("plan_not_found", self.core.wb_check, "brak")
+        self.assertEqual((refused.details["spec"], refused.details["same_generator"]), (made["spec"], False))
+        self.core.add_object("zCVob", "NEW", [1, 2, 3])
+        second = self.core.save_world("second")["path"]
+        self.assertTrue(self.core.open_world(second)["worldbuilder"]["changed_after_apply"])
+        third = self.core.save_world("third")["path"]  # bez nowych zmian świat nadal różni się od planu
+        self.assertTrue(self.core.open_world(third)["worldbuilder"]["changed_after_apply"])
+        shutil.copyfile(self.source, third)  # inny świat pod tą samą nazwą: stara notatka go nie opisuje
+        self.assertNotIn("worldbuilder", self.core.open_world(third))
+
     def test_save_passes_the_format_and_the_class_loss_decision_to_the_backend(self):
         self.core.save_world("ASCII_OUT", format="ascii", allow_class_loss=True)
         sent = self.offline.last_params["save_experimental"]

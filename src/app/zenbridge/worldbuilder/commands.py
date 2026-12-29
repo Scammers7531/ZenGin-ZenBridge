@@ -10,7 +10,7 @@ from pathlib import Path
 from .. import bsptree, geometry
 from ..errors import BackendLost, ZbError
 from ..imaging import rgb_to_png
-from . import furnish, island, knowledge, openings, playtest, rebuild, transplant
+from . import furnish, island, knowledge, openings, playtest, rebuild, rules, transplant
 from .assets import Models
 from .mesh import Mesh, newell
 
@@ -91,7 +91,10 @@ class WorldBuilderCommands:
     def _wb_plan(self, plan):
         entry = self._wb_plans.get(plan)
         if entry is None:
-            raise ZbError("plan_not_found", "nie ma planu o tym identyfikatorze; utwórz go przez wb_plan", {"plan": plan, "available": list(self._wb_plans)})
+            made = next((self._wb_applied[r] for r in reversed(self._revisions[:self._cursor + 1]) if r in self._wb_applied), None) if self._wb_applied else None
+            hint = {} if not made else {"spec": made["spec"], "same_generator": made["generator_version"] == VERSION}
+            raise ZbError("plan_not_found", "nie ma planu o tym identyfikatorze; plany znikają po zamknięciu programu, więc powtórz wb_plan z tą samą specyfikacją"
+                          + (" (podana w spec)" if made else ""), {"plan": plan, "available": list(self._wb_plans), **hint})
         return entry
 
     def _wb_load_models(self):
@@ -131,6 +134,10 @@ class WorldBuilderCommands:
         try:
             arguments = {k: v for k, v in spec.items() if k not in ("type", "seed")}
             plan = island.generate(spec["seed"], models, progress=self._op_stage, **{**arguments, "features": tuple(arguments["features"])})
+            self._op_stage("reguły silnika")
+            broken = rules.check(plan)
+            plan.report["rules"] = {"checked": len(rules.RULES), "broken": broken}
+            plan.report["problems"] += [f"{b['code']} ({b['count']}): {b['why']}; np. {b['examples'][0]['what']}" for b in broken]
         finally:
             timing = self._op_end()
         changes = plan.changeset()

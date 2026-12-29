@@ -20,6 +20,7 @@ from .errors import BackendLost, EngineLost, ZbError
 from .editing_tools import EditingTools
 from .geometry_ops import GeometryCommands
 from .perception import Perception
+from .worldbuilder import origin as wb_origin
 from .worldbuilder.commands import WorldBuilderCommands
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
@@ -290,8 +291,11 @@ class Core(GeometryCommands, EditingTools, Perception, WorldBuilderCommands):
             self._opened_light_regions = lightnote.read(source)
             self._saved_revision = self.revision
             self._log = sessionlog.SessionLog(self._session_dir, {"source": str(source), "light": self._opened_light_regions, "opened": time.strftime("%Y-%m-%d %H:%M:%S")})
+            made = wb_origin.read(source)
+            if made:  # następny zapis i wb_check znają wtedy plan, z którego powstał świat
+                self._wb_applied[self.revision] = made
             return {"revision": self.revision, "objects": summary.get("vob_count"), "waypoints": summary.get("waypoints"),
-                    "source": str(source), "source_integrity": self._integrity_note(), "lighting": self._light_note()}
+                    "source": str(source), "source_integrity": self._integrity_note(), "lighting": self._light_note(), **({"worldbuilder": made} if made else {})}
 
     def _integrity_note(self):
         """Krótka informacja przy otwarciu: agent ma wiedzieć o stratach odczytu od razu, a nie dopiero przy zapisie."""
@@ -432,8 +436,7 @@ class Core(GeometryCommands, EditingTools, Perception, WorldBuilderCommands):
                 lightnote.write(output, lighting["regions"])
             origin = next((self._wb_applied[r] for r in reversed(self._revisions[:self._cursor + 1]) if r in self._wb_applied), None)
             if origin:  # skompilowany ZEN nie zawiera parametrów, z których powstał
-                Path(str(output) + ".zbwb.json").write_text(json.dumps({"format": "zenbridge-wb-origin-1", "sha256": lightnote.digest(output), **origin,
-                                                                          "changed_after_apply": self._revisions[self._cursor] not in self._wb_applied}, ensure_ascii=False, indent=1), encoding="utf-8")
+                wb_origin.write(output, origin, self._revisions[self._cursor] not in self._wb_applied)
             verification = result.get("verification", {})
             return {"path": str(output), "revision": self.revision, "verified": verification.get("differences") == 0, "lighting": lighting,
                     "verification": verification, **({"accepted_losses": self._accepted_losses} if self._accepted_losses else {})}

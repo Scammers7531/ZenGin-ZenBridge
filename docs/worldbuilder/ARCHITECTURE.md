@@ -213,7 +213,7 @@ Każdy poziom złapał w eksperymentach coś, czego nie widział poprzedni [E2]:
 | Silnik nie rysuje terenu za mgłą; zasięg musi być większy niż wyspa i mniejszy niż odległość do końca morza | kawałki gór wiszące w powietrzu | [E26] |
 | Raycast offline trafia w niewidzialne portale | fałszywe „zamurowane” okno | [E7] |
 
-Reguły trafią do jednego modułu z testem dla każdej, żeby nowy generator nie odkrywał ich od nowa.
+**Zrobione:** `rules.py` sprawdza w `wb_plan` te reguły, które widać w samym planie (10, m.in. punkt na wierzchołku, punkt bez podłogi, para portali, zbyt stromy odcinek, brak bryły, zasięg mgły). Złamana reguła jest problemem planu, więc `wb_apply` go nie przyjmie. Każda ma test z celowym uszkodzeniem; test pilnuje, żeby nowa reguła bez niego nie przeszła.
 
 ## 10. Biblioteka wiedzy
 

@@ -31,7 +31,7 @@ Stages 2, 4 and part of 5 can run in parallel once stage 1 is done. Stage 1 is t
 7. A `work_dir` lock against a second process.
 8. `library_build` and `library_query`.
 
-**State:** items 1–3 and 8 are done. Item 4 lacks a separate `wb_layout`. For item 5 the file is written, but the program only notes that the world was changed, not what changed. Item 7 is done: a second program with the same data directory ends with the error `work_dir_in_use`. Item 6 is ahead, as is element ownership. From stages 2 and 3, material transitions, the shore profile, roads with bridges, three house types and a ruin are done.
+**State:** items 1–3 and 8 are done. Item 4 lacks a separate `wb_layout`. For item 5 the file is written, read on opening and carried into later saves, but the program only notes that the world was changed, not what changed. Item 7 is done: a second program with the same data directory ends with the error `work_dir_in_use`. Item 6 is done for the rules visible in a plan (`rules.py`). Element ownership is ahead. From stages 2 and 3, material transitions, the shore profile, roads with bridges, three house types and a ruin are done.
 
 ## Priorities and acceptance criteria
 

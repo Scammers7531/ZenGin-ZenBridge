@@ -17,7 +17,10 @@ W budowie, bez wydania.
 - **Woda (generator 9):** morze i rzeka leżą tylko tam, gdzie grunt schodzi do ich poziomu. Wcześniej tafla pod lądem przecinała piwnicę i całe morze znikało z brzegu ([E24](docs/worldbuilder/EXPERIMENTS.md)). `wb_check` zgłasza wodę w pomieszczeniu.
 - **Mgła (generator 10):** zasięg 30 000 zamiast 14 000; góry po drugiej stronie wyspy nie rozpadają się na wiszące kawałki (E26).
 - **`wb_playtest`:** postać obraca się w miejscu także na trasie do ruiny; wcześniej test dawał tam fałszywe porażki.
-- **Rzeka i cele (generator 11):** rzeka ma zakola, a krypta, ruina i jaskinia leżą dalej od siebie. Sprawdzone na planach, jeszcze nie w grze (E27).
+- **Rzeka i cele (generator 11):** rzeka ma zakola, a krypta, ruina i jaskinia leżą dalej od siebie. Sprawdzone w grze (E27).
+- **Elewacje (generator 12):** ściany z całych przęseł i rodziny domów zmierzone w NEWWORLD, piętrowy dom mieszczański, plaża tylko przy wodzie (E28). Wygląd w grze jeszcze nieoceniony.
+- **Reguły silnika:** `wb_plan` sprawdza 10 reguł i odrzuca plan, który je łamie.
+- **Pochodzenie świata:** `open_world` podaje `worldbuilder.spec`, a kolejne zapisy go nie gubią.
 - **Mapa planu:** `wb_plan_view` pokazuje rzekę, a raport planu ma `river`; `wb_check` podaje rodzaje ostrzeżeń w `diagnose_codes` (E27).
 - **Pakiet przenośny:** odnośniki do dokumentów spoza pakietu prowadzą do repozytorium.
 - **Instrukcja dla agentów:** receptura „nowy świat z ziarna” w [AGENT_GUIDE.md](docs/AGENT_GUIDE.md).

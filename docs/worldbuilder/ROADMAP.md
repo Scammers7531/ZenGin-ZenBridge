@@ -31,7 +31,7 @@ Etapy 2, 4 i część 5 można prowadzić równolegle po zakończeniu etapu 1. E
 7. Blokada `work_dir` przed drugim procesem.
 8. `library_build` i `library_query`.
 
-**Stan:** punkty 1–3 i 8 gotowe. Punkt 4 bez osobnego `wb_layout`. W punkcie 5 plik powstaje, ale program tylko zaznacza, że świat zmieniono, nie wskazuje co. Punkt 7 gotowy: drugi program z tym samym katalogiem danych kończy się błędem `work_dir_in_use`. Punkt 6 przed nami, podobnie jak własność elementów. Z etapów 2 i 3 gotowe są przejścia materiałów, profil brzegu, drogi z mostami, trzy typy domów i ruina.
+**Stan:** punkty 1–3 i 8 gotowe. Punkt 4 bez osobnego `wb_layout`. W punkcie 5 plik powstaje, jest czytany przy otwarciu i przechodzi do kolejnych zapisów, ale program tylko zaznacza, że świat zmieniono, nie wskazuje co. Punkt 7 gotowy: drugi program z tym samym katalogiem danych kończy się błędem `work_dir_in_use`. Punkt 6 gotowy dla reguł widocznych w planie (`rules.py`). Własność elementów przed nami. Z etapów 2 i 3 gotowe są przejścia materiałów, profil brzegu, drogi z mostami, trzy typy domów i ruina.
 
 ## Priorytety i kryteria akceptacji
 

@@ -2,6 +2,7 @@
 
   python tests/app/test_worldbuilder.py
 """
+import copy
 import json
 import math
 import sys
@@ -15,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "app"))
 from zenbridge.errors import ZbError  # noqa: E402
 from zenbridge.imaging import rgb_to_png  # noqa: E402
-from zenbridge.worldbuilder import commands, island, playtest  # noqa: E402
+from zenbridge.worldbuilder import commands, island, playtest, rules  # noqa: E402
 
 
 class FakeModels:
@@ -134,6 +135,56 @@ class Island(unittest.TestCase):
     def test_map_is_a_png(self):
         png = rgb_to_png(64, 64, island.map_image(self.plan, 64))
         self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_engine_rules_accept_the_island_and_catch_each_defect(self):
+        """Dobra wyspa przechodzi wszystkie reguły, a każde celowe uszkodzenie łapie dokładnie ta reguła, która ma je złapać."""
+        self.assertEqual(rules.check(self.plan), [])
+
+        def broken(damage):
+            plan = copy.copy(self.plan)
+            plan.points, plan.edges, plan.ops = dict(self.plan.points), list(self.plan.edges), copy.deepcopy(self.plan.ops)
+            plan.mesh = copy.copy(self.plan.mesh)
+            plan.mesh.faces = list(self.plan.mesh.faces)
+            damage(plan)
+            return {b["code"] for b in rules.check(plan)}
+
+        def first(plan, kind):
+            return next(o for o in plan.ops if o["type"] == kind)
+
+        def on_vertex(plan):
+            x, y, z = plan.points["WB_TOWN"]
+            corners = [p for m, points, _ in plan.mesh.faces if m == ground for p in points]
+            p = min(corners, key=lambda q: math.dist((q[0], q[2]), (x, z)))
+            plan.points["WB_TOWN"] = (p[0], p[1] + 95, p[2])
+        ground = "NW_NATURE_KIES_01"
+
+        def in_the_air(plan):
+            x, y, z = plan.points["WB_TOWN"]
+            plan.points["WB_TOWN"] = (x, y + 400, z)
+
+        def lone_portal(plan):
+            plan.mesh.faces.remove(next(f for f in plan.mesh.faces if f[0].startswith("P:")))
+
+        def underscore(plan):
+            i = next(i for i, f in enumerate(plan.mesh.faces) if f[0].startswith("P:"))
+            plan.mesh.faces[i] = ("P:A_B_C", *plan.mesh.faces[i][1:])
+        a, b = self.plan.edges[0]
+        cases = {
+            "point_on_vertex": on_vertex,
+            "point_without_floor": in_the_air,
+            "start_count": lambda p: p.ops.append(copy.deepcopy(first(p, "zCVobStartpoint"))),
+            "portal_pair": lone_portal,
+            "edge_too_steep": lambda p: p.points.update({b: (p.points[a][0] + 100, p.points[a][1] + 90, p.points[a][2])}),
+            "edge_to_nowhere": lambda p: p.edges.append((a, "WB_NIE_MA")),
+            "light_field_on": lambda p: first(p, "zCVobLight")["properties"].update(on=True),
+            "object_without_box": lambda p: first(p, "zCVobSpot")["fields"].pop("bbox"),
+            "bad_face": lambda p: p.mesh.faces.append(("GRASS", [(0, 0, 0), (100, 0, 0), (200, 0, 0)], [(0, 0)] * 3)),
+            "fog_beyond_world": lambda p: first(p, "zCZoneZFogDefault")["properties"].update(range_center=14000.0),
+        }
+        self.assertEqual(set(cases), set(rules.RULES))  # nowa reguła bez testu nie przejdzie
+        for code, damage in cases.items():
+            self.assertIn(code, broken(damage))
+        self.assertIn("portal_pair", broken(underscore))
 
     def test_river_bends(self):
         """Najdłuższy odcinek osi, który mieści się 150 od cięciwy; przed zakolami miał na 12 ziarnach 55-157 m (E27)."""

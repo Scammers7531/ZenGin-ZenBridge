@@ -299,9 +299,25 @@ Co próba wykazała:
 - **Prosta rzeka.** Poprawiona mapa pokazała rzekę biegnącą prostą linią. Na 12 ziarnach proste odcinki miały 55–157 m. Generator 11 dodaje zakola: na 8 ziarnach (7301, 11, 46, 52, 62, 63, 64, 67) najdłuższy prosty odcinek ma 26–31 m.
 - **Cele stłoczone przy osadzie.** Najmniejsza odległość między kryptą, ruiną i jaskinią wynosiła 31–61 m, teraz 70–99 m, a najdalszy cel leży 113–136 m od osady. Droga do celu: do 143 m. Osada nadal powstaje na południu, a góry i północ nie mają celów.
 
-Generator 11 sprawdzono **tylko na planach**: 8 ziaren bez problemów, nachylenie dróg między waypointami do 19°. Kompilacji i przejść w grze jeszcze nie było. Demo-3 pochodzi z generatora 10.
+Generator 11: 8 planów bez problemów, a w grze nieużywane ziarno 68 przeszło `scenario_worldbuilder.py` 18/18, z 20/20 tras za pierwszym razem i odzyskaniem sesji po zabiciu programu. Demo-3 pochodzi z generatora 10.
 
 - **Dokumentacja:** receptura nie kazała zapisać świata zaraz po `wb_check` i nie wyjaśniała `diagnose_findings`; liczby poleceń i ścieżka zapisu były nieaktualne, a w pakiecie były odnośniki do plików, których w nim nie ma. Poprawione.
+
+## E28. Jak Piranha Bytes budowali domy
+
+`research/worldbuilder/e28_architecture.py` zmierzył z zewnątrz 104 budynki NEWWORLD. Wynik to statystyki i nazwy materiałów, bez geometrii.
+
+- **Tekstura ściany to gotowe przęsło**, a nie powtarzalny wzór: cokół lub mech na dole, belka u góry, czasem namalowane okno. Szerokość 200–300 (wiejska ok. 400), wysokość równa kondygnacji.
+- **Domy należą do rodzin**, a materiałów się nie miesza. Typowy dom ma ich 8 (od 5 do 11).
+
+| Rodzina | Ściany | Dach | Spadek | Okap |
+|---|---|---|---|---|
+| portowa | `HAFEN_HOLZWAND_01/02`, belki, szczyt `HAFEN_GIEBEL_01` | `CITY_ROOF_01` | 31° | 258 |
+| wiejska | `BAUERNHAUS_01/03/04` | `MISC_ROOF_01` | 41–46° | 326 |
+| mieszczańska | dół `FACHWERKBASEMENT_*`, góra `CITY_WALL_03`, `WINDOW_03` | `CITY_ROOF_01` | 28° | 514 |
+| bogata | dół `STRONG_STONEWALL_*`, góra `RICH_WALL/WINDOW` | `CITY_ROOF_04` | 41° | 370 i więcej |
+
+Dotychczasowy generator mieszał rodziny i kładł przęsła z przypadkowym przesunięciem. Generator 12 (`facade.py`) dzieli każdą ścianę na całkowitą liczbę przęseł, nie stawia namalowanego okna w miejscu drzwi i dodaje piętrowy dom mieszczański. Plaża jest teraz pasem przy wodzie; wcześniej każda niska łąka zamieniała się w piasek, także między domami. **Test siatki przechodzi, wyglądu w grze jeszcze nie oceniono.**
 
 ## Czego nie sprawdzono
 
