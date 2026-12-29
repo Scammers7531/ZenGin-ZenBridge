@@ -102,7 +102,9 @@ class Generators(unittest.TestCase):
                     m, info = cottage.cottage("H", kind, seed, facade.styled(plain, family), cellar=seed == 0)
                     label = (kind, family, seed)
                     sides = {r["name"] for r in info["rooms"]}
-                    inner = [f for f in m.faces if f[0] in ("INNER", "CEIL", "CFLOOR", "CWALL", "STAIR") or f[0] == "FLOOR" or (f[0].startswith("P:") and f[0][2:].split("_")[0] in sides)]
+                    style = facade.styled(plain, family)
+                    m, info = cottage.cottage("H", kind, seed, {**style, "inner": "INNER"}, cellar=seed == 0)  # własny materiał wnętrza pozwala oddzielić je od elewacji
+                    inner = [f for f in m.faces if f[0] in ("INNER", "CEIL", "CFLOOR", "CWALL", "STAIR", "FLOOR") or (f[0].startswith("P:") and f[0][2:].split("_")[0] in sides)]
                     self.assertEqual(open_edges(inner), [], label)
                     self.assertTrue({f[0] for f in m.faces if not f[0].startswith("P:")} <= set(plain.values()) | facade.materials(), label)
                     (dx, dz), wide = info["door"], cottage.KINDS[kind][6][0]

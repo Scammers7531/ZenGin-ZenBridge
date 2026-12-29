@@ -113,6 +113,7 @@ def cottage(name, kind, seed, style, cellar=False):
         materials[f"{name}K"] = {"floor": style["cellar_floor"], "wall": style["cellar_wall"], "ceiling": style["ceiling"]}
     mesh, info = c.build(materials, style.get("wall_scale", 330.0))
     if dressed:
+        mesh.fit_walls(style["inner"], FLOOR, top_y - FLOOR)  # we wnętrzu przęsło też biegnie od podłogi po strop
         facade.dress(mesh, style, [(X, Z, base, top_y - 16 if closed else eave), (XR, ZR, top_y + 6, eave)][:2 if closed else 1], (dx, width), seed)
     rx, rz = XR - WALL, ZR - WALL
     ridge = eave + slope * rx

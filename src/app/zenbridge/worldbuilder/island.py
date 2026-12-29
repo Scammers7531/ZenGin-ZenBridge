@@ -5,7 +5,7 @@ Wynik (Plan) nie dotyka świata: to siatka źródłowa oraz lista operacji chang
 import math
 from collections import Counter
 
-from . import building, facade, furnish, nav, terrain
+from . import building, dressing, facade, furnish, nav, terrain
 from .borders import chaikin
 from .cave import Cave, Outcrop, open_mouth
 from .cells import LINK, OUTSIDE, Cells, rectangles
@@ -109,8 +109,29 @@ class Plan:
             op["fields"] = fields
         self.ops.append(op)
 
-    def light(self, position, colour, reach):
-        self.add("zCVobLight", position, properties={"color": [*colour, 255], "range": float(reach), "is_static": True, "light_type": 0, "quality": 2, "can_move": True})
+    def light(self, position, colour, reach, flicker=False):
+        """Statyczne trafia do map światła; migoczące świeci w grze przy płomieniu."""
+        properties = {"color": [*colour, 255], "range": round(float(reach), 1), "is_static": not flicker, "light_type": 0, "quality": 2, "can_move": not flicker}
+        if flicker:
+            shade = lambda k: [*(min(255, round(c * k)) for c in colour), 255]  # noqa: E731
+            properties.update(on=True, color_animation_list=[shade(1.0), shade(0.86), shade(1.1), shade(0.93)], color_animation_fps=4.0, color_animation_smooth=True)
+        self.add("zCVobLight", position, properties=properties)
+
+    def _raw(self, cls, position, name, visual, yaw, half, properties, **fields):
+        """Obiekt bez siatki: naklejka, cząsteczki albo dźwięk; bryłę podaje wołający."""
+        s, c = math.sin(math.radians(yaw)), math.cos(math.radians(yaw))
+        self.names[cls, name] += 1
+        self.ops.append({"op": "add", "key": f"{cls}|{name or '@' + str(visual)}|{len(self.ops)}", "type": cls, "name": name, "position": [round(v, 3) for v in position],
+                         "rotation": [c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c], "parent": None, "visual": visual, "properties": dict(properties),
+                         "fields": {"cd_static": False, "cd_dynamic": False, "show_visual": True, "vob_static": False,
+                                    "bbox": {"min": [round(v - half, 3) for v in position], "max": [round(v + half, 3) for v in position]}, **fields}})
+
+    def effect(self, position, visual, yaw=0.0, properties=None):
+        properties = properties or {}
+        self._raw("zCVob", position, "", visual, yaw, max(properties.get("decal_dimension", [40.0])), properties)
+
+    def sound(self, position, name, radius):
+        self._raw("zCVobSound", position, name, None, 0.0, radius, {"sound_name": name, "radius": float(radius), "volume": 100.0, "mode": 0, "volume_type": 0, "initially_playing": True})
 
     def waypoint(self, name, position):
         self.points[name] = (position[0] + 3.1, position[1], position[2] + 1.7)  # silnik gubi podłoże dokładnie pod wierzchołkiem siatki (E2)
@@ -459,8 +480,63 @@ def _life(plan, t, seed, town, plaza_y, sites, near_river, lane_distance, cover)
         plan.blocked += [(x, z, 480.0)] + [(*q, 170.0) for q in path]
         camps.append((x, z))
     plan.report["freepoints"], plan.report["camps"] = dict(count), len(camps)
+    ground = lambda x, z, visual, sink=4.0: t.sample(x, z) - plan.models.get(visual)["min"][1] - sink  # noqa: E731
+    outside = dressing.Place(plan, (0.0, 0.0, 0.0), 0.0)
+    for number, (x, z) in enumerate(camps):
+        a = 2 * math.pi * unit(seed, 660 + number)
+        fx, fz = x + 150 * math.cos(a), z + 150 * math.sin(a)
+        if number % 2 == 0:  # obóz ludzi; pozostałe to legowiska zwierząt
+            outside.campfire((fx, ground(fx, fz, dressing.CAMPFIRE), fz), 360 * unit(seed, 670 + number), 900.0)
+        for k in range(3):
+            b = a + 1.3 + 1.7 * k
+            sx, sz = x + 215 * math.cos(b), z + 215 * math.sin(b)
+            visual = dressing.LOGS if k == 0 and number % 2 == 0 else dressing.STONES if k else dressing.SKELETONS[number % 3]
+            outside.model(visual, (sx, ground(sx, sz, visual, 6.0), sz), 360 * unit(seed, 680 + number, k))
+    _square(plan, t, seed, town, lane_distance, outside, ground)
     if len(camps) < CAMPS:
         plan.report["notes"].append(f"zmieściło się {len(camps)} z {CAMPS} obozowisk")
+
+
+def _square(plan, t, seed, town, lane_distance, place, ground):
+    """Plac osady: studnia, ognisko z ławkami i latarnie, wszystko z dala od wylotów dróg i punktów rozmów."""
+    busy = [(o["position"][0], o["position"][2], 130.0) for o in plan.ops if o["type"] == "zCVobSpot"] + [(p[0], p[2], 150.0) for p in plan.points.values()]
+    start = unit(seed, 700) * 2 * math.pi
+
+    def free(radius, reach):
+        """Najspokojniejsze miejsce na okręgu wokół środka placu."""
+        spots = []
+        for k in range(36):
+            a = start + k * math.pi / 18
+            x, z = town[0] + radius * math.cos(a), town[1] + radius * math.sin(a)
+            room = min([math.hypot(x - q[0], z - q[1]) - q[2] for q in busy] + [lane_distance(x, z) - 190])
+            if room > reach and not any(math.hypot(x - s[0], z - s[1]) < s[2] + reach for s in plan.solid):
+                spots.append((round(min(room, 900.0), 1), x, z, a))
+        return max(spots) if spots else None
+
+    def turned(x, z):
+        return math.degrees(math.atan2(town[0] - x, town[1] - z))
+    placed = Counter()
+    for visual, radius, reach in ((dressing.WELL, 0.62 * PLAZA, 150.0), (dressing.CAMPFIRE, 0.66 * PLAZA, 190.0), *[(dressing.STREETLAMP, 0.86 * PLAZA, 40.0)] * 3):
+        spot = free(radius, reach)
+        if not spot:
+            continue
+        _, x, z, a = spot
+        y, yaw = ground(x, z, visual), turned(x, z)
+        placed[visual] += 1
+        busy.append((x, z, reach + 120))
+        if visual == dressing.CAMPFIRE:
+            place.campfire((x, y, z), yaw, 900.0)
+            for side in (-1, 1):  # ławki po obu stronach ognia, przodem do niego
+                bx, bz = x - side * 195 * math.sin(a), z + side * 195 * math.cos(a)
+                place.model(dressing.BENCH, (bx, ground(bx, bz, dressing.BENCH), bz), math.degrees(math.atan2(x - bx, z - bz)), True, "oCMobInter", mob_name="MOBNAME_BENCH")
+                plan.solid.append((bx, bz, 90.0))
+        else:
+            place.model(visual, (x, y, z), yaw, True)
+        if visual == dressing.STREETLAMP:
+            place.light((x, y + 165, z), dressing.WARM, 900.0)
+            place.light((x, y + 165, z), (253, 217, 134), 700.0, True)
+        plan.solid.append((x, z, reach if visual != dressing.STREETLAMP else 40.0))
+    plan.report["square"] = dict(placed)
 
 
 def _bridge_at(bridges, a, b):
@@ -565,7 +641,8 @@ def _ruin(plan, t, ground, models, origin, yaw, seed):
     items, _, _ = furnish.furnish(cellar, "crypt", [(x - 60, z - 60, x + 60, z + 60), stairs["opening"]], models, seed + 77, [stairs["opening"]], [(x, z)])
     for item in items:
         plan.add(item["type"], to_world(origin, yaw, item["position"]), item["visual"], (item["yaw"] + yaw) % 360, properties={**item["properties"], "cd_static": True, "cd_dynamic": True})
-    plan.light(to_world(origin, yaw, (0, cellar["max"][1] - 60, 0)), (150, 130, 100), 950)
+    dressing.underground(dressing.Place(plan, origin, yaw), cellar["min"], cellar["max"], [(x, z)], seed + 61, 2, bones=2, webs=3,
+                         taken=[stairs["opening"], *(furnish.rectangle(models.get(i["visual"]), i["position"][0], i["position"][2], i["yaw"], 10.0) for i in items)], models=models)
     for q in range(22):  # zarastanie: przy murach i w środku, poza ścieżką do schodów
         a, b = (unit(seed, 950 + q, 1) - 0.5) * 1350, (unit(seed, 950 + q, 2) - 0.5) * 1350
         inside = abs(a) < 400 and abs(b) < 420
@@ -714,9 +791,11 @@ def _outfit(plan, models, info, origin, yaw, seed, tag, town, plaza_y):
             for sx, sz in item["stand"]:
                 plan.report.setdefault("interaction_points", []).append([round(v, 1) for v in to_world(origin, yaw, (sx, lo[1], sz))])
         centre = ((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2)
-        long = hi[2] - lo[2] > 1100
-        for part in (-0.27, 0.27) if long else (0.0,):
-            plan.light(to_world(origin, yaw, (centre[0], hi[1] - 60, centre[1] + part * (hi[2] - lo[2]))), (225, 170, 110) if room["level"] >= 0 else (170, 120, 80), 1100)
+        place_in, doorways = dressing.Place(plan, origin, yaw), [(x, z) for _, x, z in ports[name]]
+        if room["level"] < 0:
+            dressing.underground(place_in, lo, hi, doorways, seed + 31, 1, webs=2, taken=blocks + [furnish.rectangle(models.get(i["visual"]), i["position"][0], i["position"][2], i["yaw"]) for i in items], models=models)
+        else:
+            dressing.house_room(place_in, room, kind, items, doorways, blocks, models, seed)
         cells = space.grid(radius=nav.RADIUS + 8) or space.grid()
         spot = space.point(min(cells, key=lambda c: math.dist(space.point(c), centre))) if cells else centre
         node = place(name, spot[0], lo[1], spot[1])
@@ -829,6 +908,7 @@ def _crypt(plan, t, ground, models, site, y, seed, yaw):
         for z in (hall + 260, hall + 840):
             c.solid((x, D, z), (x + 60, D + 340, z + 60), STONE)
     mesh, info = c.build({"*": {"floor": STONE_FLOOR, "wall": STONE, "ceiling": STONE}, "": {"floor": STONE, "wall": "NW_MISC_STRONG_STONEWALL_01", "ceiling": STONE}})
+    mesh.fit_walls(STONE, D, 340.0)
     mesh.extend(building.gable_roof(800, 900, floor + H + 40, 430, 75, "NW_CITY_ROOF_04", "NW_MISC_STRONG_STONEWALL_01", "NW_CITY_HAFEN_HOLZWAND_02", 24.0), (0.0, 0.0, 0.0), 90)
     origin = (site[0], y, site[1])
     subtract_prism(ground, footprint_planes(*_xz(origin, yaw, (0, 0, 0)), 445, 395, yaw))
@@ -846,11 +926,18 @@ def _crypt(plan, t, ground, models, site, y, seed, yaw):
         plan.link(a, b)
     plan.link(chain[6], w("SIDEA", -935, D, hall + 500))
     plan.link(chain[6], w("SIDEB", 935, D, hall + 500))
-    for name, reach in (("CHAPEL", 900), ("HALL", 1500), ("SIDEA", 700), ("SIDEB", 700)):
-        lo, hi = ((-410, floor, -360), (410, floor + H, 360)) if name == "CHAPEL" else boxes[name]
-        plan.light(to_world(origin, yaw, ((lo[0] + hi[0]) / 2, hi[1] - 80, (lo[2] + hi[2]) / 2)), (200, 150, 95), reach)
+    place = dressing.Place(plan, origin, yaw)
+    lo, hi = boxes["HALL"]
+    coffins = [(side * 480.0, hall + 860.0) for side in (-1, 1)]  # między filarami a ścianą, z dala od przejść do komór
+    stand = models.get(dressing.COFFIN)
+    for x, z in coffins:
+        place.model(dressing.COFFIN, (x, D - stand["min"][1], z), 0.0, True)
+    solid = [furnish.rectangle(stand, x, z, 0.0) for x, z in coffins]
+    dressing.underground(place, (-410, floor, -360), (410, floor + H, 360), [(0, -360), (0, 360)], seed + 51, 2, graves=1, webs=2, models=models)
+    dressing.underground(place, lo, hi, [(0, hall), (lo[0], hall + 500), (hi[0], hall + 500)], seed + 52, 6, bones=4, graves=3, webs=4, taken=solid, models=models)
     for z0, z1, ceiling in segments[1::2]:
-        plan.light(to_world(origin, yaw, (0, ceiling - 40, (z0 + z1) / 2)), (190, 130, 80), 550)
+        place.light((0, ceiling - 130, (z0 + z1) / 2), dressing.CRYPT_LOW, 480.0)
+        place.torch((-65.0 + 15, ceiling - 90, (z0 + z1) / 2), 90.0, 400.0)
     for side in ("SIDEA", "SIDEB"):
         lo, hi = boxes[side]
         near = hi[0] - 60 if side == "SIDEA" else lo[0] + 60
@@ -858,6 +945,8 @@ def _crypt(plan, t, ground, models, site, y, seed, yaw):
                                       models, seed + len(side) + ord(side[-1]), (), [(near, hall + 500), ((lo[0] + hi[0]) / 2, hall + 500)])
         for item in items:
             plan.add(item["type"], to_world(origin, yaw, item["position"]), item["visual"], (item["yaw"] + yaw) % 360, properties={**item["properties"], "cd_static": True, "cd_dynamic": True})
+        full = [furnish.rectangle(models.get(i["visual"]), i["position"][0], i["position"][2], i["yaw"], 10.0) for i in items]
+        dressing.underground(place, lo, hi, [(near, hall + 500)], seed + 53 + ord(side[-1]), 2, bones=2, webs=3, taken=full, models=models)
 
 
 def _xz(origin, yaw, p):
@@ -901,7 +990,9 @@ def _cave(plan, t, ground, models, front, yaw, seed):
     plan.link(hub, low)
     plan.link(low, w("ROOM_B", -1000, -330, 2550))
     for p, reach in (((0, 170, depth + 150), 550), ((0, 20, 1350), 700), ((420, 90, 2150), 1100), ((-620, -110, 1900), 650), ((-1000, -110, 2550), 1000)):
-        plan.light(to_world(front, yaw, p), (150, 130, 110), reach)
+        plan.light(to_world(front, yaw, p), (120, 134, 164), 1.25 * reach)
+    place = dressing.Place(plan, front, yaw)
+    place.campfire((575.0, -220.0 + 40.0, 2290.0), 0.0, 900.0)  # ślad po ludziach: ciepły punkt w zimnej jaskini, poza trasą
 
 
 def _sea_cells(t, ground):
@@ -1013,7 +1104,7 @@ PLANTS = [("tree", 640.0, 0.62, 0.05, [("NW_NATURE_TANNE_75P.3DS", 4), ("OW_NATU
 
 def visuals():
     """Wszystkie modele, których używa generator: sprawdzane przed planowaniem."""
-    names = {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
+    names = dressing.visuals() | {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
     return sorted(names | {"NW_HARBOUR_BARRELGROUP_01.3DS", "NW_HARBOUR_BARREL_01.3DS", "NW_CITY_WINDOW_WOOD_OUT_01.3DS", "NW_NATURE_SIDEPLANT_01.3DS", "NW_NATURE_FENCE_01.3DS", "NW_HARBOUR_SMALL_BOAT_01.3DS", "NW_HARBOUR_SMALL_BOAT_02.3DS"})
 
 

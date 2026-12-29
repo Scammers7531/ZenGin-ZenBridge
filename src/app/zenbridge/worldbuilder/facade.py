@@ -12,9 +12,9 @@ GIEBEL = "NW_CITY_HAFEN_GIEBEL_01"
 # rows: kondygnacje od dołu, każda z przęsłem gładkim, okiennym i szerokością przęsła; gable: (materiał, szerokość, wysokość przęsła) albo (materiał, skala) dla desek
 FAMILIES = {
     "harbour": {"rows": [{"plain": "NW_CITY_HAFEN_HOLZWAND_01", "window": "NW_CITY_HAFEN_HOLZWAND_02", "bay": 286.0}], "gable": (GIEBEL, 300.0),
-                "beam": "NW_CITY_WOODBEAM_02", "roof": "NW_CITY_ROOF_01", "roof_under": "NW_CITY_ROOF_INSIDE_01", "posts": True},
+                "beam": "NW_CITY_WOODBEAM_02", "roof": "NW_CITY_ROOF_01", "roof_under": "NW_CITY_ROOF_INSIDE_01", "posts": True, "inner": "NW_CITY_HAFEN_HOLZWAND_01"},
     "farm": {"rows": [{"plain": "NW_MISC_BAUERNHAUS_04", "window": "NW_MISC_BAUERNHAUS_03", "bay": 400.0}], "gable": ("NW_MISC_BAUERNHAUS_01", 400.0, 390.0),
-             "beam": "NW_CITY_WOODBEAM_02", "roof": "NW_MISC_ROOF_01", "roof_under": "NW_MISC_ROOF_01", "posts": False},
+             "beam": "NW_CITY_WOODBEAM_02", "roof": "NW_MISC_ROOF_01", "roof_under": "NW_MISC_ROOF_01", "posts": False, "inner": "NW_MISC_BAUERNHAUS_01"},
     "stone": {"rows": [{"plain": "NW_CITY_FACHWERKBASEMENT_EMPTY_01", "window": "NW_CITY_FACHWERKBASEMENT_WINDOW_01", "bay": 296.0}], "gable": (GIEBEL, 300.0),
               "beam": "NW_CITY_WOODBEAM_02", "roof": "NW_CITY_ROOF_04", "roof_under": "NW_CITY_ROOF_INSIDE_01", "posts": False},
     "town": {"rows": [{"plain": "NW_CITY_FACHWERKBASEMENT_EMPTY_01", "window": "NW_CITY_FACHWERKBASEMENT_WINDOW_01", "bay": 296.0},
@@ -36,7 +36,7 @@ def materials():
 def styled(base, name):
     """Styl domu (wnętrze z base) z elewacją rodziny name."""
     family = FAMILIES[name]
-    return {**base, "facade": family, "family": name, "wall": family["rows"][0]["plain"], **{k: family[k] for k in ("beam", "roof", "roof_under")}, "gable": family["gable"][0]}
+    return {**base, "facade": family, "family": name, "wall": family["rows"][0]["plain"], **{k: family[k] for k in ("beam", "roof", "roof_under", "inner") if k in family}, "gable": family["gable"][0]}
 
 
 def bays(length, wide):

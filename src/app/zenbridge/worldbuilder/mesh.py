@@ -43,6 +43,14 @@ class Mesh:
         for material, points, uv in other.faces:
             self.faces.append((material, [(origin[0] + p[0] * c + p[2] * s, origin[1] + p[1], origin[2] - p[0] * s + p[2] * c) for p in points], uv))
 
+    def fit_walls(self, material, bottom, height):
+        """Ściany z tego materiału dostają teksturę raz na wysokość kondygnacji, liczoną od posadzki: bez szwu w połowie muru."""
+        for index, (name, points, uv) in enumerate(self.faces):
+            n = newell(points)
+            if name == material and abs(n[1]) < 0.2 * math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2):
+                along = 2 if abs(n[0]) >= abs(n[2]) else 0
+                self.faces[index] = (name, points, [(p[along] / height, (bottom + height - p[1]) / height) for p in points])
+
     def write_obj(self, path, textures=None):
         """Wspólne wierzchołki są zapisywane raz. textures: materiał -> plik tekstury (domyślnie NAZWA.TGA, dla portali brak)."""
         index, order = {}, sorted(self.faces, key=lambda f: f[0])
