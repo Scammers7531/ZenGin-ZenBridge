@@ -57,6 +57,8 @@ Features 2, 4, 5, 9, 12, 13, 14 and 15 stand where the table below puts them.
 | 15 | DevBridge | **analysis** | v1.0.0 has 85 commands, including `player_navigate`, `vob_interact`, `waynet_check` | an adapter and a shared result format; a separate game installation |
 | – | Knowledge library | **confirmed** | 6 worlds, including Irdorath; about 15–108 s per world [E1] | more rules: roofs, facade details, settlement layout |
 
+**Added 2026-12-30 (F16–F20, [requirements and measured gaps](ROADMAP.en.md)).** Interaction, loot and secrets: **analysis**. The program already creates and saves the classes needed (`oCItem`, chests with locks, doors, levers, ladders, `zCMover`, triggers, music zones), and their fields were checked in the engine. Not checked yet: whether the character can use objects placed by the generator, and a lever–mover chain in a generated world; these are the first experiments of the new stage.
+
 ## Knowledge library
 
 The analysis works on every full world in the installation: NEWWORLD, OLDWORLD and ADDONWORLD from Night of the Raven, and NEWWORLD, OLDWORLD and DRAGONISLAND (Irdorath) from classic Gothic II. Examples of rules the generators used:

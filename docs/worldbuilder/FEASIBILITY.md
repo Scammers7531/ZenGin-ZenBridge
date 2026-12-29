@@ -57,6 +57,8 @@ Funkcje 2, 4, 5, 9, 12, 13, 14 i 15 są tam, gdzie w tabeli niżej.
 | 15 | DevBridge | **analiza** | v1.0.0 ma 85 poleceń, m.in. `player_navigate`, `vob_interact`, `waynet_check` | adapter i wspólny format wyników; osobna instalacja gry |
 | – | Biblioteka wiedzy | **potwierdzone** | 6 światów, w tym Irdorath; ok. 15–108 s na świat [E1] | więcej reguł: dachy, detale fasad, układ osad |
 
+**Dopisane 2026-12-30 (F16–F20, [wymagania i pomiar braków](ROADMAP.md)).** Interakcje, łupy i sekrety: **analiza**. Potrzebne klasy (`oCItem`, skrzynie z zamkiem, drzwi, dźwignie, drabiny, `zCMover`, triggery, strefy muzyki) program już tworzy i zapisuje, a ich pola sprawdzono w silniku. Nie sprawdzono, czy postać używa obiektów ustawionych przez generator, ani łańcucha dźwignia–mover w wygenerowanym świecie; to pierwsze eksperymenty nowego etapu.
+
 ## Biblioteka wiedzy
 
 Analiza działa na wszystkich pełnych światach z instalacji: NEWWORLD, OLDWORLD i ADDONWORLD z Nocy Kruka oraz NEWWORLD, OLDWORLD i DRAGONISLAND (Irdorath) z klasycznego Gothic II. Przykłady reguł, których użyły generatory:

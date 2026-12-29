@@ -2,7 +2,7 @@
 
 [Polish version](ROADMAP.md) (authoritative) · [Feasibility](FEASIBILITY.en.md) · [Architecture](ARCHITECTURE.en.md) · [Experiments](EXPERIMENTS.en.md)
 
-The order follows dependencies and risk, not how attractive a feature is. There are no dates: a stage ends when its criteria are met. Feature numbers (F1–F15) match the [1.5 scope](FEASIBILITY.en.md).
+The order follows dependencies and risk, not how attractive a feature is. There are no dates: a stage ends when its criteria are met. Feature numbers (F1–F15) match the [1.5 scope](FEASIBILITY.en.md); F16–F20 were added on 2026-12-30.
 
 ## Stages
 
@@ -12,6 +12,7 @@ The order follows dependencies and risk, not how attractive a feature is. There 
 | **1. Foundation** | specification → plan → `wb_apply` as one revision, element ownership, `.zbwb` file, plan validation, engine rules with tests | basis of F1–F14 | 0 |
 | **2. Terrain and underground** | islands, mountains, rivers with bridges, lakes, roads, material transitions, caves, crypts | F1, part of F3 | 1 |
 | **3. Buildings and navigation** | houses of various types, furnishing, settlements, ports, WayNet, freepoints | F3, F5, F6 | 1, 2 |
+| **3a. A living world** | doors, locks, mechanisms, items, loot, secrets, sound and music; controlled by the agent | F16–F20, the rest of F5 and F6 | 1, 3 |
 | **4. Models and nature** | object generator to MRM, placement from library rules | F2, F4 | 1 |
 | **5. Work on existing worlds** | openings, extensions, cellars, moving fragments, variants, diagnostics | F7, F8, F9, F10 | 1, 3 |
 | **6. Author's tools** | brushes, comparison and selective restore, budget and optimisation | F11, F12, F13 | 1, 5 |
@@ -33,6 +34,46 @@ Stages 2, 4 and part of 5 can run in parallel once stage 1 is done. Stage 1 is t
 
 **State:** items 1–3 and 8 are done. Item 4 lacks a separate `wb_layout`. For item 5 the file is written, read on opening and carried into later saves, but the program only notes that the world was changed, not what changed. Item 7 is done: a second program with the same data directory ends with the error `work_dir_in_use`. Item 6 is done for the rules visible in a plan (`rules.py`). Element ownership is ahead. From stages 2 and 3, material transitions, the shore profile, roads with bridges, three house types and a ruin are done.
 
+## A playable world: the owner's requirements of 2026-12-30
+
+The goal of 1.5 is not only terrain and architecture but a complete world: the player walks around, opens chests, collects items, discovers secrets and uses the furniture. An agent can leave this to the generator or place every element itself. Everything must work with ZenGin mechanisms and game assets, in plain Gothic II without ZenBridge.
+
+**How far we are** (object counts in ZEN files, island from seed 76, generator 15):
+
+| | WorldBuilder island | OLDWORLD | NEWWORLD | ADDONWORLD |
+|---|---|---|---|---|
+| items to pick up (`oCItem`) | **0** | 940 | 2331 | 1751 |
+| chests / locked | 13 / **0** | 65 / 45 | 159 / 109 | 70 / 45 |
+| kinds of things in a non-empty chest, average | 1 (always 12 gold) | 2.9 | 2.9 | 2.9 |
+| levers and wheels | **0** | 6 | 22 | 13 |
+| moving elements (`zCMover`) | **0** | 9 | 56 | 85 |
+| triggers of all kinds | **0** | 4 | 62 | 85 |
+| sounds | 22 | 273 | 540 | 424 |
+| music zones | **0** | 6 | 37 | 19 |
+| freepoints | 42 | 1175 | 2256 | 955 |
+
+The island is much smaller than these worlds, so equal numbers are not the goal, but the zeros show real gaps.
+
+| Requirement | State | What exists and what is missing |
+|---|---|---|
+| Terrain, vegetation, water, roads, caves, varied areas | mostly done | in the game: island, mountains, river with bridges, roads, forest, cave; no lakes or waterfalls (F1) |
+| Furnished buildings, castles, mines, crypts, ruins | partly | three house types, a ruin, a crypt; castle and mine planned (F3) |
+| WayNet and freepoints for daily activities | partly | connected WayNet; freepoints for roaming, talking, standing and gathering; none for sleeping, sitting, working, guarding (F6) |
+| Beds, chairs, benches, tables, hearths, anvils | partly | beds, chairs, benches and stoves are real objects with free space to use them, but **use in the game has not been checked**; no anvils, workshops, cauldrons (F5, F16) |
+| Doors, gates, ladders, levers, mechanisms | **was missing from the roadmap** | the program can create these classes, the generator uses none (F16) |
+| Chests with contents and locks | **was missing** | chests exist, but without locks and with one fixed content (F17) |
+| Items to pick up | **was missing** | the generator places none (F17) |
+| Treasure, secret rooms, rewards for exploring | **was missing** | F18 |
+| Placement that follows the purpose of a place | partly | rooms have furniture sets; items and workshops are not covered (F5, F17) |
+| Light, collisions, portals, compilation | technically done | checked in every trial; the look of the light is still being improved |
+| Sound | partly | ambient sounds exist, no music zones (F19) |
+| Triggers and cameras | planned | the commands exist in 1.0, the generator does not use them (F6, F16) |
+| Density, loot value and secrets set by the agent | **was missing** | today the specification controls terrain and settlement (F20) |
+| Precise placement by the agent | partly | single edit commands exist; no placement by meaning, such as "a sword on the table in the smithy" (F20) |
+| Runs in plain Gothic II | confirmed for the current island | has to be repeated once mechanisms and loot are added |
+
+**The script layer.** Daedalus NPCs, dialogs, quests and routines are outside the generator. WorldBuilder prepares the place for them: named waypoints and freepoints, empty spawn points, a description of the locations in the `.zbwb` file. Items and mechanisms use instances and functions that are already in the game scripts. A new, unique key or story item needs a script, so it belongs to that layer; the secrets of F18 must work without it.
+
 ## Priorities and acceptance criteria
 
 Priority: **P1** needed for the acceptance island, **P2** full 1.5 scope, **P3** valuable but last. "In game" means evidence in Gothic II NotR on a test copy. Unless stated otherwise, a criterion applies to 10 consecutive seeds, not one chosen seed.
@@ -41,7 +82,7 @@ Priority: **P1** needed for the acceptance island, **P2** full 1.5 scope, **P3**
 |---|---|---|---|
 | **1. Terrain** | P1 | stage 1 | 0 open edges except the outer border; roads ≤ 18° along 95% of their length; ≥ 90% of land without a grass–rock edge that lacks a transition material; rivers end in the sea or a lake; byte-identical result for the same seed; compiles in game |
 | **2. Placement** | P1 | F1, library | 0 objects on roads, in water or in buildings; spacing and slopes within the library's p5–p95; 0 trunks floating above ground; 3,000 objects as one revision |
-| **3. Buildings and underground** | P1 | F1 | 100% of planned sectors created by the compiler; the character can reach every room in game; at least: house, tavern, storehouse, tower, wall with gate, port, cave, mine, crypt |
+| **3. Buildings and underground** | P1 | F1 | 100% of planned sectors created by the compiler; the character can reach every room in game; at least: house, tavern, storehouse, tower, wall with gate, castle, port, cave, mine, crypt |
 | **4. Models** | P2 | – | 10 object types as MRM, visible in game, with collision and without the source file; UV stretch ≤ 2×; MRM included by `mod_build` |
 | **5. Furnishing** | P1 | F3, `ZS_POS` nodes in the API | 100% of interactive objects have a free place of use; use confirmed in game for a bed, chest, bench, stove and door; no furniture cuts a passage |
 | **6. WayNet and logic** | P1 | F3, F5 | one connected graph; ≥ 98% of edges walkable in game; an NPC with a routine reaches its bed and workplace; repair removes every error-level finding on a copy damaged on purpose; a trigger and a camera from the plan work in game |
@@ -54,6 +95,11 @@ Priority: **P1** needed for the acceptance island, **P2** full 1.5 scope, **P3**
 | **13. History** | P2 | element ownership | difference of two world versions by node and tile; restoring one fragment leaves the rest alone; also works for objects and WayNet |
 | **14. Design** | P3 | F3, F6 | the layout meets given goals (time to reach, number of ways to a goal, ambush places, viewpoints), measured in the plan and confirmed by walking in game |
 | **15. DevBridge** | P2 | F6 | the same routes executed by both runners; a report naming the place and node; at least one automatic fix confirmed by a repeated test |
+| **16. Interaction and mechanisms** | P1 | F3, F5 | a door in every house, a gate, a ladder and a lever that drives a moving element work in the game; use of every kind of object (bed, chair, bench, stove, anvil, cauldron, alchemy table) confirmed in the game; 0 dummies: an interactive model always has the right class |
+| **17. Loot** | P1 | F5, instances from the game scripts | items lie on the ground or on furniture (0 floating, 0 inside a wall) and can be picked up in the game; the contents of chests and shelves follow from the kind of place; the share of locked chests and the loot value are within p5–p95 of the library or the agent's settings; a lock opens with the given combination; every instance exists in `GOTHIC.DAT` |
+| **18. Secrets and exploration** | P1 | F16, F17 | at least 5 secrets of 3 kinds on the island (hidden room with a mechanism, hard-to-reach place, buried or hidden treasure); each reachable in the game and not visible from the main road; the reward grows with the difficulty of getting there |
+| **19. Atmosphere** | P2 | F1, F3 | music zones, sounds and their time of day fit the kind of place; no silence longer than 60 s on the way between locations |
+| **20. Control by the agent** | P1 | F16–F18 | the specification takes the density of furniture and items, the loot value and the number of secrets, and the result is within ±10% of the requested values; a command that places by meaning (room, furniture, wall); elements placed by hand survive a new generation |
 | **Library** | P1 | – | an index of 6 worlds in ≤ 10 min on a weak computer; no geometry in the result (tested); works without an index on defaults |
 
 ## 1.5 acceptance
@@ -65,11 +111,23 @@ An independent agent gets the finished package, the documentation and a one-sent
 1. A new island with a port, settlement, roads, interiors, forest and underground is created, without manual modelling and without code written by the agent beyond API commands.
 2. Validation levels 1–3 pass without errors; ≥ 98% of routes are walkable in game.
 3. The world works in an **ordinary** Gothic II NotR installation without the ZenBridge plug-in: loading, walking the main route, saving and loading the game.
-4. A person judges its look next to original locations. A clean compilation does not replace that judgement.
+4. The player can explore the island normally: opens chests and locks, collects items, walks through doors, operates mechanisms, uses furniture and workshops, and finds at least 5 secrets (F16–F18). Each of these is checked in the plain game.
+5. A person judges its look next to original locations. A clean compilation does not replace that judgement.
 
 ## Demo world
 
 [WorldBuilder Demo Island](DEMO_ISLAND.en.md) (seed 11) grows with the generator: after each stage a new version is made from the same seed, without manual fixes. Before the 1.5 release it must meet the acceptance conditions above, and the owner judges it by walking through it. It is then released as an optional, standalone mod. The sea only outside the land is done in generator 9 (E24). Next tasks from the review of demo-1: holes in the world, richer architecture and surroundings.
+
+## Estimated time
+
+An estimate of 2026-12-30, not a deadline. It is based on the pace of stages 0–3 and on game tests running one after another on a single computer that works almost without a break. The work starts after RC2 is released.
+
+| Scope | Before this addition | Now |
+|---|---|---|
+| Playable island (all P1) | about a week | 2–3 weeks |
+| Full roadmap (P1–P3) | 2–4 weeks | 4–7 weeks |
+
+The least certain parts are the look, the mechanisms (trigger–mover chains) and checking the use of objects in the game, for which there is no tool yet. Next in order: ownership of elements, F16, F17, F20, F18, with the castle and the mine alongside.
 
 ## Risks
 
