@@ -296,8 +296,11 @@ An AI service failure interrupted the agent's session, and the permissions of th
 What the trial showed:
 
 - **A map without the river.** `wb_plan_view` painted water by ground height, but the river flows above sea level. The agent concluded that the island had none. The river (141 m) is now on the map and in `report.river`; a test guards this.
-- **A straight river.** The corrected map showed that on this island the river runs in an almost straight line. Open defect: the bed should meander.
-- **The settlement and goals are crowded in the south**, the centre and north have no roads. Open defect.
+- **A straight river.** The corrected map showed the river running in a straight line. On 12 seeds the straight stretches were 55–157 m long. Generator 11 adds bends: on 8 seeds (7301, 11, 46, 52, 62, 63, 64, 67) the longest straight stretch is 26–31 m.
+- **Goals crowded next to the settlement.** The smallest distance between the crypt, the ruin and the cave was 31–61 m and is now 70–99 m; the farthest goal lies 113–136 m from the settlement. The road to a goal is up to 143 m long. The settlement is still built in the south, and the mountains and the north have no goals.
+
+Generator 11 was checked **on plans only**: 8 seeds without problems, road slope between waypoints up to 19°. It has not been compiled or walked in the game yet. Demo-3 comes from generator 10.
+
 - **Documentation:** the recipe did not say to save the world right after `wb_check` and did not explain `diagnose_findings`; command counts and the save path were out of date, and the package had links to files it does not contain. Fixed.
 
 ## Not checked

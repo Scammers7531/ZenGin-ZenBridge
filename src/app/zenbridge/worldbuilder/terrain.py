@@ -246,6 +246,41 @@ def carve_road(t, points, width, shoulder, flag, skip=()):
                     t.flags[i, k] = flag
 
 
+def _meander(t, points, seed, wave=4600.0, swing=750.0, rise=90.0):
+    """Zakola: oś odchyla się na boki falą o zmiennej długości. Najkrótsza droga po siatce biegnie po łagodnym stoku prosto jak kanał (E27).
+    Odchylenie maleje przy źródle i ujściu oraz tam, gdzie grunt obok jest wyższy o ponad rise: rzeka nie wcina się w zbocze."""
+    lengths = [0.0]
+    for a, b in zip(points, points[1:]):
+        lengths.append(lengths[-1] + math.dist(a, b))
+    total, line = lengths[-1], []
+    count = max(2, round(total / 400))
+    j = 0
+    for q in range(count + 1):  # równe odstępy, potem wygładzenie schodków siatki
+        s = total * q / count
+        while j < len(points) - 2 and lengths[j + 1] < s:
+            j += 1
+        u = (s - lengths[j]) / ((lengths[j + 1] - lengths[j]) or 1.0)
+        line.append(tuple(points[j][i] + (points[j + 1][i] - points[j][i]) * u for i in (0, 1)))
+    for _ in range(3):
+        line = [line[0]] + [tuple((a[i] + 2 * b[i] + c[i]) / 4 for i in (0, 1)) for a, b, c in zip(line, line[1:], line[2:])] + [line[-1]]
+    phase, shifts, sides = 2 * math.pi * unit(seed, 77, 3), [], []
+    for q, (x, z) in enumerate(line):
+        a, b = line[max(0, q - 1)], line[min(count, q + 1)]
+        size = math.dist(a, b) or 1.0
+        side = (-(b[1] - a[1]) / size, (b[0] - a[0]) / size)
+        s = total * q / count
+        phase += 2 * math.pi * (total / count) / (wave * (0.75 + 0.5 * unit(seed, int(s // 2500), 78)))
+        want = swing * math.sin(phase) * smoothstep(0, 2500, s) * smoothstep(0, 2500, total - s)
+        ground = t.sample(x, z)
+        while abs(want) > 40 and t.sample(x + side[0] * want, z + side[1] * want) > ground + rise:
+            want *= 0.8
+        shifts.append(want)
+        sides.append(side)
+    for _ in range(2):  # bez skoków tam, gdzie ograniczył ją stok
+        shifts = [shifts[0]] + [(a + 2 * b + c) / 4 for a, b, c in zip(shifts, shifts[1:], shifts[2:])] + [shifts[-1]]
+    return [(x + s[0] * d, z + s[1] * d) for (x, z), s, d in zip(line, sides, shifts)]
+
+
 def river(t, source, seed, width=420.0, depth=140.0, mouth_z=None):
     """Rzeka z punktu source w dół do morza (Dijkstra po wysokości), koryto z monotonicznie malejącym dnem.
     mouth_z: ujście tylko tam, gdzie z jest mniejsze; bez tego rzeka ucieka najkrótszą drogą do morza i omija środek wyspy."""
@@ -276,7 +311,7 @@ def river(t, source, seed, width=420.0, depth=140.0, mouth_z=None):
     route = [end]
     while route[-1] != s:
         route.append(previous[route[-1]])
-    points = [t.world(*p) for p in reversed(route)]
+    points = _meander(t, [t.world(*p) for p in reversed(route)], seed)
     for _ in range(2):
         points = [points[0]] + [q for a, b in zip(points, points[1:]) for q in ((a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25), (a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75))] + [points[-1]]
     lengths, total = [0.0], 0.0

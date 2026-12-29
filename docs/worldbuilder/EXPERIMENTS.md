@@ -296,8 +296,11 @@ Sesję agenta przerwała awaria usługi AI, a ponownego startu programu nie dopu
 Co próba wykazała:
 
 - **Mapa bez rzeki.** `wb_plan_view` malowało wodę według wysokości gruntu, a rzeka płynie powyżej morza. Agent uznał, że wyspa jej nie ma. Rzeka (141 m) jest teraz na mapie i w `report.river`; pilnuje tego test.
-- **Prosta rzeka.** Poprawiona mapa pokazała, że na tej wyspie rzeka biegnie niemal prostą linią. Usterka otwarta: koryto ma meandrować.
-- **Osada i cele skupione na południu**, środek i północ bez dróg. Usterka otwarta.
+- **Prosta rzeka.** Poprawiona mapa pokazała rzekę biegnącą prostą linią. Na 12 ziarnach proste odcinki miały 55–157 m. Generator 11 dodaje zakola: na 8 ziarnach (7301, 11, 46, 52, 62, 63, 64, 67) najdłuższy prosty odcinek ma 26–31 m.
+- **Cele stłoczone przy osadzie.** Najmniejsza odległość między kryptą, ruiną i jaskinią wynosiła 31–61 m, teraz 70–99 m, a najdalszy cel leży 113–136 m od osady. Droga do celu: do 143 m. Osada nadal powstaje na południu, a góry i północ nie mają celów.
+
+Generator 11 sprawdzono **tylko na planach**: 8 ziaren bez problemów, nachylenie dróg między waypointami do 19°. Kompilacji i przejść w grze jeszcze nie było. Demo-3 pochodzi z generatora 10.
+
 - **Dokumentacja:** receptura nie kazała zapisać świata zaraz po `wb_check` i nie wyjaśniała `diagnose_findings`; liczby poleceń i ścieżka zapisu były nieaktualne, a w pakiecie były odnośniki do plików, których w nim nie ma. Poprawione.
 
 ## Czego nie sprawdzono

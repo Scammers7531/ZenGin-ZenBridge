@@ -183,7 +183,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         return None if not 40 < h < 170 or near_river(x, z) < 2200 else -math.hypot(x - town[0], z - town[1]) - spread
     shore = choose_site(t, radius * 1.25, shore_score) if "port" in features else None
     # krypta: wzgórze w głębi, z zapasem gruntu nad podziemiami
-    crypt = "crypt" in features and choose_site(t, radius * 0.8, lambda x, z, h, s: None if h < 500 or s > 900 or near_river(x, z) < 1700 or not 5000 < math.hypot(x - town[0], z - town[1]) < 12000 else -s - 0.05 * math.hypot(x - town[0], z - town[1]))
+    crypt = "crypt" in features and choose_site(t, radius * 0.8, lambda x, z, h, s: None if h < 500 or s > 900 or near_river(x, z) < 1700 or not 5000 < math.hypot(x - town[0], z - town[1]) < 12000 else -s + 0.06 * min(9000.0, math.hypot(x - town[0], z - town[1])))
     # ruina: najchętniej za rzeką, żeby wyprawa prowadziła przez most
     ruin = None
     if "ruin" in features:
@@ -194,7 +194,8 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
             far = math.hypot(x - town[0], z - town[1])
             if h < 260 or spread > 800 or near_river(x, z) < 1900 or not 4500 < far < 14000 or (crypt and math.hypot(x - crypt[0], z - crypt[1]) < 3500):
                 return None
-            return -spread - 0.05 * far + 0.15 * min(h, 1500) + (900 if over_river(x, z) else 0)
+            apart = min(9000.0, math.hypot(x - crypt[0], z - crypt[1])) if crypt else 0.0
+            return -spread + 0.03 * min(far, 9000.0) + 0.06 * apart + 0.15 * min(h, 1500) + (900 if over_river(x, z) else 0)
         ruin = choose_site(t, radius * 0.85, ruin_score)
         if ruin is None:
             plan.report["problems"].append("brak miejsca na ruinę")
@@ -237,7 +238,8 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
                     if cover < -700:
                         break
                 if cover >= -700:  # brakujący grunt dosypuje raise_over
-                    score = 0.8 * min(cover, 120) - front - 0.04 * math.hypot(x - town[0], z - town[1])
+                    apart = min(math.hypot(x - q[0], z - q[1]) for q in (town, crypt, ruin) if q)
+                    score = 0.8 * min(cover, 120) - front + 0.05 * min(apart, 8000.0) - 0.06 * max(0.0, math.hypot(x - town[0], z - town[1]) - 11000.0)  # cele rozrzucone po wyspie, nie stłoczone przy osadzie (E27)
                     if (best is None or score > best[0]) and all(math.dist(p, q[:2]) > q[2] for p in _cave_zone(x, z, yaw) for q in taken):
                         best = (score, x, z, yaw)
     cave_site = best and best[1:]

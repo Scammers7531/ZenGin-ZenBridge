@@ -3,6 +3,7 @@
   python tests/app/test_worldbuilder.py
 """
 import json
+import math
 import sys
 import tempfile
 import unittest
@@ -133,6 +134,17 @@ class Island(unittest.TestCase):
     def test_map_is_a_png(self):
         png = rgb_to_png(64, 64, island.map_image(self.plan, 64))
         self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_river_bends(self):
+        """Najdłuższy odcinek osi, który mieści się 150 od cięciwy; przed zakolami miał na 12 ziarnach 55-157 m (E27)."""
+        line, longest = self.plan.river, 0.0
+        for i, a in enumerate(line):
+            for j in range(i + 2, len(line)):
+                b = line[j]
+                chord = math.dist(a, b)
+                if chord > longest and all(abs((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])) < 150 * chord for q in line[i + 1:j]):
+                    longest = chord
+        self.assertLess(longest, 4500)
 
     def test_map_shows_the_river(self):
         """Rzeka leży powyżej morza: mapa malująca wodę według wysokości gruntu jej nie pokazywała, więc wyspa wyglądała na wyspę bez rzeki."""
