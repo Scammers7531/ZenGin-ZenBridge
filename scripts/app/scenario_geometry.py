@@ -755,7 +755,7 @@ def engine_material(name):
     file = f"zb-material-{os.getpid()}.ZEN"
     path = ROOT / "sandbox/native-regression/game/_work/Data/Worlds" / file
     dl.raw_call(f"save_world_compiled {file}")
-    off = OfflineBackend(ROOT / "build/integration-x64/src/offline/Release/zenbridge-offline.exe")
+    off = OfflineBackend(Path(os.environ.get("ZENBRIDGE_OFFLINE_EXE") or ROOT / "build/integration-x64/src/offline/Release/zenbridge-offline.exe"))
     off.start()
     try:
         return next(m for m in off.call("list_materials", session=off.call("open_world", path=str(path))["session"])["items"] if m["name"].upper() == name)

@@ -2,7 +2,7 @@
 
 [Wersja polska](KNOWN_LIMITATIONS.md) — the Polish version is authoritative and more detailed (measurements and causes).
 
-As of 2026-12-27, version 1.0.0-rc.1 (a candidate, not a stable release). The RC1 test on the GO3 mod on 2026-12-29 found blocked saving; the fix is on the 1.0 line and has yet to be repeated on the original GO3: [RC1_GO3_REPORT.en.md](RC1_GO3_REPORT.en.md). Comparison with Spacer II: [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md).
+As of 2026-12-29, version 1.0.0-rc.2 (a candidate, not published). The RC1 test on the GO3 mod on 2026-12-29 found blocked saving; the fix is on the 1.0 line and has yet to be repeated on the original GO3: [RC1_GO3_REPORT.en.md](RC1_GO3_REPORT.en.md). Comparison with Spacer II: [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md).
 
 ## Saving worlds
 

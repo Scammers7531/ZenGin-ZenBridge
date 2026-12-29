@@ -24,7 +24,7 @@ from zenbridge.config import Config  # noqa: E402
 from zenbridge.core import Core  # noqa: E402
 from zenbridge.offline_backend import OfflineBackend  # noqa: E402
 
-OFFLINE_EXE = ROOT / "build/integration-x64/src/offline/Release/zenbridge-offline.exe"
+OFFLINE_EXE = Path(os.environ.get("ZENBRIDGE_OFFLINE_EXE") or ROOT / "build/integration-x64/src/offline/Release/zenbridge-offline.exe")
 SAVES = ROOT / "sandbox/zenbridge/saves"
 
 

@@ -26,7 +26,7 @@ import scenario_agent as sa  # noqa: E402  (Client, Run, sha256, WORLD, INI, Api
 ROOT = sa.ROOT
 GAME_DLL = ROOT / "sandbox/native-regression/game/System/Autorun/ZenBridgeNative.dll"
 NEW_DLL = ROOT / "build/integration-native-x86/Release/ZenBridgeNative.dll"
-OFFLINE = ROOT / "build/integration-x64/src/offline/Release/zenbridge-offline.exe"
+OFFLINE = Path(os.environ.get("ZENBRIDGE_OFFLINE_EXE") or ROOT / "build/integration-x64/src/offline/Release/zenbridge-offline.exe")
 ENGINE_SRC = ROOT / "sandbox/g07-engine/NEWWORLD_TOUCHANIM.ZEN"
 STRUCTURAL = "--structure" in sys.argv  # zmiana struktury znanych VOb-ów przed zapisem (dodanie i usunięcie)
 # Klasyczny NEWWORLD (nie Addon): z niego powstała kopia testowa, więc nazwy i punkt odniesienia muszą być stąd.
