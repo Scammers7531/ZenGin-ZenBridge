@@ -25,8 +25,8 @@ The demo-1 plan was regenerated from that commit: the SHA-256 fingerprint is the
 
 Verdict: the map is big and interesting enough to be the base of a small modification. To improve in the generator:
 
-- **Water.** Cause known: the sea surface also lies under the land and cuts through a cellar, so the compiler assigned the whole sea to that cellar. Hence water in the cellar and no water at the shore.
-- **Holes in the world.** Under investigation. A scan from above and a camera flight found no holes in the ground; the first suspect is the seabed exposed by the missing sea.
+- **Water.** Cause known: the sea surface also lies under the land and cuts through a cellar, so the compiler assigned the whole sea to that cellar. Hence water in the cellar and no water at the shore. **Fixed in generator 9** and checked in the game on this seed ([E24](EXPERIMENTS.en.md)); no new island version has been cut yet.
+- **Holes in the world.** Under investigation. A scan from above and a camera flight found no holes in the ground; the first suspect is the seabed exposed by the missing sea (fixed, to be confirmed by a walk).
 - **Simple architecture and surroundings.** More building types and details, richer surroundings.
 
 ## Reproducing

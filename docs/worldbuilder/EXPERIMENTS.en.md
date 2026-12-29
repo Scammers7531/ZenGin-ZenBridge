@@ -235,6 +235,21 @@ The world from seed 46, `scripts/app/scenario_world_life.py`: 9/9.
 
 Since version 1.0 `engine_set_time` always set a time around midnight: it passed the number of hours, while the engine counts 250,000 units per hour. Reading back in the same wrong unit confirmed success. After the fix, 12:00 shows daylight in the picture. **Release 1.0.0-rc.1 has this bug.**
 
+## E24. The sea only where the ground reaches the water
+
+The sea surface used to lie under the whole island. Where it cut through a cellar, the compiler assigned the **whole sea** to that cellar's sector (`S:H0K_ZB_SEA`). From the shore only the seabed was visible, and the water appeared in the cellar. Generator 9 places the sea only on cells where the ground goes down to its level, and the river between its banks. `wb_check` reports water that belongs to a room (`water_in_room`).
+
+`scripts/app/scenario_sea.py` compares, in the game, a world of the older generator with the new one from the same seed:
+
+| Seed | Sea before | Sea after | Character below ground before / after | Result |
+|---|---|---|---|---|
+| 11 (demo-1) | in the cellar of house 0 | outside | 0 / 0 of 150 points | 5/5 |
+| 46 | outside | outside | 0 / 0 of 150 points | 5/5 |
+
+- **Confirmed:** in the demo-1 frames the shore shows only the seabed; after the fix it shows the sea.
+- **Not reproduced:** an earlier trial, whose results were not kept, suggested that the surface under the land holds the character below the ground (26 of 40 points). In both old worlds above it never happened, so we do not list it as an effect of the surface.
+- **Holes in the world** reported by the owner: the exposed seabed fits the description, but this is a **hypothesis** until the next walk.
+
 ## Not checked
 
 - NPCs with routines, combat, dialogues, using furniture;

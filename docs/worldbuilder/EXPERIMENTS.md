@@ -235,6 +235,21 @@ Pomiar NEWWORLD: 1554 `FP_ROAM` (mediana 321 od waypointu), 225 `FP_STAND`, 138 
 
 `engine_set_time` od wersji 1.0 ustawiało zawsze okolice północy: podawało silnikowi liczbę godzin, a on liczy 250 000 jednostek na godzinę. Odczyt w tej samej błędnej jednostce potwierdzał sukces. Po poprawce 12:00 daje na obrazie dzień. **Wydanie 1.0.0-rc.1 ma ten błąd.**
 
+## E24. Morze tylko tam, gdzie grunt schodzi do wody
+
+Tafla morza leżała pod całą wyspą. Gdy przecinała piwnicę, kompilator przypisywał **całe morze** do sektora tej piwnicy (`S:H0K_ZB_SEA`). Z brzegu widać było samo dno, a woda pojawiała się w piwnicy. Generator 9 kładzie morze tylko na polach, na których grunt schodzi do jego poziomu, a rzekę między jej brzegami. `wb_check` zgłasza wodę należącą do pomieszczenia (`water_in_room`).
+
+`scripts/app/scenario_sea.py` porównuje w grze świat starszego generatora z nowym, z tego samego ziarna:
+
+| Ziarno | Morze przed | Morze po | Postać pod gruntem przed / po | Wynik |
+|---|---|---|---|---|
+| 11 (demo-1) | w piwnicy domu 0 | na zewnątrz | 0 / 0 na 150 punktów | 5/5 |
+| 46 | na zewnątrz | na zewnątrz | 0 / 0 na 150 punktów | 5/5 |
+
+- **Potwierdzone:** na klatkach demo-1 z brzegu jest samo dno, po poprawce morze.
+- **Niepowtórzone:** wcześniejsza, niezachowana próba wskazywała, że tafla pod lądem zatrzymuje postać pod gruntem (26 z 40 punktów). W obu starych światach powyżej nie zdarzyło się to ani razu, więc nie podajemy tego jako skutku tafli.
+- **Dziury w świecie** zgłoszone przez właściciela: odsłonięte dno pasuje do opisu, ale to **hipoteza** do czasu ponownego spaceru.
+
 ## Czego nie sprawdzono
 
 - NPC z rutyną, walki, dialogów, użycia mebli;

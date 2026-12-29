@@ -8,7 +8,7 @@ from collections import Counter
 from . import building, furnish, nav, terrain
 from .borders import chaikin
 from .cave import Cave, Outcrop, open_mouth
-from .cells import LINK, OUTSIDE, Cells
+from .cells import LINK, OUTSIDE, Cells, rectangles
 from .cottage import cottage
 from .ground import BAND, BED, FOREST, GRASS, GRAVEL, ROCK, SAND, Cover, Distance
 from .mesh import Edges, Mesh, footprint_planes, paint_strip, subtract_prism
@@ -42,6 +42,7 @@ TEXTURES = {"ZB_SEA": WATER_TEXTURE, "ZB_RIVER": WATER_TEXTURE}
 
 
 SEA_FLOOR = -600.0
+SHORE = 4.0  # tafla sięga do miejsca, w którym grunt jest tyle nad morzem
 
 
 def _thin(line, step):
@@ -300,6 +301,11 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
             faces[parts[number][0]] = faces.get(parts[number][0], 0) + painted
     for x0, z0, x1, z1 in terrain.flat_cells(t, SEA_FLOOR):
         ground.poly(PALETTE["seabed"], [(x0, SEA_FLOOR, z0), (x1, SEA_FLOOR, z0), (x1, SEA_FLOOR, z1), (x0, SEA_FLOOR, z1)], (0.0, 1.0, 0.0), DEEP)
+    sea = _sea_cells(t, ground.faces)  # przed wycięciem otworów na budynki
+    for index, site in enumerate(sites):
+        reach = 0.72 * max(site["size"])
+        if any(math.hypot((i + 0.5) * t.cell / 2 - t.half - site["x"], (k + 0.5) * t.cell / 2 - t.half - site["z"]) < reach for i, k in sea):
+            plan.report["problems"].append(f"dom {index} stoi nad wodą")
     plan.report["terrain"] = {"triangles": len(ground.faces), "materials": dict(kinds), "highest": round(max(t.h)), "land_m2": round(sum(1 for h in t.h if h > 0) * cell * cell / 1e4)}
 
     rooms_done = []
@@ -327,7 +333,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         _cave(plan, t, ground, models, (fx, cave_y, fz), cave_yaw, seed)
     plan.edges_xz = Edges(ground.faces)
     plan.mesh.faces += ground.faces
-    _water(plan, river, level)
+    _water(plan, t, river, level, sea)
     _roads_net(plan, t, roads, town, plaza_y, sites, bridges)
     plan.blocked.append((*town, PLAZA + 260))
     _life(plan, t, seed, town, plaza_y, sites, near_river, lane_distance, cover)
@@ -890,17 +896,44 @@ def _cave(plan, t, ground, models, front, yaw, seed):
         plan.light(to_world(front, yaw, p), (150, 130, 110), reach)
 
 
-def _water(plan, river, level):
-    size, reach = 6000.0, 48000.0
-    k = int(2 * reach / size)
-    for i in range(k):
-        for j in range(k):
-            x, z = -reach + i * size, -reach + j * size
-            plan.mesh.poly("ZB_SEA", [(x, 0.0, z), (x + size, 0.0, z), (x + size, 0.0, z + size), (x, 0.0, z + size)], (0, 1, 0), 2000.0)
-    # za krawędzią terenu dno widoczne pod wodą
-    half = plan_half = 24000.0
-    for x0, z0, x1, z1 in ((-reach, -reach, reach, -half), (-reach, half, reach, reach), (-reach, -half, -half, half), (half, -plan_half, reach, half)):
+def _sea_cells(t, ground):
+    """Pola siatki (połowa komórki terenu), na których grunt schodzi do poziomu morza. Tafla pod lądem jest szkodliwa: gdy przecina piwnicę,
+    kompilator przypisuje całe morze do jej sektora i z brzegu widać samo dno (E24)."""
+    size, cells = t.cell / 2, set()
+    for face in ground:
+        points = face[1]
+        if min(p[1] for p in points) >= SHORE:
+            continue
+        wet = []
+        for p, q in zip(points, points[1:] + points[:1]):
+            if p[1] < SHORE:
+                wet.append(p)
+            if (p[1] < SHORE) != (q[1] < SHORE):
+                k = (SHORE - p[1]) / (q[1] - p[1])
+                wet.append(tuple(p[a] + k * (q[a] - p[a]) for a in range(3)))
+        i0, i1 = (f((e(p[0] for p in wet) + t.half) / size) for f, e in ((math.floor, min), (math.ceil, max)))
+        k0, k1 = (f((e(p[2] for p in wet) + t.half) / size) for f, e in ((math.floor, min), (math.ceil, max)))
+        cells.update((i, k) for i in range(i0, max(i1, i0 + 1)) for k in range(k0, max(k1, k0 + 1)))
+    return cells
+
+
+def _water(plan, t, river, level, sea):
+    reach, half, size = 48000.0, t.half, t.cell / 2
+    around = ((-reach, -reach, reach, -half), (-reach, half, reach, reach), (-reach, -half, -half, half), (half, -half, reach, half))
+    inside = [(a * size - half, b * size - half, c * size - half, d * size - half) for a, b, c, d in rectangles(sea)]
+    for x0, z0, x1, z1 in (*around, *inside):
+        nx, nz = max(1, math.ceil((x1 - x0) / 6000)), max(1, math.ceil((z1 - z0) / 6000))
+        for i in range(nx):
+            for k in range(nz):
+                xa, xb, za, zb = x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx, z0 + (z1 - z0) * k / nz, z0 + (z1 - z0) * (k + 1) / nz
+                plan.mesh.poly("ZB_SEA", [(xa, 0.0, za), (xb, 0.0, za), (xb, 0.0, zb), (xa, 0.0, zb)], (0, 1, 0), 2000.0)
+    for x0, z0, x1, z1 in around:  # za krawędzią terenu dno widoczne pod wodą
         plan.mesh.poly(PALETTE["seabed"], [(x0, SEA_FLOOR, z0), (x1, SEA_FLOOR, z0), (x1, SEA_FLOOR, z1), (x0, SEA_FLOOR, z1)], (0, 1, 0), DEEP)
+    plan.report["sea"] = {"cells": len(sea), "faces": len(inside)}
+
+    def bank(x, z, dx, dz, y):
+        """Odległość od osi rzeki, w której brzeg wychodzi nad wodę; dalej tafla leżałaby pod ziemią."""
+        return next((min(wide, d + 30.0) for d in range(60, int(wide), 30) if t.sample(x + dx * d, z + dz * d) > y + 15), wide)
     wide = 430.0
     rows, along = [], 0.0
     keep = [0]
@@ -914,7 +947,9 @@ def _water(plan, river, level):
         if q:
             along += math.dist(river[j], river[keep[q - 1]])
         y = max(level[j], 4.0)
-        rows.append(((river[j][0] - dz / size_ * wide, y, river[j][1] + dx / size_ * wide), (river[j][0] + dz / size_ * wide, y, river[j][1] - dx / size_ * wide), along / 900))
+        (x, z), ux, uz = river[j], -dz / size_, dx / size_
+        left, right = bank(x, z, ux, uz, y), bank(x, z, -ux, -uz, y)
+        rows.append(((x + ux * left, y, z + uz * left), (x - ux * right, y, z - uz * right), along / 900))
     for (a, b, v0), (c, d, v1) in zip(rows, rows[1:]):
         plan.mesh.poly("ZB_RIVER", [a, b, d], (0, 1, 0), uv=[(0, v0), (1, v0), (1, v1)])
         plan.mesh.poly("ZB_RIVER", [a, d, c], (0, 1, 0), uv=[(0, v0), (1, v1), (0, v1)])

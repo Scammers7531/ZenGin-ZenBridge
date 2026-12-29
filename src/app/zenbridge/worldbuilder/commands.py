@@ -14,7 +14,7 @@ from . import furnish, island, knowledge, openings, playtest, rebuild, transplan
 from .assets import Models
 from .mesh import Mesh, newell
 
-VERSION = 8  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
+VERSION = 9  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
 KEPT_PLANS = 3
 SPECS = {
     "island": {
@@ -259,6 +259,9 @@ class WorldBuilderCommands:
             expect("edges", len(generated.edges), len(net["edges"]))
             parts = components([n["name"] for n in net["nodes"]], [(e["a"], e["b"]) for e in net["edges"]])
             expect("waynet_components", 1, len(parts))
+            # woda przecinająca pomieszczenie: kompilator przypisuje wtedy całą taflę do jego sektora, więc widać ją tylko przez drzwi
+            for name in sorted(m["name"] for m in self._read("list_materials")["items"] if m["name"].upper().startswith("S:") and m["name"].upper().endswith(("_ZB_SEA", "_ZB_RIVER"))):
+                problems.append({"code": "water_in_room", "material": name})
             copy = self._session_dir / "check-bsp.ZEN"  # ściany spoza drzewa BSP są niewidoczne w grze, choć siatka jest kompletna
             copy.unlink(missing_ok=True)
             try:

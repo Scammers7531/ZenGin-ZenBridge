@@ -54,6 +54,27 @@ class Island(unittest.TestCase):
         self.assertEqual(self.plan.report["problems"], [])
         self.assertFalse([n for n in self.plan.points if "CRYPT" in n or "CAVE" in n])
 
+    def test_water_lies_only_where_the_ground_reaches_it(self):
+        """Tafla pod lądem przecinała piwnice, a kompilator przypisywał wtedy całe morze do piwnicy (E24)."""
+        sea = [[(p[0], p[2]) for p in f[1]] for f in self.plan.mesh.faces if f[0] == "ZB_SEA"]
+        boxes = [(min(x for x, _ in q), min(z for _, z in q), max(x for x, _ in q), max(z for _, z in q)) for q in sea]
+
+        def under(x, z):
+            return sum(a - 0.01 <= x <= c + 0.01 and b - 0.01 <= z <= d + 0.01 for a, b, c, d in boxes)
+        ground = [f[1] for f in self.plan.mesh.faces if len(f[1]) == 3 and f[0] in island.PALETTE.values()]
+        dry = [p for f in ground for p in f if min(q[1] for q in f) > 60]
+        wet = [[sum(p[a] for p in f) / 3 for a in range(3)] for f in ground if max(p[1] for p in f) < 0]
+        self.assertGreater(len(dry), 5000)
+        self.assertGreater(len(wet), 200)
+        covered = sum(1 for x, _, z in dry[::7] if under(x, z))
+        self.assertLess(covered / len(dry[::7]), 0.02)
+        self.assertEqual([p for p in wet[::3] if not under(p[0], p[2])], [])
+        for x in range(-47000, 47001, 9400):  # otwarte morze bez przerw i bez podwójnej tafli
+            self.assertEqual(under(x + 7, 40007), 1)
+        for name, (x, y, z) in self.plan.points.items():
+            if y > 250:
+                self.assertFalse(under(x, z), name)
+
     def test_waynet_is_connected_and_every_goal_has_a_route(self):
         self.assertEqual(len(commands.components(list(self.plan.points), self.plan.edges)), 1)
         goals = playtest.goals(self.plan)

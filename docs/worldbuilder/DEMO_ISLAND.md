@@ -25,8 +25,8 @@ Plan demo-1 odtworzono z tego commita: odcisk SHA-256 jest ten sam. Skompilowany
 
 Ocena: mapa wystarczająco duża i ciekawa na podstawę niewielkiej modyfikacji. Do poprawy w generatorze:
 
-- **Woda.** Przyczyna znana: tafla morza leży także pod lądem i przecina piwnicę, więc kompilator przypisał całe morze do tej piwnicy. Stąd woda w piwnicy i brak wody na brzegu.
-- **Dziury w świecie.** W trakcie badania. Skan z góry i przelot kamery nie znalazły dziur w gruncie; pierwsze podejrzenie to odsłonięte dno po zniknięciu morza.
+- **Woda.** Przyczyna znana: tafla morza leży także pod lądem i przecina piwnicę, więc kompilator przypisał całe morze do tej piwnicy. Stąd woda w piwnicy i brak wody na brzegu. **Poprawione w generatorze 9** i sprawdzone w grze na tym ziarnie ([E24](EXPERIMENTS.md)); nowej wersji wyspy jeszcze nie wydzielono.
+- **Dziury w świecie.** W trakcie badania. Skan z góry i przelot kamery nie znalazły dziur w gruncie; pierwsze podejrzenie to odsłonięte dno po zniknięciu morza (poprawione, do potwierdzenia spacerem).
 - **Prosta architektura i otoczenie.** Więcej typów budynków i detali, bogatsze otoczenie.
 
 ## Odtworzenie
