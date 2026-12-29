@@ -339,6 +339,24 @@ A stairwell had triangular, black "holes". The mesh was closed (0 open edges) an
 
 After every full lighting, `lightpatch.py` gives such a face the map of a coplanar neighbour with the same material, if it fits inside the area of that map. Only the map number changes; 22 of 22 were repaired in the saved world. This concerns every `compile_geometry`, so also 1.0.0-rc.1, which does not have the repair. Single small faces without such a neighbour stay dark.
 
+## E31. Comparing a rebuilt map with its original
+
+`library_remake` tells how much of the old surface stayed and how much was remapped, repainted, stitched on, added and removed. The audit of 2026-12-29 (P2) showed that the first version was wrong: it compared UVs as a sorted set and a re-cut face only at its centre.
+
+| Case | Before | After |
+|---|---|---|
+| the same UVs assigned to other vertices | kept 100% | remapped 100% |
+| a triangle enlarged by 80% | kept 100% | kept 56%, stitched 44% |
+| a face moved by 30% of its width | kept 100% | kept 70%, stitched 30% |
+| a face turned back to front | kept 100% | stitched 100% |
+| the sea cut differently | stitched 100% | kept 100% |
+
+Surfaces are now matched one to one by clipping polygons, and UVs are checked at the corners of the common part. Both balances, of the world and of the original, add up to the whole.
+
+- **A check with a known answer** (`e31_remake.py`): OLDWORLD cut again at random, with known changes. The difference is 24.5 m² in 4.2 million m².
+- **Velaya and NEWWORLD:** kept 99.85% (94% before the fix), removed 6,658 m² (436,828), repainted 3,997 m², stitched and new 6,726 m². None of the 914 tiles of 40 × 40 m is more than 60% rebuilt. The main techniques are burned versions of existing materials (ground and half-timbered walls) and added camps, not new terrain. Shares are counted from the whole mesh including the sea.
+- **Limits:** position within 1 cm, UV within 0.02 of a repeat. A UV shift by whole repeats counts as the same, because the picture does not change.
+
 ## Not checked
 
 - NPCs with routines, combat, dialogues, using furniture;

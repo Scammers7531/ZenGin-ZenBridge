@@ -339,6 +339,24 @@ W klatce schodowej domu były trójkątne, czarne „dziury”. Siatka była szc
 
 `lightpatch.py` po każdym pełnym oświetleniu daje takiej ścianie mapę współpłaszczyznowego sąsiada z tym samym materiałem, jeśli mieści się w jej obszarze. Zmienia się tylko numer mapy; na zapisanym świecie naprawiono 22 z 22. Dotyczy każdego `compile_geometry`, więc także 1.0.0-rc.1, w którym naprawy nie ma. Pojedyncze małe ściany bez takiego sąsiada zostają ciemne.
 
+## E31. Porównanie przebudowanej mapy z pierwowzorem
+
+`library_remake` mówi, ile dawnej powierzchni zostało, a ile przemapowano, przemalowano, doszyto, dodano i usunięto. Audyt z 2026-12-29 (P2) wykazał, że pierwsza wersja się myliła: UV porównywała jako posortowany zbiór, a pociętą ścianę tylko w jej środku.
+
+| Przypadek | Przed | Po |
+|---|---|---|
+| te same UV przypisane innym wierzchołkom | zachowane 100% | przemapowane 100% |
+| trójkąt powiększony o 80% | zachowane 100% | zachowane 56%, doszyte 44% |
+| ściana przesunięta o 30% szerokości | zachowane 100% | zachowane 70%, doszyte 30% |
+| ściana odwrócona tyłem | zachowane 100% | doszyte 100% |
+| morze inaczej pocięte | doszyte 100% | zachowane 100% |
+
+Teraz powierzchnie są dopasowywane jeden do jednego przez przycinanie wielokątów, a UV sprawdzane w narożnikach części wspólnej. Oba bilanse, świata i pierwowzoru, sumują się do całości.
+
+- **Kontrola ze znaną odpowiedzią** (`e31_remake.py`): OLDWORLD losowo pocięty na nowo, ze znanymi zmianami. Różnica 24,5 m² na 4,2 mln m².
+- **Velaya a NEWWORLD:** zachowane 99,85% (przed poprawką 94%), usunięte 6 658 m² (436 828), przemalowane 3 997 m², doszyte i nowe 6 726 m². Żaden z 914 kafli 40 × 40 m nie jest przebudowany w ponad 60%. Główne techniki to spalone wersje istniejących materiałów (grunt i mur pruski) oraz dostawione obozy, a nie nowy teren. Udziały liczą się od całej siatki razem z morzem.
+- **Granice:** położenie z tolerancją 1 cm, UV 0,02 powtórzenia. Przesunięcie UV o całe powtórzenia uchodzi za to samo, bo obraz się nie zmienia.
+
 ## Czego nie sprawdzono
 
 - NPC z rutyną, walki, dialogów, użycia mebli;

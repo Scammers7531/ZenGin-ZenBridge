@@ -20,6 +20,7 @@ Under construction, no release.
 - **River and goals (generator 11):** the river has bends, and the crypt, ruin and cave lie farther apart. Checked in the game (E27).
 - **Facades (generator 12):** walls made of whole bays and house families measured in NEWWORLD, a two-storey town house, a beach only along the water (E28). The look in the game has not been judged yet.
 - **Engine rules:** `wb_plan` checks 10 rules and rejects a plan that breaks them.
+- **World library:** `library_build` also measures the architecture of any ZEN world, `library_compare` puts worlds side by side, and `library_remake` studies how a map was rebuilt. The algorithm of the last one was corrected after an audit: it computes the real surface coverage and the UVs at the vertices (E31).
 - **Origin of a world:** `open_world` returns `worldbuilder.spec`, and later saves no longer lose it.
 - **Plan map:** `wb_plan_view` shows the river and the plan report has `river`; `wb_check` lists the kinds of warnings in `diagnose_codes` (E27).
 - **Portable package:** links to documents outside the package lead to the repository.
