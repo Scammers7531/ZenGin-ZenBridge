@@ -68,6 +68,7 @@ def camera_of(data):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # w CI na Windows domyślna strona kodowa nie ma polskich liter
     zb, tmp = Backend(sys.argv[1]), Path(tempfile.mkdtemp(prefix="zb-raw-"))
     number = [0]
 

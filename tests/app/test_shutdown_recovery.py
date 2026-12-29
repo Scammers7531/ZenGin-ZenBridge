@@ -25,6 +25,7 @@ class NoEngine:
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # w CI na Windows domyślna strona kodowa nie ma polskich liter
     exe, fixture = Path(sys.argv[1]), Path(sys.argv[2])
     work, failures, started = Path(tempfile.mkdtemp(prefix="zb-shutdown-")), [], []
     config = Config(root=work, offline_exe=exe, game_dir=work / "none", plugin_dll=work / "none", work_dir=work / "work")
