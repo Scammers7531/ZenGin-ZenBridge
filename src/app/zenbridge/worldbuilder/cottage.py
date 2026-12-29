@@ -12,12 +12,12 @@ from .cells import LINK, OUTSIDE, Cells
 from .mesh import Mesh
 from .noise import unit
 
-# typ -> (wnętrze X, wnętrze Z, okap nad podłogą, wysokość dachu nad okapem, wysięg boczny, wysięg szczytowy, drzwi)
+# typ -> (wnętrze X, wnętrze Z, okap nad podłogą, spadek dachu w stopniach (E28), wysięg boczny, wysięg szczytowy, drzwi)
 KINDS = {
-    "hut": ((640, 760), (840, 960), (196, 210), (185, 215), 95.0, 70.0, (135.0, 188.0)),
-    "cottage": ((780, 960), (900, 1120), (256, 268), (240, 290), 130.0, 90.0, (150.0, 232.0)),
-    "town": ((800, 960), (960, 1180), (256, 262), (250, 300), 70.0, 60.0, (150.0, 232.0)),
-    "farm": ((1080, 1240), (1240, 1440), (320, 334), (430, 540), 140.0, 110.0, (160.0, 240.0)),
+    "hut": ((640, 760), (840, 960), (196, 210), (31, 34), 95.0, 70.0, (135.0, 188.0)),
+    "cottage": ((780, 960), (900, 1120), (256, 268), (30, 33), 130.0, 90.0, (150.0, 232.0)),
+    "town": ((800, 960), (960, 1180), (256, 262), (27, 31), 70.0, 60.0, (150.0, 232.0)),
+    "farm": ((1080, 1240), (1240, 1440), (320, 334), (40, 46), 140.0, 110.0, (160.0, 240.0)),
 }
 FLOOR = 15.0
 UPPER, JETTY = 256.0, 28.0  # wysokość górnej kondygnacji domu mieszczańskiego i jej wysunięcie
@@ -29,17 +29,16 @@ def pick(span, value):
 
 def cottage(name, kind, seed, style, cellar=False):
     """(siatka, opis): opis jak w building.house, a do tego windows i blocks (przeszkody w pokoju)."""
-    xs, zs, eaves, rises, side, front, door = KINDS[kind]
+    xs, zs, eaves, pitch, side, front, door = KINDS[kind]
     u = lambda n: unit(seed, n, 901)  # noqa: E731
     ix, iz = pick(xs, u(1)) / 2, pick(zs, u(2)) / 2
     X, Z = ix + WALL, iz + WALL
     eave = FLOOR + pick(eaves, u(3))
-    slope = pick(rises, u(4)) / ix
+    slope = math.tan(math.radians(pitch[0] + (pitch[1] - pitch[0]) * u(4) + style.get("facade", {}).get("steeper", 0.0)))
     dressed, closed = style.get("facade"), kind == "town"
     top_y = eave  # strop izby; w domu mieszczańskim nad nim jest jeszcze kondygnacja
     if closed:
         eave += UPPER
-        slope = pick(rises, u(4)) / (ix + JETTY)
     room, foundation = f"{name}0A", 260.0
     height = 270.0
     if cellar:

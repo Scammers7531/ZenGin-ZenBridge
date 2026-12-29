@@ -293,5 +293,41 @@ class Library(unittest.TestCase):
                 self.assertEqual(caught.exception.code, code)
 
 
+    def test_compare_puts_the_same_measures_side_by_side(self):
+        with tempfile.TemporaryDirectory() as folder:
+            core = commands.WorldBuilderCommands()
+            core.config = SimpleNamespace(work_dir=folder)
+            for name, eave in (("A", {"p25": 1, "p50": 2, "p75": 3, "n": 9}), ("B", None)):
+                (core._library() / f"{name}.json").write_text(json.dumps({"geometry": {"polygons": 7}, "architecture": {"houses": 4, "eave": eave}}), encoding="utf-8")
+            table = core.library_compare(["A", "B"])["measures"]
+            self.assertEqual((table["polygons"], table["eave"], table["waypoints"]), ({"A": 7, "B": 7}, {"A": [1, 2, 3], "B": None}, {"A": None, "B": None}))
+            with self.assertRaises(ZbError) as caught:
+                core.library_query(entry="A", section="rooms")
+            self.assertEqual(caught.exception.code, "section_not_in_entry")
+            for bad, code in ((["A"], "invalid_params"), (["A", "A"], "invalid_params"), (["A", "C"], "library_entry_not_found")):
+                with self.assertRaises(ZbError) as caught:
+                    core.library_compare(bad)
+                self.assertEqual(caught.exception.code, code)
+
+    def test_architecture_reads_a_house_from_the_outside(self):
+        """Dom z generatora zapisany do OBJ: analizator odnajduje jego okap, spadek dachu, rodzinę materiałów i szerokość przęsła."""
+        from zenbridge.worldbuilder import architecture, cottage, facade, mesh
+        style = facade.styled({"step": "STEP", "floor": "FLOOR", "inner": "INNER", "ceiling": "CEIL"}, "harbour")
+        house, info = cottage.cottage("H", "cottage", 2, style)
+        world = mesh.Mesh()
+        inner = {"FLOOR", "INNER", "CEIL"}
+        world.faces = [(f"S:H0A_{m}" if m in inner else m, p, uv) for m, p, uv in house.faces]
+        world.poly("NW_NATURE_GRASS_01", [(-3000, 0, -3000), (3000, 0, -3000), (3000, 0, 3000), (-3000, 0, 3000)], (0, 1, 0))
+        with tempfile.TemporaryDirectory() as folder:
+            world.write_obj(Path(folder) / "w.obj")
+            found = architecture.survey(Path(folder) / "w.obj")
+        things = [{"type": "zCVob", "position": [0, 60, 100], "visual": "CHAIR.ASC"}, {"type": "zCVob", "position": [info["size"][0] / 2 + 200, 20, 0], "visual": "BARREL.3DS"},
+                  {"type": "zCVobLight", "position": [0, 200, 0], "visual": None}]
+        out = architecture.summary(found, things, [["H0A"], [], ["H0A"]])
+        self.assertEqual((out["houses"], out["sectors"], out["main_roof"]), (1, 1, [("NW_CITY_ROOF_01", 1)]))
+        self.assertAlmostEqual(out["roof_slope"]["p50"], 31, delta=3)
+        self.assertEqual((out["details"]["per_house_outside"]["p50"], out["details"]["lights_per_room"]["p50"], out["details"]["yard_models"]), (1, 1, [("BARREL", 1)]))
+
+
 if __name__ == "__main__":
     unittest.main()

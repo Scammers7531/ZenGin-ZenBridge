@@ -22,7 +22,7 @@ FAMILIES = {
              "beam": "NW_CITY_WOODBEAM_02", "roof": "NW_CITY_ROOF_01", "roof_under": "NW_CITY_ROOF_INSIDE_01", "posts": False},
     "rich": {"rows": [{"plain": "NW_MISC_STRONG_STONEWALL_01", "window": "NW_MISC_STRONG_STONEWALL_HOLE_01", "bay": 480.0},
                       {"plain": "NW_CITY_RICH_WALL_01", "window": "NW_CITY_RICH_WINDOW_01", "bay": 240.0}], "gable": ("NW_CITY_RICH_WALL_HALF_01", 240.0, 200.0),
-             "beam": "NW_CITY_RICH_BLACKWOOD_01", "roof": "NW_CITY_ROOF_04", "roof_under": "NW_CITY_ROOF_INSIDE_01", "posts": False},
+             "beam": "NW_CITY_RICH_BLACKWOOD_01", "roof": "NW_CITY_ROOF_04", "roof_under": "NW_CITY_ROOF_INSIDE_01", "posts": False, "steeper": 11.0},
 }
 FOR_KIND = {"hut": ("harbour",), "cottage": ("harbour", "stone"), "farm": ("farm",), "town": ("town", "town", "rich")}
 

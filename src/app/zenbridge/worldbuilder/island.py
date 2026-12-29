@@ -472,7 +472,7 @@ def _bridge_at(bridges, a, b):
     return None
 
 
-def _crossings(road, near_river, bridges, bank=640.0):
+def _crossings(road, near_river, bridges, bank=760.0):
     """Zastępuje odcinki drogi w korycie prostym mostem. Kolejna droga korzysta z istniejącego mostu, jeśli jest blisko."""
     out, i = [], 0
     while i < len(road):

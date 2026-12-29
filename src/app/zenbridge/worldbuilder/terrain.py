@@ -319,8 +319,11 @@ def river(t, source, seed, width=420.0, depth=140.0, mouth_z=None):
         total += math.dist(a, b)
         lengths.append(total)
     level, floor = [], math.inf
-    for p in points:
-        floor = min(floor, t.sample(*p) - 30)
+    for j, p in enumerate(points):  # lustro poniżej obu brzegów: na zboczu woda nie może stać wyżej niż grunt po niższej stronie (most, E30)
+        a, b = points[max(0, j - 1)], points[min(len(points) - 1, j + 1)]
+        size = math.dist(a, b) or 1.0
+        side = (-(b[1] - a[1]) / size * width * 1.2, (b[0] - a[0]) / size * width * 1.2)
+        floor = min(floor, t.sample(*p) - 30, *(t.sample(p[0] + s * side[0], p[1] + s * side[1]) - 30 for s in (-1, 1)))
         level.append(floor)
     level = [max(v, 0.0) for v in level]  # lustro wody; przy ujściu poziom morza
     reach = width * 1.6

@@ -3,18 +3,19 @@ import hashlib
 import json
 import math
 import os
+import re
 import time
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 
-from .. import bsptree, geometry
+from .. import bsptree, geometry, lightnote
 from ..errors import BackendLost, ZbError
 from ..imaging import rgb_to_png
-from . import furnish, island, knowledge, openings, playtest, rebuild, rules, transplant
+from . import architecture, furnish, island, knowledge, openings, playtest, rebuild, rules, transplant
 from .assets import Models
 from .mesh import Mesh, newell
 
-VERSION = 12  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
+VERSION = 13  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
 KEPT_PLANS = 3
 SPECS = {
     "island": {
@@ -510,17 +511,21 @@ class WorldBuilderCommands:
         folder.mkdir(parents=True, exist_ok=True)
         return folder
 
-    def library_build(self, path):
+    def library_build(self, path, label=None):
         """Reguły liczbowe z jednego świata ZEN: same statystyki, bez geometrii. Świat w sesji się nie zmienia."""
         with self._lock:
             source = self._source_path(path)
+            title = (label or source.stem).strip().upper()
+            if not re.fullmatch(r"[\w][\w .-]{0,59}", title):
+                raise ZbError("invalid_params", "label: litery, cyfry, spacje, kropki i myślniki, najwyżej 60 znaków", {"label": label})
             obj = self._session_dir / "library.obj"
             self._session_dir.mkdir(parents=True, exist_ok=True)
             started = time.perf_counter()
-            self._require_world()
+            self.offline.start()  # otwarty świat nie jest potrzebny
             other = self._read_session_free("open_world", path=str(source))["session"]
             try:
                 call = lambda command, **p: self.offline.call(command, session=other, **p)  # noqa: E731
+                integrity = call("source_integrity")
                 objects = []
                 while True:
                     page = call("find_vobs", limit=1000, offset=len(objects))
@@ -534,6 +539,9 @@ class WorldBuilderCommands:
                 water = {knowledge.split_material(m["name"])[2] for m in call("list_materials")["items"] if m["group"] == 5}
                 obj.unlink(missing_ok=True)
                 call("export_mesh_obj", output=str(obj), normals=False)
+                self.offline.call("close_world", session=other)  # dalej wystarczy OBJ, a duży świat zajmuje setki MB
+                other = None
+                built = architecture.summary(architecture.survey(obj), objects, sectors)
                 rules, ground = knowledge.geometry_rules(obj, water)
             except BackendLost as e:
                 self._recover(str(e))
@@ -541,26 +549,27 @@ class WorldBuilderCommands:
             finally:
                 obj.unlink(missing_ok=True)
                 obj.with_suffix(".mtl").unlink(missing_ok=True)
-                if self.offline.running:
+                if other is not None and self.offline.running:
                     try:
                         self.offline.call("close_world", session=other)
                     except (BackendLost, ZbError):
                         pass
-            result = {"format": "zenbridge-library-1", "world": source.stem.upper(), "units": "cm", "geometry": rules,
+            result = {"format": "zenbridge-library-1", "world": title, "units": "cm", "geometry": rules, "architecture": built,
+                      "source": {"complete": integrity["ok"], "unknown_classes": integrity.get("unknown_classes", []), "losses": len(integrity.get("losses", []))},
                       "nature": knowledge.object_rules(objects, ground), "rooms": knowledge.room_rules(objects, sectors),
                       "waynet": knowledge.waynet_rules(net["nodes"], {(e["a"], e["b"]) for e in net["edges"]})}
-            digest = hashlib.sha256(source.read_bytes()).hexdigest()[:8]  # NEWWORLD z G2 i z Nocy Kruka mają tę samą nazwę
-            entry = f"{source.stem.upper()}-{digest}"
+            digest = lightnote.digest(source)[:8]  # NEWWORLD z G2 i z Nocy Kruka mają tę samą nazwę
+            entry = f"{title.replace(' ', '_')}-{digest}"
             target = self._library() / f"{entry}.json"
             temporary = target.with_suffix(".tmp")
             temporary.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
             os.replace(temporary, target)
-            return {"entry": entry, "polygons": rules["polygons"], "objects": len(objects), "bytes": target.stat().st_size, "seconds": round(time.perf_counter() - started, 1)}
+            return {"entry": entry, "polygons": rules["polygons"], "objects": len(objects), "houses": built["houses"], "source_complete": integrity["ok"], "bytes": target.stat().st_size, "seconds": round(time.perf_counter() - started, 1)}
 
     def library_query(self, entry=None, section=None, material=None):
         files = {p.stem: p for p in sorted(self._library().glob("*.json"))}
         if entry is None:
-            return {"entries": list(files), "sections": ["geometry", "nature", "rooms", "waynet"]}
+            return {"entries": list(files), "sections": list(self.LIBRARY)}
         if entry not in files:
             raise ZbError("library_entry_not_found", "nie ma takiego wpisu; utwórz go przez library_build", {"entry": entry, "available": list(files)})
         data = json.loads(files[entry].read_text(encoding="utf-8"))
@@ -571,8 +580,43 @@ class WorldBuilderCommands:
             return {"entry": entry, "material": found}
         if section is None:
             return {"entry": entry, **{k: data[k] for k in ("rooms", "waynet")}, "ground": data["geometry"]["ground"], "openings": data["geometry"]["openings"]}
-        if section not in ("geometry", "nature", "rooms", "waynet"):
-            raise ZbError("invalid_params", "section: geometry, nature, rooms albo waynet", {"section": section})
+        if section not in self.LIBRARY:
+            raise ZbError("invalid_params", "section: " + ", ".join(self.LIBRARY), {"section": section})
+        if section not in data:
+            raise ZbError("section_not_in_entry", "wpis pochodzi ze starszej wersji programu; powtórz library_build", {"entry": entry, "section": section})
         return {"entry": entry, section: data[section]}
+
+    LIBRARY = ("geometry", "architecture", "nature", "rooms", "waynet")
+    # miara -> (sekcja, droga do wartości); percentyle zwracają medianę i liczność
+    MEASURES = {
+        "polygons": ("geometry", "polygons"), "ground_edge": ("geometry", "ground", "edge_length"), "ground_slope": ("geometry", "ground", "slope_all"),
+        "sectors": ("architecture", "sectors"), "houses": ("architecture", "houses"), "eave": ("architecture", "eave"), "ridge": ("architecture", "ridge"),
+        "roof_slope": ("architecture", "roof_slope"), "materials_per_house": ("architecture", "materials_per_house"), "beam_share_percent": ("architecture", "beam_share"),
+        "things_outside_house": ("architecture", "details", "per_house_outside"), "things_per_10m2_inside": ("architecture", "details", "per_10m2_inside"),
+        "lights_per_room": ("architecture", "details", "lights_per_room"), "dark_rooms_share": ("architecture", "details", "dark_rooms_share"),
+        "ground_materials": ("architecture", "land", "materials"), "transition_share": ("architecture", "land", "transition_share"),
+        "room_height": ("geometry", "rooms", "height"), "room_floor_m2": ("geometry", "rooms", "floor_m2"), "door_width": ("geometry", "openings", "door_like_width"), "door_height": ("geometry", "openings", "door_like_height"),
+        "tree_spacing": ("nature", "tree", "nearest_neighbour"), "bush_spacing": ("nature", "bush", "nearest_neighbour"), "plant_spacing": ("nature", "plant", "nearest_neighbour"), "stone_spacing": ("nature", "stone", "nearest_neighbour"),
+        "tree_models": ("nature", "tree", "distinct_models"), "trees": ("nature", "tree", "count"), "waypoints": ("waynet", "points"), "waypoint_spacing": ("waynet", "edge_length"), "waynet_slope": ("waynet", "edge_slope"),
+    }
+
+    def library_compare(self, entries):
+        """Te same miary kilku światów obok siebie: {miara: {wpis: wartość}}. Dla rozkładów mediana z przedziałem p25-p75."""
+        if not isinstance(entries, list) or not 2 <= len(entries) <= 12 or not all(isinstance(e, str) for e in entries) or len(set(entries)) != len(entries):
+            raise ZbError("invalid_params", "entries: od 2 do 12 różnych wpisów biblioteki", {"entries": entries})
+        files = {p.stem: p for p in self._library().glob("*.json")}
+        missing = [e for e in entries if e not in files]
+        if missing:
+            raise ZbError("library_entry_not_found", "nie ma takiego wpisu; utwórz go przez library_build", {"missing": missing, "available": sorted(files)})
+        worlds = {e: json.loads(files[e].read_text(encoding="utf-8")) for e in entries}
+        table = {}
+        for name, path in self.MEASURES.items():
+            row = {}
+            for entry, value in worlds.items():
+                for key in path:
+                    value = value.get(key) if isinstance(value, dict) else None
+                row[entry] = [value.get("p25"), value["p50"], value.get("p75")] if isinstance(value, dict) and "p50" in value else value
+            table[name] = row
+        return {"entries": entries, "format": "liczba albo [p25, mediana, p75]; null: brak danych we wpisie", "measures": table}
 
 

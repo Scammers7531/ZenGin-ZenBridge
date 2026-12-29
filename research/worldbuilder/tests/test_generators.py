@@ -79,7 +79,7 @@ class Generators(unittest.TestCase):
 
     def test_cottages_are_closed_and_have_measured_proportions(self):
         """Wnętrze razem z portalami i połacią dachu jest szczelne; okap i kalenica mieszczą się w przedziałach z NEWWORLD."""
-        limits = {"hut": ((190, 215), (370, 430)), "cottage": ((250, 275), (490, 570)), "farm": ((315, 340), (740, 900))}
+        limits = {"hut": ((190, 215), (380, 470)), "cottage": ((250, 275), (475, 585)), "farm": ((315, 340), (760, 980))}
         for kind, (eaves, ridges) in limits.items():
             for seed in range(6):
                 m, info = cottage.cottage("H", kind, seed, STYLE, cellar=kind == "farm" and seed % 2 == 0)
