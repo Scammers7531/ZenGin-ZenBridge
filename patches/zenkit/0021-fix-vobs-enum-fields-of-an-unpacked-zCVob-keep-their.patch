@@ -1,0 +1,54 @@
+From 542a74b783a1ada9e55d0186592875230872570c Mon Sep 17 00:00:00 2001
+From: zenbridge <zenbridge@localhost>
+Date: Tue, 29 Dec 2026 16:09:01 +0100
+Subject: [PATCH 21/22] fix(vobs): enum fields of an unpacked zCVob keep their
+ raw value
+
+The engine stores visualCamAlign in a signed two-bit field and writes it to unpacked archives as a signed number
+(-2 for FULL, -1 for the bit pattern 3). An 8-bit enum turned -1 into 255. visualAniMode is a full 32-bit value.
+---
+ include/zenkit/vobs/VirtualObject.hh | 7 +++++--
+ src/archive/ArchiveAscii.cc          | 5 +++--
+ 2 files changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/include/zenkit/vobs/VirtualObject.hh b/include/zenkit/vobs/VirtualObject.hh
+index 061844d..2dace14 100644
+--- a/include/zenkit/vobs/VirtualObject.hh
++++ b/include/zenkit/vobs/VirtualObject.hh
+@@ -52,7 +52,9 @@ namespace zenkit {
+ 	};
+ 
+ 	/// \brief Behavior of a VObject's rotation in relation to the camera.
+-	enum class SpriteAlignment : std::uint8_t {
++	// The engine keeps this in a signed two-bit field, so an unpacked archive written by the game or the Spacer holds -2 for
++	// FULL and -1 for the bit pattern 3; reading takes the two lowest bits. The type has to hold such a value unchanged.
++	enum class SpriteAlignment : std::int32_t {
+ 		NONE = 0, ///< The sprite is not affected by the camera's rotation.
+ 		YAW = 1,  ///< The sprite rotates with the camera's yaw axis.
+ 		FULL = 2, ///< The sprite rotates alonside the camera.
+@@ -64,7 +66,8 @@ namespace zenkit {
+ 	};
+ 
+ 	/// \brief Types of wavy animation.
+-	enum class AnimationType : std::uint8_t {
++	// Unpacked archives store the full 32-bit value of the engine.
++	enum class AnimationType : std::int32_t {
+ 		NONE = 0, ///< No wave animation.
+ 
+ 		/// \brief Strong wind animation.
+diff --git a/src/archive/ArchiveAscii.cc b/src/archive/ArchiveAscii.cc
+index 94a62a8..0d88292 100644
+--- a/src/archive/ArchiveAscii.cc
++++ b/src/archive/ArchiveAscii.cc
+@@ -323,8 +323,9 @@ namespace zenkit {
+ 	}
+ 
+ 	void WriteArchiveAscii::write_enum(std::string_view name, std::uint32_t v) {
+-		std::array<char, std::numeric_limits<uint32_t>::digits10 + 1> buf {};
+-		this->write_entry(name, "enum", intosv(buf, v));
++		// The engine formats enums as signed numbers: -1, not 4294967295.
++		std::array<char, std::numeric_limits<int32_t>::digits10 + 2> buf {};
++		this->write_entry(name, "enum", intosv(buf, static_cast<std::int32_t>(v)));
+ 	}
+ 
+ 	void WriteArchiveAscii::write_bool(std::string_view name, bool v) {

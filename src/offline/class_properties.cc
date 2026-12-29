@@ -215,17 +215,17 @@ ClassProperty make_trigger_flag(const char* name, bool zenkit::VTrigger::*member
 }
 
 template <class T, class E, class C, class M>
-ClassProperty make_enum(const char* owner, const char* name, M C::*member, std::uint32_t max_value) {
+ClassProperty make_enum(const char* owner, const char* name, M C::*member, std::int32_t max_value, std::int32_t min_value = 0) {
 	ClassProperty p;
 	p.name = name;
 	p.owner_class = owner;
 	p.kind = PropKind::Int;
 	p.applies = [](const VirtualObject& o) { return dynamic_cast<const T*>(&o) != nullptr; };
-	p.get = [member](const VirtualObject& o) { return json(static_cast<std::uint32_t>(static_cast<const T&>(o).*member)); };
+	p.get = [member](const VirtualObject& o) { return json(static_cast<std::int32_t>(static_cast<const T&>(o).*member)); };
 	std::string n = name;
-	p.set = [member, n, max_value](VirtualObject& o, const json& v) {
-		if (!v.is_number_integer() || v.get<int64_t>() < 0 || v.get<int64_t>() > static_cast<int64_t>(max_value)) bad(n, "integer in enum range");
-		static_cast<T&>(o).*member = static_cast<E>(v.get<std::uint32_t>());
+	p.set = [member, n, max_value, min_value](VirtualObject& o, const json& v) {
+		if (!v.is_number_integer() || v.get<int64_t>() < min_value || v.get<int64_t>() > static_cast<int64_t>(max_value)) bad(n, "integer in enum range");
+		static_cast<T&>(o).*member = static_cast<E>(v.get<std::int32_t>());
 	};
 	return p;
 }
@@ -509,7 +509,7 @@ const std::vector<ClassProperty>& registry() {
 	    ZB_P(VirtualObject, bias),
 	    ZB_P(VirtualObject, ambient),
 	    ZB_P(VirtualObject, anim_strength),
-	    make_enum<zenkit::VirtualObject, zenkit::SpriteAlignment>("VirtualObject", "sprite_camera_facing_mode", &zenkit::VirtualObject::sprite_camera_facing_mode, 2),
+	    make_enum<zenkit::VirtualObject, zenkit::SpriteAlignment>("VirtualObject", "sprite_camera_facing_mode", &zenkit::VirtualObject::sprite_camera_facing_mode, 2, -2), // silnik zapisuje to dwubitowe pole ze znakiem: -2 to FULL
 	    make_enum<zenkit::VirtualObject, zenkit::AnimationType>("VirtualObject", "anim_mode", &zenkit::VirtualObject::anim_mode, 2),
 	    make_enum<zenkit::VirtualObject, zenkit::ShadowType>("VirtualObject", "dynamic_shadows", &zenkit::VirtualObject::dynamic_shadows, 1),
 	    ZB_P(VLight, range),

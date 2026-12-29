@@ -4383,6 +4383,16 @@ void WorldSession::require_clean_read(const std::filesystem::path& path, const s
 	                   {{"path", path.string()}, {"partial_classes", real}, {"reader_errors", messages}});
 }
 
+namespace {
+/// Odmowa, gdy świat ma więcej nazw pól, niż BIN_SAFE umie ponumerować (kBinsafeNameLimit). Taki plik miałby pomieszane pola.
+void require_nameable_fields(const std::filesystem::path& file) {
+	if (const auto names = binsafe_names(file); names > kBinsafeNameLimit) {
+		throw OfflineError("format_limit", "świat ma za dużo obiektów na format BIN_SAFE; zapisz go w formacie ascii",
+		                   {{"field_names", names}, {"limit", kBinsafeNameLimit}, {"use_format", "ascii"}});
+	}
+}
+} // namespace
+
 json WorldSession::export_preview(const std::filesystem::path& output) {
 	std::error_code ec;
 	if (std::filesystem::exists(output, ec)) {
@@ -4410,24 +4420,35 @@ json WorldSession::export_preview(const std::filesystem::path& output) {
 		~PreserveGuard() { flag = previous; }
 	} guard {world_->preserve_raw_mesh_and_bsp, world_->preserve_raw_mesh_and_bsp};
 	world_->preserve_raw_mesh_and_bsp = mesh_present && !edited;
-	try {
+	auto write = [&](zenkit::ArchiveFormat format) {
 		auto out = zenkit::Write::to(work);
-		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINSAFE);
+		auto ar = zenkit::WriteArchive::to(out.get(), format);
 		std::shared_ptr<zenkit::Object> root(world_.get(), [](zenkit::Object*) {});
 		ar->write_object(root, version_);
 		ar->write_header();
+	};
+	bool ascii = false;
+	json unknown_objects = nullptr;
+	try {
+		write(zenkit::ArchiveFormat::BINSAFE);
+		if (binsafe_names(work) > kBinsafeNameLimit && unknown_classes_.empty() && !edited) { // ASCII nie ma tabeli nazw
+			struct PackGuard {
+				PackGuard() { zenkit::VirtualObject::enable_packed_save(false); }
+				~PackGuard() { zenkit::VirtualObject::enable_packed_save(true); }
+			} pack_guard;
+			write(zenkit::ArchiveFormat::ASCII);
+			ascii = true;
+		}
 	} catch (std::exception const& e) {
 		std::filesystem::remove(work, ec);
 		throw OfflineError("write_failed", std::string("eksport podglądu nie powiódł się: ") + e.what());
 	}
-	json unknown_objects = nullptr;
-	if (!unknown_classes_.empty()) {
-		try {
-			unknown_objects = carry_unknown(work);
-		} catch (...) {
-			std::filesystem::remove(work, ec);
-			throw;
-		}
+	try {
+		if (!unknown_classes_.empty()) unknown_objects = carry_unknown(work);
+		require_nameable_fields(work);
+	} catch (...) {
+		std::filesystem::remove(work, ec);
+		throw;
 	}
 	std::filesystem::rename(work, output, ec);
 	if (ec) {
@@ -4436,6 +4457,7 @@ json WorldSession::export_preview(const std::filesystem::path& output) {
 		throw OfflineError("write_failed", "nie można zatwierdzić pliku podglądu", {{"error", message}});
 	}
 	return json {{"output", output.string()}, {"bytes", std::filesystem::file_size(output, ec)}, {"verified", false}, {"in_edit", edit_active_},
+	             {"format", ascii ? "ascii" : "binsafe"},
 	             {"unknown_objects", unknown_objects}};
 }
 
@@ -4633,6 +4655,13 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 		}
 	}
 
+	try {
+		require_nameable_fields(work);
+	} catch (...) {
+		std::filesystem::remove(work, ec);
+		throw;
+	}
+
 	// Odcisk stanu w pamięci liczy się równolegle z weryfikacją w procesie potomnym: oba tylko czytają.
 	// Destruktor future czeka na wątek, więc każde wcześniejsze wyjście (błąd weryfikacji) jest bezpieczne.
 	auto expected_future = std::async(std::launch::async, [this]() { return world_fingerprint(*world_); });
@@ -4693,6 +4722,10 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	}
 	// ZB-14: odcisk z pliku przychodzi jako UTF-8 (weryfikator sanityzuje wyjście), więc i stan z pamięci sprowadzamy do tej postaci.
 	sanitize_json_text(expected);
+	if (!ascii) {
+		keep_stored_bits(expected);
+		keep_stored_bits(actual);
+	}
 	json all_diffs = diff_fingerprints(expected, actual, 100000, ascii ? 1e-5 : 0.0);
 	json diffs = json::array();
 	for (size_t i = 0; i < all_diffs.size() && i < 50; ++i) diffs.push_back(all_diffs[i]);
@@ -4958,6 +4991,8 @@ json WorldSession::export_prefab(const std::vector<std::string>& ids, const std:
 		std::filesystem::remove(output, ec);
 		throw OfflineError("verification_failed", std::string("nie udało się odczytać eksportu: ") + e.what());
 	}
+	keep_stored_bits(expected);
+	keep_stored_bits(actual);
 	if (actual["vobs"] != expected["vobs"]) {
 		std::filesystem::remove(output, ec);
 		throw OfflineError("verification_failed", "odczytany prefab różni się od eksportowanego; plik usunięto",

@@ -463,6 +463,18 @@ class OpenSaveClose(CoreTestCase):
         self.assertTrue(self.core.status()["world"]["unsaved_changes"])
         self.core.undo()
 
+    def test_shutdown_with_unsaved_work_keeps_the_files_the_journal_points_to(self):
+        """recover_session po zwykłym zamknięciu: bez pliku siatki z dziennika skompilowany świat przepadał. Program wywołuje shutdown dwa razy."""
+        for unsaved in (True, False):
+            self.core.open_world(str(self.source), discard=True)
+            mesh = self.core._geometry_file("lit")
+            mesh.write_text("siatka", encoding="utf-8")
+            if unsaved:
+                self.core.add_object("zCVob", "NEW", [1, 2, 3])
+            self.core.shutdown()
+            self.core.shutdown()
+            self.assertEqual(mesh.exists(), unsaved)
+
     def test_save_passes_the_format_and_the_class_loss_decision_to_the_backend(self):
         self.core.save_world("ASCII_OUT", format="ascii", allow_class_loss=True)
         sent = self.offline.last_params["save_experimental"]

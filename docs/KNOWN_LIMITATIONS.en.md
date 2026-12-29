@@ -2,12 +2,13 @@
 
 [Wersja polska](KNOWN_LIMITATIONS.md) — the Polish version is authoritative and more detailed (measurements and causes).
 
-As of 2026-12-27, version 1.0.0-rc.1 (a candidate, not a stable release). There has been no practical test on a large mod (GO3) yet. Comparison with Spacer II: [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md).
+As of 2026-12-27, version 1.0.0-rc.1 (a candidate, not a stable release). The RC1 test on the GO3 mod on 2026-12-29 found blocked saving; the fix is on the 1.0 line and has yet to be repeated on the original GO3: [RC1_GO3_REPORT.en.md](RC1_GO3_REPORT.en.md). Comparison with Spacer II: [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md).
 
 ## Saving worlds
 
 - **Saving is experimental.** `save_world` writes a new file and verifies it by reading it again. Edit, save and reopen was checked in the game on the three original worlds; not every VOb class, mod worlds or long sessions. Keep backups.
 - A save is not byte-identical to the original.
+- **Worlds above about 65 thousand objects** (Archolos, for example) can only be saved as ASCII. BIN_SAFE has no room for that many field names, so such a save ends with the error `format_limit`.
 - **Objects of classes unknown to ZenKit** are carried over byte for byte in a BIN_SAFE save, and a second, independent reader checks this on every save. They have their own commands (`unknown_objects`, `set_unknown_field`, `remove_unknown_object`). In ASCII and BINARY such a save is refused. Classes added by a mod's plugin cannot be created.
 - **A world read with losses cannot be saved, previewed or compiled** until you accept the exact list of losses (`source_integrity`, `accept_source_losses`). BINARY files hold no field names, so there only a wrong object size is detected, not a renamed field.
 - One open world at a time. The `undo` history survives saving, a backend crash and killing the program (`recover_session`), but not closing the world. Only the last interrupted session can be recovered.

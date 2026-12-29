@@ -6,6 +6,7 @@
 #include "offline/command_api.hh"
 #include "offline/process.hh"
 #include "offline/script_catalog.hh"
+#include "offline/source_audit.hh"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -17,7 +18,9 @@
 #include <cstring>
 #include <vector>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <string>
 #include <set>
 #include <thread>
@@ -41,7 +44,11 @@ int main(int argc, char** argv) {
 	// Tryb weryfikatora: odczyt pliku i wypisanie odcisku. Awaria odczytu zabija tylko ten proces.
 	if (argc >= 3 && std::string(argv[1]) == "--fingerprint") {
 		try {
-			std::cout << dump_utf8(zenbridge::offline::WorldSession::fingerprint_file(argv[2])) << '\n';
+			const auto text = dump_utf8(zenbridge::offline::WorldSession::fingerprint_file(argv[2]));
+			// ZenKit nie sprawdza nazw pól w BIN_SAFE, więc plik musi przejść także niezależny odczyt, ten sam co przy otwieraniu.
+			std::ifstream in(argv[2], std::ios::binary);
+			zenbridge::offline::require_readable_archive(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+			std::cout << text << '\n';
 			return 0;
 		} catch (std::exception const& e) {
 			std::cerr << e.what() << '\n';

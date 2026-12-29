@@ -100,6 +100,7 @@ Notes from testing:
 
 `status` reports the preview state (`current`, `stale`, `failed`, `engine_down`). `backend_recovered` means the backend crashed and the session was rebuilt: changes made before the crash are kept, but the command that triggered it must be repeated deliberately. `compile_failed` leaves the world unchanged. `unsaved_changes` on `open_world`: save or use `discard=true`. `engine_down`: `refresh_preview` starts the game again.
 
+- `format_limit`: the world has too many objects for BIN_SAFE (above about 65 thousand). Save it with `format: "ascii"`.
 - `fields_would_be_lost`, `reader_errors_unresolved` on saving, previewing or compiling: the file has data the program cannot keep. `source_integrity` lists it. Repair the file or knowingly accept these losses with `accept_source_losses`; `allow_class_loss` does not bypass this.
 - `light_not_final`: the world has lighting recomputed only in a region. Run `compile_lighting` without `region`.
 - `status.recoverable` after the program starts: the previous session was interrupted with unsaved changes. `recover_session` restores it together with the `undo` history. Do this before `open_world`.

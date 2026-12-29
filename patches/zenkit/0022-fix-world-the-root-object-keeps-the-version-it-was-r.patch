@@ -1,0 +1,63 @@
+From d230860dd92eff10fc833b06fffd6006cbba3be2 Mon Sep 17 00:00:00 2001
+From: zenbridge <zenbridge@localhost>
+Date: Tue, 29 Dec 2026 16:09:03 +0100
+Subject: [PATCH 22/22] fix(world): the root object keeps the version it was
+ read with, and 0 is a version
+
+World::load reads the header of oCWorld itself, so the version was never remembered and 64513 was written instead.
+Zero meant unknown and was replaced by the default as well.
+---
+ include/zenkit/Object.hh | 6 ++++--
+ src/Archive.cc           | 2 +-
+ src/World.cc             | 2 ++
+ 3 files changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/include/zenkit/Object.hh b/include/zenkit/Object.hh
+index 67d10e6..692e498 100644
+--- a/include/zenkit/Object.hh
++++ b/include/zenkit/Object.hh
+@@ -3,6 +3,7 @@
+ #pragma once
+ #include "Misc.hh"
+ 
++#include <optional>
+ #include <cstdint>
+ 
+ namespace zenkit {
+@@ -108,7 +109,8 @@ public:
+ 		virtual void load(ReadArchive& r, GameVersion version);
+ 		virtual void save(WriteArchive& w, GameVersion version) const;
+ 
+-		/// ZB-27: identyfikator wersji obiektu z pliku (0 = nieznany). Zapis uzywa go zamiast wartosci domyslnej.
+-		std::uint16_t source_version_identifier = 0;
++		/// ZB-27: identyfikator wersji obiektu z pliku; pusty = obiekt nie pochodzi z pliku. Zapis uzywa go zamiast wartosci domyslnej.
++		/// 0 is a real version: the engine reads a zCWorld older than 1 differently.
++		std::optional<std::uint16_t> source_version_identifier {};
+ 	};
+ } // namespace zenkit
+diff --git a/src/Archive.cc b/src/Archive.cc
+index ccdb2fc..0d49e85 100644
+--- a/src/Archive.cc
++++ b/src/Archive.cc
+@@ -585,7 +585,7 @@ namespace zenkit {
+ 		}
+ 
+ 		std::string_view class_name = CLASS_NAMES.at(obj->get_object_type());
+-		uint16_t obj_version = obj->source_version_identifier != 0 ? obj->source_version_identifier : obj->get_version_identifier(version);
++		uint16_t obj_version = obj->source_version_identifier.value_or(obj->get_version_identifier(version));
+ 
+ 		auto index = this->write_object_begin(name, class_name, obj_version);
+ 		_m_cache.insert_or_assign(obj, index);
+diff --git a/src/World.cc b/src/World.cc
+index 21dee3a..00fbb70 100644
+--- a/src/World.cc
++++ b/src/World.cc
+@@ -64,6 +64,8 @@ namespace zenkit {
+ 			throw ParserError {"World", "'oCWorld:zCWorld' chunk expected, got '" + chnk.class_name + "'"};
+ 		}
+ 
++		// The root is not read by ReadArchive::read_object, which keeps the version of every other object.
++		this->source_version_identifier = chnk.version;
+ 		this->load(*ar, version);
+ 
+ 		if (!ar->read_object_end()) {

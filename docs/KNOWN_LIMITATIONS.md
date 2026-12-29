@@ -2,12 +2,13 @@
 
 [English version](KNOWN_LIMITATIONS.en.md)
 
-Stan: 2026-12-27, wersja 1.0.0-rc.1 (kandydat, nie wydanie stabilne). Praktycznego testu na dużym modzie (GO3) jeszcze nie było. Obszary funkcjonalne porównane ze Spacerem II: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Starsze ustalenia: [CHANGELOG.md](../CHANGELOG.md) i historia Git.
+Stan: 2026-12-27, wersja 1.0.0-rc.1 (kandydat, nie wydanie stabilne). Test RC1 na modzie GO3 z 2026-12-29 wykrył blokadę zapisu; naprawa jest w linii 1.0, a powtórzenie na oryginalnym GO3 przed nami: [RC1_GO3_REPORT.md](RC1_GO3_REPORT.md). Obszary funkcjonalne porównane ze Spacerem II: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Starsze ustalenia: [CHANGELOG.md](../CHANGELOG.md) i historia Git.
 
 ## Zapis światów
 
 - **Zapis jest eksperymentalny.** `save_world` tworzy nowy plik i weryfikuje go ponownym odczytem. W grze sprawdzono cykl edycja–zapis–ponowne otwarcie na trzech oryginalnych światach; nie sprawdzono wszystkich klas VObów, światów z modów ani długich sesji.
 - Zapis nie jest zgodny z oryginałem bajt w bajt.
+- **Światy powyżej około 65 tysięcy obiektów** (np. Archolos) zapisują się tylko w ASCII. BIN_SAFE nie mieści tylu nazw pól, więc zapis kończy się błędem `format_limit`.
 - **Obiekty klas nieznanych ZenKit** są przy zapisie BIN_SAFE przenoszone bajt w bajt razem z potomkami, także po dodaniu i usunięciu innych obiektów. Drugi, niezależny czytnik sprawdza to przy każdym zapisie. Można je przeglądać, zmieniać i usuwać (`unknown_objects`, `set_unknown_field`, `remove_unknown_object`). Klasy, które zna sam silnik, tworzy `add_engine_object`: tylko w świecie otwartym z pliku BIN_SAFE, a obiekt nadrzędny musi już być w tym pliku. Zwykłe polecenia edycji (`move_object`, `find_objects`) takich obiektów nie obejmują. Klas dodanych przez wtyczkę moda nie da się utworzyć, bo ich definicji nie ma w grze. Nie są też tworzone `oCVisualFX` i `oCVisFX_MultiTarget`: silnik nie zapisuje w nich nazwy efektu. Zapis jest odrzucany (`unknown_classes_would_be_lost`), gdy nie da się ich zachować: w formacie ASCII i BINARY, bez pliku źródłowego albo po usunięciu obiektu nadrzędnego. `allow_class_loss=true` to świadoma zgoda na ich utratę i nie obejmuje innych strat.
 - **Świat odczytany ze stratami nie da się zapisać, obejrzeć ani skompilować**, dopóki nie zaakceptujesz dokładnej listy strat (`source_integrity`, `accept_source_losses`). Wykrywane są błędy i ostrzeżenia parsera oraz, w ASCII i BIN_SAFE, każde pole, którego nazwa, typ, kolejność lub wartość zmieniłaby się po zapisie. Format BINARY nie zawiera nazw pól, więc tam widać tylko niezgodny rozmiar obiektu, a nie pole o innej nazwie.
 - Jeden otwarty świat naraz. Historia `undo` przeżywa zapis, awarię backendu i zabicie programu (`recover_session`), ale nie świadome zamknięcie świata. Do odzyskania jest tylko ostatnia przerwana sesja.

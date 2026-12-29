@@ -100,6 +100,7 @@ Dodatkowe uwagi z testów:
 
 `status` mówi o stanie podglądu (`current`, `stale`, `failed`, `engine_down`). `backend_recovered` oznacza, że backend padł i sesja została odtworzona: zmiany sprzed awarii są zachowane, ale polecenie, które ją wywołało, trzeba powtórzyć świadomie. `compile_failed` zostawia świat bez zmian. `unsaved_changes` przy `open_world`: zapisz albo użyj `discard=true`. `engine_down`: `refresh_preview` uruchomi grę ponownie.
 
+- `format_limit`: świat ma za dużo obiektów na BIN_SAFE (ponad ok. 65 tysięcy). Zapisz go z `format: "ascii"`.
 - `fields_would_be_lost`, `reader_errors_unresolved` przy zapisie, podglądzie albo kompilacji: plik ma dane, których program nie umie zachować. Listę podaje `source_integrity`. Napraw plik albo świadomie zgódź się na te straty przez `accept_source_losses`; `allow_class_loss` tego nie obejdzie.
 - `light_not_final`: świat ma światło przeliczone tylko w regionie. Uruchom `compile_lighting` bez `region`.
 - `status.recoverable` po starcie programu: poprzednia sesja została przerwana z niezapisanymi zmianami. `recover_session` odtwarza ją razem z historią `undo`. Zrób to przed `open_world`.

@@ -1540,6 +1540,7 @@ class Core(GeometryCommands, EditingTools, Perception):
         with self._lock:
             if self._session is not None and self.revision != self._saved_revision:
                 self._log.path = None  # niezapisane zmiany: dziennik zostaje na dysku, a następny program zaproponuje recover_session
+                self._geometry_files = []  # razem z siatkami i zestawami zmian, na które dziennik wskazuje
             self._close_session()
             self.offline.stop()
             self.engine.stop()

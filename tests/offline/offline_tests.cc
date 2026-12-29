@@ -2529,6 +2529,100 @@ TEST_CASE("G-07 with A-02: complete blocks of unknown classes are kept, real los
 	run_python_test({ZENBRIDGE_UNKNOWN_TEST, ZENBRIDGE_VERIFIER_EXE}, "unknown_py");
 }
 
+TEST_CASE("GO3: raw enum values and object versions survive saving, real losses are still refused (independent archives)") {
+	run_python_test({ZENBRIDGE_RAW_VALUES_TEST, ZENBRIDGE_VERIFIER_EXE}, "raw_values_py");
+}
+
+TEST_CASE("BIN_SAFE numbers field names with 16 bits: a larger world is refused and the preview uses ASCII") {
+	zenkit::World world;
+	auto level = make_vob("LEVEL", 0, 0, 0);
+	for (int i = 0; i < 65600; ++i) level->children.push_back(make_vob("V", float(i % 256), float(i / 256), 0));
+	world.world_vobs.push_back(level);
+	const auto path = temp_dir() / "names_source.zen";
+	{
+		auto out = zenkit::Write::to(path); // BINARY nie ma nazw pól, więc nie ma też tej granicy
+		auto ar = zenkit::WriteArchive::to(out.get(), zenkit::ArchiveFormat::BINARY);
+		std::shared_ptr<zenkit::Object> root(&world, [](zenkit::Object*) {});
+		ar->write_object(root, zenkit::GameVersion::GOTHIC_2);
+		ar->write_header();
+	}
+	auto s = WorldSession::open("names", path);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	const auto refused = temp_dir() / "names_binsafe.zen", preview = temp_dir() / "names_preview.zen";
+	for (auto const& p : {refused, preview}) fs::remove(p);
+	std::string code;
+	try {
+		s->save_experimental(refused);
+	} catch (OfflineError const& e) {
+		code = e.code();
+	}
+	CHECK(code == "format_limit");
+	CHECK_FALSE(fs::exists(refused));
+	CHECK(s->export_preview(preview)["format"] == "ascii");
+	std::ifstream in(preview, std::ios::binary);
+	CHECK_NOTHROW(require_readable_archive(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>())));
+}
+
+TEST_CASE("GO3: after saving, the camera alignment is compared as the two stored bits only where the format stores two bits") {
+	auto path = make_fixture("stored_bits.zen", true, zenkit::ArchiveFormat::ASCII);
+	auto s = WorldSession::open("bits", path);
+	const auto base = s->fingerprint();
+	auto with = [&](int value) {
+		auto copy = base;
+		for (auto& item : copy["vobs"][0]) {
+			if (item.is_object() && item.contains("sprite_camera_facing_mode")) item["sprite_camera_facing_mode"] = value;
+		}
+		return copy;
+	};
+	auto same = [&](int a, int b, bool packed) {
+		auto x = with(a), y = with(b);
+		if (packed) {
+			keep_stored_bits(x);
+			keep_stored_bits(y);
+		}
+		return diff_fingerprints(x, y).empty();
+	};
+	CHECK(same(-1, 3, true));
+	CHECK(same(-2, 2, true));
+	CHECK_FALSE(same(-1, 1, true));
+	CHECK_FALSE(same(-2, 0, true));
+	CHECK_FALSE(same(0, 1, true));
+	CHECK_FALSE(same(-1, 3, false)); // ASCII: wartość ma zostać dokładnie taka sama
+	CHECK_FALSE(same(-1, 255, false));
+}
+
+TEST_CASE("GO3: the source audit still reports a changed camera alignment and a changed world version") {
+	// Naprawiony jest zapis, a nie kontrola: gdyby te wartości znów się zmieniały, zapis ma zostać zatrzymany.
+	const auto path = temp_dir() / "audit_raw.zen"; // zapis programu w ASCII jest niespakowany, jak plik Spacera
+	fs::remove(path);
+	auto session = WorldSession::open("raw", make_fixture("audit_raw_source.zen", true));
+	session->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	session->save_experimental(path, {}, true);
+	std::ifstream in(path, std::ios::binary);
+	std::string source((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	auto replaced = [](std::string text, const std::string& from, const std::string& to) {
+		const auto at = text.find(from);
+		REQUIRE(at != std::string::npos);
+		return text.replace(at, from.size(), to);
+	};
+	auto with = [&](const std::string& camera, const std::string& version) {
+		return replaced(replaced(source, "visualCamAlign=enum:0", "visualCamAlign=enum:" + camera), "oCWorld:zCWorld 64513", "oCWorld:zCWorld " + version);
+	};
+	const auto original = with("-1", "36865");
+	CHECK(compare_archives(original, {original}, {})["ok"] == true);
+	auto kind_of = [&](const std::string& written) {
+		auto r = compare_archives(original, {written}, {});
+		INFO(r.dump());
+		CHECK(r["ok"] == false);
+		REQUIRE(r["losses"].size() == 1);
+		return r["losses"][0]["kind"].get<std::string>() + " " + r["losses"][0]["example"]["source"].get<std::string>() + ">" + r["losses"][0]["example"]["written"].get<std::string>();
+	};
+	CHECK(kind_of(with("255", "36865")) == "changed_value -1>255");
+	CHECK(kind_of(with("0", "36865")) == "changed_value -1>0");
+	CHECK(kind_of(with("-1", "64513")) == "changed_version 36865>64513");
+	CHECK(kind_of(with("-1", "0")) == "changed_version 36865>0");
+}
+
 TEST_CASE("A-02: the source audit sees a changed hierarchy and a changed unknown block even when unknown classes are present") {
 	auto text_of = [](const fs::path& path) {
 		std::ifstream in(path, std::ios::binary);
@@ -2601,6 +2695,10 @@ TEST_CASE("A-06: every world-changing command has the expected effect in the fil
 
 TEST_CASE("A-06: every public command refuses unknown, missing and mistyped parameters and leaves the world unchanged") {
 	run_python_test({ZENBRIDGE_REFUSALS_TEST, floor_file("refusals_mesh.zen", false).string(), ZENBRIDGE_VERIFIER_EXE}, "refusals_py");
+}
+
+TEST_CASE("app: a normal shutdown keeps the compiled mesh that recover_session needs") {
+	run_python_test({ZENBRIDGE_SHUTDOWN_TEST, ZENBRIDGE_VERIFIER_EXE, floor_file("shutdown_mesh.zen", true).string()}, "shutdown_py");
 }
 
 TEST_CASE("app: the ZenBridge program edits, survives a backend crash, saves and reopens through the real backend") {
