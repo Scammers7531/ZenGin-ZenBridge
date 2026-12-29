@@ -117,7 +117,7 @@ def main():
                 call("geometry_open")
             else:
                 terrain(out / "teren.obj", args.seed, args.cells)
-                call("new_world", name="ZBBSP", discard=True)
+                call("new_world", name=f"ZBBSP{int(time.time())}", discard=True)
                 call("geometry_open", empty=True)
                 call("geometry_import_obj", path=str(out / "teren.obj"))
             result = call("compile_geometry", lighting="none")

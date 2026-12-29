@@ -12,6 +12,7 @@ import argparse
 import atexit
 import hashlib
 import http.client
+import ctypes
 import json
 import math
 import os
@@ -260,6 +261,18 @@ def poses_around(site):
             ([x + 30, g + 700, z - 120], [x, g, z]), ([x - 80, g + 190, z + 460], [x, g, z])]
 
 
+def display_has_mode(width, height):
+    """Czy ekran obsługuje ten tryb. Bez niego gra wybiera inny i klatka ma inny rozmiar niż zamówiony."""
+    mode = (ctypes.c_ubyte * 220)()  # DEVMODEW: dmSize pod 68, dmPelsWidth pod 172, dmPelsHeight pod 176
+    ctypes.c_ushort.from_buffer(mode, 68).value = 220
+    size, index = lambda at: ctypes.c_uint.from_buffer(mode, at).value, 0
+    while ctypes.windll.user32.EnumDisplaySettingsW(None, index, ctypes.byref(mode)):
+        if (size(172), size(176)) == (width, height):
+            return True
+        index += 1
+    return False
+
+
 def part_mapping(run, zb, site):
     run.step("mapowanie pikseli: cztery kamery, trzy rozdzielczości")
     results = {}
@@ -269,7 +282,9 @@ def part_mapping(run, zb, site):
             zb.call("refresh_preview")
         poses = poses_around(site) if (width, height) == (1600, 900) else poses_around(site)[:2]
         frame = zb.call("screenshot", name="agent-resolution")
-        run.check(f"resolution_{width}x{height}_is_applied", (frame["width"], frame["height"]) == (width, height), f"{frame['width']}x{frame['height']}")
+        lens, supported = zb.call("project_points", points=[])["camera"], display_has_mode(width, height)
+        run.check(f"resolution_{width}x{height}_is_applied", (lens["width"], lens["height"]) == (frame["width"], frame["height"])
+                  and ((frame["width"], frame["height"]) == (width, height) or not supported), f"{frame['width']}x{frame['height']}, tryb ekranu: {'jest' if supported else 'brak'}")
         errors, gaps = mapping_accuracy(zb, poses)
         errors.sort()
         median = errors[len(errors) // 2] if errors else None

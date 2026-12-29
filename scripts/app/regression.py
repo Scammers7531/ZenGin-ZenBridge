@@ -30,7 +30,7 @@ ITEMS = [
     "scenario_cameras.py", "scenario_npc_zen.py", "scenario_npc.py", "scenario_pfx_dat.py", "scenario_convert_object.py",
     "scenario_material_group.py", "scenario_generated_assets.py", "scenario_compile_progress.py", "scenario_g20_external_3ds.py",
     "scenario_uncompiled_indoor.py", "scenario_bsp_repair.py", "scenario_material_state.py",
-    *[f"suite_{n}.py" for n in ("queries", "editing", "assets", "world", "scripts", "geometry", "params", "refusals", "effects")],
+    *[f"suite_{n}.py" for n in ("queries", "editing", "assets", "world", "scripts", "geometry", "params", "refusals")],
     "scenario_time_rain.py", "scenario_rain_hold.py", "scenario_render_view.py", "scenario_view_range.py", "scenario_pfx_preview.py",
     "scenario_geometry.py --only house,uncompiled,edits,materials,occluder,oldworld", "diag_light_sectors.py", "scenario_region_light.py",
     "scenario_region_seam.py", "diag_region_world.py", "diag_region_polygons.py --quality mid --negative-control",

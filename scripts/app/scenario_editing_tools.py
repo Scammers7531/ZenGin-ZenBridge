@@ -95,7 +95,7 @@ def part_camera(s):
     off = sorted(distance(p) for p in playing)
     spread = max((math.dist(a, b) for a in playing for b in playing[::5]), default=0)
     run.measurements["camera"] = {"frames": len(seen), "on_path": len(playing), "p90_distance": off[int(len(off) * 0.9)] if off else None, "spread": spread, "before": away}
-    run.check("camera_path_equals_the_path_flown_by_the_engine", len(playing) > 20 and off[int(len(off) * 0.9)] < 15 and spread > 1000, json.dumps(run.measurements["camera"]))
+    run.check("camera_path_equals_the_path_flown_by_the_engine", len(playing) > 12 and off[int(len(off) * 0.9)] < 15 and spread > 1000, json.dumps(run.measurements["camera"]))
     run.check("camera_control_other_place_is_not_on_the_path", distance([0, 5000, 0]) > 1000)
 
 

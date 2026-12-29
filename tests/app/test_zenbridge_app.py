@@ -1479,6 +1479,52 @@ class PerceptionTools(CoreTestCase):
 MATERIAL_FOR_PROPERTIES = "OCODWABIGWOODMI"
 
 
+class FrameSmallerThanTheViewport(unittest.TestCase):
+    """Ekran bez trybu 1600x900: gra rysuje 1440x900, a kamera silnika nadal podaje 1600x900 (regresja RC2, 2026-12-29)."""
+
+    def setUp(self):
+        from zenbridge.engine_backend import EngineBackend
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.shots = self.tmp / "System" / "zenbridge-shots"
+        self.shots.mkdir(parents=True)
+        self.engine = EngineBackend(self.tmp, self.tmp / "plugin.dll", self.tmp / "orig")
+        self.engine._require_world = lambda: None
+        self.size, self.calls = (1440, 900), []
+        self.engine._call = self._call
+
+    def _call(self, command, args=(), **params):
+        self.calls.append((command, list(args)))
+        if command == "shot":
+            w, h = self.size
+            header = bytearray(18)
+            header[2], header[12:14], header[14:16], header[16] = 2, w.to_bytes(2, "little"), h.to_bytes(2, "little"), 32
+            (self.shots / params["file"]).write_bytes(bytes(header) + bytes(w * h * 4))
+        if command == "cam_info":
+            return {"pos": [0, 0, 0], "at": [0, 0, 1], "fov_x": 90.0, "fov_y": 60.0, "vp": {"xmin": 0, "ymin": 0, "xdim": 1600, "ydim": 900}}
+        if command == "scan":
+            (self.engine.system / "zenbridge-scan.tsv").write_text("800\t450\t0\n1599\t899\t0\n0\t0\t0\n")
+        return {}
+
+    def test_camera_has_the_size_of_the_image(self):
+        camera = self.engine.camera()
+        self.assertEqual((camera.width, camera.height), (1440, 900))
+        self.assertAlmostEqual(camera.project((0, 0, 100))[0], 720, delta=1)
+        self.engine.camera()
+        self.assertEqual(sum(c == "shot" for c, _ in self.calls), 1)  # rozmiar wystarczy poznać raz
+
+    def test_scan_and_pick_use_image_pixels(self):
+        self.assertEqual([(s["px"], s["py"]) for s in self.engine.scan(3, 1)], [(720, 450), (1439, 899), (0, 0)])
+        self.engine.pick(720, 450)
+        self.assertEqual(self.calls[-1], ("pick", [800, 450, 100000]))
+
+    def test_supported_mode_changes_nothing(self):
+        self.size = (1600, 900)
+        self.engine.pick(1234, 567)
+        self.assertEqual(self.calls[-1], ("pick", [1234, 567, 100000]))
+        self.assertEqual([s["px"] for s in self.engine.scan(3, 1)], [800, 1599, 0])
+
+
 class PreviewSlots(unittest.TestCase):
     """Slot podglądu: aktywny (potwierdzony przez silnik) a docelowy; porażki przeniesienia, wczytania i konfiguracji."""
 
