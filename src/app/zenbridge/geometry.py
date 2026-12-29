@@ -755,8 +755,52 @@ def close_t_junctions(faces, tolerance=0.1, cell=128.0):
     return out, inserted
 
 
+def _flip(points, triangles):
+    """Zamienia przekątne tak, żeby najmniejszy kąt był jak największy (Delaunay). Wachlarz na długiej ścianie z gęstymi punktami daje igły,
+    a na igłach kompilator silnika źle liczy mapy światła: całe ściany wychodzą prawie czarne (E32)."""
+    normal = [0.0, 0.0, 0.0]
+    for a, b, c in triangles:
+        x = _cross(_sub(points[b], points[a]), _sub(points[c], points[a]))
+        normal = [normal[i] + x[i] for i in range(3)]
+    drop = max(range(3), key=lambda i: abs(normal[i]))
+    i, j = [k for k in range(3) if k != drop]
+    flat = [(p[i], p[j]) for p in points]
+    side = lambda a, b, c: (flat[b][0] - flat[a][0]) * (flat[c][1] - flat[a][1]) - (flat[b][1] - flat[a][1]) * (flat[c][0] - flat[a][0])  # noqa: E731
+    way = 1.0 if sum(side(*t) for t in triangles) > 0 else -1.0
+
+    def sharp(a, b, c):
+        """Kosinus najmniejszego kąta; mniej znaczy lepiej. Rzut zniekształca kąty, więc liczy się w przestrzeni."""
+        worst = -1.0
+        for p, q, r in ((a, b, c), (b, c, a), (c, a, b)):
+            u, v = _sub(points[q], points[p]), _sub(points[r], points[p])
+            size = math.sqrt(_dot(u, u) * _dot(v, v))
+            worst = max(worst, _dot(u, v) / size if size else 1.0)
+        return worst
+    triangles = [tuple(t) for t in triangles]
+    for _ in range(4 * len(triangles) ** 2 + 8):
+        owner, better = {}, None
+        for n, (a, b, c) in enumerate(triangles):
+            for u, v, w in ((a, b, c), (b, c, a), (c, a, b)):
+                owner[u, v] = (n, w)
+        for (u, v), (n, w) in owner.items():
+            m, x = owner.get((v, u), (None, None))
+            if m is None or u > v:
+                continue
+            first, second = (w, u, x), (x, v, w)
+            if side(*first) * way <= 1e-3 * abs(side(u, v, w)) or side(*second) * way <= 1e-3 * abs(side(u, v, w)):
+                continue  # czworokąt nie jest wypukły
+            gain = max(sharp(u, v, w), sharp(v, u, x)) - max(sharp(*first), sharp(*second))
+            if gain > 1e-6 and (better is None or gain > better[0]):
+                better = (gain, n, m, first, second)
+        if better is None:
+            break
+        _, n, m, first, second = better
+        triangles[n], triangles[m] = first, second
+    return triangles
+
+
 def _triangles(points):
-    """Trójkąty wypukłej ściany. Ściana z punktami współliniowymi dostaje wachlarz od środka, żeby żaden punkt nie zginął."""
+    """Trójkąty wypukłej ściany. Ściana z punktami współliniowymi dostaje wachlarz od środka, żeby żaden punkt nie zginął; potem przekątne są poprawiane."""
     n = len(points)
     if n == 3:
         return [(0, 1, 2)], False
@@ -768,8 +812,9 @@ def _triangles(points):
 
     fan = [(0, i, i + 1) for i in range(1, n - 1)]
     if not any(flat(points[a], points[b], points[c]) for a, b, c in fan):
-        return fan, False
-    return [(n, k, (k + 1) % n) for k in range(n)], True
+        return fan if n == 4 else _flip(points, fan), False
+    middle = tuple(sum(p[i] for p in points) / n for i in range(3))
+    return _flip([*points, middle], [(n, k, (k + 1) % n) for k in range(n)]), True
 
 
 def _chunk(ident, payload):

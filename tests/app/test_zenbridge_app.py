@@ -2257,6 +2257,29 @@ class SourceGeometry(unittest.TestCase):
         self.assertTrue(centre)
         self.assertEqual({i for t in triangles for i in t}, set(range(6)))
 
+    def test_triangulation_avoids_needles_and_keeps_the_area(self):
+        """Długa ściana z gęstymi punktami przy narożniku: wachlarz dawał kąty 0,2 stopnia, a silnik liczył na nich czarne mapy światła (E32)."""
+        wall = [(0, 0, 0), (1000, 0, 0), (1000, 240, 0), (980, 240, 0), (550, 240, 0), (530, 240, 0), (20, 240, 0), (0, 240, 0), (0, 220, 0)]
+        for tilt in (0.0, 0.7):  # także ściana obrócona względem osi
+            points = [(x * math.cos(tilt), y, x * math.sin(tilt)) for x, y, _ in wall]
+            triangles, centre = geometry._triangles(points)
+            everything = [*points, tuple(sum(p[i] for p in points) / len(points) for i in range(3))] if centre else points
+            total, least = 0.0, 180.0
+            facing = None
+            for t in triangles:
+                a, b, c = (everything[i] for i in t)
+                n = geometry._cross(geometry._sub(b, a), geometry._sub(c, a))
+                facing = facing or n
+                self.assertGreater(geometry._dot(n, facing), 0)  # żaden trójkąt nie odwrócił się tyłem
+                total += math.sqrt(geometry._dot(n, n)) / 2
+                for p, q, r in ((a, b, c), (b, c, a), (c, a, b)):
+                    u, v = geometry._sub(q, p), geometry._sub(r, p)
+                    least = min(least, math.degrees(math.acos(geometry._dot(u, v) / math.sqrt(geometry._dot(u, u) * geometry._dot(v, v)))))
+            self.assertAlmostEqual(total, 240000, delta=1)
+            self.assertGreater(least, 3.0)
+            edges = {frozenset((t[k], t[(k + 1) % 3])) for t in triangles for k in range(3)}
+            self.assertTrue(all(frozenset((k, (k + 1) % len(wall))) in edges for k in range(len(wall))))  # brzeg bez T-złączy
+
     def test_obj_round_trip(self):
         self.square("OW WITH SPACE")
         self.mesh.add_box([0, 0, 0], [50, 50, 50], "WOOD")
