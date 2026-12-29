@@ -263,6 +263,23 @@ The sea surface used to lie under the whole island. Where it cut through a cella
 
 NPCs, triggers, movers and buildings with several rooms were not checked.
 
+## E26. Floating pieces of mountains and the route to the ruin
+
+**Mountains.** In a demo-2 frame, torn-off pieces of mountains hung above the horizon although the mesh is complete. The engine does not draw terrain beyond the fog, and the generator set the fog range to 14,000 for an island with a radius of 15,500. The same world and view with other ranges:
+
+| Fog range | Mountains on the far side | Frame at the start, ordinary game |
+|---|---|---|
+| 14,000 | floating pieces | 37 ms |
+| 20,000 | single scraps | – |
+| 30,000 (generator 10) | whole | 36–37 ms |
+| 45,000 | whole | 38–39 ms |
+
+At 30,000 the fog ends before the edge of the sea for every allowed radius; the edge is not visible in 8 directions from the shore. NEWWORLD, OLDWORLD and ADDONWORLD use 10,000–11,000, and the open island of Irdorath 80,000. Frame time was measured only at the start point. Next to the sea (E24), this is the second candidate for the "holes in the world" reported by the owner; only a walk will confirm it.
+
+**Ruin.** The way down to the cellar failed in demo-1 and demo-3, and in 2 of 6 repeats. The test was at fault, not the stairs: `wb_playtest` did not turn the character on the spot on the route to the ruin, so it ran in an arc (E5) into a wall. After the fix: **10/10 without repeated orders** on the same demo-3 file.
+
+**Package demo-3** (exactly this ZIP, the ordinary game without the plug-in): 5/5. Routes: 19/20 before the test was fixed; the missing one then passed 10/10. The full set of 20 routes was not repeated after the fix.
+
 ## Not checked
 
 - NPCs with routines, combat, dialogues, using furniture;

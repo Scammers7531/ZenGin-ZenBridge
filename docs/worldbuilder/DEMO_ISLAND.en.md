@@ -18,6 +18,8 @@ The official demo world of ZenBridge 1.5: the island generated from seed 11. Own
 | Version | Generator | State |
 |---|---|---|
 | demo-1 (2026-12-28) | 6, commit `8a4a3cd` | the original, visited by the owner; kept locally in two copies |
+| demo-2 (2026-12-29) | 9, commit `f478d06` | intermediate: sea only outside the land, but short fog |
+| **demo-3 (2026-12-29)** | 10, commit `dde958d` | **waiting for the owner's walk**: sea (E24) and fog (E26) fixed |
 
 The demo-1 plan was regenerated from that commit: the SHA-256 fingerprint is the same. The compiled world file need not be identical byte for byte, because the game's engine compiles it.
 
@@ -25,11 +27,13 @@ The demo-1 plan was regenerated from that commit: the SHA-256 fingerprint is the
 
 Verdict: the map is big and interesting enough to be the base of a small modification. To improve in the generator:
 
-- **Water.** Cause known: the sea surface also lies under the land and cuts through a cellar, so the compiler assigned the whole sea to that cellar. Hence water in the cellar and no water at the shore. **Fixed in generator 9** and checked in the game on this seed ([E24](EXPERIMENTS.en.md)); no new island version has been cut yet.
-- **Holes in the world.** Under investigation. A scan from above and a camera flight found no holes in the ground; the first suspect is the seabed exposed by the missing sea (fixed, to be confirmed by a walk).
+- **Water.** Cause known: the sea surface also lies under the land and cuts through a cellar, so the compiler assigned the whole sea to that cellar. Hence water in the cellar and no water at the shore. **Fixed in generator 9** and checked in the game on this seed ([E24](EXPERIMENTS.en.md)), since demo-2.
+- **Holes in the world.** Under investigation. A scan from above and a camera flight found no holes in the ground; the first suspect is the seabed exposed by the missing sea (fixed, to be confirmed by a walk). Second candidate: pieces of mountains floating beyond the short fog, fixed in demo-3 ([E26](EXPERIMENTS.en.md)).
 - **Simple architecture and surroundings.** More building types and details, richer surroundings.
 
 ## Reproducing
+
+`python scripts/app/build_demo_island.py <number>` builds, checks and packs a new version. To reproduce an older one by hand:
 
 1. Check out the generator commit from the table.
 2. `new_world`, then `wb_plan` with the `spec` from the JSON file. Compare the plan's `sha256`.

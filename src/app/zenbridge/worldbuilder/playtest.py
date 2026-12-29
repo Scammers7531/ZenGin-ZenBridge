@@ -47,7 +47,7 @@ def run(engine, plan, wanted, clock=time.time, sleep=time.sleep):
         if names is None:
             results.append({"goal": goal, "ok": False, "reason": "no_waynet_route"})
             continue
-        inside = "_H" in goal or "CRYPT" in goal
+        inside = "_H" in goal or "CRYPT" in goal or "RUIN" in goal  # bez obrotu w miejscu postać zatacza łuk 1,5 m i wpada na ścianę (E5, E26)
         near = ARRIVED_INSIDE if inside else ARRIVED_OUTSIDE
         engine("engine_hero_teleport", {"position": list(plan.points[names[0]])})
         engine("engine_world_time", {"frozen": False})

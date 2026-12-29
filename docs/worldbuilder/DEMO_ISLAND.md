@@ -18,6 +18,8 @@ Oficjalny świat demonstracyjny ZenBridge 1.5: wyspa wygenerowana z ziarna 11. D
 | Wersja | Generator | Stan |
 |---|---|---|
 | demo-1 (2026-12-28) | 6, commit `8a4a3cd` | pierwotna, zwiedzona przez właściciela; zachowana lokalnie w dwóch kopiach |
+| demo-2 (2026-12-29) | 9, commit `f478d06` | pośrednia: morze tylko poza lądem, ale krótka mgła |
+| **demo-3 (2026-12-29)** | 10, commit `dde958d` | **czeka na spacer właściciela**: morze (E24) i mgła (E26) poprawione |
 
 Plan demo-1 odtworzono z tego commita: odcisk SHA-256 jest ten sam. Skompilowany plik świata nie musi być identyczny co do bajtu, bo kompiluje go silnik gry.
 
@@ -25,11 +27,13 @@ Plan demo-1 odtworzono z tego commita: odcisk SHA-256 jest ten sam. Skompilowany
 
 Ocena: mapa wystarczająco duża i ciekawa na podstawę niewielkiej modyfikacji. Do poprawy w generatorze:
 
-- **Woda.** Przyczyna znana: tafla morza leży także pod lądem i przecina piwnicę, więc kompilator przypisał całe morze do tej piwnicy. Stąd woda w piwnicy i brak wody na brzegu. **Poprawione w generatorze 9** i sprawdzone w grze na tym ziarnie ([E24](EXPERIMENTS.md)); nowej wersji wyspy jeszcze nie wydzielono.
-- **Dziury w świecie.** W trakcie badania. Skan z góry i przelot kamery nie znalazły dziur w gruncie; pierwsze podejrzenie to odsłonięte dno po zniknięciu morza (poprawione, do potwierdzenia spacerem).
+- **Woda.** Przyczyna znana: tafla morza leży także pod lądem i przecina piwnicę, więc kompilator przypisał całe morze do tej piwnicy. Stąd woda w piwnicy i brak wody na brzegu. **Poprawione w generatorze 9** i sprawdzone w grze na tym ziarnie ([E24](EXPERIMENTS.md)), od demo-2.
+- **Dziury w świecie.** W trakcie badania. Skan z góry i przelot kamery nie znalazły dziur w gruncie; pierwsze podejrzenie to odsłonięte dno po zniknięciu morza (poprawione, do potwierdzenia spacerem). Drugi kandydat: kawałki gór wiszące za krótką mgłą, poprawione w demo-3 ([E26](EXPERIMENTS.md)).
 - **Prosta architektura i otoczenie.** Więcej typów budynków i detali, bogatsze otoczenie.
 
 ## Odtworzenie
+
+Nową wersję buduje, sprawdza i pakuje `python scripts/app/build_demo_island.py <numer>`. Starszą odtworzysz ręcznie:
 
 1. Pobierz commit generatora z tabeli.
 2. `new_world`, potem `wb_plan` ze `spec` z pliku JSON. Porównaj `sha256` planu.

@@ -210,6 +210,7 @@ In the experiments every level caught something the previous one had missed [E2]
 | `EV_TURNTOPOS` for a character already facing the target blocks the order queue | walking tests report false failures | [E5] |
 | In larger worlds the engine's compiler loses a few faces; the program adds them to the BSP tree | an invisible face, a hole in the terrain | [E16] |
 | The engine does not blend textures: a material border is a strip with a transition texture | a border that looks cut with a knife | [E14] |
+| The engine does not draw terrain beyond the fog; its range must exceed the island and stay below the distance to the end of the sea | pieces of mountains floating in the air | [E26] |
 | The offline raycast hits invisible portals | a window looks "bricked up" | [E7] |
 
 The rules will live in one module with a test for each, so that a new generator does not rediscover them.

@@ -263,6 +263,23 @@ Tafla morza leżała pod całą wyspą. Gdy przecinała piwnicę, kompilator prz
 
 Nie sprawdzono NPC, triggerów, moverów ani budynków z wieloma pomieszczeniami.
 
+## E26. Wiszące kawałki gór i trasa do ruiny
+
+**Góry.** Na klatce demo-2 nad horyzontem wisiały oderwane kawałki gór, choć siatka jest kompletna. Silnik nie rysuje terenu za mgłą, a generator ustawiał jej zasięg na 14 000 przy wyspie o promieniu 15 500. Ten sam świat i kadr przy innym zasięgu:
+
+| Zasięg mgły | Góry po drugiej stronie | Klatka na starcie, zwykła gra |
+|---|---|---|
+| 14 000 | wiszące kawałki | 37 ms |
+| 20 000 | pojedyncze skrawki | – |
+| 30 000 (generator 10) | całe | 36–37 ms |
+| 45 000 | całe | 38–39 ms |
+
+Przy 30 000 mgła kończy się przed krawędzią morza dla każdego dozwolonego promienia; na 8 kierunkach z brzegu krawędzi nie widać. NEWWORLD, OLDWORLD i ADDONWORLD mają 10 000–11 000, a otwarta wyspa Irdorath 80 000. Czas klatki zmierzono tylko w punkcie startu. To drugi, obok morza (E24), kandydat na „dziury w świecie” zgłoszone przez właściciela; potwierdzi to dopiero spacer.
+
+**Ruina.** Zejście do piwnicy zawodziło w demo-1 i demo-3, a w powtórkach w 2 z 6 prób. Winny był test, nie schody: `wb_playtest` nie obracał postaci w miejscu na trasie do ruiny, więc zataczała łuk (E5) i wpadała na ścianę. Po poprawce **10/10 bez ponawiania rozkazów** na tym samym pliku demo-3.
+
+**Paczka demo-3** (dokładnie ten ZIP, zwykła gra bez wtyczki): 5/5. Trasy: 19/20 przed poprawką testu, brakująca przeszła potem 10/10; pełnego zestawu 20 tras po poprawce nie powtarzano.
+
 ## Czego nie sprawdzono
 
 - NPC z rutyną, walki, dialogów, użycia mebli;

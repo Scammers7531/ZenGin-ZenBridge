@@ -122,6 +122,63 @@
    "known_problems": [
     "mgła 14000 odcina góry po drugiej stronie wyspy: widać wiszące kawałki"
    ]
+  },
+  {
+   "version": "demo-3",
+   "date": "2026-12-29",
+   "status": "czeka na spacer właściciela; niepublikowana",
+   "spec": {
+    "type": "island",
+    "seed": 11,
+    "radius": 15500,
+    "peak": 5200,
+    "houses": 7,
+    "features": [
+     "port",
+     "crypt",
+     "cave",
+     "ruin"
+    ]
+   },
+   "generator_version": 10,
+   "generator_commit": "dde958d0a99e7e4bc48b04dc51f155648e6629e8",
+   "plan_sha256": "7b8bd096197918d547b806348a47b9fd262c2002e6373080857cc924e59c210f",
+   "lighting": "mid",
+   "manual_changes": [
+    {
+     "command": "add_object",
+     "type": "oCMobContainer",
+     "visual": "CHESTBIG_NW_NORMAL_OPEN.MDS",
+     "position": [
+      -765.687,
+      176.911,
+      -11929.513
+     ],
+     "properties": {
+      "mob_name": "MOBNAME_CHEST",
+      "contents": "ItLsTorch:15,ItPo_Speed:3,ItFoApple:5"
+     },
+     "why": "pochodnie do krypty i jaskini"
+    }
+   ],
+   "mod": {
+    "name": "WBWyspa11d3",
+    "world_path": "WBWyspa11d3\\WBWyspa11d3.zen",
+    "player": "PC_HERO"
+   },
+   "files": {
+    "WBWyspa11d3.zip": {
+     "bytes": 1901726,
+     "sha256": "9af04664d59aa678cad8ef12d0e654fdc5734428009890d7e360cc5944b4089d"
+    },
+    "WYSPA11.ZEN": {
+     "bytes": 4359824,
+     "sha256": "f13a4089930000bd38eac0918105a0af10672e58125871b7e7bae06c365d3b46"
+    }
+   },
+   "known_problems": [
+    "prosta architektura i otoczenie"
+   ]
   }
  ]
 }

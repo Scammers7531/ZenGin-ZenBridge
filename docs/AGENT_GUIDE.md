@@ -51,6 +51,22 @@ Obraz i dane są spójne: piksel `(0, 0)` to lewy górny róg klatki; `pick` i `
 
 **Spójność ze skryptami.** `script_load_dir`, `check_world_scripts`, `check_world_assets` wykrywają odwołania do nieistniejących instancji, modeli i tekstur. Uruchom je przed zapisem.
 
+### Nowy świat z ziarna: WorldBuilder (1.5, w budowie)
+
+Cała wyspa z terenem, rzeką, osadą, portem, lasem, umeblowanymi domami, kryptą, jaskinią, ruiną, WayNetem i światłem. Kolejność poleceń:
+
+1. `new_world {"name": "WYSPA"}`: plan wymaga pustego świata.
+2. `wb_types`: pola specyfikacji i zakresy. Jedyny typ to `island`; `seed` jest obowiązkowe, a `radius`, `peak`, `houses` i `features` opcjonalne.
+3. `wb_plan {"spec": {"type": "island", "seed": 52}}`: ok. 2 minuty. Gdy `problems` nie jest puste, zmień ziarno albo parametry; `wb_apply` takiego planu nie przyjmie. Zapamiętaj `plan` i `goals`.
+4. `wb_plan_view {"plan": "..."}`: mapa PNG. Obejrzyj ją, zanim zaczniesz budowę.
+5. `wb_apply {"plan": "...", "lighting": "mid"}`: budowa w silniku, ok. minuty. Całość cofa jedno `undo`.
+6. `wb_check`: `ok` musi być `true`. Uruchom **przed** własnymi zmianami, bo porównuje liczbę obiektów z planem.
+7. `refresh_preview`, potem `wb_playtest`: postać idzie do każdego celu, ok. 8–10 minut. Nieudana trasa podaje waypoint i miejsce zatrzymania; `goals` powtarza tylko wybrane trasy.
+8. `engine_set_time {"hour": 12, "minute": 0}`, `set_camera`, `screenshot`: obejrzyj osadę, brzeg i wnętrza. Poprawny wynik kontroli nie znaczy, że świat dobrze wygląda.
+9. Własne zmiany zwykłymi poleceniami (obiekty, NPC, geometria), potem `save_world` i `mod_build`.
+
+Budynek z innego świata: `wb_fragment`, potem `wb_transplant`. Okno lub drzwi w istniejącym murze: `geometry_open`, `wb_openings`, `wb_cut_opening`, `compile_geometry`. Czego WorldBuilder jeszcze nie potrafi: [roadmapa](worldbuilder/ROADMAP.md).
+
 ### Mapa: zadanie → polecenie
 
 | Zadanie | Polecenia |

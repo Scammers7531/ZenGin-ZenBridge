@@ -51,6 +51,22 @@ Image and data agree: pixel `(0, 0)` is the top-left corner of the frame; `pick`
 
 **Consistency with scripts.** `script_load_dir`, `check_world_scripts`, `check_world_assets` detect references to non-existent instances, models and textures. Run them before saving.
 
+### A new world from a seed: WorldBuilder (1.5, under construction)
+
+A whole island with terrain, a river, a settlement, a port, a forest, furnished houses, a crypt, a cave, a ruin, WayNet and lighting. The order of commands:
+
+1. `new_world {"name": "ISLAND"}`: a plan needs an empty world.
+2. `wb_types`: the fields and ranges of a specification. The only type is `island`; `seed` is required, and `radius`, `peak`, `houses` and `features` are optional.
+3. `wb_plan {"spec": {"type": "island", "seed": 52}}`: about 2 minutes. If `problems` is not empty, change the seed or the parameters; `wb_apply` refuses such a plan. Keep `plan` and `goals`.
+4. `wb_plan_view {"plan": "..."}`: a PNG map. Look at it before you build.
+5. `wb_apply {"plan": "...", "lighting": "mid"}`: builds in the engine, about a minute. One `undo` removes all of it.
+6. `wb_check`: `ok` must be `true`. Run it **before** your own changes, because it compares the number of objects with the plan.
+7. `refresh_preview`, then `wb_playtest`: the character walks to every goal, about 8–10 minutes. A failed route names the waypoint and the place where the character stopped; `goals` repeats only chosen routes.
+8. `engine_set_time {"hour": 12, "minute": 0}`, `set_camera`, `screenshot`: look at the settlement, the shore and the interiors. Passing checks does not mean that the world looks good.
+9. Your own changes with the ordinary commands (objects, NPCs, geometry), then `save_world` and `mod_build`.
+
+A building from another world: `wb_fragment`, then `wb_transplant`. A window or door in an existing wall: `geometry_open`, `wb_openings`, `wb_cut_opening`, `compile_geometry`. What WorldBuilder cannot do yet: [roadmap](worldbuilder/ROADMAP.en.md).
+
 ### Map: task → command
 
 | Task | Commands |

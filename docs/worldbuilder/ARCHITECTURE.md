@@ -210,6 +210,7 @@ Każdy poziom złapał w eksperymentach coś, czego nie widział poprzedni [E2]:
 | `EV_TURNTOPOS` przy postaci zwróconej do celu blokuje kolejkę rozkazów | test przejść daje fałszywe porażki | [E5] |
 | Kompilator silnika gubi po kilka ścian w większych światach; program dopisuje je do drzewa BSP | niewidoczna ściana, dziura w terenie | [E16] |
 | Silnik nie miesza tekstur: granica materiałów to pas z teksturą przejściową | granica jak odcięta nożem | [E14] |
+| Silnik nie rysuje terenu za mgłą; zasięg musi być większy niż wyspa i mniejszy niż odległość do końca morza | kawałki gór wiszące w powietrzu | [E26] |
 | Raycast offline trafia w niewidzialne portale | fałszywe „zamurowane” okno | [E7] |
 
 Reguły trafią do jednego modułu z testem dla każdej, żeby nowy generator nie odkrywał ich od nowa.
