@@ -309,6 +309,34 @@ class Library(unittest.TestCase):
                     core.library_compare(bad)
                 self.assertEqual(caught.exception.code, code)
 
+    def test_remake_tells_kept_repainted_moved_and_new_apart(self):
+        """Dziesięć pól gruntu: zostaje, zostaje inaczej pocięte, przemalowane, z przesuniętym rogiem i jedno usunięte; do tego nowy budynek z dala od starej siatki."""
+        from zenbridge.worldbuilder import mesh, remake
+        square = lambda x, h=0.0: [(x, 0, 0), (x + 1000, 0, 0), (x + 1000, h, 1000), (x, 0, 1000)]  # noqa: E731
+        base, made = mesh.Mesh(), mesh.Mesh()
+        for k in range(10):
+            base.poly("GRASS", square(1000 * k), (0, 1, 0))
+        for k in range(5):
+            made.poly("GRASS", square(1000 * k), (0, 1, 0))
+        a = square(5000)
+        made.poly("GRASS", [a[0], a[1], a[2]], (0, 1, 0))
+        made.poly("GRASS", [a[0], a[2], a[3]], (0, 1, 0))
+        made.poly("ROAD", square(6000), (0, 1, 0))
+        made.poly("GRASS", square(7000), (0, 1, 0), uv=[(0, 0), (9, 0), (9, 9), (0, 9)])
+        made.poly("GRASS", [a for a in square(8000, 300)[:3]], (0, 1, 0))
+        made.poly("WALL", [(0, 0, 9000), (1000, 0, 9000), (1000, 1000, 9000), (0, 1000, 9000)], (0, 0, -1))
+        with tempfile.TemporaryDirectory() as folder:
+            base.write_obj(Path(folder) / "a.obj")
+            made.write_obj(Path(folder) / "b.obj")
+            out = remake.compare(Path(folder) / "a.obj", Path(folder) / "b.obj")
+        area = out["world_m2"]
+        self.assertEqual([round(out[k] * area / 100) for k in ("kept_share", "repainted_share", "remapped_share", "new_share")], [6, 1, 1, 1])
+        self.assertTrue(0 < out["stitched_share"] * area < 100)
+        self.assertEqual((out["repainted"], out["new_materials"], out["removed_m2"]), ([["GRASS", "ROAD", 100]], ["WALL"], 200))
+        thing = lambda name, x: {"type": "zCVob", "name": name, "visual": "A.3DS", "position": [x, 0, 0]}  # noqa: E731
+        moved = remake.objects([thing("A", 0), thing("B", 0), thing("C", 0)], [thing("A", 5), thing("B", 500), thing("D", 0)])
+        self.assertEqual([moved[k] for k in ("kept", "moved", "added", "removed_types")], [1, 1, 1, [("zCVob", 1)]])
+
     def test_architecture_reads_a_house_from_the_outside(self):
         """Dom z generatora zapisany do OBJ: analizator odnajduje jego okap, spadek dachu, rodzinę materiałów i szerokość przęsła."""
         from zenbridge.worldbuilder import architecture, cottage, facade, mesh

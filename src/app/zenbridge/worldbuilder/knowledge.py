@@ -6,6 +6,7 @@ Jednostki: centymetry gry (100 = 1 m).
 """
 import math
 import re
+from array import array
 from collections import Counter, defaultdict
 
 VEGETATION = {
@@ -20,7 +21,7 @@ ROOM_TOKENS = ("BED", "CHEST", "CHAIR", "THRONE", "BENCH", "TABLE", "BOOK", "SHE
 
 
 def percentiles(values, points=(5, 25, 50, 75, 95)):
-    if not values:
+    if not len(values):
         return None
     v = sorted(values)
     return {f"p{p}": round(v[min(len(v) - 1, int(p / 100 * len(v)))], 1) for p in points} | {"n": len(v)}
@@ -38,28 +39,29 @@ def weighted(pairs, points=(5, 25, 50, 75, 95)):
     return out
 
 
-def read_obj(path):
-    """[(materiał, [punkty], [uv])]; punkty współdzielone, żeby zmieścić się w pamięci."""
-    verts, tex, faces, material = [], [], [], None
+def stream(path):
+    """Kolejne ściany: (materiał, numery wierzchołków, punkty, uv). Współrzędne leżą w tablicach, więc świat z ponad milionem ścian mieści się na komputerze z 4 GB."""
+    v, t, material = array("f"), array("f"), ""
     with open(path, encoding="latin-1") as f:
         for line in f:
             head = line[:2]
             if head == "v ":
-                _, x, y, z = line.split()[:4]
-                verts.append((float(x), float(y), float(z)))
+                v.extend(map(float, line.split()[1:4]))
             elif head == "vt":
-                p = line.split()
-                tex.append((float(p[1]), float(p[2])))
-            elif head == "f ":
-                vi, ti = [], []
-                for c in line.split()[1:]:
-                    q = c.split("/")
-                    vi.append(int(q[0]) - 1)
-                    ti.append(int(q[1]) - 1 if len(q) > 1 and q[1] else -1)
-                faces.append((material, vi, ti))
+                t.extend(map(float, line.split()[1:3]))
             elif head == "us":
                 material = line.split(None, 1)[1].strip()
-    return verts, tex, faces
+            elif head == "f ":
+                numbers, points, uv = [], [], []
+                for corner in line.split()[1:]:
+                    q = corner.split("/")
+                    n = int(q[0]) - 1
+                    numbers.append(n)
+                    points.append((v[3 * n], v[3 * n + 1], v[3 * n + 2]))
+                    if len(q) > 1 and q[1]:
+                        k = 2 * (int(q[1]) - 1)
+                        uv.append((t[k], t[k + 1]))
+                yield material, numbers, points, uv
 
 
 def split_material(name):
@@ -75,44 +77,53 @@ def split_material(name):
 
 
 class Ground:
-    """Najwyższa powierzchnia skierowana w górę nad punktem XZ, z siatki kubełków."""
+    """Najwyższa powierzchnia skierowana w górę nad punktem XZ, z siatki kubełków. Trójkąty leżą w tablicach, a kubełki trzymają ich numery."""
 
     def __init__(self, cell=1000.0):
-        self.cell, self.grid = cell, defaultdict(list)
+        self.cell, self.grid = cell, {}
+        self.data, self.kind, self.names = array("f"), array("H"), []
+        self.numbers = {}
 
     def add(self, a, b, c, slope, material):
-        s = self.cell
+        s, index = self.cell, len(self.kind)
+        self.data.extend((*a, *b, *c, slope))
+        if material not in self.numbers:
+            self.numbers[material] = len(self.names)
+            self.names.append(material)
+        self.kind.append(self.numbers[material])
         for i in range(int(min(a[0], b[0], c[0]) // s), int(max(a[0], b[0], c[0]) // s) + 1):
             for k in range(int(min(a[2], b[2], c[2]) // s), int(max(a[2], b[2], c[2]) // s) + 1):
-                self.grid[i, k].append((a, b, c, slope, material))
+                bucket = self.grid.get((i, k))
+                if bucket is None:
+                    bucket = self.grid[i, k] = array("I")
+                bucket.append(index)
 
     def below(self, x, y, z, reach):
-        best = None
-        for a, b, c, slope, material in self.grid.get((int(x // self.cell), int(z // self.cell)), ()):
-            d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2])
-            if abs(d) < 1e-9:
+        best, d = None, self.data
+        for index in self.grid.get((int(x // self.cell), int(z // self.cell)), ()):
+            ax, ay, az, bx, by, bz, cx, cy, cz, slope = d[10 * index:10 * index + 10]
+            area = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
+            if abs(area) < 1e-9:
                 continue
-            u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d
-            v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d
+            u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / area
+            v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / area
             if u < -1e-6 or v < -1e-6 or u + v > 1 + 1e-6:
                 continue
-            h = u * a[1] + v * b[1] + (1 - u - v) * c[1]
+            h = u * ay + v * by + (1 - u - v) * cy
             if y - reach <= h <= y + reach and (best is None or h > best[0]):
-                best = (h, slope, material)
+                best = (h, slope, self.names[self.kind[index]])
         return best
 
 
 def geometry_rules(obj, water_names):
-    verts, tex, faces = read_obj(obj)
     ground = Ground()
-    outdoor, by_material, edges, uv_scale = defaultdict(float), defaultdict(list), [], defaultdict(list)
+    outdoor, by_material, edges, uv_scale = defaultdict(float), defaultdict(list), array("f"), defaultdict(list)
     sector_floor, sector_box, sector_mats, portals = defaultdict(float), {}, defaultdict(Counter), defaultdict(list)
-    wall_top = 0
     borders, edge_owner = Counter(), {}
-    tri_count = 0
-    for material, vi, ti in faces:
+    tri_count = total = 0
+    for material, vi, pts, t in stream(obj):
+        total += 1
         kind, sector, name = split_material(material)
-        pts = [verts[i] for i in vi]
         n = [0.0, 0.0, 0.0]
         for i, p in enumerate(pts):  # Newell
             q = pts[(i + 1) % len(pts)]
@@ -141,8 +152,7 @@ def geometry_rules(obj, water_names):
             continue
         slope = math.degrees(math.acos(max(-1.0, min(1.0, up))))
         by_material[name].append((slope, area))
-        if len(ti) >= 3 and min(ti) >= 0:
-            t = [tex[i] for i in ti]
+        if len(t) == len(pts):
             uv_area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(t, t[1:] + t[:1]))) / 2
             if uv_area > 1e-6:
                 uv_scale[name].append((math.sqrt(area / uv_area), area))
@@ -152,8 +162,8 @@ def geometry_rules(obj, water_names):
                 ground.add(pts[0], pts[i], pts[i + 1], slope, name)
             for i, a in enumerate(vi):
                 b = vi[(i + 1) % len(vi)]
-                edges.append(math.dist(verts[a], verts[b]))
-                key = (a, b) if a < b else (b, a)
+                edges.append(math.dist(pts[i], pts[(i + 1) % len(pts)]))
+                key = a << 32 | b if a < b else b << 32 | a
                 other = edge_owner.pop(key, None)
                 if other is None:
                     edge_owner[key] = name
@@ -176,7 +186,7 @@ def geometry_rules(obj, water_names):
             openings.append((math.hypot(hi[0] - lo[0], hi[2] - lo[2]), hi[1] - lo[1]))
     doors = [(w, h) for w, h in openings if 60 <= w <= 400 and 150 <= h <= 450]
     summary = {
-        "polygons": len(faces),
+        "polygons": total,
         "ground": {"edge_length": percentiles(edges), "polygons": tri_count, "slope_all": weighted([p for v in by_material.values() for p in v if p[0] < 80])},
         "water_m2": round(outdoor["__water"] / 1e4),
         "materials_top": materials[:60],

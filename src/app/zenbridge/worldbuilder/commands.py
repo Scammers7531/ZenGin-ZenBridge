@@ -11,7 +11,7 @@ from pathlib import Path
 from .. import bsptree, geometry, lightnote
 from ..errors import BackendLost, ZbError
 from ..imaging import rgb_to_png
-from . import architecture, furnish, island, knowledge, openings, playtest, rebuild, rules, transplant
+from . import architecture, furnish, island, knowledge, openings, playtest, rebuild, remake, rules, transplant
 from .assets import Models
 from .mesh import Mesh, newell
 
@@ -599,6 +599,40 @@ class WorldBuilderCommands:
         "tree_spacing": ("nature", "tree", "nearest_neighbour"), "bush_spacing": ("nature", "bush", "nearest_neighbour"), "plant_spacing": ("nature", "plant", "nearest_neighbour"), "stone_spacing": ("nature", "stone", "nearest_neighbour"),
         "tree_models": ("nature", "tree", "distinct_models"), "trees": ("nature", "tree", "count"), "waypoints": ("waynet", "points"), "waypoint_spacing": ("waynet", "edge_length"), "waynet_slope": ("waynet", "edge_slope"),
     }
+
+    def library_remake(self, base, path):
+        """Czym świat path różni się od pierwowzoru base: co zostało, co przemalowano, doszyto i dodano. Same statystyki; żaden z plików się nie zmienia."""
+        with self._lock:
+            sources = [self._source_path(base), self._source_path(path)]
+            self._session_dir.mkdir(parents=True, exist_ok=True)
+            self.offline.start()
+            started, meshes, things = time.perf_counter(), [], []
+            try:
+                for number, source in enumerate(sources):  # po kolei: dwa duże światy naraz nie mieszczą się w pamięci słabego komputera
+                    session = self._read_session_free("open_world", path=str(source))["session"]
+                    try:
+                        found = []
+                        while True:
+                            page = self.offline.call("find_vobs", session=session, limit=1000, offset=len(found))
+                            found += page["objects"]
+                            if not page["has_more"]:
+                                break
+                        things.append([{k: o.get(k) for k in ("type", "name", "visual", "position")} for o in found])
+                        obj = self._session_dir / f"remake-{number}.obj"
+                        obj.unlink(missing_ok=True)
+                        meshes.append(obj)
+                        self.offline.call("export_mesh_obj", session=session, output=str(obj), normals=False)
+                    finally:
+                        if self.offline.running:
+                            self.offline.call("close_world", session=session)
+                return {"mesh": remake.compare(*meshes), "objects": remake.objects(*things), "seconds": round(time.perf_counter() - started, 1)}
+            except BackendLost as e:
+                self._recover(str(e))
+                raise ZbError("backend_recovered", "backend offline uległ awarii podczas porównania; otwarty świat został odtworzony")
+            finally:
+                for obj in meshes:
+                    obj.unlink(missing_ok=True)
+                    obj.with_suffix(".mtl").unlink(missing_ok=True)
 
     def library_compare(self, entries):
         """Te same miary kilku światów obok siebie: {miara: {wpis: wartość}}. Dla rozkładów mediana z przedziałem p25-p75."""

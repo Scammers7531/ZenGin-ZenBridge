@@ -6,10 +6,9 @@ wygodnie w pamięci słabego komputera.
 """
 import math
 import re
-from array import array
 from collections import Counter, defaultdict
 
-from .knowledge import percentiles, split_material, weighted
+from .knowledge import percentiles, split_material, stream, weighted
 from .mesh import newell
 
 AROUND, ABOVE = 260.0, 900.0  # ile na zewnątrz i nad sektorem szukać ścian i dachu
@@ -21,26 +20,7 @@ NEAR_HOUSE = 600.0
 
 def faces(path):
     """Kolejne ściany pliku OBJ: (materiał, punkty, uv)."""
-    v, t, material = array("f"), array("f"), None
-    with open(path, encoding="latin-1") as f:
-        for line in f:
-            head = line[:2]
-            if head == "v ":
-                v.extend(map(float, line.split()[1:4]))
-            elif head == "vt":
-                t.extend(map(float, line.split()[1:3]))
-            elif head == "us":
-                material = line.split(None, 1)[1].strip()
-            elif head == "f ":
-                points, uv = [], []
-                for corner in line.split()[1:]:
-                    q = corner.split("/")
-                    i = 3 * (int(q[0]) - 1)
-                    points.append((v[i], v[i + 1], v[i + 2]))
-                    if len(q) > 1 and q[1]:
-                        k = 2 * (int(q[1]) - 1)
-                        uv.append((t[k], t[k + 1]))
-                yield material, points, uv
+    return ((material, points, uv) for material, _, points, uv in stream(path))
 
 
 def shape(points):

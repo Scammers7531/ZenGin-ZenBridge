@@ -72,6 +72,8 @@ ZENBRIDGE = {
                            "waypoint_prefix": _opt("string", "przedrostek nazw waypointów, gdy się powtarzają"), "lighting": _opt("string", "none, vertex, low (domyślnie), mid albo hi"), "timeout": _opt("integer", "limit czasu etapu w sekundach")}),
         "library_build": ("Dodaje do lokalnej biblioteki dowolny świat ZEN: z gry, moda albo własny. Wylicza materiały, nachylenia, budowę domów, detale, światło, roślinność i WayNet. Zapisuje same statystyki, bez geometrii; plik źródłowy się nie zmienia. Kilka minut dla dużego świata.",
                           {"path": _req("string", "plik .ZEN"), "label": _opt("string", "nazwa wpisu, np. VELAYA; domyślnie nazwa pliku")}),
+        "library_remake": ("Bada, jak przebudowano mapę: porównuje świat z pierwowzorem (np. moda na bazie NEWWORLD) i podaje, ile powierzchni zostało, co przemalowano, doszyto i dodano. Oba pliki zostają bez zmian. Kilka minut.",
+                           {"base": _req("string", "plik .ZEN pierwowzoru"), "path": _req("string", "plik .ZEN przebudowanego świata")}),
         "library_compare": ("Zestawia te same miary kilku światów z biblioteki, np. moda z oryginałem.", {"entries": _req("array", "od 2 do 12 wpisów z library_query")}),
         "library_query": ("Odczytuje bibliotekę reguł. Bez parametrów: lista wpisów.",
                           {"entry": _opt("string", "wpis z library_build"), "section": _opt("string", "geometry, architecture, nature, rooms albo waynet"), "material": _opt("string", "reguły jednego materiału")}),
