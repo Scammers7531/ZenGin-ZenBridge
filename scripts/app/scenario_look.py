@@ -68,6 +68,7 @@ def main():
     parser.add_argument("--lighting", default="mid")
     parser.add_argument("--only", default="", help="początki nazw ujęć po przecinku")
     parser.add_argument("--world", help="gotowy zapis WorldBuildera zamiast budowy")
+    parser.add_argument("--recover", action="store_true", help="dokończ przerwany przebieg z odzyskanej sesji")
     parser.add_argument("--hour", type=int, default=12)
     a = parser.parse_args()
     out = ROOT / "build" / "app-look" / time.strftime("%Y%m%d-%H%M%S")
@@ -75,10 +76,13 @@ def main():
     result, program = {"seed": a.seed, "views": []}, Program()
     call = program.call
     try:
-        if a.world:
+        if a.recover:
+            print("odzyskano:", call("recover_session"))
+            result["saved"] = call("save_world", name=f"look-{a.seed}-{out.name}")["path"]
+        elif a.world:
             call("open_world", path=str(Path(a.world).resolve()))
         else:
-            call("new_world", name=f"LOOK{a.seed}")
+            call("new_world", name=f"LOOK{a.seed}_{int(time.time())}")
             plan = call("wb_plan", spec={"type": "island", "seed": a.seed, "houses": a.houses})
             result["plan"] = {k: plan[k] for k in ("plan", "generator_version", "problems", "faces", "objects", "report")}
             print("plan:", plan["problems"] or "bez problemów", plan["report"].get("notes"))
@@ -87,7 +91,7 @@ def main():
             result["compiled"] = made["compiled"]
             result["check"] = call("wb_check", plan=plan["plan"])
             print("światło:", made["compiled"].get("light_repair"), "BSP:", made["compiled"]["bsp_repair"], "wb_check:", result["check"]["ok"])
-            result["saved"] = call("save_world", name="wb_look", overwrite=True)["path"]
+            result["saved"] = call("save_world", name=f"look-{a.seed}-{out.name}")["path"]
         points = {w["name"]: w["position"] for w in call("list_waypoints", limit=1000)["waypoints"]}
         call("refresh_preview")
         call("engine_set_time", hour=a.hour, minute=0)

@@ -463,6 +463,17 @@ class OpenSaveClose(CoreTestCase):
         self.assertTrue(self.core.status()["world"]["unsaved_changes"])
         self.core.undo()
 
+    def test_shutdown_with_unsaved_work_keeps_the_files_the_journal_points_to(self):
+        """recover_session po zwykłym zamknięciu: bez pliku siatki z dziennika skompilowany świat przepadał."""
+        for unsaved in (True, False):
+            self.core.open_world(str(self.source), discard=True)
+            mesh = self.core._geometry_file("lit")
+            mesh.write_text("siatka", encoding="utf-8")
+            if unsaved:
+                self.core.add_object("zCVob", "NEW", [1, 2, 3])
+            self.core.shutdown()
+            self.assertEqual(mesh.exists(), unsaved)
+
     def test_world_remembers_the_plan_it_was_made_from(self):
         """Pochodzenie WorldBuildera przeżywa ponowne otwarcie i kolejny zapis, a brak planu podpowiada specyfikację."""
         made = {"spec": {"type": "island", "seed": 3}, "generator_version": 1, "plan_sha256": "ab"}
