@@ -280,6 +280,26 @@ Przy 30 000 mgła kończy się przed krawędzią morza dla każdego dozwolonego 
 
 **Paczka demo-3** (dokładnie ten ZIP, zwykła gra bez wtyczki): 5/5. Trasy: 19/20 przed poprawką testu, brakująca przeszła potem 10/10; pełnego zestawu 20 tras po poprawce nie powtarzano.
 
+## E27. Próba niezależnego agenta: nieukończona
+
+Agent bez znajomości kodu dostał próbny pakiet, jego dokumentację i zadanie „zbuduj nową wyspę”. Sam wybrał ziarno 7301 (`radius` 16 500, `peak` 6000, 9 domów).
+
+| Etap | Wynik |
+|---|---|
+| `wb_plan` | 87 s, bez problemów; 7 z 9 domów, 1356 obiektów, 111 waypointów, 17 sektorów |
+| `wb_apply` (`mid`) | 63 s, 36 638 poligonów, przywrócone 3 z 3 zgubionych ścian |
+| `wb_check`, `refresh_preview` | bez problemów, podgląd aktualny |
+| zapis, trasy, zrzuty, własna zmiana, mod | **nie wykonano** |
+
+Sesję agenta przerwała awaria usługi AI, a ponownego startu programu nie dopuściły uprawnienia środowiska. Program nie zgłosił błędu. **Warunek akceptacji 1.5 nie jest spełniony**, a `recover_session` w tej próbie nie zostało sprawdzone.
+
+Co próba wykazała:
+
+- **Mapa bez rzeki.** `wb_plan_view` malowało wodę według wysokości gruntu, a rzeka płynie powyżej morza. Agent uznał, że wyspa jej nie ma. Rzeka (141 m) jest teraz na mapie i w `report.river`; pilnuje tego test.
+- **Prosta rzeka.** Poprawiona mapa pokazała, że na tej wyspie rzeka biegnie niemal prostą linią. Usterka otwarta: koryto ma meandrować.
+- **Osada i cele skupione na południu**, środek i północ bez dróg. Usterka otwarta.
+- **Dokumentacja:** receptura nie kazała zapisać świata zaraz po `wb_check` i nie wyjaśniała `diagnose_findings`; liczby poleceń i ścieżka zapisu były nieaktualne, a w pakiecie były odnośniki do plików, których w nim nie ma. Poprawione.
+
 ## Czego nie sprawdzono
 
 - NPC z rutyną, walki, dialogów, użycia mebli;

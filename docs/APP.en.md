@@ -46,7 +46,7 @@ Over HTTP: `POST <url>api` with the `X-ZenBridge-Token` header.
 
 ### Discovering commands
 
-There are 214 commands, so `describe` works at three levels: without parameters it returns the groups with one-sentence descriptions, `{"group": "perception"}` returns the commands of a group with their parameters, and `{"command": "evaluate_placement"}` the schema of one command.
+There are more than 250 commands (`command_count` gives the exact number), so `describe` works at three levels: without parameters it returns the groups with one-sentence descriptions, `{"group": "perception"}` returns the commands of a group with their parameters, and `{"command": "evaluate_placement"}` the schema of one command.
 
 | Group | Contents | Examples |
 |---|---|---|
@@ -75,7 +75,7 @@ Every `zenbridge-offline` command and every plugin command is either exposed or 
 4. Choose a model: `asset_mount_game` + `asset_list`, then `preview_model`.
 5. Check the place: `evaluate_placement`. It returns the position on the ground and a list of problems.
 6. `add_object` with that position, `refresh_preview`, check with `object_visibility` or `observe`.
-7. `save_world` with a name: a new file in `sandbox/zenbridge/saves/`, verified by reading it back.
+7. `save_world` with a name: a new file in `saves/` of the data directory (`work/` in the portable version, `sandbox/zenbridge/` in the repository), verified by reading it back.
 8. `shutdown`.
 
 ## Perception

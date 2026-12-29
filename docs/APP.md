@@ -46,7 +46,7 @@ Przez HTTP: `POST <url>api` z nagłówkiem `X-ZenBridge-Token`.
 
 ### Odkrywanie poleceń
 
-Poleceń jest 192, więc `describe` działa na trzech poziomach: bez parametrów zwraca grupy z jednozdaniowymi opisami, `{"group": "perception"}` polecenia grupy z parametrami, a `{"command": "evaluate_placement"}` schemat jednego polecenia.
+Poleceń jest ponad 250 (dokładną liczbę podaje `command_count`), więc `describe` działa na trzech poziomach: bez parametrów zwraca grupy z jednozdaniowymi opisami, `{"group": "perception"}` polecenia grupy z parametrami, a `{"command": "evaluate_placement"}` schemat jednego polecenia.
 
 | Grupa | Zawartość | Przykłady |
 |---|---|---|
@@ -75,7 +75,7 @@ Każde polecenie `zenbridge-offline` i każde polecenie wtyczki jest albo udost�
 4. Dobór modelu: `asset_mount_game` + `asset_list`, potem `preview_model`.
 5. Sprawdzenie miejsca: `evaluate_placement`. Zwraca pozycję po postawieniu na podłożu i listę problemów.
 6. `add_object` z pozycją z poprzedniego kroku, `refresh_preview`, kontrola przez `object_visibility` albo `observe`.
-7. `save_world` z nazwą: nowy plik w `sandbox/zenbridge/saves/`, zweryfikowany ponownym odczytem.
+7. `save_world` z nazwą: nowy plik w `saves/` katalogu danych (`work/` w wersji przenośnej, `sandbox/zenbridge/` w repozytorium), zweryfikowany ponownym odczytem.
 8. `shutdown`.
 
 ## Percepcja

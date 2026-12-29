@@ -134,6 +134,17 @@ class Island(unittest.TestCase):
         png = rgb_to_png(64, 64, island.map_image(self.plan, 64))
         self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
 
+    def test_map_shows_the_river(self):
+        """Rzeka leży powyżej morza: mapa malująca wodę według wysokości gruntu jej nie pokazywała, więc wyspa wyglądała na wyspę bez rzeki."""
+        size, half = 256, self.plan.terrain.half
+        image, step = island.map_image(self.plan, size), 2 * half / 256
+        self.assertGreater(self.plan.report["river"]["length"], 5000)
+        shown = 0
+        for x, z in self.plan.river:
+            i = 3 * (int((half - z) / step) * size + int((x + half) / step))
+            shown += tuple(image[i:i + 3]) == island.RIVER_COLOUR
+        self.assertGreater(shown, 0.8 * len(self.plan.river))  # resztę mogą zasłonić linie WayNetu i koła budowli
+
     def test_playtest_reports_success_and_the_place_of_failure(self):
         state = {"pos": [0.0, 0.0, 0.0], "t": 0.0}
 

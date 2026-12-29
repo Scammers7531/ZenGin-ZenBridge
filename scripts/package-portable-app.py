@@ -34,6 +34,7 @@ DOCS = [
     "docs/INSTALLATION.en.md", "docs/KNOWN_LIMITATIONS.en.md", "docs/QUICKSTART.en.md", "docs/AI_USAGE.md", "docs/AI_USAGE.en.md",
     "docs/COMPATIBILITY.md", "docs/COMPATIBILITY.en.md", "SECURITY.md", "SECURITY.en.md", "docs/worldbuilder/ROADMAP.md", "docs/worldbuilder/ROADMAP.en.md",
 ]
+REPOSITORY = "https://github.com/Scammers7531/ZenGin-ZenBridge"
 OPTIONAL_DOCS = {"docs/USER_GUIDE.md", "docs/USER_GUIDE.en.md", "docs/AGENT_GUIDE.md", "docs/AGENT_GUIDE.en.md"}  # do czasu napisania
 
 
@@ -59,6 +60,30 @@ def revision():
         return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return "nieznana"
+
+
+def link_to_repository(out):
+    """Odnośniki do plików spoza pakietu prowadzą do repozytorium w tej samej rewizji, zamiast donikąd. Zwraca liczbę zmienionych."""
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    if not commit:
+        return 0
+    changed = 0
+    for rel in DOCS:
+        path = out / rel
+        if not path.is_file():
+            continue
+
+        def target(match):
+            nonlocal changed
+            link, anchor = match[1], match[2] or ""
+            source = (ROOT / rel).parent / link
+            if re.match(r"[a-z]+:", link) or (path.parent / link).exists() or not source.exists():
+                return match[0]
+            changed += 1
+            return f"]({REPOSITORY}/blob/{commit}/{source.resolve().relative_to(ROOT).as_posix()}{anchor})"
+        text = path.read_bytes().decode("utf-8")
+        path.write_bytes(re.sub(r"\]\(([^)\s#]+)(#[^)\s]*)?\)", target, text).encode("utf-8"))
+    return changed
 
 
 def version():
@@ -105,6 +130,7 @@ def main():
         target = out / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, target)
+    print(f"odnośniki do repozytorium: {link_to_repository(out)}")
     (out / "union").mkdir()
     (out / "union/README.txt").write_text(
         "Union 1.0m jest osobnym programem (nie jest dolaczony do ZenBridge).\n"

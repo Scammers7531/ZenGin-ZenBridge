@@ -17,6 +17,8 @@ Under construction, no release.
 - **Water (generator 9):** the sea and the river lie only where the ground goes down to their level. Before, the surface under the land cut through a cellar and the whole sea vanished from the shore ([E24](docs/worldbuilder/EXPERIMENTS.en.md)). `wb_check` reports water in a room.
 - **Fog (generator 10):** range 30,000 instead of 14,000; mountains on the far side of the island no longer break into floating pieces (E26).
 - **`wb_playtest`:** the character turns on the spot on the route to the ruin too; the test used to report false failures there.
+- **Plan map:** `wb_plan_view` shows the river and the plan report has `river`; `wb_check` lists the kinds of warnings in `diagnose_codes` (E27).
+- **Portable package:** links to documents outside the package lead to the repository.
 - **Agent guide:** a recipe for a new world from a seed in [AGENT_GUIDE.en.md](docs/AGENT_GUIDE.en.md).
 - **Data directory:** a second program with the same `work_dir` ends with the error `work_dir_in_use` instead of deleting the first one's session files.
 - **Demo world:** the island from seed 11 as the [WorldBuilder Demo Island](docs/worldbuilder/DEMO_ISLAND.en.md), to be released with 1.5.

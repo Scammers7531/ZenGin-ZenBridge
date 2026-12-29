@@ -58,6 +58,8 @@ Priorytet: **P1** potrzebne do wyspy akceptacyjnej, **P2** pełny zakres 1.5, **
 
 ## Akceptacja 1.5
 
+Stan 2026-12-29: pierwsza próba nieukończona ([E27](EXPERIMENTS.md)), warunek nie jest spełniony.
+
 Niezależny agent dostaje gotowy pakiet, dokumentację i jednozdaniowe zadanie. Warunki:
 
 1. Powstaje nowa wyspa z portem, osadą, drogami, wnętrzami, lasem i podziemiami, bez ręcznego modelowania i bez kodu pisanego przez agenta poza poleceniami API.

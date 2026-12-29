@@ -17,6 +17,8 @@ W budowie, bez wydania.
 - **Woda (generator 9):** morze i rzeka leżą tylko tam, gdzie grunt schodzi do ich poziomu. Wcześniej tafla pod lądem przecinała piwnicę i całe morze znikało z brzegu ([E24](docs/worldbuilder/EXPERIMENTS.md)). `wb_check` zgłasza wodę w pomieszczeniu.
 - **Mgła (generator 10):** zasięg 30 000 zamiast 14 000; góry po drugiej stronie wyspy nie rozpadają się na wiszące kawałki (E26).
 - **`wb_playtest`:** postać obraca się w miejscu także na trasie do ruiny; wcześniej test dawał tam fałszywe porażki.
+- **Mapa planu:** `wb_plan_view` pokazuje rzekę, a raport planu ma `river`; `wb_check` podaje rodzaje ostrzeżeń w `diagnose_codes` (E27).
+- **Pakiet przenośny:** odnośniki do dokumentów spoza pakietu prowadzą do repozytorium.
 - **Instrukcja dla agentów:** receptura „nowy świat z ziarna” w [AGENT_GUIDE.md](docs/AGENT_GUIDE.md).
 - **Katalog danych:** drugi program z tym samym `work_dir` kończy się błędem `work_dir_in_use`, zamiast skasować pierwszemu pliki sesji.
 - **Świat demonstracyjny:** wyspa z ziarna 11 jako [WorldBuilder Demo Island](docs/worldbuilder/DEMO_ISLAND.md), do wydania razem z 1.5.

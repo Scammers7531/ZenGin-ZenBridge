@@ -2,7 +2,7 @@
 
 [English version](SAFETY.en.md)
 
-**Status: wymagania projektowe.** Żaden z poniższych mechanizmów nie jest jeszcze zaimplementowany. Każda przyszła implementacja zapisu musi je spełnić, zanim zostanie uznana za gotową.
+**Status: wymagania.** Program pracuje na kopii świata, zapisuje do nowego pliku z ponownym odczytem i cofa zmiany (`save_world`, `undo`, `compare_with`). Zapis pozostaje eksperymentalny; co sprawdzono i czego nie, opisują [znane ograniczenia](KNOWN_LIMITATIONS.md). Nowe mechanizmy zapisu muszą spełniać te same wymagania.
 
 ## Cel
 

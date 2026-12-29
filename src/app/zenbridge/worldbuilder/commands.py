@@ -165,7 +165,7 @@ class WorldBuilderCommands:
         path.write_bytes(rgb_to_png(size, size, island.map_image(entry["plan"], size)))
         half = entry["plan"].terrain.half
         return {"path": str(path), "width": size, "height": size, "world_min": [-half, -half], "world_max": [half, half],
-                "legend": "góra obrazu to +Z, prawo to +X; żółte linie: WayNet, czerwone koła: budowle"}
+                "legend": "góra obrazu to +Z, prawo to +X; niebieska linia na lądzie: rzeka, żółte linie: WayNet, czerwone koła: budowle"}
 
     # ----------------------------------------------------- zastosowanie
 
@@ -271,7 +271,8 @@ class WorldBuilderCommands:
                 copy.unlink(missing_ok=True)
             findings = self._read("diagnose_world", limit=50)
             problems += [{"code": "diagnose_world", "finding": f} for f in findings["findings"] if f.get("severity") == "error"]
-            return {"ok": not problems, "problems": problems, "sectors": len(entry["sectors"]), "waynet_components": parts, "diagnose_findings": findings["total"]}
+            return {"ok": not problems, "problems": problems, "sectors": len(entry["sectors"]), "waynet_components": parts, "diagnose_findings": findings["total"],
+                    "diagnose_codes": dict(Counter(f["code"] for f in findings["findings"]))}
 
     def wb_playtest(self, plan, goals=None):
         """Postać idzie w silniku z osady do każdego celu, po WayNecie i z kolizjami. Wymaga refresh_preview na zapisanym lub bieżącym świecie."""

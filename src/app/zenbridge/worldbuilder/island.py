@@ -84,6 +84,7 @@ class Plan:
         self.points, self.edges, self.names = {}, [], Counter()
         self.solid = []  # koła XZ zajęte przez budowle
         self.blocked = []  # koła XZ, w których nie rosną rośliny
+        self.river = []  # punkty osi rzeki (x, z) powyżej poziomu morza, dla mapy
 
     def add(self, cls, position, visual=None, yaw=0.0, name="", rotation=None, properties=None):
         s, c = math.sin(math.radians(yaw)), math.cos(math.radians(yaw))
@@ -154,6 +155,8 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     px, pz = t.world(summit % n, summit // n)
     terrain.coast(t, seed)
     river, level = terrain.river(t, (px * 0.75, pz * 0.6), seed, mouth_z=-0.12 * radius)
+    plan.river = [p for p, y in zip(river, level) if y > 0]
+    plan.report["river"] = {"length": round(sum(math.dist(a, b) for a, b in zip(plan.river, plan.river[1:]))), "source": [round(v) for v in river[0]], "mouth": [round(v) for v in river[-1]]}
     river_line = terrain.Line(river, 4000.0)
     near_river = lambda x, z: river_line(x, z)[0]  # noqa: E731
 
@@ -1072,6 +1075,9 @@ def _plants(plan, t, models, seed, lane_distance, near_river, cover):
     plan.report["plants"] = summary
 
 
+RIVER_COLOUR = (62, 112, 158)
+
+
 def map_image(plan, size):
     """Mapa z góry (bajty RGB): cieniowana rzeźba, woda, WayNet i budowle. Góra obrazu to +Z."""
     t = plan.terrain
@@ -1096,6 +1102,15 @@ def map_image(plan, size):
         if 0 <= column < size and 0 <= row < size:
             i = 3 * (row * size + column)
             out[i:i + 3] = bytes(colour)
+    wide = max(1, round(200 / step))  # rzeka płynie powyżej morza, więc sama wysokość gruntu jej nie pokaże
+    for a, b in zip(plan.river, plan.river[1:]):
+        n = max(1, int(math.dist(a, b) / step))
+        for k in range(n + 1):
+            x, z = a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n
+            for u in range(-wide, wide + 1):
+                for v in range(-wide, wide + 1):
+                    if u * u + v * v <= wide * wide:
+                        dot(x + u * step, z + v * step, RIVER_COLOUR)
     for a, b in plan.edges:
         p, q = plan.points[a], plan.points[b]
         n = max(1, int(math.dist(p, q) / step * 1.5))

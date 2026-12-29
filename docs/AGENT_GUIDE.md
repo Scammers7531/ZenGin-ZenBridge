@@ -23,7 +23,7 @@ Przed pierwszym użyciem uruchom `Install-ZenBridge.cmd` (zob. [USER_GUIDE.md](U
 
 ## 3. Odkrywanie poleceń
 
-Poleceń jest 243. `describe` bez parametrów zwraca grupy, `{"group": "perception"}` polecenia grupy, `{"command": "evaluate_placement"}` schemat jednego polecenia. Zaczynaj od grup `perception`, `queries`, `editing`, `geometry`.
+Liczbę poleceń podaje `command_count` w `describe` (258 w tej wersji). `describe` bez parametrów zwraca grupy, `{"group": "perception"}` polecenia grupy, `{"command": "evaluate_placement"}` schemat jednego polecenia. Zaczynaj od grup `perception`, `queries`, `editing`, `geometry`.
 
 ## 4. Pętla pracy
 
@@ -57,10 +57,10 @@ Cała wyspa z terenem, rzeką, osadą, portem, lasem, umeblowanymi domami, krypt
 
 1. `new_world {"name": "WYSPA"}`: plan wymaga pustego świata.
 2. `wb_types`: pola specyfikacji i zakresy. Jedyny typ to `island`; `seed` jest obowiązkowe, a `radius`, `peak`, `houses` i `features` opcjonalne.
-3. `wb_plan {"spec": {"type": "island", "seed": 52}}`: ok. 2 minuty. Gdy `problems` nie jest puste, zmień ziarno albo parametry; `wb_apply` takiego planu nie przyjmie. Zapamiętaj `plan` i `goals`.
-4. `wb_plan_view {"plan": "..."}`: mapa PNG. Obejrzyj ją, zanim zaczniesz budowę.
+3. `wb_plan {"spec": {"type": "island", "seed": 52}}`: ok. 2 minuty, postęp z drugiego połączenia: `operation_progress`. Gdy `problems` nie jest puste, zmień ziarno albo parametry; `wb_apply` takiego planu nie przyjmie. Zapamiętaj `plan` i `goals`.
+4. `wb_plan_view {"plan": "..."}`: mapa PNG z rzeźbą, rzeką, drogami i budowlami, do ok. 40 s przy `size` 1000. Obejrzyj ją, zanim zaczniesz budowę.
 5. `wb_apply {"plan": "...", "lighting": "mid"}`: budowa w silniku, ok. minuty. Całość cofa jedno `undo`.
-6. `wb_check`: `ok` musi być `true`. Uruchom **przed** własnymi zmianami, bo porównuje liczbę obiektów z planem.
+6. `wb_check`: `ok` musi być `true`. Uruchom **przed** własnymi zmianami, bo porównuje liczbę obiektów z planem. `diagnose_findings` większe od zera przy `ok: true` to ostrzeżenia: ich rodzaje są w `diagnose_codes`, a treść zwraca `diagnose_world`. **Od razu potem `save_world`**: do tej chwili świat istnieje tylko w sesji. Po przerwaniu programu wywołaj `recover_session`, zanim otworzysz lub utworzysz inny świat.
 7. `refresh_preview`, potem `wb_playtest`: postać idzie do każdego celu, ok. 8–10 minut. Nieudana trasa podaje waypoint i miejsce zatrzymania; `goals` powtarza tylko wybrane trasy.
 8. `engine_set_time {"hour": 12, "minute": 0}`, `set_camera`, `screenshot`: obejrzyj osadę, brzeg i wnętrza. Poprawny wynik kontroli nie znaczy, że świat dobrze wygląda.
 9. Własne zmiany zwykłymi poleceniami (obiekty, NPC, geometria), potem `save_world` i `mod_build`.

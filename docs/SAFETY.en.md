@@ -2,7 +2,7 @@
 
 [Wersja polska](SAFETY.md) — the Polish version is authoritative.
 
-**Status: design requirements.** None of these mechanisms is implemented yet. Any future write implementation must meet them before it is considered ready.
+**Status: requirements.** The program works on a copy of the world, saves to a new file that it reads back, and can undo changes (`save_world`, `undo`, `compare_with`). Saving remains experimental; [known limitations](KNOWN_LIMITATIONS.en.md) describe what has and has not been checked. New write mechanisms must meet the same requirements.
 
 ## Goal
 

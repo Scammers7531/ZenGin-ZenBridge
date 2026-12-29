@@ -58,6 +58,8 @@ Priority: **P1** needed for the acceptance island, **P2** full 1.5 scope, **P3**
 
 ## 1.5 acceptance
 
+State on 2026-12-29: the first trial was not completed ([E27](EXPERIMENTS.en.md)); the condition is not met.
+
 An independent agent gets the finished package, the documentation and a one-sentence task. Conditions:
 
 1. A new island with a port, settlement, roads, interiors, forest and underground is created, without manual modelling and without code written by the agent beyond API commands.

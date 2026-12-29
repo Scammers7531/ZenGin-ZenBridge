@@ -280,6 +280,26 @@ At 30,000 the fog ends before the edge of the sea for every allowed radius; the 
 
 **Package demo-3** (exactly this ZIP, the ordinary game without the plug-in): 5/5. Routes: 19/20 before the test was fixed; the missing one then passed 10/10. The full set of 20 routes was not repeated after the fix.
 
+## E27. Trial by an independent agent: not completed
+
+An agent with no knowledge of the code got a trial package, its documentation and the task "build a new island". It chose seed 7301 itself (`radius` 16,500, `peak` 6000, 9 houses).
+
+| Stage | Result |
+|---|---|
+| `wb_plan` | 87 s, no problems; 7 of 9 houses, 1356 objects, 111 waypoints, 17 sectors |
+| `wb_apply` (`mid`) | 63 s, 36,638 polygons, 3 of 3 lost faces restored |
+| `wb_check`, `refresh_preview` | no problems, preview current |
+| saving, routes, screenshots, an own change, the mod | **not done** |
+
+An AI service failure interrupted the agent's session, and the permissions of the environment did not allow the program to be started again. The program reported no error. **The 1.5 acceptance condition is not met**, and `recover_session` was not checked in this trial.
+
+What the trial showed:
+
+- **A map without the river.** `wb_plan_view` painted water by ground height, but the river flows above sea level. The agent concluded that the island had none. The river (141 m) is now on the map and in `report.river`; a test guards this.
+- **A straight river.** The corrected map showed that on this island the river runs in an almost straight line. Open defect: the bed should meander.
+- **The settlement and goals are crowded in the south**, the centre and north have no roads. Open defect.
+- **Documentation:** the recipe did not say to save the world right after `wb_check` and did not explain `diagnose_findings`; command counts and the save path were out of date, and the package had links to files it does not contain. Fixed.
+
 ## Not checked
 
 - NPCs with routines, combat, dialogues, using furniture;
