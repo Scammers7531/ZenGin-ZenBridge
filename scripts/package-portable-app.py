@@ -32,7 +32,7 @@ DOCS = [
     "docs/SPACER_PARITY_MATRIX.md", "docs/SPACER_PARITY_MATRIX.en.md", "docs/COMMANDS_OFFLINE.md", "docs/OFFLINE_BACKEND.md", "docs/OFFLINE_BACKEND.en.md",
     "docs/NATIVE_INTEGRATION.md", "docs/NATIVE_INTEGRATION.en.md", "docs/INSTALLATION.md", "docs/QUICKSTART.md", "docs/INSTALLER_SAFETY.md", "docs/INSTALLER_SAFETY.en.md",
     "docs/INSTALLATION.en.md", "docs/KNOWN_LIMITATIONS.en.md", "docs/QUICKSTART.en.md", "docs/AI_USAGE.md", "docs/AI_USAGE.en.md",
-    "docs/COMPATIBILITY.md", "docs/COMPATIBILITY.en.md", "SECURITY.md", "SECURITY.en.md",
+    "docs/COMPATIBILITY.md", "docs/COMPATIBILITY.en.md", "SECURITY.md", "SECURITY.en.md", "docs/worldbuilder/ROADMAP.md", "docs/worldbuilder/ROADMAP.en.md",
 ]
 OPTIONAL_DOCS = {"docs/USER_GUIDE.md", "docs/USER_GUIDE.en.md", "docs/AGENT_GUIDE.md", "docs/AGENT_GUIDE.en.md"}  # do czasu napisania
 
@@ -72,15 +72,18 @@ def main():
     parser.add_argument("--out", default="dist")
     parser.add_argument("--name", default="zenbridge-portable")
     parser.add_argument("--zip", action="store_true")
+    parser.add_argument("--exe", type=Path, default=EXE, help="zenbridge-offline.exe, gdy zbudowano go w innym katalogu (np. drugi worktree)")
+    parser.add_argument("--plugin", type=Path, default=PLUGIN)
+    parser.add_argument("--python", type=Path, default=PYTHON, help="katalog z python.exe")
     args = parser.parse_args()
-    for needed in (EXE, PLUGIN, PYTHON / "python.exe"):
+    for needed in (args.exe, args.plugin, args.python / "python.exe"):
         if not needed.exists():
             sys.exit(f"brak {needed}: zbuduj najpierw projekt")
     out = package_output.prepare(args.out, args.name, "SHA256SUMS.txt")
     (out / "bin").mkdir(parents=True)
-    shutil.copy2(EXE, out / "bin/zenbridge-offline.exe")
-    shutil.copy2(PLUGIN, out / "bin/ZenBridgeNative.dll")
-    copy_tree(PYTHON, out / "runtime/python")
+    shutil.copy2(args.exe, out / "bin/zenbridge-offline.exe")
+    shutil.copy2(args.plugin, out / "bin/ZenBridgeNative.dll")
+    copy_tree(args.python, out / "runtime/python")
     copy_tree(ROOT / "src/app", out / "src/app")
     copy_tree(ROOT / "examples", out / "examples")
     (out / "tools").mkdir()
