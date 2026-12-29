@@ -58,7 +58,7 @@ Priority: **P1** needed for the acceptance island, **P2** full 1.5 scope, **P3**
 
 ## 1.5 acceptance
 
-State on 2026-12-29: the first trial was not completed ([E27](EXPERIMENTS.en.md)); the condition is not met.
+State on 2026-12-29: the second trial was completed and the technical part is met ([E27](EXPERIMENTS.en.md)). The look does not match the original yet; since 2026-12-29 it is judged by testing (screenshots next to original locations and independent agents), not by the owner.
 
 An independent agent gets the finished package, the documentation and a one-sentence task. Conditions:
 

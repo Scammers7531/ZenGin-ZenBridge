@@ -303,6 +303,20 @@ Generator 11: 8 plans without problems, and in the game the unused seed 68 passe
 
 - **Documentation:** the recipe did not say to save the world right after `wb_check` and did not explain `diagnose_findings`; command counts and the save path were out of date, and the package had links to files it does not contain. Fixed.
 
+### Second trial: completed
+
+A new agent, a corrected package (generator 11), its own seed 2718. Three interruptions caused by the connection to the AI service; the work was resumed from a save.
+
+| Stage | Result |
+|---|---|
+| plan, `wb_apply`, `wb_check` | no problems, 41,329 polygons, 17 sectors |
+| walking in the game | **21/21 routes**, two repeated orders |
+| own change | a well, a fire pit, benches and lanterns on the square; 6/6 routes after it |
+| final save and mod | `verified`, 0 differences; `mod_build` done |
+| ordinary game without the plug-in (checked separately, `scenario_plain_game.py`) | 5/5, frame 38–40 ms |
+
+**The technical part of the acceptance is met.** The main route and saving and loading were not checked in the ordinary game. The agent's judgement of the look: a convincing skeleton, but empty and dark, clearly below Khorinis (compared from memory). Most urgent: black wedges indoors (E29), darkness, empty squares, crypts and camps, cut-off paths, identical house shapes, a mountain without ridges.
+
 ## E28. How Piranha Bytes built houses
 
 `research/worldbuilder/e28_architecture.py` measured 104 buildings of NEWWORLD from the outside. The result is statistics and material names, without geometry.
@@ -318,6 +332,12 @@ Generator 11: 8 plans without problems, and in the game the unused seed 68 passe
 | rich | below `STRONG_STONEWALL_*`, above `RICH_WALL/WINDOW` | `CITY_ROOF_04` | 41° | 370 and more |
 
 The previous generator mixed families and laid the bays with a random offset. Generator 12 (`facade.py`) divides every wall into a whole number of bays, never puts a painted window where the door is, and adds a two-storey town house. The beach is now a strip along the water; before, every low meadow turned into sand, also between houses. **The mesh test passes; the look in the game has not been judged yet.**
+
+## E29. Black wedges on walls
+
+A stairwell had triangular, black "holes". The mesh was closed (0 open edges) and the BSP tree complete. The cause: when lighting the world, the engine gave a few narrow faces no **lightmap** and draws them with vertex light only, almost black. The world from seed 2718 had 22 of them.
+
+After every full lighting, `lightpatch.py` gives such a face the map of a coplanar neighbour with the same material, if it fits inside the area of that map. Only the map number changes; 22 of 22 were repaired in the saved world. This concerns every `compile_geometry`, so also 1.0.0-rc.1, which does not have the repair. Single small faces without such a neighbour stay dark.
 
 ## Not checked
 

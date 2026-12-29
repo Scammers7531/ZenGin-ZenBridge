@@ -303,6 +303,20 @@ Generator 11: 8 planów bez problemów, a w grze nieużywane ziarno 68 przeszło
 
 - **Dokumentacja:** receptura nie kazała zapisać świata zaraz po `wb_check` i nie wyjaśniała `diagnose_findings`; liczby poleceń i ścieżka zapisu były nieaktualne, a w pakiecie były odnośniki do plików, których w nim nie ma. Poprawione.
 
+### Druga próba: ukończona
+
+Nowy agent, poprawiona paczka (generator 11), własne ziarno 2718. Trzy przerwy z winy połączenia z usługą AI; pracę wznawiano z zapisu.
+
+| Etap | Wynik |
+|---|---|
+| plan, `wb_apply`, `wb_check` | bez problemów, 41 329 wielokątów, 17 sektorów |
+| przejścia w grze | **21/21 tras**, dwa powtórzone rozkazy |
+| własna zmiana | studnia, palenisko, ławki i latarnie na placu; po niej 6/6 tras |
+| zapis końcowy i mod | `verified`, 0 różnic; `mod_build` gotowy |
+| zwykła gra bez wtyczki (sprawdzone osobno, `scenario_plain_game.py`) | 5/5, klatka 38–40 ms |
+
+**Techniczna część akceptacji jest spełniona.** W zwykłej grze nie sprawdzono głównej trasy ani zapisu i wczytania gry. Ocena wyglądu przez agenta: przekonujący szkielet, ale pusty i ciemny, wyraźnie poniżej Khorinis (porównanie z pamięci). Najpilniejsze: czarne kliny we wnętrzu (E29), ciemność, puste place, krypty i obozy, ucięte ścieżki, jednakowe bryły domów, góra bez grani.
+
 ## E28. Jak Piranha Bytes budowali domy
 
 `research/worldbuilder/e28_architecture.py` zmierzył z zewnątrz 104 budynki NEWWORLD. Wynik to statystyki i nazwy materiałów, bez geometrii.
@@ -318,6 +332,12 @@ Generator 11: 8 planów bez problemów, a w grze nieużywane ziarno 68 przeszło
 | bogata | dół `STRONG_STONEWALL_*`, góra `RICH_WALL/WINDOW` | `CITY_ROOF_04` | 41° | 370 i więcej |
 
 Dotychczasowy generator mieszał rodziny i kładł przęsła z przypadkowym przesunięciem. Generator 12 (`facade.py`) dzieli każdą ścianę na całkowitą liczbę przęseł, nie stawia namalowanego okna w miejscu drzwi i dodaje piętrowy dom mieszczański. Plaża jest teraz pasem przy wodzie; wcześniej każda niska łąka zamieniała się w piasek, także między domami. **Test siatki przechodzi, wyglądu w grze jeszcze nie oceniono.**
+
+## E29. Czarne kliny na ścianach
+
+W klatce schodowej domu były trójkątne, czarne „dziury”. Siatka była szczelna (0 otwartych krawędzi), a drzewo BSP kompletne. Przyczyna: przy oświetlaniu silnik nie nadał kilku wąskim ścianom **mapy światła** i rysuje je samym światłem wierzchołków, prawie czarno. W świecie z ziarna 2718 było ich 22.
+
+`lightpatch.py` po każdym pełnym oświetleniu daje takiej ścianie mapę współpłaszczyznowego sąsiada z tym samym materiałem, jeśli mieści się w jej obszarze. Zmienia się tylko numer mapy; na zapisanym świecie naprawiono 22 z 22. Dotyczy każdego `compile_geometry`, więc także 1.0.0-rc.1, w którym naprawy nie ma. Pojedyncze małe ściany bez takiego sąsiada zostają ciemne.
 
 ## Czego nie sprawdzono
 

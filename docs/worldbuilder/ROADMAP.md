@@ -58,7 +58,7 @@ Priorytet: **P1** potrzebne do wyspy akceptacyjnej, **P2** pełny zakres 1.5, **
 
 ## Akceptacja 1.5
 
-Stan 2026-12-29: pierwsza próba nieukończona ([E27](EXPERIMENTS.md)), warunek nie jest spełniony.
+Stan 2026-12-29: druga próba ukończona, część techniczna spełniona ([E27](EXPERIMENTS.md)). Wygląd nie dorównuje jeszcze oryginałowi; od 2026-12-29 ocenia go zespół testujący (zrzuty obok oryginalnych lokacji i niezależni agenci), a nie właściciel.
 
 Niezależny agent dostaje gotowy pakiet, dokumentację i jednozdaniowe zadanie. Warunki:
 
