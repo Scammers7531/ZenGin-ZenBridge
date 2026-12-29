@@ -5,7 +5,7 @@ Wynik (Plan) nie dotyka świata: to siatka źródłowa oraz lista operacji chang
 import math
 from collections import Counter
 
-from . import building, furnish, nav, terrain
+from . import building, facade, furnish, nav, terrain
 from .borders import chaikin
 from .cave import Cave, Outcrop, open_mouth
 from .cells import LINK, OUTSIDE, Cells, rectangles
@@ -19,13 +19,11 @@ ROAD_SCALE = 445.0  # jednostek na powtórzenie wzdłuż drogi (E14)
 DEEP = 3008.0  # dno widoczne tylko z daleka
 _COMMON = dict(ceiling="NW_CITY_ROOF_INSIDE_01", beam="NW_CITY_WOODBEAM_02", roof_under="NW_CITY_HAFEN_HOLZWAND_02", stairs="NW_CITY_BODENDIELEN_02", top="NW_CITY_BODENDIELEN_02",
                step="NW_MISC_STRONG_STONEWALL_01", cellar_floor="NW_CITY_DUNGEONFLOOR_02", cellar_wall="NW_CITY_DUNGEONWALL_05")
-STYLES = [  # zestawy materiałów współwystępujących w domach NEWWORLD (E1, E15)
-    dict(_COMMON, floor="NW_CITY_BODENDIELEN_01", inner="NW_CITY_INSIDEWALL_12", wall="NW_MISC_BAUERNHAUS_01", roof="NW_CITY_ROOF_04", gable="NW_CITY_HAFEN_HOLZWAND_01", wall_scale=411.0),
-    dict(_COMMON, floor="NW_CITY_BODENDIELEN_02", inner="NW_CITY_HAFEN_HOLZWAND_02", wall="NW_CITY_HAFEN_HOLZWAND_01", roof="NW_MISC_ROOF_01", gable="NW_CITY_HAFEN_HOLZWAND_01", wall_scale=300.0),
-    dict(_COMMON, floor="NW_CITY_BODENDIELEN_01", inner="NW_CITY_INSIDEWALL_12", wall="NW_CITY_FACHWERKBASEMENT_EMPTY_01", roof="NW_CITY_ROOF_04", gable="NW_CITY_HAFEN_HOLZWAND_02", wall_scale=350.0),
-    dict(_COMMON, floor="NW_CITY_BODENDIELEN_02", inner="NW_CITY_INSIDEWALL_12", wall="NW_MISC_BAUERNHAUS_04", roof="NW_MISC_ROOF_01", gable="NW_CITY_HAFEN_HOLZWAND_01", wall_scale=368.0),
+INTERIORS = [  # wnętrza domów; elewację dobiera facade według typu domu (E28)
+    dict(_COMMON, floor="NW_CITY_BODENDIELEN_01", inner="NW_CITY_INSIDEWALL_12"),
+    dict(_COMMON, floor="NW_CITY_BODENDIELEN_02", inner="NW_CITY_HAFEN_HOLZWAND_01"),
 ]
-VILLAGE = ("farm", "cottage", "hut", "cottage", "cottage", "hut", "farm", "cottage", "hut")  # kolejność typów domów
+VILLAGE = ("town", "cottage", "farm", "hut", "town", "cottage", "farm", "cottage", "hut")  # kolejność typów domów
 STONE, STONE_FLOOR = "NW_CITY_DUNGEONWALL_05", "NW_CITY_DUNGEONFLOOR_02"
 WATER = "NW_MISC_SWAMPWATER_SEA_01"
 WATER_TEXTURE = "NW_WATER_LAKE01_A0.TGA"
@@ -36,7 +34,8 @@ PROPERTIES = {
                "wave_mode": 1, "wave_speed": 1, "wave_max_amplitude": 20, "wave_grid_size": 500},
     "ZB_RIVER": {"group": "WATER", "alpha_func": 2, "environment_mapping": True, "environment_mapping_strength": 0.4, "texture_anim_fps": 8},
     **{m: {"group": "WOOD"} for m in ("NW_CITY_BODENDIELEN_01", "NW_CITY_BODENDIELEN_02", "NW_CITY_HAFEN_HOLZWAND_01", "NW_CITY_HAFEN_HOLZWAND_02", "NW_CITY_WOODBEAM_02", "NW_CITY_ROOF_INSIDE_01")},
-    **{m: {"group": "STONE"} for m in (STONE, STONE_FLOOR, "NW_MISC_STRONG_STONEWALL_01", "NW_CITY_INSIDEWALL_12", "NW_MISC_BAUERNHAUS_01", "NW_MISC_BAUERNHAUS_04", "NW_CITY_FACHWERKBASEMENT_EMPTY_01", "NW_MISC_CAVEWALL_02")},
+    **{m: {"group": "STONE"} for m in (STONE, STONE_FLOOR, "NW_MISC_STRONG_STONEWALL_01", "NW_CITY_INSIDEWALL_12", "NW_MISC_CAVEWALL_02", *(m for m in facade.materials() if "ROOF" not in m and "HOLZWAND" not in m and "GIEBEL" not in m and "WOOD" not in m))},
+    **{m: {"group": "WOOD"} for m in facade.materials() if "HOLZWAND" in m or "GIEBEL" in m or "WOOD" in m or "ROOF" in m},
 }
 TEXTURES = {"ZB_SEA": WATER_TEXTURE, "ZB_RIVER": WATER_TEXTURE}
 
@@ -590,7 +589,9 @@ def _village(t, seed, count, town, plaza_y, roads, near_river, reserved):
         return min(spots)
     for index in range(count):
         kind = VILLAGE[index % len(VILLAGE)]
-        mesh, info = cottage(f"H{index}", kind, seed * 13 + index, STYLES[int(unit(seed, index, 41) * len(STYLES))], cellar=index % 4 == 0)
+        choice = facade.FOR_KIND[kind]
+        style = facade.styled(INTERIORS[int(unit(seed, index, 41) * len(INTERIORS))], choice[int(unit(seed, index, 42) * len(choice))])
+        mesh, info = cottage(f"H{index}", kind, seed * 13 + index, style, cellar=index % 4 == 0)
         half = 0.5 * math.hypot(*info["size"])
         best = None
         for attempt in range(420):

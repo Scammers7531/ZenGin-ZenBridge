@@ -14,6 +14,7 @@ SHORE, FOREST_EDGE, ROCK_EDGE, BED_EDGE, GRAVEL_EDGE = ("NW_NATURE_SEESTRAND_01"
 # jednostek na powtórzenie: mediany z oryginału (E1, E14). Dla pasów: (wzdłuż, szerokość w rzucie poziomym)
 REPEAT = {GRASS: 502.0, FOREST: 504.0, SAND: 1062.0, BED: 443.0, ROCK: 1960.0, GRAVEL: 645.0}
 BAND = {SHORE: (668.0, 760.0), FOREST_EDGE: (428.0, 380.0), ROCK_EDGE: (1023.0, 520.0), BED_EDGE: (611.0, 800.0), GRAVEL_EDGE: (975.0, 460.0)}
+BEACH = 650.0  # szerokość piasku od wody; dalej biegnie jeszcze pas przejścia w trawę
 SANDY = {SAND, SHORE, BED, BED_EDGE}
 ROCKY = {ROCK, ROCK_EDGE}
 
@@ -48,7 +49,16 @@ class Cover:
                 tilt = max(tilt, (53 - steep[p]) * 60)
             rock[p] = min(max(tilt, calm(x, z, 120)), min((math.hypot(x - a, z - b) - r for a, b, r in stony), default=FAR))
         self.rock = Contour(t, rock)
-        self.sand = Contour(t, [t.h[p] - 150 - 70 * perlin(seed + 51, x / 1300, z / 1300) - 30 * perlin(seed + 52, x / 420, z / 420) for x, z, p in nodes])
+        water = Contour(t, list(t.h))
+        sand = [0.0] * (n * n)
+        for x, z, p in nodes:
+            low = t.h[p] - 150 - 70 * perlin(seed + 51, x / 1300, z / 1300) - 30 * perlin(seed + 52, x / 420, z / 420)
+            if t.h[p] > 40:  # plaża jest pasem wzdłuż wody: niska łąka w głębi lądu i podwórza to trawa
+                inland = water.signed(x, z) - BEACH - 260 * perlin(seed + 54, x / 1900, z / 1900)
+                yard = max((r + BAND[SHORE][1] - math.hypot(x - a, z - b) for a, b, r in quiet), default=-FAR)
+                low = max(low, 0.17 * min(max(inland, yard), 900.0))
+            sand[p] = low
+        self.sand = Contour(t, sand)
         self.bed = Contour(t, [t.h[p] + 150 + 50 * perlin(seed + 53, x / 1500, z / 1500) for x, z, p in nodes])
         forest = [0.0] * (n * n)
         for x, z, p in nodes:

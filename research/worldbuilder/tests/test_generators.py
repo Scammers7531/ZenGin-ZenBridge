@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from wb import borders, building, cave, cells, cottage, ground, mesh, nav, noise, terrain  # noqa: E402
+from wb import borders, building, cave, cells, cottage, facade, ground, mesh, nav, noise, terrain  # noqa: E402
 
 STYLE = dict(floor="FLOOR", inner="INNER", ceiling="CEIL", wall="WALL", top="TOP", roof="ROOF", gable="GABLE", beam="BEAM", stairs="STAIR",
              step="STEP", roof_under="UNDER", tie="INNER", cellar_floor="CFLOOR", cellar_wall="CWALL")
@@ -79,7 +79,7 @@ class Generators(unittest.TestCase):
 
     def test_cottages_are_closed_and_have_measured_proportions(self):
         """Wnętrze razem z portalami i połacią dachu jest szczelne; okap i kalenica mieszczą się w przedziałach z NEWWORLD."""
-        limits = {"hut": ((190, 215), (370, 430)), "cottage": ((250, 275), (520, 610)), "farm": ((315, 340), (740, 900))}
+        limits = {"hut": ((190, 215), (370, 430)), "cottage": ((250, 275), (490, 570)), "farm": ((315, 340), (740, 900))}
         for kind, (eaves, ridges) in limits.items():
             for seed in range(6):
                 m, info = cottage.cottage("H", kind, seed, STYLE, cellar=kind == "farm" and seed % 2 == 0)
@@ -90,6 +90,36 @@ class Generators(unittest.TestCase):
                 self.assertTrue(eaves[0] <= eave <= eaves[1], (kind, seed, eave))
                 self.assertTrue(ridges[0] <= info["top"] - 26 - cottage.FLOOR <= ridges[1], (kind, seed, info["top"]))
         self.assertNotEqual(open_edges(inner[1:]), [])
+
+    def test_facades_are_whole_bays_of_one_family(self):
+        """E28: mur ma całkowitą liczbę przęseł, tekstura biegnie przez kondygnację raz, drzwi nie tną namalowanego okna, a wnętrze zostaje szczelne."""
+        plain = {k: v for k, v in STYLE.items() if k not in ("wall", "gable", "roof", "roof_under", "beam")}
+        for kind, families in facade.FOR_KIND.items():
+            for family in set(families):
+                rows = facade.FAMILIES[family]["rows"]
+                walls = {row[k] for row in rows for k in ("plain", "window")}
+                for seed in range(4):
+                    m, info = cottage.cottage("H", kind, seed, facade.styled(plain, family), cellar=seed == 0)
+                    label = (kind, family, seed)
+                    sides = {r["name"] for r in info["rooms"]}
+                    inner = [f for f in m.faces if f[0] in ("INNER", "CEIL", "CFLOOR", "CWALL", "STAIR") or f[0] == "FLOOR" or (f[0].startswith("P:") and f[0][2:].split("_")[0] in sides)]
+                    self.assertEqual(open_edges(inner), [], label)
+                    self.assertTrue({f[0] for f in m.faces if not f[0].startswith("P:")} <= set(plain.values()) | facade.materials(), label)
+                    (dx, dz), wide = info["door"], cottage.KINDS[kind][6][0]
+                    seen, windows = 0, 0
+                    for material, points, uv in m.faces:
+                        flat = [a for a in (0, 2) if len({round(p[a], 2) for p in points}) == 1]
+                        if material not in walls or not flat or (kind != "town" and max(p[1] for p in points) > info["eave"] + 1):
+                            continue
+                        if not all(-0.001 <= c <= 1.001 for q in uv for c in q):
+                            self.assertTrue(abs(points[0][0] - dx) <= wide / 2 + 17, (label, material, points))  # ościeże drzwi ma zwykłe UV
+                            continue
+                        seen += 1
+                        windows += material in {row["window"] for row in rows}
+                        if material == rows[0]["window"] and flat == [2] and abs(points[0][2] - dz) < 1:
+                            self.assertFalse(min(p[0] for p in points) < dx + wide / 2 and max(p[0] for p in points) > dx - wide / 2, (label, points))
+                    self.assertGreater(seen, 7, label)
+                    self.assertGreater(windows, 1, label)
 
     def test_material_bands_keep_the_ground_whole(self):
         """Pasy przejściowe: pole bez zmian, bez szczelin, V od 0 do 1 w poprzek, a trawa nigdy nie styka się wprost z piaskiem ani ściółką."""
