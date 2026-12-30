@@ -20,10 +20,11 @@ def hierarchy_nodes(data):
                 parent = struct.unpack_from("<H", data, p)[0]
                 m = struct.unpack_from("<16f", data, p + 2)
                 p += 66
-                base = order[parent] if parent != 0xFFFF and parent < len(order) else (0.0, 0.0, 0.0)
-                where = (base[0] + m[3], base[1] + m[7], base[2] + m[11])
-                order.append(where)
-                nodes[name.upper()] = (*where, (m[2], m[6], m[10]))
+                if parent != 0xFFFF and parent < len(order):  # z obrotem rodzica: bez niego 34 z 50 mebli miało przód z tyłu (E33)
+                    b = order[parent]
+                    m = [sum(b[4 * i + k] * m[4 * k + j] for k in range(4)) for i in range(4) for j in range(4)]
+                order.append(m)
+                nodes[name.upper()] = (m[3], m[7], m[11], (m[2], m[6], m[10]))
             return nodes
         pos += 6 + size
     return {}

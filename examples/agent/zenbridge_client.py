@@ -113,6 +113,20 @@ def replace_file(src, dst, attempts=100, delay=0.02):
             time.sleep(delay)
 
 
+def remove_file(path, attempts=100, delay=0.02):
+    """os.remove z ponowieniem jak w replace_file; brak pliku to nie błąd."""
+    for i in range(attempts):
+        try:
+            os.remove(path)
+            return
+        except FileNotFoundError:
+            return
+        except PermissionError:
+            if i == attempts - 1:
+                raise
+            time.sleep(delay)
+
+
 class TextFileTransport:
     """Protokol wtyczki natywnej (ZenBridgeNative.dll), zgodny z jej kodem (ZB-18).
 
@@ -152,10 +166,7 @@ class TextFileTransport:
             raise ValueError("polecenie dluzsze niz %d bajtow (limit wtyczki)" % self.MAX_COMMAND_BYTES)
         if os.path.exists(self.cmd):
             raise BackendUnavailable("poprzednie zadanie nie zostalo jeszcze odebrane przez silnik")
-        try:
-            os.remove(self.resp)  # stara odpowiedz nie moze zostac wzieta za nowa
-        except OSError:
-            pass
+        remove_file(self.resp)  # stara odpowiedz nie moze zostac wzieta za nowa
         tmp = self.cmd + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(text + "\n")

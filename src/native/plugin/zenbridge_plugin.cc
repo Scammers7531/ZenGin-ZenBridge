@@ -771,6 +771,7 @@ std::string MobJson(oCMobInter* mob) {
 // Postac uzywa swiata tak jak w skryptach gry (AI_UseMob, AI_TakeItem): komunikat w kolejce NPC, a silnik sam podchodzi, gra animacje i zmienia stany.
 //   hero_use x y z state   obiekt interaktywny najblizszy punktu (150); state -1 = odejdz od niego
 //   hero_take x y z        przedmiot najblizszy punktu (150)
+//   mob_spots x y z        tylko odczyt: miejsca ZS_POS, z ktorych mozna uzyc obiektu
 //   hero_state             pozycja, zycie, uzywany obiekt, liczba polecen w kolejce, ekwipunek
 std::string HeroAction(const std::string& cmd) {
   const std::string name = cmd.substr(0, cmd.find(' '));
@@ -792,8 +793,10 @@ std::string HeroAction(const std::string& cmd) {
   int state = 1;
   const int parsed = std::sscanf(cmd.c_str() + name.size(), "%f %f %f %d", &x, &y, &z, &state);
   if (parsed < 3) return fail("bad_args");
-  oCNpc::SetNpcAIDisabled(FALSE);
-  hero->SetSleeping(FALSE);
+  if (name != "mob_spots") {
+    oCNpc::SetNpcAIDisabled(FALSE);
+    hero->SetSleeping(FALSE);
+  }
   if (name == "hero_take") {
     oCItem* item = NearestVob<oCItem>(world, x, y, z, 150.0f);
     if (!item) return fail("no_item_nearby");
@@ -804,8 +807,24 @@ std::string HeroAction(const std::string& cmd) {
   }
   oCMobInter* mob = NearestVob<oCMobInter>(world, x, y, z, 150.0f);
   if (!mob) return fail("no_mob_nearby");
+  if (name == "mob_spots") {
+    mob->ScanIdealPositions();
+    std::string list;
+    for (zCList<TMobOptPos>* n = mob->optimalPosList.next; n && list.size() < 2600; n = n->next) {
+      if (!n->data) continue;
+      const float* m = reinterpret_cast<const float*>(&n->data->trafo);
+      char row[160];
+      std::snprintf(row, sizeof(row), "%s{\"name\":\"%s\",\"pos\":[%.2f,%.2f,%.2f],\"free\":%s}", list.empty() ? "" : ",", n->data->nodeName.ToChar(), m[3], m[7], m[11], n->data->npc ? "false" : "true");
+      list += row;
+    }
+    return std::string("{\"ok\":true,\"command\":\"mob_spots\",\"usable_from_here\":") + (mob->SearchFreePosition(hero, 150.0f) ? "true" : "false") + ",\"mob\":" + MobJson(mob) + ",\"spots\":[" + list + "]}";
+  }
   // Silnik pozwala graczowi uzyc obiektu tylko z odleglosci do 150 od wolnego punktu ZS_POS, do ktorego nic nie zaslania drogi (0x71DF50).
   // Dlatego postac najpierw dochodzi do najblizszego wolnego punktu, a potem dostaje rozkaz z tym wlasnie obiektem.
+  if (state < 0) {  // otwarta skrzynia trzyma okno ekwipunku, a z nim postac nie uzyje juz niczego innego (E33); gracz zamyka je klawiszem
+    auto* box = dynamic_cast<oCMobContainer*>(hero->GetInteractMob());
+    if (box && box->items && box->items->IsOpen()) hero->CloseInventory();
+  }
   // Przy dzwigni i plytce silnik czeka, az gracz wcisnie "do przodu" (Interact, 0x71F396). Drugi hero_use na uzywanym juz obiekcie robi to samo,
   // co silnik po nacisnieciu klawisza: sprawdza, czy stan mozna zmienic, i zleca przejscie o jeden stan.
   if (state >= 0 && hero->GetInteractMob() == mob && mob->state != state) {
@@ -3340,7 +3359,7 @@ void ProcessCommandOnEngineThread() {
       heroNpc->GetPositionWorld(px, py, pz);
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"hero_walk\",\"pos\":[%.3f,%.3f,%.3f]}", px, py, pz);
     }
-  } else if (cmd == "hero_state" || cmd.rfind("hero_use ", 0) == 0 || cmd.rfind("hero_take ", 0) == 0) {
+  } else if (cmd == "hero_state" || cmd.rfind("mob_spots ", 0) == 0 || cmd.rfind("hero_use ", 0) == 0 || cmd.rfind("hero_take ", 0) == 0) {
     std::snprintf(resp, sizeof(resp), "%s", HeroAction(cmd).c_str());
   } else if (cmd.rfind("game_save ", 0) == 0 || cmd.rfind("game_load ", 0) == 0) {
     // game_save <slot> / game_load <slot>: zapis i wczytanie gry funkcjami silnika (oCGame::WriteSavegame, LoadSavegame), tak jak robi to menu gry.

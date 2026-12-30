@@ -5,7 +5,8 @@ Wynik (Plan) nie dotyka świata: to siatka źródłowa oraz lista operacji chang
 import math
 from collections import Counter
 
-from . import building, dressing, facade, furnish, nav, terrain
+from .. import defaults
+from . import building, dressing, facade, furnish, interactive, loot, nav, terrain
 from .borders import chaikin
 from .cave import Cave, Outcrop, open_mouth
 from .cells import LINK, OUTSIDE, Cells, rectangles
@@ -83,13 +84,17 @@ class Plan:
         self.points, self.edges, self.names = {}, [], Counter()
         self.solid = []  # koła XZ zajęte przez budowle
         self.blocked = []  # koła XZ, w których nie rosną rośliny
+        self.place, self.where = None, {}  # rodzaj miejsca, w którym stoją właśnie dodawane obiekty, i numer obiektu -> miejsce (łupy)
         self.river = []  # punkty osi rzeki (x, z) powyżej poziomu morza, dla mapy
 
     def add(self, cls, position, visual=None, yaw=0.0, name="", rotation=None, properties=None):
+        if cls.startswith(("oCMob", "zCMover", "zCTrigger", "oCTrigger")):  # zestaw zmian nie uzupełnia pól jak add_object, a mebel z zerem stanów jest atrapą (E33)
+            properties = defaults.with_defaults(cls, properties)[0]
         s, c = math.sin(math.radians(yaw)), math.cos(math.radians(yaw))
         self.names[cls, name] += 1
         op = {"op": "add", "key": f"{cls}|{name or '@' + str(visual)}|{len(self.ops)}", "type": cls, "name": name, "position": [round(v, 3) for v in position],
               "rotation": rotation or [c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c], "parent": None, "visual": None, "properties": properties or {}}  # puste pola też: backend 1.0 czyta je bez sprawdzenia i bez nich sporadycznie pada
+        op["properties"].pop("vob_static", None)
         fields = {k: op["properties"].pop(k) for k in ("cd_static", "cd_dynamic") if k in op["properties"]}
         reach = op["properties"].get("range") if cls == "zCVobLight" else None
         if visual:
@@ -107,6 +112,8 @@ class Plan:
             fields["bbox"] = {"min": [round(v - reach, 3) for v in position], "max": [round(v + reach, 3) for v in position]}
         if fields:
             op["fields"] = fields
+        if self.place:
+            self.where[len(self.ops)] = self.place
         self.ops.append(op)
 
     def light(self, position, colour, reach, flicker=False):
@@ -164,7 +171,7 @@ def choose_site(t, radius, want):
     return best and best[1:]
 
 
-def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses=7, features=("port", "crypt", "cave", "ruin"), progress=lambda text: None):
+def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses=7, features=("port", "crypt", "cave", "ruin"), items=1.0, loot_value=1.0, locked_chests=0.68, item_info=None, progress=lambda text: None):
     house_count = houses
     plan = Plan(seed, models)
     progress("teren")
@@ -366,6 +373,10 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     _life(plan, t, seed, town, plaza_y, sites, near_river, lane_distance, cover)
     progress("rośliny")
     _plants(plan, t, models, seed, lane_distance, near_river, cover)
+    plan.surroundings = (t, lane_distance, near_river, cover)
+    if item_info is not None:  # bez danych o przedmiotach ze skryptów gry (testy geometrii) wyspa powstaje bez łupów
+        progress("łupy")
+        add_loot(plan, models, item_info, seed, items, loot_value, locked_chests)
     _clear_ground(plan, t)
     _check_ground(plan, t, sites, [part for _, part in parts])
     hub = plan.points["WB_TOWN"]
@@ -374,6 +385,12 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     plan.add("zCZoneZFogDefault", hub, properties={"range_center": FOG, "inner_range_percentage": 0.7, "color": [120, 130, 140, 255], "fade_out_sky": False, "override_color": False})
     plan.terrain = t
     return plan
+
+
+def add_loot(plan, models, item_info, seed, items=1.0, loot_value=1.0, locked_chests=0.68):
+    """Zawartość skrzyń, zamki i przedmioty na gotowym planie; terenu i budynków nie rusza."""
+    plan.report["loot"] = {**loot.chests(plan, item_info, seed, loot_value, locked_chests), "on_furniture": loot.tops(plan, models, item_info, seed, items),
+                           "in_the_wild": loot.wild(plan, models, item_info, seed, items, *plan.surroundings)}
 
 
 PLAZA = 720.0
@@ -639,8 +656,10 @@ def _ruin(plan, t, ground, models, origin, yaw, seed):
     cellar = next(r for r in info["rooms"] if r["name"] == "RUINK")
     x, _, z = stairs["bottom"]
     items, _, _ = furnish.furnish(cellar, "crypt", [(x - 60, z - 60, x + 60, z + 60), stairs["opening"]], models, seed + 77, [stairs["opening"]], [(x, z)])
+    plan.place = "ruin"
     for item in items:
         plan.add(item["type"], to_world(origin, yaw, item["position"]), item["visual"], (item["yaw"] + yaw) % 360, properties={**item["properties"], "cd_static": True, "cd_dynamic": True})
+    plan.place = None
     dressing.underground(dressing.Place(plan, origin, yaw), cellar["min"], cellar["max"], [(x, z)], seed + 61, 2, bones=2, webs=3,
                          taken=[stairs["opening"], *(furnish.rectangle(models.get(i["visual"]), i["position"][0], i["position"][2], i["yaw"], 10.0) for i in items)], models=models)
     for q in range(22):  # zarastanie: przy murach i w środku, poza ścieżką do schodów
@@ -785,11 +804,13 @@ def _outfit(plan, models, info, origin, yaw, seed, tag, town, plaza_y):
         items, skipped, space = furnish.furnish(room, kind, free + blocks, models, seed + room["level"] * 7 + ord(name[-1]), blocks, [(x, z) for _, x, z in ports[name]])
         for v in skipped:
             plan.report.setdefault("furniture_skipped", Counter())[v] += 1
+        plan.place = kind
         for item in items:
-            solid = item["type"] != "zCVob" or any(w in item["visual"] for w in ("CUPBOARD", "TABLE", "BARREL"))
+            solid = "BEDHIGH" not in item["visual"] and (item["type"] != "zCVob" or any(w in item["visual"] for w in ("CUPBOARD", "TABLE", "BARREL")))  # łóżka w NEWWORLD nie mają kolizji statycznej
             plan.add(item["type"], to_world(origin, yaw, item["position"]), item["visual"], (item["yaw"] + yaw) % 360, properties={**item["properties"], "cd_static": solid, "cd_dynamic": True})
             for sx, sz in item["stand"]:
                 plan.report.setdefault("interaction_points", []).append([round(v, 1) for v in to_world(origin, yaw, (sx, lo[1], sz))])
+        plan.place = None
         centre = ((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2)
         place_in, doorways = dressing.Place(plan, origin, yaw), [(x, z) for _, x, z in ports[name]]
         if room["level"] < 0:
@@ -930,6 +951,7 @@ def _crypt(plan, t, ground, models, site, y, seed, yaw):
     lo, hi = boxes["HALL"]
     coffins = [(side * 480.0, hall + 860.0) for side in (-1, 1)]  # między filarami a ścianą, z dala od przejść do komór
     stand = models.get(dressing.COFFIN)
+    plan.place = "crypt"
     for x, z in coffins:
         place.model(dressing.COFFIN, (x, D - stand["min"][1], z), 0.0, True)
     solid = [furnish.rectangle(stand, x, z, 0.0) for x, z in coffins]
@@ -947,6 +969,7 @@ def _crypt(plan, t, ground, models, site, y, seed, yaw):
             plan.add(item["type"], to_world(origin, yaw, item["position"]), item["visual"], (item["yaw"] + yaw) % 360, properties={**item["properties"], "cd_static": True, "cd_dynamic": True})
         full = [furnish.rectangle(models.get(i["visual"]), i["position"][0], i["position"][2], i["yaw"], 10.0) for i in items]
         dressing.underground(place, lo, hi, [(near, hall + 500)], seed + 53 + ord(side[-1]), 2, bones=2, webs=3, taken=full, models=models)
+    plan.place = None
 
 
 def _xz(origin, yaw, p):
@@ -1104,7 +1127,7 @@ PLANTS = [("tree", 640.0, 0.62, 0.05, [("NW_NATURE_TANNE_75P.3DS", 4), ("OW_NATU
 
 def visuals():
     """Wszystkie modele, których używa generator: sprawdzane przed planowaniem."""
-    names = dressing.visuals() | {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
+    names = {v for pair in interactive.CHESTS.values() for v in pair} | dressing.visuals() | {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
     return sorted(names | {"NW_HARBOUR_BARRELGROUP_01.3DS", "NW_HARBOUR_BARREL_01.3DS", "NW_CITY_WINDOW_WOOD_OUT_01.3DS", "NW_NATURE_SIDEPLANT_01.3DS", "NW_NATURE_FENCE_01.3DS", "NW_HARBOUR_SMALL_BOAT_01.3DS", "NW_HARBOUR_SMALL_BOAT_02.3DS"})
 
 

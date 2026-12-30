@@ -5,6 +5,7 @@
 import copy
 import json
 import math
+import struct
 import sys
 import tempfile
 import unittest
@@ -16,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "app"))
 from zenbridge.errors import ZbError  # noqa: E402
 from zenbridge.imaging import rgb_to_png  # noqa: E402
-from zenbridge.worldbuilder import commands, island, playtest, rules  # noqa: E402
+from zenbridge.worldbuilder import assets, loot, commands, island, playtest, rules  # noqa: E402
 
 
 class FakeModels:
@@ -24,6 +25,15 @@ class FakeModels:
 
     def get(self, visual):
         return {"min": [-45.0, 0.0, -30.0], "max": [45.0, 80.0, 30.0], "stand": [(0.0, -78.0)] if visual.endswith((".ASC", ".MDS")) else []}
+
+
+class ItemModels(FakeModels):
+    """Małe przedmioty i stół, na którym się mieszczą."""
+
+    def get(self, visual):
+        if visual.endswith(".ITEM"):
+            return {"min": [-6.0, 0.0, -6.0], "max": [6.0, 12.0, 6.0], "stand": []}
+        return super().get(visual)
 
 
 class Spec(unittest.TestCase):
@@ -38,6 +48,86 @@ class Spec(unittest.TestCase):
 
     def test_components(self):
         self.assertEqual(commands.components("abcd", [("a", "b"), ("b", "c")]), [3, 1])
+
+
+class ModelNodes(unittest.TestCase):
+    def test_parent_rotation_turns_the_use_point(self):
+        """Korzeń obrócony o 180 stopni wokół Y: punkt użycia 78 przed nim wypada po drugiej stronie. Bez tego skrzynie stały przodem do ściany (E33)."""
+        def node(name, parent, m):
+            return name.encode() + b"\n" + struct.pack("<H16f", parent, *m)
+        turned = [-1, 0, 0, 0, 0, 1, 0, 10, 0, 0, -1, 0, 0, 0, 0, 1]
+        ahead = [1, 0, 0, 5, 0, 1, 0, 90, 0, 0, 1, 78, 0, 0, 0, 1]
+        body = struct.pack("<IH", 3, 2) + node("ROOT", 0xFFFF, turned) + node("ZS_POS0", 0, ahead)
+        nodes = assets.hierarchy_nodes(struct.pack("<HI", 0xD100, len(body)) + body)
+        self.assertEqual([round(v, 3) for v in nodes["ZS_POS0"][:3]], [-5, 100, -78])
+
+
+class Loot(unittest.TestCase):
+    """Łupy: zawartość zgodna z miejscem i ustawieniami, a nic nie wisi i nie wystaje poza blat."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.info = {name: {"value": 1 if name == loot.GOLD else 4 + len(name) % 9 * 5, "visual": name + ".ITEM"} for name in loot.instances()}
+        cls.models = ItemModels()
+        cls.empty = island.generate(5, cls.models)  # teren raz, a łupy wiele razy: to osobny krok
+        cls.plan = cls.make()
+
+    @classmethod
+    def make(cls, info=None, **settings):
+        plan = copy.copy(cls.empty)
+        plan.ops, plan.names, plan.where, plan.report = copy.deepcopy(plan.ops), Counter(plan.names), dict(plan.where), dict(plan.report)
+        island.add_loot(plan, cls.models, info or cls.info, 5, **settings)
+        return plan
+
+    def items(self, plan):
+        return [op for op in plan.ops if op["type"] == "oCItem"]
+
+    def test_same_seed_gives_the_same_loot(self):
+        self.assertEqual(self.make().changeset(), self.plan.changeset())
+
+    def test_settings_change_the_amount_the_value_and_the_locks(self):
+        self.assertEqual(self.items(self.make(items=0.0)), [])
+        self.assertGreater(len(self.items(self.make(items=2.0))), 1.5 * len(self.items(self.plan)))
+        none, all_, rich = self.make(locked_chests=0.0), self.make(locked_chests=1.0), self.make(loot_value=3.0)
+        count = self.plan.report["loot"]["chests"]
+        self.assertEqual((none.report["loot"]["locked"], all_.report["loot"]["locked"]), (0, count))
+        for share in (0.25, 0.5, 0.75):
+            self.assertAlmostEqual(self.make(locked_chests=share).report["loot"]["locked"], share * count, delta=0.51)
+        self.assertGreater(rich.report["loot"]["chest_value"], 2 * self.plan.report["loot"]["chest_value"])
+
+    def test_locked_chests_look_locked_and_can_be_opened(self):
+        chests = [op for op in self.plan.ops if op["type"] == "oCMobContainer"]
+        self.assertGreater(len(chests), 3)
+        for op in chests:
+            fields = op["properties"]
+            self.assertEqual("LOCKED" in op["visual"], bool(fields.get("locked")))
+            self.assertRegex(fields["contents"], "^ITMI_GOLD")
+            if fields.get("locked"):
+                self.assertRegex(fields["pick_string"], "^(?=.*L)(?=.*R)[LR]{3,7}$")
+        picks = sum(op["properties"]["contents"].count(loot.PICK) for op in chests if not op["properties"].get("locked"))
+        self.assertGreater(picks, 0)
+
+    def test_every_item_stands_on_furniture_or_on_the_ground(self):
+        tops = [op["fields"]["bbox"] for k, op in enumerate(self.plan.ops) if op["visual"] and self.plan.where.get(k) and any(w in op["visual"] for w in ("TABLE", "BARREL_0", "COFFIN"))]
+        ground, on_top = self.plan.terrain, 0
+        for op in self.items(self.plan):
+            x, _, z = op["position"]
+            foot = op["position"][1]  # model próbny ma spód w zerze
+            if any(b["min"][0] < x < b["max"][0] and b["min"][2] < z < b["max"][2] and abs(foot - b["max"][1]) < 1 for b in tops):
+                on_top += 1
+                continue
+            self.assertLess(abs(foot - ground.sample(x, z)), 25, op["name"])
+            self.assertGreater(ground.sample(x, z), 129)
+            self.assertTrue(op["name"].startswith("ITPL_"), op["name"])
+        self.assertEqual(on_top, self.plan.report["loot"]["on_furniture"])
+        self.assertGreater(on_top, 3)
+
+    def test_item_missing_from_the_scripts_is_never_used(self):
+        info = {k: v for k, v in self.info.items() if k not in ("ITPL_MUSHROOM_01", "ITFO_BREAD", loot.PICK)}
+        plan = self.make(info=info)
+        text = json.dumps(plan.changeset())
+        for name in ("ITPL_MUSHROOM_01", "ITFO_BREAD", loot.PICK):
+            self.assertNotIn(name, text)
 
 
 class Island(unittest.TestCase):
@@ -179,6 +269,8 @@ class Island(unittest.TestCase):
             "light_field_on": lambda p: first(p, "zCVobLight")["properties"].update(on=True),
             "object_without_box": lambda p: first(p, "zCVobSpot")["fields"].pop("bbox"),
             "bad_face": lambda p: p.mesh.faces.append(("GRASS", [(0, 0, 0), (100, 0, 0), (200, 0, 0)], [(0, 0)] * 3)),
+            "interactive_without_states": lambda p: first(p, "oCMobInter")["properties"].update(state_count=0),
+            "interactive_wrong_class": lambda p: next(o for o in p.ops if "BEDHIGH" in (o["visual"] or "")).update(type="oCMobInter"),
             "fog_beyond_world": lambda p: first(p, "zCZoneZFogDefault")["properties"].update(range_center=14000.0),
         }
         self.assertEqual(set(cases), set(rules.RULES))  # nowa reguła bez testu nie przejdzie

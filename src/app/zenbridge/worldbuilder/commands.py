@@ -11,11 +11,11 @@ from pathlib import Path
 from .. import bsptree, geometry, lightnote
 from ..errors import BackendLost, ZbError
 from ..imaging import rgb_to_png
-from . import architecture, furnish, island, knowledge, openings, playtest, rebuild, remake, rules, transplant
+from . import architecture, furnish, island, knowledge, loot, openings, playtest, rebuild, remake, rules, transplant
 from .assets import Models
 from .mesh import Mesh, newell
 
-VERSION = 15  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
+VERSION = 16  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
 KEPT_PLANS = 3
 SPECS = {
     "island": {
@@ -26,6 +26,9 @@ SPECS = {
             "peak": {"type": "number", "min": 1500, "max": 9000, "default": 5200, "description": "wysokość gór ponad wzgórza"},
             "houses": {"type": "integer", "min": 1, "max": 9, "default": 7, "description": "ile domów próbować postawić wokół placu; domy kolidujące z drogą odpadają"},
             "features": {"type": "array", "values": ["port", "crypt", "cave", "ruin"], "default": ["port", "crypt", "cave", "ruin"], "description": "dodatkowe miejsca"},
+            "items": {"type": "number", "min": 0, "max": 3, "default": 1, "description": "zagęszczenie przedmiotów do podniesienia: zioła i grzyby w terenie, jedzenie i naczynia w domach. 1 = jak w OLDWORLD, 0 = bez przedmiotów"},
+            "loot_value": {"type": "number", "min": 0.2, "max": 5, "default": 1, "description": "wartość zawartości skrzyń względem oryginału; najcenniejsze są krypta i ruina"},
+            "locked_chests": {"type": "number", "min": 0, "max": 1, "default": 0.68, "description": "udział skrzyń zamkniętych na wytrych; wytrychy leżą w otwartych skrzyniach"},
         }}}
 
 
@@ -86,7 +89,7 @@ class _Assets:
 class WorldBuilderCommands:
     def _wb_reset(self):
         self._wb_plans = {}
-        self._wb_models = None
+        self._wb_models = self._wb_items = None
         self._wb_applied = {}  # rewizja -> pochodzenie planu
 
     def _wb_plan(self, plan):
@@ -117,6 +120,45 @@ class WorldBuilderCommands:
             self._wb_models = models
         return self._wb_models
 
+    def _wb_load_items(self, models):
+        """{instancja: {value, visual}} przedmiotów, których może użyć generator, ze skryptów gry użytkownika. Czytanie trwa ok. minuty, więc wynik zostaje na dysku."""
+        if self._wb_items is not None:
+            return self._wb_items
+        scripts = Path(self.config.game_dir) / "_work" / "Data" / "Scripts" / "_compiled" / "GOTHIC.DAT"
+        if not scripts.is_file():
+            raise ZbError("scripts_missing", "brak skryptów gry; łupy wymagają pliku GOTHIC.DAT", {"path": str(scripts)})
+        names = loot.instances()
+        key = hashlib.sha256(scripts.read_bytes() + json.dumps(names).encode()).hexdigest()
+        store = Path(self.config.work_dir) / "library" / "items.json"
+        try:
+            saved = json.loads(store.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            saved = {}
+        if saved.get("key") != key:
+            self.backend_command("script_load", {"path": str(scripts)})
+            found = {}
+            for name in names:
+                try:
+                    fields = self._read("script_instance", name=name, dat=str(scripts))["fields"]
+                except ZbError as e:
+                    if e.code != "script_instance_not_found":
+                        raise
+                    continue
+                if fields.get("VISUAL"):
+                    found[name] = {"value": int(fields.get("VALUE") or 0), "visual": fields["VISUAL"].upper()}
+            saved = {"key": key, "items": found}
+            store.parent.mkdir(parents=True, exist_ok=True)
+            store.write_text(json.dumps(saved, ensure_ascii=False, indent=1), encoding="utf-8")
+        usable = {}
+        for name, item in saved["items"].items():
+            try:
+                models.get(item["visual"])
+                usable[name] = item
+            except KeyError:
+                pass
+        self._wb_items = usable
+        return usable
+
     # ------------------------------------------------------------- plan
 
     def wb_types(self):
@@ -130,11 +172,12 @@ class WorldBuilderCommands:
             if getattr(self, "_operation", None) is not None:
                 raise ZbError("busy", "trwa inna długa operacja", {"operation": self._operation["operation"]})
             models = self._wb_load_models()
+            info = self._wb_load_items(models)
             self._op_begin("wb_plan")
         started = time.perf_counter()
         try:
             arguments = {k: v for k, v in spec.items() if k not in ("type", "seed")}
-            plan = island.generate(spec["seed"], models, progress=self._op_stage, **{**arguments, "features": tuple(arguments["features"])})
+            plan = island.generate(spec["seed"], models, item_info=info, progress=self._op_stage, **{**arguments, "features": tuple(arguments["features"])})
             self._op_stage("reguły silnika")
             broken = rules.check(plan)
             plan.report["rules"] = {"checked": len(rules.RULES), "broken": broken}

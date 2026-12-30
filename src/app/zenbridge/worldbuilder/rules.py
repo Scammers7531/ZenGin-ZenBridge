@@ -6,6 +6,7 @@ wystarczy, że zwraca plan z siatką, operacjami i WayNetem. Reguła to funkcja 
 import math
 from collections import Counter, defaultdict
 
+from . import interactive
 from .mesh import newell
 
 RULES = {}
@@ -134,6 +135,29 @@ def _fog_beyond_world(plan, surface):
         far = o["properties"].get("range_center")
         if o["type"] == "zCZoneZFogDefault" and reach and far and not plan.terrain.half * 0.9 < far < reach:
             out.append((f"zasięg {far:g}, krawędź morza {reach:g}", None))
+    return out
+
+
+@rule("interactive_without_states", "obiekt interaktywny z zerem stanów jest atrapą: postać siada i od razu wstaje, skrzynia się nie otwiera (E33)")
+def _interactive_without_states(plan, surface):
+    return [(o["visual"] or o["type"], o["position"]) for o in plan.ops if o["type"].startswith("oCMob") and not o["properties"].get("state_count")]
+
+
+@rule("interactive_wrong_class", "model interaktywny z inną klasą lub bez wymaganych pól niż w oryginalnych światach nie działa jak w grze (E32)")
+def _interactive_wrong_class(plan, surface):
+    out = []
+    chests = {v for pair in interactive.CHESTS.values() for v in pair}
+    for o in plan.ops:
+        visual = (o["visual"] or "").upper()
+        if visual in chests:
+            good = o["type"] == "oCMobContainer" and ("LOCKED" in visual) == bool(o["properties"].get("locked"))
+        elif visual in interactive.RECIPES:
+            cls, fields = interactive.RECIPES[visual]
+            good = o["type"] == cls and all(str(o["properties"].get(k, "")).upper() == str(v).upper() for k, v in fields.items())
+        else:
+            continue
+        if not good:
+            out.append((f"{visual} jako {o['type']}", o["position"]))
     return out
 
 

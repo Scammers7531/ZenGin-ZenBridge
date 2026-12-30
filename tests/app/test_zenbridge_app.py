@@ -1504,6 +1504,28 @@ class PerceptionTools(CoreTestCase):
 MATERIAL_FOR_PROPERTIES = "OCODWABIGWOODMI"
 
 
+class BusyFiles(unittest.TestCase):
+    """Plik poleceń gry trzymany przez chwilę przez inny proces przerywał wb_apply (E33)."""
+
+    def test_removal_waits_for_a_short_lock_and_reports_a_long_one(self):
+        from zenbridge import engine_backend
+        client, calls = engine_backend.zenbridge_client, []
+
+        def busy(times):
+            def remove(path):
+                calls.append(path)
+                if len(calls) <= times:
+                    raise PermissionError(5, "Odmowa dostępu")
+            return remove
+        with mock.patch.object(client.os, "remove", busy(3)):
+            client.remove_file("x", delay=0)
+        self.assertEqual(len(calls), 4)
+        calls.clear()
+        with mock.patch.object(client.os, "remove", busy(99)), self.assertRaises(PermissionError):
+            client.remove_file("x", attempts=5, delay=0)
+        client.remove_file(str(Path(tempfile.gettempdir()) / "nie-ma-takiego-pliku-zb"))
+
+
 class FrameSmallerThanTheViewport(unittest.TestCase):
     """Ekran bez trybu 1600x900: gra rysuje 1440x900, a kamera silnika nadal podaje 1600x900 (regresja RC2, 2026-12-29)."""
 

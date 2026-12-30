@@ -239,10 +239,7 @@ class EngineBackend:
         ini.write_bytes(text.encode("latin-1"))
 
     def _remove(self, path):
-        try:
-            os.remove(path)
-        except FileNotFoundError:
-            pass
+        zenbridge_client.remove_file(path)  # gra albo antywirus potrafi przez chwilę trzymać plik otwarty
 
     def _remove_after_exit(self, path, timeout=10.0):
         """Po zabiciu gry Windows (albo antywirus) potrafi jeszcze chwilę trzymać jej pliki."""

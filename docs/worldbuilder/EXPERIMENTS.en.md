@@ -357,8 +357,39 @@ Surfaces are now matched one to one by clipping polygons, and UVs are checked at
 - **Velaya and NEWWORLD:** kept 99.85% (94% before the fix), removed 6,658 m² (436,828), repainted 3,997 m², stitched and new 6,726 m². None of the 914 tiles of 40 × 40 m is more than 60% rebuilt. The main techniques are burned versions of existing materials (ground and half-timbered walls) and added camps, not new terrain. Shares are counted from the whole mesh including the sea.
 - **Limits:** position within 1 cm, UV within 0.02 of a repeat. A UV shift by whole repeats counts as the same, because the picture does not change.
 
+## E32. Using objects in the game
+
+The first measurement of what the player really touches. The plug-in got the commands `engine_hero_use`, `engine_hero_take`, `engine_hero_state` and `engine_mob_spots`: the character carries out the same orders as in the scripts (`AI_UseMob`, `AI_TakeItem`), and the result is read from the engine. Empty test world, `scenario_interactions.py`:
+
+- **14 of 14 kinds of objects work:** bed, chair, bench, throne, stove, cauldron, forge, anvil, grindstone, alchemy table, saw, water pipe, shrine, door.
+- **A lever and a stone plate** move a gate (`mob_target` → `zCMover`), in both classes and with and without `rewind`.
+- **A chest** opens when unlocked and refuses when locked.
+
+Rules that follow:
+
+| Rule | Source |
+|---|---|
+| the player can use an object from at most 150 from a free `ZS_POS` point with a clear way to it | game code 0x71DF50 |
+| in the originals the same model almost always has the same class, function and required item; the catalogue is in `interactive.py` | measurement of 3 worlds |
+| the height of a wall-mounted object follows from its `ZS_POS` point (the character's centre is about 98 above the floor), not from the bottom of the model | lever |
+| at a lever or plate the engine waits for the "forward" key; a chair or bed continues by itself | game code 0x71F396 |
+
+## E33. Loot, and two errors that made the furniture dummies
+
+Generator 16 places items (`loot.py`): food on tables, herbs, mushrooms and berries outdoors, chest contents that depend on the place, locks and lockpicks. It is based on a measurement of the originals: about 80% of items are plants, OLDWORLD has about 8 of them per hectare, a chest holds 2.9 kinds of things on average, and a lock usually has 4–6 moves. The model and value of an item come from the user's game scripts.
+
+The island from seed 81 in the game (`scenario_loot.py`): **66 of 66 items picked up, 32 of 32 unlocked objects used, 8 of 8 locked chests refused.** Walking to the furniture is checked separately by `wb_playtest`; here the character starts beside the object.
+
+Before that worked, the trial showed that **in all earlier islands, the demo island included, the furniture did not work**:
+
+1. **Zero states.** `add_object` fills in the class defaults, a changeset does not, so the objects had `state_count` 0: the character sat down and stood up at once. The new plan rule `interactive_without_states` guards this; another one, `interactive_wrong_class`, guards the classes and fields from the catalogue.
+2. **Front to back.** The rotation of the parent node was skipped when reading `ZS_POS` points. For 34 of 50 models the point fell on the opposite side, so chests, chairs and stoves faced the wall. After the fix they agree with the engine: 50 of 50.
+
+A world built earlier has to be generated again. A stove needs raw meat, so some lies on the nearest table.
+
 ## Not checked
 
-- NPCs with routines, combat, dialogues, using furniture;
+- NPCs with routines, combat, dialogues;
+- opening a lock with a lockpick and taking things out of a chest as the player;
 - brush preview in the engine;
 - a person's judgement of the look after the E14–E15 changes (the owner's first review concerned an earlier version).

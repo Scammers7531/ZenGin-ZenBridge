@@ -19,7 +19,10 @@ Under construction, no release.
 - **`wb_playtest`:** the character turns on the spot on the route to the ruin too; the test used to report false failures there.
 - **River and goals (generator 11):** the river has bends, and the crypt, ruin and cave lie farther apart. Checked in the game (E27).
 - **Facades (generator 12):** walls made of whole bays and house families measured in NEWWORLD, a two-storey town house, a beach only along the water (E28). The look in the game has not been judged yet.
-- **Engine rules:** `wb_plan` checks 10 rules and rejects a plan that breaks them.
+- **Loot (generator 16):** items on tables and outdoors, chest contents that depend on the place, locks and lockpicks; parameters `items`, `loot_value`, `locked_chests` (E33).
+- **Furniture works:** it used to have zero states and part of it faced the wall, so the character could not use it. Older worlds have to be generated again (E33).
+- **Using the world in tests:** `engine_hero_use`, `engine_hero_take`, `engine_hero_state`, `engine_mob_spots` (E32).
+- **Engine rules:** `wb_plan` checks 12 rules and rejects a plan that breaks them.
 - **World library:** `library_build` also measures the architecture of any ZEN world, `library_compare` puts worlds side by side, and `library_remake` studies how a map was rebuilt. The algorithm of the last one was corrected after an audit: it computes the real surface coverage and the UVs at the vertices (E31).
 - **Origin of a world:** `open_world` returns `worldbuilder.spec`, and later saves no longer lose it.
 - **Plan map:** `wb_plan_view` shows the river and the plan report has `river`; `wb_check` lists the kinds of warnings in `diagnose_codes` (E27).

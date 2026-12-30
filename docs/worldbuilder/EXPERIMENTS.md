@@ -357,8 +357,39 @@ Teraz powierzchnie są dopasowywane jeden do jednego przez przycinanie wielokąt
 - **Velaya a NEWWORLD:** zachowane 99,85% (przed poprawką 94%), usunięte 6 658 m² (436 828), przemalowane 3 997 m², doszyte i nowe 6 726 m². Żaden z 914 kafli 40 × 40 m nie jest przebudowany w ponad 60%. Główne techniki to spalone wersje istniejących materiałów (grunt i mur pruski) oraz dostawione obozy, a nie nowy teren. Udziały liczą się od całej siatki razem z morzem.
 - **Granice:** położenie z tolerancją 1 cm, UV 0,02 powtórzenia. Przesunięcie UV o całe powtórzenia uchodzi za to samo, bo obraz się nie zmienia.
 
+## E32. Używanie obiektów w grze
+
+Pierwszy pomiar tego, czego gracz naprawdę dotyka. Wtyczka dostała polecenia `engine_hero_use`, `engine_hero_take`, `engine_hero_state` i `engine_mob_spots`: postać wykonuje te same rozkazy co w skryptach (`AI_UseMob`, `AI_TakeItem`), a wynik czytamy z silnika. Pusty świat próbny, `scenario_interactions.py`:
+
+- **14 z 14 rodzajów obiektów działa:** łóżko, krzesło, ławka, tron, piec, kocioł, kuźnia, kowadło, szlifierka, stół alchemiczny, piła, fajka, kapliczka, drzwi.
+- **Dźwignia i kamienna płytka** poruszają bramą (`mob_target` → `zCMover`), w obu klasach i z `rewind` oraz bez.
+- **Skrzynia** otwarta się otwiera, zamknięta odmawia.
+
+Reguły, które z tego wynikają:
+
+| Reguła | Źródło |
+|---|---|
+| gracz użyje obiektu z odległości najwyżej 150 od wolnego punktu `ZS_POS`, do którego nic nie zasłania drogi | kod gry 0x71DF50 |
+| ten sam model ma w oryginałach prawie zawsze tę samą klasę, funkcję i wymagany przedmiot; katalog jest w `interactive.py` | pomiar 3 światów |
+| wysokość obiektu ściennego wynika z punktu `ZS_POS` (postać ma środek ok. 98 nad podłogą), nie z dolnej krawędzi modelu | dźwignia |
+| przy dźwigni i płytce silnik czeka na klawisz „do przodu”; krzesło i łóżko przechodzą dalej same | kod gry 0x71F396 |
+
+## E33. Łupy i dwa błędy, przez które meble były atrapami
+
+Generator 16 rozkłada przedmioty (`loot.py`): jedzenie na stołach, zioła, grzyby i jagody w terenie, zawartość skrzyń zależną od miejsca, zamki i wytrychy. Podstawą jest pomiar oryginałów: ok. 80% przedmiotów to rośliny, OLDWORLD ma ich ok. 8 na hektar, skrzynia ma średnio 2,9 rodzaju rzeczy, a zamek zwykle 4–6 ruchów. Model i wartość przedmiotu pochodzą ze skryptów gry użytkownika.
+
+Wyspa z ziarna 81 w grze (`scenario_loot.py`): **podniesione 66 z 66 przedmiotów, użyte 32 z 32 otwartych obiektów, odmowa przy 8 z 8 zamkniętych skrzyń.** Dojście do mebli sprawdza osobno `wb_playtest`; tu postać zaczyna przy obiekcie.
+
+Zanim to zadziałało, próba wykazała, że **we wszystkich wcześniejszych wyspach, także demonstracyjnej, meble nie działały**:
+
+1. **Zero stanów.** `add_object` uzupełnia pola domyślne klasy, a zestaw zmian nie, więc obiekty miały `state_count` 0: postać siadała i od razu wstawała. Pilnuje tego nowa reguła planu `interactive_without_states`; druga, `interactive_wrong_class`, pilnuje klas i pól z katalogu.
+2. **Przód z tyłu.** Przy czytaniu punktów `ZS_POS` pomijany był obrót węzła nadrzędnego. Dla 34 z 50 modeli punkt wypadał po przeciwnej stronie, więc skrzynie, krzesła i piece stały przodem do ściany. Po poprawce zgodność z silnikiem: 50 z 50.
+
+Świat zbudowany wcześniej trzeba wygenerować ponownie. Piec wymaga surowego mięsa, dlatego leży ono na najbliższym stole.
+
 ## Czego nie sprawdzono
 
-- NPC z rutyną, walki, dialogów, użycia mebli;
+- NPC z rutyną, walki, dialogów;
+- otwierania zamka wytrychem i wyjmowania rzeczy ze skrzyni przez gracza;
 - podglądu pędzli w silniku;
 - oceny wyglądu po zmianach E14–E15 przez człowieka (pierwsza ocena właściciela dotyczyła wcześniejszej wersji).

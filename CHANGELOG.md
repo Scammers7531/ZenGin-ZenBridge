@@ -19,7 +19,10 @@ W budowie, bez wydania.
 - **`wb_playtest`:** postać obraca się w miejscu także na trasie do ruiny; wcześniej test dawał tam fałszywe porażki.
 - **Rzeka i cele (generator 11):** rzeka ma zakola, a krypta, ruina i jaskinia leżą dalej od siebie. Sprawdzone w grze (E27).
 - **Elewacje (generator 12):** ściany z całych przęseł i rodziny domów zmierzone w NEWWORLD, piętrowy dom mieszczański, plaża tylko przy wodzie (E28). Wygląd w grze jeszcze nieoceniony.
-- **Reguły silnika:** `wb_plan` sprawdza 10 reguł i odrzuca plan, który je łamie.
+- **Łupy (generator 16):** przedmioty na stołach i w terenie, zawartość skrzyń zależna od miejsca, zamki i wytrychy; parametry `items`, `loot_value`, `locked_chests` (E33).
+- **Meble działają:** wcześniej miały zero stanów, a część stała przodem do ściany, więc postać ich nie używała. Starsze światy trzeba wygenerować ponownie (E33).
+- **Używanie świata w teście:** `engine_hero_use`, `engine_hero_take`, `engine_hero_state`, `engine_mob_spots` (E32).
+- **Reguły silnika:** `wb_plan` sprawdza 12 reguł i odrzuca plan, który je łamie.
 - **Biblioteka światów:** `library_build` mierzy też architekturę dowolnego świata ZEN, `library_compare` zestawia światy, a `library_remake` bada, jak przebudowano mapę. Algorytm tego ostatniego poprawiono po audycie: liczy rzeczywiste pokrycie powierzchni i UV w wierzchołkach (E31).
 - **Pochodzenie świata:** `open_world` podaje `worldbuilder.spec`, a kolejne zapisy go nie gubią.
 - **Mapa planu:** `wb_plan_view` pokazuje rzekę, a raport planu ma `river`; `wb_check` podaje rodzaje ostrzeżeń w `diagnose_codes` (E27).

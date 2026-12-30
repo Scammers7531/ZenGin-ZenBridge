@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Czy na wygenerowanej wyspie gracz może zbierać przedmioty, otwierać skrzynie i używać mebli? (F5, F16, F17)
+
+Buduje wyspę publicznymi poleceniami, a potem steruje postacią w Gothic II: podnosi przedmioty z terenu i ze stołów, używa każdego obiektu interaktywnego
+i sprawdza, czy zamknięte skrzynie odmawiają. Wszystko czytane jest z silnika.
+
+  python scripts/app/scenario_loot.py --seed 81 [--world zapis.ZEN] [--items 1 --value 1 --locked 0.68] [--take 40]   -> build/app-loot/<znacznik>/result.json
+"""
+import argparse
+import json
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from scenario_worldbuilder import ROOT, Program  # noqa: E402
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--seed", type=int, default=81)
+    parser.add_argument("--world")
+    parser.add_argument("--items", type=float, default=1.0)
+    parser.add_argument("--value", type=float, default=1.0)
+    parser.add_argument("--locked", type=float, default=0.68)
+    parser.add_argument("--take", type=int, default=40)
+    args = parser.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    out = ROOT / "build" / "app-loot" / time.strftime("%Y%m%d-%H%M%S")
+    out.mkdir(parents=True)
+    result, checks, program = {"seed": args.seed}, [], Program()
+    call = program.call
+
+    def check(name, passed, detail=""):
+        checks.append({"name": name, "passed": bool(passed), "detail": detail})
+        print(f"  {'PASS' if passed else 'FAIL'}  {name}  {str(detail)[:600]}", flush=True)
+
+    def watch(seconds, done):
+        end = time.time() + seconds
+        while True:
+            seen = call("engine_hero_state")
+            if done(seen) or time.time() > end:
+                return seen
+            time.sleep(0.25)
+    try:
+        if args.world:
+            call("open_world", path=args.world, discard=True)
+        else:
+            call("new_world", name=f"loot-{args.seed}-{int(time.time())}", discard=True)
+            plan = call("wb_plan", spec={"type": "island", "seed": args.seed, "items": args.items, "loot_value": args.value, "locked_chests": args.locked})
+            result["plan"] = {k: plan[k] for k in ("problems", "objects", "sha256", "seconds")} | {"loot": plan["report"].get("loot"), "land_m2": plan["report"]["terrain"]["land_m2"]}
+            print("plan", json.dumps(result["plan"], ensure_ascii=False), flush=True)
+            check("plan_has_no_problems", not plan["problems"], plan["problems"])
+            call("wb_apply", plan=plan["plan"], lighting="low", timeout=3600)
+            check("world_equals_the_plan", call("wb_check", plan=plan["plan"])["ok"])
+            saved = call("save_world", name=f"loot-{args.seed}-{int(time.time())}")
+            result["world"] = saved["path"]
+            check("save_is_verified", saved["verified"])
+        call("refresh_preview", full=True)
+        call("engine_world_time", frozen=False)
+        found = []
+        while True:
+            page = call("find_objects", limit=1000, offset=len(found))
+            found += page["objects"]
+            if not page["has_more"]:
+                break
+        items = [o for o in found if o["type"].startswith("oCItem")]
+        mobs = [o for o in found if o["type"].startswith("oCMob")]
+        result["counts"] = {"items": len(items), "interactive": dict(Counter(o["type"].split(":")[0] for o in mobs))}
+
+        step = max(1, len(items) // args.take)
+        chosen, taken, failed = items[::step], Counter(), []
+        for o in chosen:
+            x, y, z = o["position"]
+            instance = call("get_object", id=o["id"])["properties"]["instance"].upper()
+            before = sum(i["amount"] for i in call("engine_hero_state")["inventory"] if i["instance"].upper() == instance)
+            got = False
+            for dx, dz in ((90, 0), (-90, 0), (0, 90), (0, -90)):  # z którejś strony da się podejść, stół stoi czasem przy ścianie
+                floor = call("raycast", origin=[x + dx, y + 60, z + dz], direction=[0, -1, 0])
+                if not floor.get("hit") or not -170 < floor["point"][1] - y < 60:
+                    continue
+                call("engine_hero_teleport", position=[x + dx, floor["point"][1] + 100, z + dz])
+                time.sleep(0.4)
+                call("engine_hero_take", position=[x, y, z])
+                amount = lambda s: sum(i["amount"] for i in s["inventory"] if i["instance"].upper() == instance)  # noqa: E731, B023
+                got = amount(watch(5, lambda s: amount(s) > before)) > before  # noqa: B023
+                if got:
+                    break
+            taken[got] += 1
+            if not got:
+                failed.append([instance, [round(v) for v in o["position"]]])
+        result["taken"] = {"tried": len(chosen), "ok": taken[True], "failed": failed}
+        check("every_sampled_item_can_be_picked_up", not failed, json.dumps(result["taken"]))
+
+        table = []
+        for o in mobs:
+            fields = call("get_object", id=o["id"])["properties"]
+            x, y, z = o["position"]
+            row = {"visual": o.get("visual"), "at": [round(v) for v in o["position"]], "locked": bool(fields.get("locked"))}
+            try:
+                for spot in call("engine_mob_spots", position=o["position"])["spots"]:  # łóżko ma dwie strony, a przy ścianie stoi tylko jedna wolna
+                    sx, sy, sz = spot["pos"]
+                    call("engine_hero_teleport", position=[sx, sy + 10, sz])  # przy samym miejscu użycia; dojście sprawdza wb_playtest
+                    time.sleep(0.7)
+                    if call("engine_mob_spots", position=o["position"])["usable_from_here"]:
+                        break
+                call("engine_hero_use", position=o["position"], state=1)
+                seen = watch(8, lambda s: s["mob"] and s["mob"]["state"] >= 1)
+                row["state"] = seen["mob"]["state"] if seen["mob"] else 0
+                hero = seen["pos"]
+                row["off"] = round(((hero[0] - sx) ** 2 + (hero[2] - sz) ** 2) ** 0.5)
+                call("engine_hero_use", position=o["position"], state=-1)
+                watch(6, lambda s: not s["mob"] and not s["queue"])
+            except Exception as e:  # noqa: BLE001
+                row["error"] = str(e)[:160]
+            table.append(row)
+        result["use"] = table
+        open_ = [r for r in table if not r["locked"]]
+        check("every_unlocked_object_can_be_used", all(r.get("state") == 1 for r in open_), json.dumps([r for r in open_ if r.get("state") != 1])[:900])
+        check("locked_chests_refuse", all(r.get("state") == 0 for r in table if r["locked"]), json.dumps([r for r in table if r["locked"] and r.get("state") != 0])[:600])
+        result["use_summary"] = {"tried": len(table), "locked": sum(r["locked"] for r in table), "used": sum(r.get("state") == 1 for r in table)}
+        print(json.dumps(result["use_summary"]), flush=True)
+    except Exception as e:  # noqa: BLE001
+        check("scenario_completed", False, f"{type(e).__name__}: {e}")
+    finally:
+        program.close()
+    bad = [c for c in checks if not c["passed"]]
+    (out / "result.json").write_text(json.dumps({"passed": not bad, **result, "checks": checks}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"{'PASSED' if not bad else 'FAILED'}: {len(checks) - len(bad)}/{len(checks)} -> {out}")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
