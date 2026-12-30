@@ -1516,6 +1516,11 @@ class Core(GeometryCommands, EditingTools, Perception, WorldBuilderCommands):
                 args = [round(weight, 3)]
             elif command == "engine_hero_walk":
                 args = [*(round(float(v), 2) for v in params["position"]), *(["turn"] if params.get("turn_first") else [])]
+            elif command == "engine_hero_use":
+                state = params.get("state", 1)
+                if not -1 <= state <= 20:
+                    raise ZbError("invalid_params", "state: -1..20", {"state": state})
+                args = [*(round(float(v), 2) for v in params["position"]), state]
             elif command in ("engine_game_save", "engine_game_load"):
                 slot = params["slot"]
                 if not 1 <= slot <= 20:

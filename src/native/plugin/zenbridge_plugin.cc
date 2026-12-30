@@ -723,6 +723,113 @@ zCVob* FindVobByName(oCWorld* world, const std::string& want) {
   return nullptr;
 }
 
+// Najblizszy obiekt klasy T w promieniu range od punktu.
+template <class T>
+T* NearestVob(oCWorld* world, float x, float y, float z, float range) {
+  T* best = nullptr;
+  float limit = range * range;
+  std::vector<zCTree<zCVob>*> stack;
+  if (world && world->globalVobTree.firstChild) stack.push_back(world->globalVobTree.firstChild);
+  while (!stack.empty()) {
+    zCTree<zCVob>* node = stack.back();
+    stack.pop_back();
+    for (zCTree<zCVob>* n = node; n; n = n->next) {
+      if (n->firstChild) stack.push_back(n->firstChild);
+      T* vob = n->data ? dynamic_cast<T*>(n->data) : nullptr;
+      if (!vob) continue;
+      float px = 0, py = 0, pz = 0;
+      vob->GetPositionWorld(px, py, pz);
+      const float d = (px - x) * (px - x) + (py - y) * (py - y) + (pz - z) * (pz - z);
+      if (d < limit) { limit = d; best = vob; }
+    }
+  }
+  return best;
+}
+
+void AppendItem(std::string& list, oCItem* item) {
+  if (!item || list.size() > 2800) return;
+  char row[120];
+  std::snprintf(row, sizeof(row), "%s{\"instance\":\"%s\",\"amount\":%d}", list.empty() ? "" : ",", item->GetInstanceName().ToChar(), item->amount);
+  list += row;
+}
+
+std::string MobJson(oCMobInter* mob) {
+  if (!mob) return "null";
+  float x = 0, y = 0, z = 0;
+  mob->GetPositionWorld(x, y, z);
+  std::string contents;
+  auto* box = dynamic_cast<oCMobContainer*>(mob);
+  if (box) for (zCListSort<oCItem>* n = box->containList.next; n; n = n->next) AppendItem(contents, n->data);
+  auto* lock = dynamic_cast<oCMobLockable*>(mob);
+  char head[420];
+  std::snprintf(head, sizeof(head), "{\"name\":\"%s\",\"class\":\"%s\",\"scheme\":\"%s\",\"pos\":[%.2f,%.2f,%.2f],\"state\":%d,\"state_num\":%d,\"users\":%d,\"locked\":%s",
+                mob->GetObjectName().ToChar(), mob->_GetClassDef()->className.ToChar(), mob->GetScemeName().ToChar(), x, y, z, mob->state, mob->state_num,
+                static_cast<int>(mob->npcsCurrent), lock ? (lock->locked ? "true" : "false") : "null");
+  return std::string(head) + (box ? ",\"contents\":[" + contents + "]}" : "}");
+}
+
+// Postac uzywa swiata tak jak w skryptach gry (AI_UseMob, AI_TakeItem): komunikat w kolejce NPC, a silnik sam podchodzi, gra animacje i zmienia stany.
+//   hero_use x y z state   obiekt interaktywny najblizszy punktu (150); state -1 = odejdz od niego
+//   hero_take x y z        przedmiot najblizszy punktu (150)
+//   hero_state             pozycja, zycie, uzywany obiekt, liczba polecen w kolejce, ekwipunek
+std::string HeroAction(const std::string& cmd) {
+  const std::string name = cmd.substr(0, cmd.find(' '));
+  const auto fail = [&](const char* code) { return "{\"ok\":false,\"command\":\"" + name + "\",\"error\":\"" + code + "\"}"; };
+  oCWorld* world = ogame ? dynamic_cast<oCWorld*>(ogame->GetGameWorld()) : nullptr;
+  oCNpc* hero = oCNpc::player;
+  if (!world || !hero) return fail("no_world_or_hero");
+  if (name == "hero_state") {
+    float x = 0, y = 0, z = 0;
+    hero->GetPositionWorld(x, y, z);
+    std::string items;
+    for (zCListSort<oCItem>* n = hero->inventory2.inventory.next; n; n = n->next) AppendItem(items, n->data);
+    char head[200];
+    std::snprintf(head, sizeof(head), "{\"ok\":true,\"command\":\"hero_state\",\"pos\":[%.2f,%.2f,%.2f],\"health\":%d,\"health_max\":%d,\"queue\":%d,\"body_state\":%d,\"mob\":", x, y, z,
+                  hero->GetAttribute(0), hero->GetAttribute(1), hero->GetEM(FALSE)->GetNumMessages(), hero->GetBodyState());
+    return head + MobJson(hero->GetInteractMob()) + ",\"inventory\":[" + items + "]}";
+  }
+  float x = 0, y = 0, z = 0;
+  int state = 1;
+  const int parsed = std::sscanf(cmd.c_str() + name.size(), "%f %f %f %d", &x, &y, &z, &state);
+  if (parsed < 3) return fail("bad_args");
+  oCNpc::SetNpcAIDisabled(FALSE);
+  hero->SetSleeping(FALSE);
+  if (name == "hero_take") {
+    oCItem* item = NearestVob<oCItem>(world, x, y, z, 150.0f);
+    if (!item) return fail("no_item_nearby");
+    std::string found;
+    AppendItem(found, item);
+    hero->GetEM(FALSE)->OnMessage(new oCMsgManipulate(oCMsgManipulate::EV_TAKEVOB, item), hero);
+    return "{\"ok\":true,\"command\":\"hero_take\",\"item\":" + found + "}";
+  }
+  oCMobInter* mob = NearestVob<oCMobInter>(world, x, y, z, 150.0f);
+  if (!mob) return fail("no_mob_nearby");
+  // Silnik pozwala graczowi uzyc obiektu tylko z odleglosci do 150 od wolnego punktu ZS_POS, do ktorego nic nie zaslania drogi (0x71DF50).
+  // Dlatego postac najpierw dochodzi do najblizszego wolnego punktu, a potem dostaje rozkaz z tym wlasnie obiektem.
+  const bool enter = state >= 0 && hero->GetInteractMob() != mob;
+  zVEC3 stand(0, 0, 0);
+  int spots = 0;
+  if (enter) {
+    mob->ScanIdealPositions();
+    float hx = 0, hy = 0, hz = 0, nearest = 1e30f;
+    hero->GetPositionWorld(hx, hy, hz);
+    for (zCList<TMobOptPos>* n = mob->optimalPosList.next; n; n = n->next) {
+      const TMobOptPos* spot = n->data;
+      if (!spot || (spot->npc && spot->npc != hero)) continue;
+      ++spots;
+      const float* m = reinterpret_cast<const float*>(&spot->trafo);
+      const float d = (m[3] - hx) * (m[3] - hx) + (m[11] - hz) * (m[11] - hz);
+      if (d < nearest) { nearest = d; stand = zVEC3(m[3], m[7], m[11]); }
+    }
+    if (!spots) return fail("no_free_position");
+    if (nearest > 25.0f * 25.0f) hero->GetEM(FALSE)->OnMessage(new oCMsgMovement(oCMsgMovement::EV_GOTOPOS, stand), hero);
+  }
+  hero->GetEM(FALSE)->OnMessage(new oCMsgManipulate(oCMsgManipulate::EV_USEMOB, mob, state), hero);
+  char place[120];
+  std::snprintf(place, sizeof(place), ",\"stand\":[%.2f,%.2f,%.2f],\"free_spots\":%d", stand[0], stand[1], stand[2], spots);
+  return "{\"ok\":true,\"command\":\"hero_use\",\"target_state\":" + std::to_string(state) + (enter ? place : "") + ",\"mob\":" + MobJson(mob) + "}";
+}
+
 // Diagnostics for compile_world: walks globalVobTree like FindVobByName and counts zCVobLevelCompo vobs by the class
 // name the engine reports (className of _GetClassDef()), plus class names containing "Compo" as a sample.
 struct LevelCompoScan { int vobs = 0; int levelCompos = 0; std::string sample; std::map<std::string, int> classes; std::vector<std::string> visualRows; };
@@ -3224,6 +3331,8 @@ void ProcessCommandOnEngineThread() {
       heroNpc->GetPositionWorld(px, py, pz);
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"hero_walk\",\"pos\":[%.3f,%.3f,%.3f]}", px, py, pz);
     }
+  } else if (cmd == "hero_state" || cmd.rfind("hero_use ", 0) == 0 || cmd.rfind("hero_take ", 0) == 0) {
+    std::snprintf(resp, sizeof(resp), "%s", HeroAction(cmd).c_str());
   } else if (cmd.rfind("game_save ", 0) == 0 || cmd.rfind("game_load ", 0) == 0) {
     // game_save <slot> / game_load <slot>: zapis i wczytanie gry funkcjami silnika (oCGame::WriteSavegame, LoadSavegame), tak jak robi to menu gry.
     // Odpowiedz opisuje stan po operacji. Po wczytaniu VOby sa nowe, wiec program uznaje podglad za nieaktualny.
