@@ -4,14 +4,18 @@
 
 Version numbers: [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.0.0-rc.2 — 2026-12-30
 
-Fixes made after 1.0.0-rc.1 was published. They are not in the published RC1 package.
+The second public release candidate for 1.0. It is not the stable 1.0. The priority is safe work on existing mods. **The test on the original GO3 world has to be repeated, so compatibility with it is not confirmed.** Results: [RC2_REPORT.en.md](docs/RC2_REPORT.en.md), limitations: [KNOWN_LIMITATIONS.en.md](docs/KNOWN_LIMITATIONS.en.md).
 
 - **Saving mods made in the Spacer (RC1 test on GO3):** on saving the program changed `visualCamAlign` -1 to 255 and the `oCWorld` version 36865 to 64513, so the integrity check rightly blocked the save. Both values now stay as in the file; the source check is unchanged. Details and evidence: [RC1_GO3_REPORT.en.md](docs/RC1_GO3_REPORT.en.md).
 - **Closing the program:** a normal shutdown with unsaved work deleted the compiled mesh that `recover_session` needs.
 - **Very large worlds:** above about 65 thousand objects a BIN_SAFE save gave a damaged file in spite of `verified: true`. It now ends with the error `format_limit`, and ASCII works. Every ASCII and BIN_SAFE save is also checked by a second reader.
 - **Pixels and the image:** when the screen does not support the resolution from `Gothic.ini`, the game draws in another one, while the program reported and accepted pixels for the configured one. `observe`, `pick`, `project_points` and framing then pointed beside the object. The size of the real frame is now used.
+- **`changeset_apply`:** a changeset with a missing field or a wrong type could stop the program or give a random result. The whole changeset is now checked before the first change, and a bad one gives the error `invalid_changeset` with a list of places to correct. A conflict in the middle of an operation undoes all of it.
+- **History after a refusal:** a refused command no longer deletes the `redo` steps.
+- **Holes after compilation:** in some worlds the Gothic compiler loses a few faces, and the character falls under the terrain through them. `compile_geometry` puts them back into the BSP tree and reports the result in `compiled.bsp_repair`.
+- **`engine_set_time`:** it always set a time around midnight, although the answer confirmed the requested hour.
 - **Panel, the "Zakończ" (Quit) button:** it decided on a slightly old state. Right after a change made by an agent it could close the program without warning about unsaved work, and right after a save it could refuse needlessly. It now asks the program for the current state first.
 - **Panel, the status bar:** the long path of a saved file stretched the page and pushed the save field off the screen.
 - **Test scripts (P3 from the 2026-12-27 audit):** when the server did not start, 28 scripts left a swapped plugin in the test copy of the game. The original now comes back after a failed start or cleanup too (`keep_original`), guarded by `tests/app/test_scenario_restore.py`. The original game and users of the package were not affected.

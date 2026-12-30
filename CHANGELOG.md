@@ -4,14 +4,18 @@
 
 Zmiany projektu zapisujemy tutaj. Numery wersji: [Semantic Versioning](https://semver.org/lang/pl/).
 
-## Niewydane
+## 1.0.0-rc.2 — 2026-12-30
 
-Poprawki po publikacji 1.0.0-rc.1. Nie ma ich w opublikowanej paczce RC1.
+Drugi publiczny kandydat do wydania 1.0. To nie jest stabilna wersja 1.0. Priorytetem jest bezpieczna praca na istniejących modach. **Test na oryginalnym świecie GO3 trzeba powtórzyć, więc zgodność z nim nie jest potwierdzona.** Wyniki: [RC2_REPORT.md](docs/RC2_REPORT.md), ograniczenia: [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
 - **Zapis modów ze Spacera (test RC1 na GO3):** program zmieniał przy zapisie `visualCamAlign` -1 na 255 i wersję `oCWorld` 36865 na 64513, więc kontrola integralności słusznie blokowała zapis. Teraz obie wartości zostają takie jak w pliku; kontrola źródła jest bez zmian. Szczegóły i dowody: [RC1_GO3_REPORT.md](docs/RC1_GO3_REPORT.md).
 - **Zamknięcie programu:** zwykłe zamknięcie z niezapisaną pracą kasowało skompilowaną siatkę potrzebną do `recover_session`.
 - **Bardzo duże światy:** powyżej około 65 tysięcy obiektów zapis BIN_SAFE dawał uszkodzony plik mimo `verified: true`. Teraz kończy się błędem `format_limit`, a ASCII działa. Każdy zapis ASCII i BIN_SAFE sprawdza dodatkowo drugi czytnik.
 - **Piksele a obraz:** gdy ekran nie obsługuje rozdzielczości z `Gothic.ini`, gra rysuje w innej, a program podawał i przyjmował piksele dla ustawionej. `observe`, `pick`, `project_points` i kadrowanie wskazywały wtedy obok. Teraz liczy się rozmiar prawdziwej klatki.
+- **`changeset_apply`:** zestaw zmian z brakującym polem albo złym typem mógł przerwać program lub dać przypadkowy wynik. Teraz cały zestaw jest sprawdzany przed pierwszą zmianą, a zły daje błąd `invalid_changeset` z listą miejsc do poprawy. Konflikt w połowie operacji cofa ją w całości.
+- **Historia po odmowie:** odrzucone polecenie nie kasuje już kroków `redo`.
+- **Dziury po kompilacji:** kompilator Gothica gubi w niektórych światach po kilka ścian, przez które postać wpada pod teren. `compile_geometry` dopisuje je do drzewa BSP i podaje wynik w `compiled.bsp_repair`.
+- **`engine_set_time`:** ustawiało zawsze okolice północy, choć odpowiedź potwierdzała podaną godzinę.
 - **Panel, przycisk „Zakończ”:** decydował na podstawie stanu sprzed chwili. Tuż po zmianie wprowadzonej przez agenta mógł zamknąć program bez ostrzeżenia o niezapisanej pracy, a tuż po zapisie niepotrzebnie odmówić. Teraz najpierw pyta program o aktualny stan.
 - **Panel, pasek stanu:** długa ścieżka zapisanego pliku rozpychała stronę i chowała pole zapisu poza ekranem.
 - **Skrypty testowe (P3 z audytu 2026-12-27):** gdy serwer nie wystartował, 28 skryptów zostawiało w kopii testowej gry podmienioną wtyczkę. Teraz oryginał wraca także po awarii startu i sprzątania (`keep_original`), a pilnuje tego `tests/app/test_scenario_restore.py`. Oryginalnej gry i użytkowników paczki ten błąd nie dotyczył.

@@ -2,7 +2,7 @@
 
 [Wersja polska](COMPATIBILITY.md)
 
-Version 1.0.0-rc.1 — scope documented in [README.en.md](../README.en.md), [APP.en.md](APP.en.md) and [limitations](KNOWN_LIMITATIONS.en.md).
+Version 1.0.0-rc.2 — scope documented in [README.en.md](../README.en.md), [APP.en.md](APP.en.md) and [limitations](KNOWN_LIMITATIONS.en.md).
 
 | Component | Status |
 |---|---|
@@ -13,4 +13,4 @@ Version 1.0.0-rc.1 — scope documented in [README.en.md](../README.en.md), [APP
 | G2MDK / SystemPack | No separate compatibility guarantee. |
 | Gothic I / Gothic II Classic / other versions | Not declared supported. |
 
-A successful build does not prove engine compatibility. Saving remains experimental. A mod world (GO3) has not been checked yet.
+A successful build does not prove engine compatibility. Saving remains experimental. Saving a mod world was checked on Archolos (ASCII); GO3 awaits a repeated test.

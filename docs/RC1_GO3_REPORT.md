@@ -2,7 +2,7 @@
 
 [English version](RC1_GO3_REPORT.en.md)
 
-Stan: 2026-12-29, linia 1.0. Zgłoszenie dotyczy publicznego `v1.0.0-rc.1` na świecie Khorinis z modyfikacji GO3. Paczka RC1, jej tag i instalacja GO3 DEV pozostają bez zmian. Oznaczenia: **[gra]** prawdziwy Gothic II NK na kopii testowej, **[pakiet]** prawdziwy program offline bez gry, **[test]** test automatyczny, **[kod gry]** odczytane z `Gothic2.exe`.
+Stan: 2026-12-30, naprawy są w 1.0.0-rc.2 ([raport RC2](RC2_REPORT.md)). Zgłoszenie dotyczy publicznego `v1.0.0-rc.1` na świecie Khorinis z modyfikacji GO3. Paczka RC1, jej tag i instalacja GO3 DEV pozostają bez zmian. Oznaczenia: **[gra]** prawdziwy Gothic II NK na kopii testowej, **[pakiet]** prawdziwy program offline bez gry, **[test]** test automatyczny, **[kod gry]** odczytane z `Gothic2.exe`.
 
 **Oryginalnego świata GO3 nie mieliśmy.** Obie różnice odtworzyliśmy na świecie o podobnej wielkości (7971 obiektów, 1408 punktów WayNet) i sprawdziliśmy na innych modach. Zapis samego GO3 trzeba powtórzyć na laptopie: [lista na końcu](#do-powtórzenia-na-oryginalnym-go3).
 

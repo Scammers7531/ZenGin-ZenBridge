@@ -2,7 +2,7 @@
 
 [Polska wersja](RC1_GO3_REPORT.md)
 
-State: 2026-12-29, 1.0 line. The report concerns the public `v1.0.0-rc.1` on the Khorinis world of the GO3 mod. The RC1 package, its tag and the GO3 DEV installation are unchanged. Labels: **[game]** real Gothic II NotR on a test copy, **[package]** the real offline program without the game, **[test]** automated test, **[game code]** read from `Gothic2.exe`.
+State: 2026-12-30, the fixes are in 1.0.0-rc.2 ([RC2 report](RC2_REPORT.en.md)). The report concerns the public `v1.0.0-rc.1` on the Khorinis world of the GO3 mod. The RC1 package, its tag and the GO3 DEV installation are unchanged. Labels: **[game]** real Gothic II NotR on a test copy, **[package]** the real offline program without the game, **[test]** automated test, **[game code]** read from `Gothic2.exe`.
 
 **We did not have the original GO3 world.** We reproduced both differences on a world of similar size (7971 objects, 1408 WayNet points) and checked other mods. Saving GO3 itself has to be repeated on the laptop: [list at the end](#to-repeat-on-the-original-go3).
 

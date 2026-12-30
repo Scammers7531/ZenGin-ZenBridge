@@ -2,7 +2,7 @@
 
 [English version](KNOWN_LIMITATIONS.en.md)
 
-Stan: 2026-12-29, wersja 1.0.0-rc.2 (kandydat, nieopublikowany). Test RC1 na modzie GO3 z 2026-12-29 wykrył blokadę zapisu; naprawa jest w linii 1.0, a powtórzenie na oryginalnym GO3 przed nami: [RC1_GO3_REPORT.md](RC1_GO3_REPORT.md). Obszary funkcjonalne porównane ze Spacerem II: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Starsze ustalenia: [CHANGELOG.md](../CHANGELOG.md) i historia Git.
+Stan: 2026-12-29, wersja 1.0.0-rc.2 (kandydat, nie wydanie stabilne). Test RC1 na modzie GO3 z 2026-12-29 wykrył blokadę zapisu; naprawa jest w RC2, a powtórzenie na oryginalnym GO3 przed nami: [RC1_GO3_REPORT.md](RC1_GO3_REPORT.md). Obszary funkcjonalne porównane ze Spacerem II: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Starsze ustalenia: [CHANGELOG.md](../CHANGELOG.md) i historia Git.
 
 ## Zapis światów
 
