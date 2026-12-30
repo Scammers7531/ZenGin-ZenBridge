@@ -5,6 +5,8 @@
 import copy
 import json
 import math
+import random
+import re
 import struct
 import sys
 import tempfile
@@ -17,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "app"))
 from zenbridge.errors import ZbError  # noqa: E402
 from zenbridge.imaging import rgb_to_png  # noqa: E402
-from zenbridge.worldbuilder import assets, furnish, loot, commands, island, playtest, rules, secrets, transplant  # noqa: E402
+from zenbridge.worldbuilder import assets, borders, furnish, loot, commands, island, mesh, playtest, rules, secrets, transplant  # noqa: E402
 
 
 class FakeModels:
@@ -48,6 +50,34 @@ class Spec(unittest.TestCase):
 
     def test_components(self):
         self.assertEqual(commands.components("abcd", [("a", "b"), ("b", "c")]), [3, 1])
+
+
+class Borders(unittest.TestCase):
+    def test_a_border_near_a_vertex_leaves_neither_slivers_nor_gaps(self):
+        """Ziarno 84: granica lasu 0,1 mm od wierzchołka zostawiała trójkąty, które kompilator gubi (E35)."""
+        rng, n = random.Random(3), 9
+        for trial in range(20):
+            values = {(i, k): (rng.uniform(-300, 300), rng.choice([rng.uniform(-0.9, 0.9), rng.uniform(-300, 300)])) for i in range(n) for k in range(n)}
+            point = lambda q: (q[0] * 200.0, 10.0 * (q[0] % 3), q[1] * 200.0, *values[q])  # noqa: E731, B023
+            faces, area = [], 0.0
+            for i in range(n - 1):
+                for k in range(n - 1):
+                    a, b, c, d = (i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1)
+                    for corners in ((a, b, c), (a, c, d)):
+                        source = [point(q) for q in corners]
+                        area += math.sqrt(sum(v * v for v in mesh.newell(source))) / 2
+                        parts = [p for half in borders.split(source, 3, 0.0) if half for p in borders.split(half, 4, 0.0) if p]
+                        faces += parts
+            sizes = [math.sqrt(sum(v * v for v in mesh.newell(p))) / 2 for p in faces]
+            self.assertAlmostEqual(sum(sizes) / area, 1.0, places=9)
+            self.assertGreater(min(sizes), 0.05)
+            edges = Counter()
+            for p in faces:
+                for a, b in zip(p, p[1:] + p[:1]):
+                    edges[frozenset((a[:3], b[:3]))] += 1
+            outer = sum(any(all(abs(q[axis] - side) < 1e-6 for q in e) for axis in (0, 2) for side in (0.0, (n - 1) * 200.0)) for e, c in edges.items() if c == 1)
+            self.assertEqual(outer, sum(c == 1 for c in edges.values()))  # każda krawędź wewnątrz ma sąsiada z identycznymi końcami
+            self.assertLessEqual(max(edges.values()), 2)
 
 
 class Secrets(unittest.TestCase):
@@ -180,8 +210,19 @@ class Loot(unittest.TestCase):
             self.assertRegex(fields["contents"], "^ITMI_GOLD")
             if fields.get("locked"):
                 self.assertRegex(fields["pick_string"], "^(?=.*L)(?=.*R)[LR]{3,7}$")
-        picks = sum(op["properties"]["contents"].count(loot.PICK) for op in chests if not op["properties"].get("locked"))
-        self.assertGreater(picks, 0)
+
+    def test_lockpicks_cover_every_lock_even_without_knowing_the_combinations(self):
+        """Rozgrywka na sucho: szukanie po omacku, wytrych pęka przy 90% pomyłek (zręczność 10); zapas musi zwykle wystarczyć (E35)."""
+        plan = self.make()
+        count = loot.lockpicks(plan, self.info)
+        chests = [op["properties"] for op in plan.ops if op["type"] == "oCMobContainer"]
+        inside = [re.search(loot.PICK + r"(?::(\d+))?", c["contents"]) for c in chests if not c.get("locked")]
+        self.assertEqual(sum(int(m[1] or 1) for m in inside if m), count)
+        self.assertFalse(any(loot.PICK in c["contents"] for c in chests if c.get("locked")))
+        moves, rng = sum(len(c.get("pick_string") or "") for c in chests), random.Random(4)
+        broken = [sum(rng.random() < 0.5 and rng.random() < 0.9 for _ in range(moves)) for _ in range(400)]
+        self.assertGreater(sum(b <= count for b in broken), 0.9 * len(broken))
+        self.assertLess(count, moves)  # ale nie tyle, żeby zamki nic nie znaczyły
 
     def test_every_item_stands_on_furniture_or_on_the_ground(self):
         tops = [op["fields"]["bbox"] for k, op in enumerate(self.plan.ops) if op["visual"] and self.plan.where.get(k) and any(w in op["visual"] for w in ("TABLE", "BARREL_0", "COFFIN"))]

@@ -157,17 +157,26 @@ def chaikin(line):
     return out + [out[0]] if closed else out + [line[-1]]
 
 
+SNAP = 1.0  # granica bliżej wierzchołka niż tyle przechodzi dokładnie przez niego; inaczej cięcie zostawia trójkąty o boku milimetra, które kompilator gubi (E35)
+
+
 def split(polygon, index, level):
     """(część z wartością < level, część >= level); wierzchołek to krotka (x, y, z, wartości...), interpolowana w całości."""
-    side = [p[index] - level for p in polygon]
+    side = [0.0 if abs(p[index] - level) < SNAP else p[index] - level for p in polygon]  # zależy tylko od wierzchołka, więc sąsiednie trójkąty robią to samo
     if min(side) >= 0:
         return None, polygon
-    if max(side) < 0:
+    if max(side) <= 0:
         return polygon, None
     low, high = [], []
-    for a, sa, b, sb in zip(polygon, side, polygon[1:] + polygon[:1], side[1:] + side[:1]):
-        (high if sa >= 0 else low).append(a)
-        if (sa >= 0) != (sb >= 0):
+    n = len(side)
+    for k, (a, sa, b, sb) in enumerate(zip(polygon, side, polygon[1:] + polygon[:1], side[1:] + side[:1])):
+        # wierzchołek na samej granicy należy do stron, z którymi sąsiaduje; gdy leży ich kilka obok siebie, wspólny jest tylko jeden, inaczej części nachodzą na siebie
+        beside = [sa] if sa else [next(side[(k + step * j) % n] for j in range(1, n) if side[(k + step * j) % n]) for step in (1, -1)]
+        if max(beside) > 0:
+            high.append(a)
+        if max(beside) < 0 or sa < 0 or not sa and min(side[k - 1], sb) < 0:
+            low.append(a)
+        if sa * sb < 0:
             if sa < sb:  # ten sam punkt z obu stron krawędzi, bit w bit, więc sąsiednie trójkąty się nie rozchodzą
                 u = sa / (sa - sb)
                 c = tuple(p + u * (q - p) for p, q in zip(a, b))
@@ -176,4 +185,4 @@ def split(polygon, index, level):
                 c = tuple(p + u * (q - p) for p, q in zip(b, a))
             low.append(c)
             high.append(c)
-    return low, high
+    return (low if len(low) > 2 else None), (high if len(high) > 2 else None)

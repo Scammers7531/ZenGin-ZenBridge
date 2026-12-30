@@ -15,7 +15,7 @@ from . import architecture, furnish, island, knowledge, loot, openings, playtest
 from .assets import Models
 from .mesh import Mesh, newell
 
-VERSION = 17  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
+VERSION = 18  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
 KEPT_PLANS = 3
 SPECS = {
     "island": {

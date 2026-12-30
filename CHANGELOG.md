@@ -22,6 +22,7 @@ W budowie, bez wydania.
 - **Łupy (generator 16):** przedmioty na stołach i w terenie, zawartość skrzyń zależna od miejsca, zamki i wytrychy; parametry `items`, `loot_value`, `locked_chests` (E33).
 - **Drzwi, sekrety i most (generator 17):** prawdziwe drzwi w domach, ukryta komora otwierana płytką, skrzynia na szczycie, schowki niewidoczne z drogi, stopnie przy moście; parametry `doors`, `secrets`, `furnishing`. Przenoszone fragmenty światów zachowują poprawny obrót ruchomych elementów, a `engine_mover_state` podaje ich rzeczywiste położenie (E34).
 - **Klawisze gracza w próbach:** `engine_hero_press` i `engine_hero_talent`; postać otwiera zamek wytrychem i opróżnia skrzynię (E35).
+- **Generator 18:** wytrychów starcza na wszystkie zamki wyspy, a granice materiałów nie zostawiają już dziur w terenie (E35).
 - **Meble działają:** wcześniej miały zero stanów, a część stała przodem do ściany, więc postać ich nie używała. Starsze światy trzeba wygenerować ponownie (E33).
 - **Używanie świata w teście:** `engine_hero_use`, `engine_hero_take`, `engine_hero_state`, `engine_mob_spots` (E32).
 - **Reguły silnika:** `wb_plan` sprawdza 12 reguł i odrzuca plan, który je łamie.

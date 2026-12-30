@@ -80,7 +80,7 @@ def worth(contents, info):
 
 
 def chests(plan, info, seed, value, locked):
-    """Zawartość i zamki skrzyń, które ustawił generator. Wytrychy trafiają do otwartych skrzyń, więc zamki da się otworzyć bez szukania poza wyspą."""
+    """Zawartość i zamki skrzyń, które ustawił generator. Wytrychy dokłada na końcu lockpicks()."""
     found = [(k, op) for k, op in enumerate(plan.ops) if op["type"] == "oCMobContainer" and plan.where.get(k) in CHEST]
     rows = []
     for number, (k, op) in enumerate(found):
@@ -92,18 +92,32 @@ def chests(plan, info, seed, value, locked):
         count -= 1  # jedna zostaje otwarta: w niej leżą wytrychy
     for r in sorted(rows, key=lambda r: unit(r[5], 4) / CHEST[r[2]][2])[:count]:  # częściej zamknięte tam, gdzie jest co kraść
         r[4] = True
-    shut, open_ = [r for r in rows if r[4]], [r for r in rows if not r[4]]
-    if PICK in info and shut and open_:
-        need = math.ceil(1.5 * len(shut))
-        for n, r in enumerate(open_):
-            share = need // len(open_) + (n < need % len(open_))
-            if share:
-                r[3].append((PICK, share))
+    shut = [r for r in rows if r[4]]
     for k, op, place, contents, closed, s in rows:
         style = next(name for name, pair in interactive.CHESTS.items() if op["visual"].upper() in pair)
         _, op["visual"], fields = interactive.chest(style, contents, combination(s, worth(contents, info)) if closed else "")
         op["properties"].update(fields)
-    return {"chests": len(rows), "locked": len(shut), "lockpicks": sum(c for r in rows for n, c in r[3] if n == PICK), "chest_value": round(sum(worth(r[3], info) for r in rows))}
+    return {"chests": len(rows), "locked": len(shut), "chest_value": round(sum(worth(r[3], info) for r in rows))}
+
+
+def lockpicks(plan, info):
+    """Wytrychy w otwartych skrzyniach, na wszystkie zamki wyspy, także sekretne; zwraca ich liczbę.
+
+    Kto nie zna kombinacji, myli się średnio raz na dwa ruchy, a przy początkowej zręczności 10 gra łamie wtedy wytrych w 90% przypadków (E35).
+    Zapas 1,64 odchylenia: w 19 z 20 rozgrywek wystarczy na każdy zamek.
+    """
+    boxes = [(k, op) for k, op in enumerate(plan.ops) if op["type"] == "oCMobContainer"]
+    moves = sum(len(op["properties"].get("pick_string") or "") for _, op in boxes)
+    known = [op for k, op in boxes if plan.where.get(k) in CHEST and not op["properties"].get("locked")]  # bez skrzyń sekretnych: te trzeba dopiero znaleźć
+    if PICK not in info or not moves or not known:
+        return 0
+    need = math.ceil(0.45 * moves + 1.64 * math.sqrt(0.2475 * moves))
+    for n, op in enumerate(known):
+        share = need // len(known) + (n < need % len(known))
+        if share:
+            old = op["properties"].get("contents") or ""
+            op["properties"]["contents"] = ",".join(filter(None, [old, PICK if share == 1 else f"{PICK}:{share}"]))
+    return need
 
 
 def put(plan, models, info, instance, x, top, z, yaw):

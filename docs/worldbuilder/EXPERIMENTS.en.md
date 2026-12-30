@@ -450,7 +450,9 @@ The new command `engine_hero_press` presses a player key (`left`, `right`, `up`,
 
 The gate trial from E32 was repeated with the real position measured instead of the movement key: 22 of 22, the conclusion stands.
 
-Not checked yet: opening locks on the island itself, and whether the player finds enough lockpicks there.
+**The whole island of seed 84** (`scenario_treasure.py`): a character with the starting dexterity emptied **15 of 15 chests**, 10 of them locked, including the summit and the hidden chamber. It did not know the combinations: it tried left, and right after a mistake. 19 of 27 lockpicks broke, and all of them came from the open chests of the island. Generator 18 derives the supply from the length of all locks; before, it gave 1.5 per lock and skipped the secret chests. The character started next to every chest, because other trials check the way there. A test command gave it the lockpicking skill; in the game the player has to learn it.
+
+**Holes in the terrain.** The rule `bad_face` stopped the plan of seed 84: a forest border 0.1 mm from a vertex left triangles that the compiler loses. A border closer than 1 unit now passes exactly through the vertex. A test guards against gaps and overlaps and checks the area. Seeds 84–89 have clean plans.
 
 ## Not checked
 

@@ -381,6 +381,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         add_loot(plan, models, item_info, seed, items, loot_value, locked_chests)
         found = plan.report.setdefault("secrets", [])
         found += secrets.outdoors(plan, models, item_info, seed, secret_places - len(found), loot_value, *plan.surroundings)
+        plan.report["loot"]["lockpicks"] = loot.lockpicks(plan, item_info)
     _clear_ground(plan, t)
     _check_ground(plan, t, sites, [part for _, part in parts])
     hub = plan.points["WB_TOWN"]

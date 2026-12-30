@@ -450,7 +450,9 @@ Nowe polecenie `engine_hero_press` wciska klawisz gracza (`left`, `right`, `up`,
 
 Próbę bram z E32 powtórzono z pomiarem rzeczywistego położenia zamiast klatki ruchu: 22 z 22, wniosek bez zmian.
 
-Nie sprawdzono jeszcze otwierania zamków na samej wyspie ani tego, czy gracz znajdzie na niej dość wytrychów.
+**Cała wyspa z ziarna 84** (`scenario_treasure.py`): postać z początkową zręcznością opróżniła **15 z 15 skrzyń**, w tym 10 zamkniętych, także na szczycie i w ukrytej komorze. Kombinacji nie znała: próbowała w lewo, a po pomyłce w prawo. Pękło 19 z 27 wytrychów, a wszystkie pochodziły z otwartych skrzyń wyspy. Generator 18 liczy ich zapas z długości wszystkich zamków; wcześniej dawał 1,5 na zamek i pomijał skrzynie sekretne. Postać zaczynała przy każdej skrzyni, bo dojście sprawdzają inne próby. Umiejętność otwierania zamków nadało jej polecenie testowe; w grze gracz musi się jej nauczyć.
+
+**Dziury w terenie.** Reguła `bad_face` zatrzymała plan ziarna 84: granica lasu 0,1 mm od wierzchołka zostawiała trójkąty, które kompilator gubi. Granica bliższa niż 1 jednostka przechodzi teraz dokładnie przez wierzchołek. Test pilnuje, żeby nie powstały szczeliny ani nakładki i żeby pole się zgadzało. Ziarna 84–89 mają czyste plany.
 
 ## Czego nie sprawdzono
 
