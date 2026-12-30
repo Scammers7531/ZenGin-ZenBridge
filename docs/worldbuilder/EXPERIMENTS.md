@@ -353,9 +353,33 @@ W klatce schodowej domu były trójkątne, czarne „dziury”. Siatka była szc
 
 Teraz powierzchnie są dopasowywane jeden do jednego przez przycinanie wielokątów, a UV sprawdzane w narożnikach części wspólnej. Oba bilanse, świata i pierwowzoru, sumują się do całości.
 
-- **Kontrola ze znaną odpowiedzią** (`e31_remake.py`): OLDWORLD losowo pocięty na nowo, ze znanymi zmianami. Różnica 24,5 m² na 4,2 mln m².
-- **Velaya a NEWWORLD:** zachowane 99,85% (przed poprawką 94%), usunięte 6 658 m² (436 828), przemalowane 3 997 m², doszyte i nowe 6 726 m². Żaden z 914 kafli 40 × 40 m nie jest przebudowany w ponad 60%. Główne techniki to spalone wersje istniejących materiałów (grunt i mur pruski) oraz dostawione obozy, a nie nowy teren. Udziały liczą się od całej siatki razem z morzem.
+- **Kontrola ze znaną odpowiedzią** (`e31_remake.py`): OLDWORLD losowo pocięty na nowo, ze znanymi zmianami. Różnica najwyżej 0,1 m² na 4,2 mln m² (przed poprawką z 2026-12-30: 24,5 m²).
+- **Velaya a NEWWORLD:** zachowane 99,85% (przed poprawką 94%), usunięte 6 658 m² (436 828), przemalowane 3 997 m², doszyte i nowe 6 726 m². Żaden z 1129 kafli 40 × 40 m nie jest przebudowany w ponad 60%, a 14 jest częściowo. Główne techniki to spalone wersje istniejących materiałów (grunt i mur pruski) oraz dostawione obozy, a nie nowy teren. Udziały liczą się od całej siatki razem z morzem.
 - **Granice:** położenie z tolerancją 1 cm, UV 0,02 powtórzenia. Przesunięcie UV o całe powtórzenia uchodzi za to samo, bo obraz się nie zmienia.
+
+**Kafle (audyt z 2026-12-30, P2).** Całe pole ściany trafiało do kafla jej pierwszego wierzchołka. Ta sama siatka z obróconymi wierzchołkami dawała więc inne skupiska zmian. Teraz pole każdej ściany i każdej jej zmienionej części jest cięte wzdłuż granic kafli w 3D, także na ścianach pionowych. Suma kafli równa się polu świata.
+
+| Velaya a NEWWORLD | Przed | Po |
+|---|---|---|
+| kafle: liczba / nietknięte / częściowe / przebudowane | 914 / 900 / 14 / 0 | 1129 / 1115 / 14 / 0 |
+| to samo po obróceniu wierzchołków Velayi | 906 / 891 / 15 / 0 | 1129 / 1115 / 14 / 0 |
+| kafle, które obrót zmienił o ponad 1 m² | 928 z 941 | 0 z 1163 |
+| pole w najpełniejszym kaflu | 67 446 m² | 32 715 m² |
+| czas procesora | 163 s | 186 s (+14%) |
+| największa pamięć | 177 MB | 177 MB |
+
+Udziały i pola całego świata były poprawne i różnią się najwyżej o 6 m² na 7,4 mln m², więc wnioski o Velayi zostają. Zmieniła się liczba kafli, bo wielkie ściany morza trafiały w całości do jednego.
+
+Przegląd innych statystyk znalazł ten sam rodzaj błędu w czterech miejscach. Wszystkie są poprawione:
+
+- **doszyte i nowe:** nowa podłoga pocięta w wachlarz była w 25% „nowa”, bo jeden trójkąt nie dotykał dawnej siatki. Teraz liczy się cały płaski płat;
+- **warstwy:** gdy w jednym miejscu leżały dwie dawne ściany, gorsze dopasowanie mogło zająć miejsce lepszego;
+- **`library_build`, długość krawędzi terenu:** liczyła się pierwsza krawędź co siódmej ściany (Velaya: mediana 324, po obróceniu 342). Teraz liczą się wszystkie: 343;
+- **`library_build`, wysokości terenu:** całe pole ściany trafiało do pasma jej średniego wierzchołka. Teraz jest dzielone między pasma po 10 m.
+
+Wpisy biblioteki utworzone wcześniej mają stare wartości dwóch ostatnich miar; poprawia je ponowne `library_build`. Generator z nich nie korzysta.
+
+Zostają dwa przybliżenia: dawny świat z dodatkowym wierzchołkiem na krawędzi może zmienić podział na doszyte i nowe, a ściany przy domu w `library_build` wybiera średnia ich wierzchołków, więc zależą od podziału na trójkąty. Kolejność wierzchołków nie wpływa na żadne z nich.
 
 ## E32. Używanie obiektów w grze
 

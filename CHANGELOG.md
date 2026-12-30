@@ -23,7 +23,7 @@ W budowie, bez wydania.
 - **Meble działają:** wcześniej miały zero stanów, a część stała przodem do ściany, więc postać ich nie używała. Starsze światy trzeba wygenerować ponownie (E33).
 - **Używanie świata w teście:** `engine_hero_use`, `engine_hero_take`, `engine_hero_state`, `engine_mob_spots` (E32).
 - **Reguły silnika:** `wb_plan` sprawdza 12 reguł i odrzuca plan, który je łamie.
-- **Biblioteka światów:** `library_build` mierzy też architekturę dowolnego świata ZEN, `library_compare` zestawia światy, a `library_remake` bada, jak przebudowano mapę. Algorytm tego ostatniego poprawiono po audycie: liczy rzeczywiste pokrycie powierzchni i UV w wierzchołkach (E31).
+- **Biblioteka światów:** `library_build` mierzy też architekturę dowolnego świata ZEN, `library_compare` zestawia światy, a `library_remake` bada, jak przebudowano mapę. Algorytm tego ostatniego poprawiono po audycie: liczy rzeczywiste pokrycie powierzchni i UV w wierzchołkach, a skupiska zmian w kaflach nie zależą od kolejności wierzchołków ani podziału na trójkąty (E31).
 - **Pochodzenie świata:** `open_world` podaje `worldbuilder.spec`, a kolejne zapisy go nie gubią.
 - **Mapa planu:** `wb_plan_view` pokazuje rzekę, a raport planu ma `river`; `wb_check` podaje rodzaje ostrzeżeń w `diagnose_codes` (E27).
 - **Pakiet przenośny:** odnośniki do dokumentów spoza pakietu prowadzą do repozytorium.

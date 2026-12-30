@@ -6,13 +6,15 @@ Każdy kawałek nowej powierzchni odpowiada najwyżej jednemu kawałkowi dawnej 
 Ściany leżą na sobie, gdy ich płaszczyzny się pokrywają (odległość w narożnikach części wspólnej), a pole części wspólnej liczy przycinanie
 wielokątów. Dlatego inny podział na trójkąty niczego nie zmienia, a powiększona lub odkształcona ściana jest zachowana tylko tam, gdzie naprawdę
 pokrywa dawną. Mapowanie jest to samo, gdy w każdym narożniku części wspólnej UV są równe z dokładnością do całych powtórzeń tekstury.
-Wynik to udziały, materiały i skupiska zmian w kaflach, czyli statystyka technik, a nie geometria.
+Skupiska zmian liczą się w kaflach: pole każdej ściany i każdej jej zmienionej części jest dzielone wzdłuż granic kafli tam, gdzie naprawdę leży,
+więc wynik nie zależy od kolejności wierzchołków ani od podziału na trójkąty (audyt 2026-12-30).
+Wynik to udziały, materiały i skupiska zmian, czyli statystyka technik, a nie geometria.
 """
 import math
 from array import array
 from collections import Counter, defaultdict
 
-from .architecture import shape
+from .architecture import shape, spread
 from .knowledge import split_material, stream
 
 STEP = 2.0  # kubełek klucza dokładnego dopasowania
@@ -100,19 +102,21 @@ def _convex(points, normal):
 
 
 def _mapping(points, uv, i, j):
-    """UV jako funkcja afiniczna rzutu: (u0, ui, uj, v0, vi, vj) z największego trójkąta ściany; None, gdy ściana nie ma UV."""
+    """UV jako funkcja afiniczna rzutu: (u0, ui, uj, v0, vi, vj) dopasowana do wszystkich wierzchołków naraz, więc bez wyróżnionego; None, gdy ściana nie ma UV."""
     if len(uv) != len(points):
         return None
-    best = max(((a, b) for a in range(1, len(points)) for b in range(a + 1, len(points))), key=lambda q: abs(_flat_area([points[0], points[q[0]], points[q[1]]], i, j)))
-    (x0, y0), (x1, y1), (x2, y2) = ((points[k][i], points[k][j]) for k in (0, *best))
-    d = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
-    if abs(d) < 1e-6:
+    x, y = (sum(p[a] for p in points) / len(points) for a in (i, j))
+    flat = [(p[i] - x, p[j] - y) for p in points]
+    xx, yy, xy = sum(a * a for a, _ in flat), sum(b * b for _, b in flat), sum(a * b for a, b in flat)
+    d = xx * yy - xy * xy
+    if d < 1e-6:
         return None
     out = []
     for c in (0, 1):
-        w0, w1, w2 = uv[0][c], uv[best[0]][c], uv[best[1]][c]
-        gi, gj = ((w1 - w0) * (y2 - y0) - (w2 - w0) * (y1 - y0)) / d, ((w2 - w0) * (x1 - x0) - (w1 - w0) * (x2 - x0)) / d
-        out += [w0 - gi * x0 - gj * y0, gi, gj]
+        middle = sum(t[c] for t in uv) / len(uv)
+        sx, sy = sum(a * (t[c] - middle) for (a, _), t in zip(flat, uv)), sum(b * (t[c] - middle) for (_, b), t in zip(flat, uv))
+        gi, gj = (sx * yy - sy * xy) / d, (sy * xx - sx * xy) / d
+        out += [middle - gi * x - gj * y, gi, gj]
     return out
 
 
@@ -187,18 +191,18 @@ class _Levels:
         return sorted(found)
 
 
-def _match(face, store, k, left):
-    """Dopasowuje wolne części ściany pierwowzoru k do niedopasowanych kawałków ściany; zmniejsza oba zapasy. Zwraca (pole z tym samym UV, pole z innym UV)."""
+def _match(face, store, k, left, same_only):
+    """Dopasowuje wolne części ściany pierwowzoru k do niedopasowanych kawałków ściany; zmniejsza oba zapasy. Zwraca [(część wspólna, pole, czy to samo UV)]."""
     points, uv, normal = face["points"], face["uv"], face["normal"]
     old, old_uv, old_normal = store.get(k)
     (i, j), skip = _axes(old_normal)
     if sum(a * b for a, b in zip(normal, old_normal)) < 0.98 or abs(normal[skip]) < 0.3:
-        return 0.0, 0.0
+        return []
     if k not in left:
         left[k] = _convex(old, old_normal)
     free, plane, scale = left[k], sum(a * b for a, b in zip(old_normal, old[0])), 1.0 / abs(normal[skip])
     size = lambda part: abs(_flat_area(part, i, j)) * scale  # noqa: E731
-    maps, work, done, same, other = None, face["pieces"], [], 0.0, 0.0
+    maps, work, done, found = None, face["pieces"], [], []
     while work:
         part = work.pop()
         for f, hole in enumerate(free):
@@ -211,10 +215,9 @@ def _match(face, store, k, left):
                 equal = maps[0] is maps[1]  # obie bez UV
             else:
                 equal = _same_uv([[(m[0] + m[1] * p[i] + m[2] * p[j], m[3] + m[4] * p[i] + m[5] * p[j]) for m in maps] for p in common])
-            if equal:
-                same += size(common)
-            else:
-                other += size(common)
+            if same_only and not equal:
+                continue
+            found.append((common, size(common), equal))
             _, unused = _cut(hole, common, i, j)  # ten kawałek dawnej ściany jest już zajęty
             free[f:f + 1] = [r for r in unused if size(r) >= CRUMB]
             work += [r for r in rest if size(r) >= CRUMB]
@@ -222,7 +225,7 @@ def _match(face, store, k, left):
         else:
             done.append(part)
     face["pieces"] = done
-    return same, other
+    return found
 
 
 def _twin(points, uv, normal, name, candidates, store, ids, used):
@@ -246,11 +249,36 @@ def _twin(points, uv, normal, name, candidates, store, ids, used):
     return None
 
 
+def _patches(faces, vertices):
+    """Dla każdej ściany: czy jej płaski, spójny płat z tego samego materiału dotyka dawnej siatki. Płat, a nie ściana, bo środek inaczej pociętej ściany nie dotyka niczego."""
+    parent, seen = list(range(len(faces))), {}
+
+    def root(n):
+        while parent[n] != n:
+            parent[n] = parent[parent[n]]
+            n = parent[n]
+        return n
+    touches = []
+    for n, face in enumerate(faces):
+        corners = _corners(face["points"])
+        touches.append(bool(face["covered"]) or any(c in vertices for c in corners))
+        for c in corners:
+            known = seen.setdefault((face["name"], c), [])
+            for m in known:
+                if sum(a * b for a, b in zip(face["normal"], faces[m]["normal"])) > 0.99999:
+                    parent[root(n)] = root(m)
+                    break
+            else:
+                known.append(n)
+    joined = {root(n) for n, t in enumerate(touches) if t}
+    return [root(n) in joined for n in range(len(faces))]
+
+
 KINDS = ("kept", "remapped", "repainted")
 
 
-def compare(base, made):
-    """base, made: pliki OBJ. Pola w m² oraz udziały w świecie i w pierwowzorze (oba bilanse sumują się do całości), materiały i skupiska zmian."""
+def compare(base, made, where=None):
+    """base, made: pliki OBJ; where: opcjonalny słownik, do którego trafią kafle {(i, k): [pole zmienione, całe pole]} w cm². Pola w m² oraz udziały w świecie i w pierwowzorze (oba bilanse sumują się do całości), materiały i skupiska zmian."""
     store, exact, vertices, names, base_area = _Store(), {}, set(), {}, 0.0
     for material, _, points, uv in stream(base):
         kind, _, name = split_material(material)
@@ -270,22 +298,24 @@ def compare(base, made):
         if kind == "P" or not area:
             continue
         total += area
-        tile = int(points[0][0] // TILE), int(points[0][2] // TILE)
-        tiles[tile][1] += area
+        lies = spread(points, area, TILE)
+        for tile, part in lies:
+            tiles[tile][1] += part
         twin = _twin(points, uv, normal, name, exact.get(_key(points), ()), store, ids, used)
         if twin is not None:
             used[twin] = 1
             world["kept"] += area
             old_side["kept"] += store.area[twin]
             continue
-        waiting.append({"points": points, "uv": uv, "normal": normal, "pieces": _convex(points, normal), "name": name, "kind": kind, "area": area, "tile": tile, "covered": 0.0})
+        waiting.append({"points": points, "uv": uv, "normal": normal, "pieces": _convex(points, normal), "name": name, "kind": kind, "area": area, "covered": 0.0,
+                        "tile": lies[0][0], "open": dict(lies) if len(lies) > 1 else None})  # open: pole jeszcze niedopasowane w każdym kaflu
     del exact
     index, left = _Levels(), {}
     for k in range(len(used)):
         if not used[k]:
             index.add(k, store.get(k)[0])
-    # najpierw własny materiał, dopiero potem cudzy: przemalowana ściana nie zajmie miejsca zachowanej
-    for own in (True, False):
+    # najpierw własny materiał z tym samym UV, potem z innym, na końcu cudzy: gorsze dopasowanie nie zajmie miejsca lepszego
+    for own, same_only in ((True, True), (True, False), (False, False)):
         for face in waiting:
             number = names.get(face["name"], -1)
             if not face["pieces"] or own and number < 0:
@@ -293,28 +323,34 @@ def compare(base, made):
             for k in index.near(face["points"]):
                 if (store.kind[k] == number) != own or left.get(k) == []:
                     continue
-                same, other = _match(face, store, k, left)
-                part = {"kept": same, "remapped": other} if own else {"repainted": same + other}
-                if not own and same + other:
-                    paint[ids[store.kind[k]], face["name"]] += same + other
-                for what, area in part.items():
+                for piece, area, equal in _match(face, store, k, left, same_only):
+                    what = "repainted" if not own else "kept" if equal else "remapped"
+                    if not own:
+                        paint[ids[store.kind[k]], face["name"]] += area
                     world[what] += area
                     old_side[what] += area
                     face["covered"] += area
-                    tiles[face["tile"]][0] += area if what != "kept" else 0.0
+                    for tile, part in spread(piece, area, TILE) if face["open"] else ((face["tile"], area),):
+                        if face["open"]:
+                            face["open"][tile] = face["open"].get(tile, 0.0) - part
+                        tiles[tile][0] += part if what != "kept" else 0.0
                 if not face["pieces"]:
                     break
-    for face in waiting:
+    for face, joined in zip(waiting, _patches(waiting, vertices)):
         rest = face["area"] - face["covered"]
-        # doszyta: dotyka dawnej siatki albo jest dawną ścianą powiększoną lub odkształconą; nowa: nie ma z nią nic wspólnego
-        world["stitched" if face["covered"] or any(c in vertices for c in _corners(face["points"])) else "new"] += rest
+        # doszyta: jej płat dotyka dawnej siatki albo jest dawną ścianą powiększoną lub odkształconą; nowa: nie ma z nią nic wspólnego
+        world["stitched" if joined else "new"] += rest
         if rest > max(CRUMB, 1e-3 * face["area"]):  # mniejsze resztki to dokładność przycinania
             up = face["normal"][1]
             added[face["name"]] += rest
             by_kind["wnętrza" if face["kind"] == "S" else "grunt" if up > 0.6 else "stok" if up > 0.25 else "ściany"] += rest
-            tiles[face["tile"]][0] += rest
+            free = {tile: v for tile, v in (face["open"] or {}).items() if v > 0} or {face["tile"]: 1.0}
+            for tile, v in free.items():
+                tiles[tile][0] += rest * v / sum(free.values())
     old_side["removed"] = base_area - sum(old_side[k] for k in KINDS)
     square = lambda v: round(v / 1e4, 2)  # noqa: E731
+    if where is not None:
+        where.update(tiles)
     share = [q[0] / q[1] for q in tiles.values() if q[1] > 4e6]
     parts = (*KINDS, "stitched", "new")
     return {"base_m2": square(base_area), "world_m2": square(total), **{f"{k}_share": round(world[k] / total, 4) if total else 0.0 for k in parts}, "removed_m2": square(old_side["removed"]),

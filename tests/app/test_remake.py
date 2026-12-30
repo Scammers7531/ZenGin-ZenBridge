@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src" / "app"))
-from zenbridge.worldbuilder import mesh, remake  # noqa: E402
+from zenbridge.worldbuilder import architecture, mesh, remake  # noqa: E402
 
 UP = (0, 1, 0)
 FLAT = lambda points: [(p[0] / 500, p[2] / 500) for p in points]  # noqa: E731
@@ -20,7 +20,7 @@ def face(points, material="GRASS", uv=None, facing=UP):
 
 
 class Remake(unittest.TestCase):
-    def compare(self, base, made):
+    def compare(self, base, made, tiles=False):
         """Porównanie z kontrolą obu bilansów: udziały muszą się sumować, a część wspólna być równa po obu stronach."""
         with tempfile.TemporaryDirectory() as folder:
             paths = []
@@ -30,7 +30,12 @@ class Remake(unittest.TestCase):
                     m.poly(material, points, facing, uv=uv)
                 paths.append(Path(folder) / f"{name}.obj")
                 m.write_obj(paths[-1])
-            out = remake.compare(*paths)
+            where = {}
+            out = remake.compare(*paths, where)
+            self.assertAlmostEqual(sum(q[1] for q in where.values()) / 1e4, out["world_m2"], delta=0.05)  # kafle mają ten sam bilans co cały świat
+            changed = sum(world for k, world in out["world_areas_m2"].items() if k != "kept")
+            self.assertAlmostEqual(sum(q[0] for q in where.values()) / 1e4, changed, delta=0.05 + 0.002 * out["world_m2"])
+            self.assertTrue(all(-1 <= q[0] <= q[1] + 1 for q in where.values()), where)
         world, old = out["world_areas_m2"], out["base_areas_m2"]
         self.assertAlmostEqual(sum(world.values()), out["world_m2"], delta=0.05)
         self.assertAlmostEqual(sum(old.values()), out["base_m2"], delta=0.05)
@@ -39,6 +44,8 @@ class Remake(unittest.TestCase):
         for k in remake.KINDS:
             self.assertAlmostEqual(world[k], old[k], delta=0.05)
         self.assertTrue(all(v >= -0.01 for v in (*world.values(), *old.values())), out)
+        if tiles:
+            return out["tiles"], {k: (round(a / 1e4, 1), round(b / 1e4, 1)) for k, (a, b) in where.items() if b > 1e3}
         return {k: round(v, 1) for k, v in {**world, "removed": old["removed"]}.items() if abs(v) >= 0.05}
 
     def test_identical_mesh_is_kept_whatever_the_order_of_corners_and_faces(self):
@@ -128,6 +135,110 @@ class Remake(unittest.TestCase):
             out = self.compare(base, [face(pieces[0], "ROAD"), *(face(p) for p in pieces[1:])])
             self.assertAlmostEqual(out["repainted"], painted, delta=0.2)
             self.assertAlmostEqual(out["kept"], whole - painted, delta=0.2)
+
+    def turns(self, faces):
+        """Ta sama siatka z wierzchołkami przestawionymi cyklicznie o 0, 1, 2, ... w każdej ścianie."""
+        return [[(m, p[k % len(p):] + p[:k % len(p)], f, u[k % len(p):] + u[:k % len(p)]) for m, p, f, u in faces] for k in range(4)]
+
+    def test_tiles_do_not_depend_on_the_first_corner(self):
+        """Audyt 2026-12-30: obrót wierzchołków zmieniał jeden kafel częściowo przebudowany w nietknięty i przebudowany."""
+        strip = lambda x0, x1, material="GRASS": face([(x0, 0, 0), (x1, 0, 0), (x1, 0, 4000), (x0, 0, 4000)], material)  # noqa: E731
+        base = [strip(0, 2000), strip(2000, 4000)]
+        for made in self.turns([strip(0, 2000), strip(2000, 4000, "ROAD")]):
+            tiles, where = self.compare(base, made, tiles=True)
+            self.assertEqual([tiles[k] for k in ("count", "untouched", "partly", "rebuilt")], [1, 0, 1, 0])
+            self.assertEqual(where, {(0, 0): (800.0, 1600.0)})
+
+    def test_one_face_over_many_tiles_with_negative_coordinates(self):
+        big = [(-6000, 0, -5000), (6000, 0, -5000), (6000, 0, 3000), (-6000, 0, 3000)]
+        old = [(-6000, 0, -5000), (-1000, 0, -5000), (-1000, 0, 3000), (-6000, 0, 3000)]  # dawna ściana pokrywa tylko lewą część nowej
+        expected = {}
+        for i, k in ((i, k) for i in range(-2, 2) for k in range(-2, 1)):
+            over = lambda a0, a1, n: max(0, min(a1, 4000 * n + 4000) - max(a0, 4000 * n)) / 100  # noqa: E731, B023
+            whole, kept = over(-6000, 6000, i) * over(-5000, 3000, k), over(-6000, -1000, i) * over(-5000, 3000, k)
+            expected[i, k] = (whole - kept, whole)
+        for made in (*self.turns([face(big)]), [face([big[0], big[1], big[2]]), face([big[0], big[2], big[3]])], [face([a, b, (700, 0, -900)]) for a, b in zip(big, big[1:] + big[:1])]):
+            self.assertEqual(self.compare([face(old)], made, tiles=True)[1], expected)
+
+    def test_vertical_walls_are_divided_between_tiles(self):
+        wall = lambda x0, x1, y=1000: [(x0, 0, x0 / 2), (x1, 0, x1 / 2), (x1, y, x1 / 2), (x0, y, x0 / 2)]  # noqa: E731
+        uv, facing, slant = [(0, 0), (1, 0), (1, 1), (0, 1)], (1, 0, -2), math.sqrt(1.25)
+        made = [face(wall(-2000, 6000), "WALL", uv, facing)]
+        expected = {(-1, -1): (200 * slant,) * 2, (0, 0): (400 * slant,) * 2, (1, 0): (200 * slant,) * 2}
+        for turned in self.turns(made):
+            where = self.compare([face(SQUARE)], turned, tiles=True)[1]
+            self.assertEqual(set(where), set(expected))
+            for tile, (changed, whole) in expected.items():
+                self.assertAlmostEqual(where[tile][0], changed, delta=0.2)
+                self.assertAlmostEqual(where[tile][1], whole, delta=0.2)
+        edge = [(4000, 0, 0), (4000, 0, 4000), (4000, 1000, 4000), (4000, 1000, 0)]  # ściana dokładnie na granicy kafli należy w całości do jednego
+        for turned in self.turns([face(edge, "WALL", uv, (1, 0, 0))]):
+            self.assertEqual(self.compare([face(SQUARE)], turned, tiles=True)[1], {(1, 0): (400.0, 400.0)})
+
+    def test_random_change_on_a_slope_lands_in_the_right_tiles(self):
+        """Prostokąt zmieniony na pochyłej ścianie: pole w każdym kaflu policzone z samych przedziałów, niezależnie od kodu; cięcie i obrót są losowe."""
+        rng = random.Random(11)
+        for trial in range(12):
+            slope, side = rng.uniform(-1, 1), rng.uniform(-1, 1)
+            lift = lambda x, z: (x, slope * x + side * z, z)  # noqa: E731, B023
+            x = [-7000, *sorted(rng.uniform(-6500, 5500) for _ in range(2)), 6000]
+            z = [-5000, *sorted(rng.uniform(-4500, 6500) for _ in range(2)), 7000]
+            made = []
+            for i in range(3):
+                for k in range(3):
+                    corners = [lift(x[a], z[b]) for a, b in ((i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1))]
+                    m = lift(rng.uniform(x[i], x[i + 1]), rng.uniform(z[k], z[k + 1]))
+                    cut = rng.choice(([corners], [corners[:3], [corners[0], *corners[2:]]], [[a, b, m] for a, b in zip(corners, corners[1:] + corners[:1])]))
+                    for p in cut:
+                        n = rng.randrange(len(p))
+                        made.append(face(p[n:] + p[:n], "ROAD" if i == k == 1 else "GRASS"))
+            rng.shuffle(made)
+            where = self.compare([face([lift(x[a], z[b]) for a, b in ((0, 0), (3, 0), (3, 3), (0, 3))])], made, tiles=True)[1]
+            steep = math.sqrt(1 + slope ** 2 + side ** 2) / 1e4
+            for tile in {(i, k) for i in range(-2, 2) for k in range(-2, 2)}:
+                over = lambda line, a, b, n: max(0.0, min(line[b], 4000 * n + 4000) - max(line[a], 4000 * n))  # noqa: E731
+                for got, a, b in zip(where[tile], (1, 0), (2, 3)):
+                    self.assertAlmostEqual(got, over(x, a, b, tile[0]) * over(z, a, b, tile[1]) * steep, delta=0.6, msg=(trial, tile))
+
+    def test_partly_kept_face_is_changed_only_where_it_really_changed(self):
+        """Dawna ściana kończy się na granicy kafla: przedłużenie zmienia tylko drugi kafel."""
+        long = [(0, 0, 0), (8000, 0, 0), (8000, 0, 4000), (0, 0, 4000)]
+        old = [(0, 0, 0), (4000, 0, 0), (4000, 0, 4000), (0, 0, 4000)]
+        for made in self.turns([face(long)]):
+            tiles, where = self.compare([face(old)], made, tiles=True)
+            self.assertEqual(where, {(0, 0): (0.0, 1600.0), (1, 0): (1600.0, 1600.0)})
+            self.assertEqual([tiles[k] for k in ("untouched", "partly", "rebuilt")], [1, 0, 1])
+
+    def test_new_floor_beside_the_old_one_is_stitched_however_it_is_cut(self):
+        beside = [(p[0] + 1000, 0, p[2]) for p in SQUARE]
+        fan = [face([a, b, (1500, 0, 500)]) for a, b in zip(beside, beside[1:] + beside[:1])]  # jeden trójkąt nie dotyka dawnej siatki
+        for made in ([face(beside)], fan):
+            self.assertEqual(self.compare([face(SQUARE)], [face(SQUARE), *made]), {"kept": 100.0, "stitched": 100.0})
+        fold = [(2000, 0, 0), (3000, 400, 0), (3000, 400, 1000), (2000, 0, 1000)]  # ściana pod kątem to już inny płat
+        self.assertEqual(self.compare([face(SQUARE)], [face(SQUARE), *fan, face(fold)]), {"kept": 100.0, "stitched": 100.0, "new": round(100 * math.hypot(1, 0.4), 1)})
+
+    def test_the_layer_with_the_same_uv_is_matched_first(self):
+        """Dwie warstwy w jednym miejscu: gorsze dopasowanie nie może zająć miejsca lepszemu, jak dotąd przy innym podziale na trójkąty."""
+        other = [(p[2] / 300, p[0] / 300) for p in SQUARE]
+        base = [face(SQUARE, uv=other), face(SQUARE)]
+        a, b, c, d = SQUARE
+        self.assertEqual(self.compare(base, [face([a, b, c]), face([a, c, d])]), {"kept": 100.0, "removed": 100.0})
+
+    def test_world_statistics_do_not_depend_on_corners_or_cuts(self):
+        """Wysokości terenu i długości krawędzi w library_build miały ten sam błąd: liczył się średni wierzchołek i pierwsza krawędź."""
+        slope = [(-1000, -1500, -500), (3000, 4500, -500), (3000, 4500, 500), (-1000, -1500, 500)]
+        seen = []
+        for made in (*self.turns([face(slope)]), [face(slope[:3]), face([slope[0], *slope[2:]])]):
+            with tempfile.TemporaryDirectory() as folder:
+                m = mesh.Mesh()
+                for material, points, facing, uv in made:
+                    m.poly(material, points, facing, uv=uv)
+                m.write_obj(Path(folder) / "a.obj")
+                seen.append(architecture.survey(Path(folder) / "a.obj")["land"])
+        self.assertEqual(len({str(s["height_m2"]) for s in seen}), 1)
+        self.assertEqual(len({str(s["edge"]) for s in seen[:4]}), 1)
+        whole = 400 * math.hypot(1, 1.5)
+        self.assertEqual(seen[0]["height_m2"], {str(10 * k): round(whole * (1000 if -1 <= k <= 4 else 0) / 6000) for k in range(-1, 5)})
 
     def test_objects(self):
         thing = lambda name, x: {"type": "zCVob", "name": name, "visual": "A.3DS", "position": [x, 0, 0]}  # noqa: E731

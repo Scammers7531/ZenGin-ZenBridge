@@ -353,9 +353,33 @@ After every full lighting, `lightpatch.py` gives such a face the map of a coplan
 
 Surfaces are now matched one to one by clipping polygons, and UVs are checked at the corners of the common part. Both balances, of the world and of the original, add up to the whole.
 
-- **A check with a known answer** (`e31_remake.py`): OLDWORLD cut again at random, with known changes. The difference is 24.5 m² in 4.2 million m².
-- **Velaya and NEWWORLD:** kept 99.85% (94% before the fix), removed 6,658 m² (436,828), repainted 3,997 m², stitched and new 6,726 m². None of the 914 tiles of 40 × 40 m is more than 60% rebuilt. The main techniques are burned versions of existing materials (ground and half-timbered walls) and added camps, not new terrain. Shares are counted from the whole mesh including the sea.
+- **A check with a known answer** (`e31_remake.py`): OLDWORLD cut again at random, with known changes. The difference is at most 0.1 m² in 4.2 million m² (24.5 m² before the fix of 2026-12-30).
+- **Velaya and NEWWORLD:** kept 99.85% (94% before the fix), removed 6,658 m² (436,828), repainted 3,997 m², stitched and new 6,726 m². None of the 1129 tiles of 40 × 40 m is more than 60% rebuilt, and 14 are partly rebuilt. The main techniques are burned versions of existing materials (ground and half-timbered walls) and added camps, not new terrain. Shares are counted from the whole mesh including the sea.
 - **Limits:** position within 1 cm, UV within 0.02 of a repeat. A UV shift by whole repeats counts as the same, because the picture does not change.
+
+**Tiles (audit of 2026-12-30, P2).** The whole area of a face went to the tile of its first vertex, so the same mesh with rotated vertices gave different clusters of change. The area of every face, and of every changed part of it, is now cut along the tile borders in 3D, on vertical walls too. The tiles add up to the area of the world.
+
+| Velaya and NEWWORLD | Before | After |
+|---|---|---|
+| tiles: count / untouched / partly / rebuilt | 914 / 900 / 14 / 0 | 1129 / 1115 / 14 / 0 |
+| the same after rotating the vertices of Velaya | 906 / 891 / 15 / 0 | 1129 / 1115 / 14 / 0 |
+| tiles changed by the rotation by more than 1 m² | 928 of 941 | 0 of 1163 |
+| area in the fullest tile | 67,446 m² | 32,715 m² |
+| processor time | 163 s | 186 s (+14%) |
+| peak memory | 177 MB | 177 MB |
+
+The shares and areas of the whole world were correct and differ by at most 6 m² in 7.4 million m², so the conclusions about Velaya stand. The number of tiles changed because huge sea faces used to go to a single tile as a whole.
+
+A review of the other statistics found the same kind of error in four places. All are fixed:
+
+- **stitched and new:** a new floor cut into a fan was 25% "new", because one triangle did not touch the old mesh. The whole flat patch now counts;
+- **layers:** where two old faces lay in one place, a worse match could take the place of a better one;
+- **`library_build`, terrain edge length:** only the first edge of every seventh face was counted (Velaya: median 324, 342 after the rotation). All edges now count: 343;
+- **`library_build`, terrain heights:** the whole area of a face went to the band of its average vertex. It is now divided between the 10 m bands.
+
+Library entries made earlier hold the old values of the last two measures; running `library_build` again corrects them. The generator does not use them.
+
+Two approximations remain: an extra vertex on an edge of the old world can change the split between stitched and new, and `library_build` picks the walls next to a house by their average vertex, so they depend on the triangulation. The order of vertices affects neither.
 
 ## E32. Using objects in the game
 

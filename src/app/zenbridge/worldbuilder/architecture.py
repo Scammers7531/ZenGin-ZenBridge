@@ -30,6 +30,46 @@ def shape(points):
     return (size / 2, [-c / size for c in n]) if size > 1.0 else (0.0, None)
 
 
+def slices(points, axis, size, origin=0.0):
+    """[(numer pasa, część wielokąta)]: podział płaszczyznami prostopadłymi do osi co size. Działa na punktach 3D, więc także na ścianach pionowych."""
+    lo, hi = min(p[axis] for p in points), max(p[axis] for p in points)
+    first, last = math.floor((lo - origin) / size), math.floor((hi - origin) / size)
+    out = []
+    for number in range(first, last):
+        at, below, above = origin + (number + 1) * size, [], []
+        for p, q in zip(points, points[1:] + points[:1]):
+            a, b = p[axis] - at, q[axis] - at
+            if a <= 0:
+                below.append(p)
+            if a >= 0:
+                above.append(p)
+            if a < 0 < b or b < 0 < a:
+                u = a / (a - b)
+                c = tuple(at if i == axis else p[i] + u * (q[i] - p[i]) for i in range(len(p)))
+                below.append(c)
+                above.append(c)
+        if len(below) > 2:
+            out.append((number, below))
+        points = above
+    if len(points) > 2:
+        out.append((last, points))
+    return out
+
+
+def spread(points, area, size, axes=(0, 2), origin=0.0):
+    """[(kafel, pole)]: pole ściany rozdzielone według tego, gdzie ona naprawdę leży; suma zawsze równa area. Wynik nie zależy od kolejności wierzchołków."""
+    if all(math.floor((min(p[a] for p in points) - origin) / size) == math.floor((max(p[a] for p in points) - origin) / size) for a in axes):
+        return [(tuple(math.floor((points[0][a] - origin) / size) for a in axes), area)]  # zwykła, mała ściana
+    parts = [((), points)]
+    for a in axes:
+        parts = [((*tile, number), piece) for tile, part in parts for number, piece in slices(part, a, size, origin)]
+    sizes = [(tile, math.sqrt(sum(c * c for c in newell(piece)))) for tile, piece in parts]
+    total = sum(v for _, v in sizes)
+    if not total:
+        return [(tuple(math.floor((min(p[a] for p in points) - origin) / size) for a in axes), area)]
+    return [(tile, area * v / total) for tile, v in sizes if v]
+
+
 def repeats(points, uv, normal):
     """(poziomo, pionowo): ile jednostek świata przypada na powtórzenie tekstury ściany."""
     size = math.hypot(normal[0], normal[2]) or 1.0
@@ -55,8 +95,8 @@ def is_house(lo, hi):
 def survey(obj):
     """Jeden przebieg po siatce: pomieszczenia, otwory, teren, drogi i przejścia. Drugi: ściany wokół budynków."""
     boxes, floor, portals = {}, defaultdict(float), Counter()
-    ground, heights, lengths, band, plain, roads, owner = Counter(), Counter(), [], 0.0, 0.0, defaultdict(list), {}
-    count, step = 0, 0
+    ground, heights, lengths, band, plain, roads, owner = Counter(), Counter(), Counter(), 0.0, 0.0, defaultdict(list), {}
+    count = 0
     for material, points, uv in faces(obj):
         count += 1
         kind, sector, name = split_material(material or "")
@@ -77,11 +117,10 @@ def survey(obj):
         if n[1] < 0.35:
             continue
         ground[name] += area
-        heights[round(sum(p[1] for p in points) / len(points) / 1000)] += area
-        step += 1
-        if step % 7 == 0 and len(lengths) < 60000:
-            lengths.append(math.dist(points[0], points[1]))
+        for (level,), part in spread(points, area, 1000.0, (1,), -500.0):
+            heights[level] += part
         for a, b in zip(points, points[1:] + points[:1]):
+            lengths[round(math.dist(a, b), 1)] += 1
             key = hash(((round(a[0]) + round(b[0])), round(a[1] + b[1]), (round(a[2]) + round(b[2]))))
             other = owner.pop(key, None)
             if other is None:
@@ -108,7 +147,7 @@ def survey(obj):
             lo, hi = houses[s]
             if lo[0] - AROUND < m[0] < hi[0] + AROUND and lo[2] - AROUND < m[2] < hi[2] + AROUND and lo[1] - 150 < m[1] < hi[1] + ABOVE:
                 near[s].append((name, points, uv))
-    land = {"materials": len(ground), "height_m2": {str(k * 10): round(a / 1e4) for k, a in sorted(heights.items())}, "edge": percentiles(lengths),
+    land = {"materials": len(ground), "height_m2": {str(k * 10): round(a / 1e4) for k, a in sorted(heights.items())}, "edge": {**weighted(lengths.items()), "n": sum(lengths.values())} if lengths else None,
             "transition_share": round(band / (band + plain), 3) if band + plain else None, "roads_m2": {k: round(sum(a) / 1e4) for k, a in sorted(roads.items(), key=lambda q: -sum(q[1]))[:8]}}
     return {"polygons": count, "boxes": boxes, "floor": floor, "portals": portals, "houses": houses, "near": near, "land": land}
 
