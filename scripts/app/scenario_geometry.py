@@ -210,7 +210,7 @@ def shot(run, zb, label, position, target):
     return run.out_dir / f"{label}.png"
 
 
-def walk(zb, start, waypoints, seconds):
+def walk(zb, start, waypoints, seconds, pause=0.5):
     """Stawia bohatera w start i każe mu iść przez kolejne punkty. Zwraca listę odczytanych pozycji."""
     zb.call("engine_hero_teleport", position=start)
     zb.call("engine_world_time", frozen=False)
@@ -220,7 +220,7 @@ def walk(zb, start, waypoints, seconds):
         zb.call("engine_hero_walk", position=point)
         deadline = time.time() + seconds
         while time.time() < deadline:
-            time.sleep(0.5)
+            time.sleep(pause)
             pos = zb.call("engine_hero_position")["pos"]
             track.append(pos)
             if abs(pos[0] - point[0]) < 70 and abs(pos[2] - point[2]) < 70:
@@ -374,11 +374,12 @@ def part_house(run, zb):
     run.check("house_hero_entered_room1", any(100 < p[0] < 980 and 1100 < p[2] < 1760 for p in track))
     run.check("house_hero_entered_room2", any(1100 < p[0] < 1960 and 1040 < p[2] < 1760 for p in track))
     run.check("house_hero_stands_on_floor", track and all(40 < p[1] < 250 for p in track), str([round(p[1]) for p in track][:40]))
-    blocked = walk(zb, [1600, 110, 500], [[1600, 110, 1400]], seconds=7)
+    blocked = walk(zb, [1600, 110, 500], [[1600, 110, 1400]], seconds=7, pause=0.05)
     run.measurements["house_walk_into_wall"] = [[round(c) for c in p] for p in blocked]
     # Postać idąca na ścianę może się po niej zsunąć aż do drzwi, więc warunkiem nie jest miejsce, w którym skończyła,
     # tylko to, że płaszczyznę ściany (z = 1015) przekroczyła wyłącznie w otworze drzwiowym.
-    crossings = [a[0] + (b[0] - a[0]) * (1015 - a[2]) / (b[2] - a[2]) for a, b in zip(blocked, blocked[1:]) if (a[2] - 1015) * (b[2] - 1015) < 0]
+    # Między odczytami postać mogła dojść wzdłuż ściany do drzwi (400-600), więc liczy się najbliższy im punkt odcinka między próbkami.
+    crossings = [min(max(500, min(a[0], b[0])), max(a[0], b[0])) for a, b in zip(blocked, blocked[1:]) if (a[2] - 1015) * (b[2] - 1015) < 0]
     run.check("house_hero_reached_wall", any(p[0] > 700 and 900 < p[2] < 1000 for p in blocked), str(blocked[:4]))
     run.check("house_wall_blocks_hero", blocked and all(360 < x < 640 for x in crossings), str([round(x) for x in crossings]))
 
