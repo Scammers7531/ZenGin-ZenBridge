@@ -423,7 +423,7 @@ Generator 17 places real doors (`doors`, share of houses, 0.6 by default), contr
 
 The ways to the secrets come from a path search over the terrain: no water, buildings, fences or slopes above 33°.
 
-**Seed 82 in the game** (`scenario_secrets.py`): 16 of 16 checks. The hidden wall closes the way, the plate sinks it, the character walks in and opens the chest. It walks to the summit and to 3 of 3 stashes and collects everything in the stashes. `wb_playtest`: 20 of 20 routes, and the character opens the doors itself. The chest on the summit is locked and refuses; opening it with a lockpick has not been checked yet.
+**In the game** (`scenario_secrets.py`): seed 82 with 5 secrets 16 of 16 checks, seed 83 with 7 secrets 20 of 20. On seed 82: The hidden wall closes the way, the plate sinks it, the character walks in and opens the chest. It walks to the summit and to 3 of 3 stashes and collects everything in the stashes. `wb_playtest`: 20 of 20 routes, and the character opens the doors itself. The chest on the summit is locked and refuses; E35 describes opening locks.
 
 What the failed trials taught:
 
@@ -437,9 +437,23 @@ What the failed trials taught:
 | a bridge deck 74 above the road | both abutments share one level, the banks do not | steps down to the ground |
 | the character leaves the route | a path across a steep slope | a slope limit in every direction |
 
+## E35. The lockpick and the contents of a chest
+
+The new command `engine_hero_press` presses a player key (`left`, `right`, `up`, `down`, `action`) at the object the character is using. The lock, the lockpicks and the chest window are handled by the unchanged game code. `engine_hero_talent` gives the character a skill in the running game, for trials only.
+
+**Test world** (`scenario_lock.py`): 11 of 11.
+
+- Without a lockpick and without the skill the chest refuses.
+- The right key moves the lock one step, a wrong one sends it back to the start and may break the lockpick: the game draws a number from 1 to 100, and the lockpick breaks when it exceeds the dexterity.
+- The combination written by the generator (`L` left, `R` right) opens the lock, the lid goes up and all 28 pieces land in the inventory.
+- The game ignores a key pressed before the character has knelt down.
+
+The gate trial from E32 was repeated with the real position measured instead of the movement key: 22 of 22, the conclusion stands.
+
+Not checked yet: opening locks on the island itself, and whether the player finds enough lockpicks there.
+
 ## Not checked
 
 - NPCs with routines, combat, dialogues;
-- opening a lock with a lockpick and taking things out of a chest as the player;
 - brush preview in the engine;
 - a person's judgement of the look after the E14–E15 changes (the owner's first review concerned an earlier version).

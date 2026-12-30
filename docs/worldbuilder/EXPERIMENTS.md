@@ -423,7 +423,7 @@ Generator 17 stawia prawdziwe drzwi (`doors`, udział domów, domyślnie 0,6), r
 
 Drogi do sekretów liczy wyszukiwanie po terenie: bez wody, budynków, płotów i zboczy ponad 33°.
 
-**Ziarno 82 w grze** (`scenario_secrets.py`): 16 z 16 sprawdzeń. Ukryta ściana zamyka przejście, płytka ją opuszcza, postać wchodzi i otwiera skrzynię. Na szczyt i do 3 z 3 schowków dochodzi pieszo i zbiera całą zawartość schowków. `wb_playtest`: 20 z 20 tras, a drzwi postać otwiera sama. Skrzynia na szczycie jest zamknięta i odmawia; otwierania wytrychem jeszcze nie sprawdzono.
+**W grze** (`scenario_secrets.py`): ziarno 82 z 5 sekretami 16 z 16 sprawdzeń, ziarno 83 z 7 sekretami 20 z 20. Na ziarnie 82: Ukryta ściana zamyka przejście, płytka ją opuszcza, postać wchodzi i otwiera skrzynię. Na szczyt i do 3 z 3 schowków dochodzi pieszo i zbiera całą zawartość schowków. `wb_playtest`: 20 z 20 tras, a drzwi postać otwiera sama. Skrzynia na szczycie jest zamknięta i odmawia; otwieranie zamków opisuje E35.
 
 Czego nauczyły nieudane próby:
 
@@ -437,9 +437,23 @@ Czego nauczyły nieudane próby:
 | pomost 74 nad drogą | oba przyczółki mają jeden poziom, a brzegi różne | stopnie aż do gruntu |
 | postać schodzi z trasy | droga w poprzek stromego zbocza | limit nachylenia w każdym kierunku |
 
+## E35. Wytrych i zawartość skrzyni
+
+Nowe polecenie `engine_hero_press` wciska klawisz gracza (`left`, `right`, `up`, `down`, `action`) przy obiekcie, którego postać używa. Zamek, wytrychy i okno skrzyni obsługuje niezmieniony kod gry. `engine_hero_talent` nadaje postaci umiejętność w działającej grze, tylko do prób.
+
+**Świat próbny** (`scenario_lock.py`): 11 z 11.
+
+- Bez wytrycha i bez umiejętności skrzynia odmawia.
+- Właściwy klawisz przesuwa zamek o krok, zły cofa go do początku i może złamać wytrych: gra losuje liczbę od 1 do 100, a wytrych pęka, gdy przekroczy ona zręczność.
+- Kombinacja zapisana przez generator (`L` lewo, `R` prawo) otwiera zamek, pokrywa się podnosi, a wszystkie 28 sztuk trafia do ekwipunku.
+- Klawisz wciśnięty, zanim postać uklęknie, gra pomija.
+
+Próbę bram z E32 powtórzono z pomiarem rzeczywistego położenia zamiast klatki ruchu: 22 z 22, wniosek bez zmian.
+
+Nie sprawdzono jeszcze otwierania zamków na samej wyspie ani tego, czy gracz znajdzie na niej dość wytrychów.
+
 ## Czego nie sprawdzono
 
 - NPC z rutyną, walki, dialogów;
-- otwierania zamka wytrychem i wyjmowania rzeczy ze skrzyni przez gracza;
 - podglądu pędzli w silniku;
 - oceny wyglądu po zmianach E14–E15 przez człowieka (pierwsza ocena właściciela dotyczyła wcześniejszej wersji).

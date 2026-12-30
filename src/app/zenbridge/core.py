@@ -1521,6 +1521,14 @@ class Core(GeometryCommands, EditingTools, Perception, WorldBuilderCommands):
                 if not -1 <= state <= 20:
                     raise ZbError("invalid_params", "state: -1..20", {"state": state})
                 args = [*(round(float(v), 2) for v in params["position"]), state]
+            elif command == "engine_hero_press":
+                if params["key"] not in ("left", "right", "up", "down", "action"):
+                    raise ZbError("invalid_params", "key: left, right, up, down albo action", {"key": params["key"]})
+                args = [params["key"]]
+            elif command == "engine_hero_talent":
+                if not (1 <= params["talent"] <= 21 and 0 <= params["level"] <= 3):
+                    raise ZbError("invalid_params", "talent: 1..21, level: 0..3")
+                args = [params["talent"], params["level"]]
             elif command in ("engine_game_save", "engine_game_load"):
                 slot = params["slot"]
                 if not 1 <= slot <= 20:

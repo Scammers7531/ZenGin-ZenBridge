@@ -858,6 +858,39 @@ std::string HeroAction(const std::string& cmd) {
   return "{\"ok\":true,\"command\":\"hero_use\",\"target_state\":" + std::to_string(state) + (enter ? place : "") + ",\"mob\":" + MobJson(mob) + "}";
 }
 
+// Klawisz gracza przy uzywanym obiekcie: hero_press left|right|up|down|action. Ustawia stan logicznego klawisza tak jak zCInput::SetState (bez warunku
+// aktywnego okna) i oddaje sterowanie kodowi gry: zamek czyta lewo/prawo w oCMobLockable::Interact (0x723CF0), a okno skrzyni klawisze w HandleEvent (0x70A640).
+std::string HeroPress(const std::string& key) {
+  const auto fail = [&](const char* code) { return std::string("{\"ok\":false,\"command\":\"hero_press\",\"error\":\"") + code + "\"}"; };
+  const std::map<std::string, int> known = {{"left", GAME_LEFT}, {"right", GAME_RIGHT}, {"up", GAME_UP}, {"down", GAME_DOWN}, {"action", GAME_ACTION}};
+  const auto wanted = known.find(key);
+  if (wanted == known.end()) return fail("bad_args");
+  oCNpc* hero = ogame && ogame->GetGameWorld() ? oCNpc::player : nullptr;
+  if (!hero || !zinput) return fail("no_world_or_hero");
+  oCMobInter* mob = hero->GetInteractMob();
+  if (!mob) return fail("no_mob_in_use");
+  zSKeyMapping* mapping = nullptr;
+  for (int i = 0; i < zinput->mapList.GetNum(); ++i)
+    if (zinput->mapList[i] && zinput->mapList[i]->logicalID == wanted->second) mapping = zinput->mapList[i];
+  if (!mapping || !mapping->controlValues.GetNum()) return fail("key_not_bound");
+  auto* lock = dynamic_cast<oCMobLockable*>(mob);
+  auto* box = dynamic_cast<oCMobContainer*>(mob);
+  const int before = lock ? lock->pickLockNr : 0, set = mapping->set;
+  const bool window = box && box->items && box->items->IsOpen();
+  mapping->set = 1;
+  if (window) {
+    box->items->HandleEvent(mapping->controlValues[0]);
+  } else {
+    mob->Interact(hero, key == "action", key == "up", key == "down", key == "left", key == "right");
+  }
+  mapping->set = set;
+  mob = hero->GetInteractMob();
+  lock = dynamic_cast<oCMobLockable*>(mob);
+  char tail[160];
+  std::snprintf(tail, sizeof(tail), ",\"window\":%s,\"lock_step_before\":%d,\"lock_step\":%d,\"mob\":", window ? "true" : "false", before, lock ? static_cast<int>(lock->pickLockNr) : 0);
+  return "{\"ok\":true,\"command\":\"hero_press\",\"key\":\"" + key + "\"" + tail + MobJson(mob) + "}";
+}
+
 // Diagnostics for compile_world: walks globalVobTree like FindVobByName and counts zCVobLevelCompo vobs by the class
 // name the engine reports (className of _GetClassDef()), plus class names containing "Compo" as a sample.
 struct LevelCompoScan { int vobs = 0; int levelCompos = 0; std::string sample; std::map<std::string, int> classes; std::vector<std::string> visualRows; };
@@ -3360,6 +3393,17 @@ void ProcessCommandOnEngineThread() {
       float px = 0, py = 0, pz = 0;
       heroNpc->GetPositionWorld(px, py, pz);
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"hero_walk\",\"pos\":[%.3f,%.3f,%.3f]}", px, py, pz);
+    }
+  } else if (cmd.rfind("hero_press ", 0) == 0) {
+    std::snprintf(resp, sizeof(resp), "%s", HeroPress(cmd.substr(11)).c_str());
+  } else if (cmd.rfind("hero_talent ", 0) == 0) {
+    // hero_talent <numer> <poziom>: umiejetnosc postaci w dzialajacej grze, np. 5 1 = otwieranie zamkow. Tylko do prob; swiat i zapis bez zmian.
+    int number = 0, level = 0;
+    if (!oCNpc::player || std::sscanf(cmd.c_str() + 12, "%d %d", &number, &level) != 2 || number < 1 || number > 21 || level < 0 || level > 3) {
+      std::snprintf(resp, sizeof(resp), "{\"ok\":false,\"command\":\"hero_talent\",\"error\":\"no_hero_or_bad_args\"}");
+    } else {
+      oCNpc::player->SetTalentSkill(number, level);
+      std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"hero_talent\",\"talent\":%d,\"level\":%d,\"has\":%s}", number, level, oCNpc::player->HasTalent(number, 1) ? "true" : "false");
     }
   } else if (cmd == "hero_state" || cmd.rfind("mob_spots ", 0) == 0 || cmd.rfind("hero_use ", 0) == 0 || cmd.rfind("hero_take ", 0) == 0) {
     std::snprintf(resp, sizeof(resp), "%s", HeroAction(cmd).c_str());

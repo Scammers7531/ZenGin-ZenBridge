@@ -153,7 +153,7 @@ def main():
             kept = [row for k, row in enumerate(track) if not k or row != track[k - 1]]
             after = zb.call("engine_mover_state", name=f"ZB_GATE_{n}")
             run.measurements[f"switch_{n}"] = {"order": order, "track": kept, "before": before, "after": after}
-            moved = max((row[3] for row in track), default=0) > 0.5
+            moved = abs(after["position"][1] - before["position"][1]) > 150  # klatka ruchu rośnie także wtedy, gdy kolizja trzyma movera (E34)
             run.check(f"{visual.split('_')[0].lower()}_{cls}_{'rewind_' if rewind else ''}moves_the_gate", moved, json.dumps({"stand": order.get("stand"), "track": kept[:14]})[:700])
             zb.call("engine_hero_use", position=[x, 1 + lift, 3900], state=-1)
             watch(6, lambda s: not s["mob"] and not s["queue"])

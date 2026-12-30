@@ -61,7 +61,7 @@ Wyspa jest dużo mniejsza niż te światy, więc celem nie są te same liczby, a
 | WayNet i freepointy codziennych czynności | częściowo | spójny WayNet; freepointy chodzenia, rozmów, stania i zbierania; brak spania, siedzenia, pracy, straży (F6) |
 | Łóżka, krzesła, ławki, stoły, paleniska, kowadła | w większości gotowe | meble w domach działają w grze (32 z 32, [E33](EXPERIMENTS.md)); kuźnia, kowadło, kocioł i stół alchemiczny sprawdzone na świecie próbnym, generator jeszcze ich nie stawia (F5, F16) |
 | Drzwi, bramy, drabiny, dźwignie, mechanizmy | częściowo | drzwi w domach i ukryta ściana z płytką działają na wyspie ([E34](EXPERIMENTS.md)); dźwignia i brama tylko na świecie próbnym, drabiny niesprawdzone (F16) |
-| Skrzynie z zawartością i zabezpieczeniami | gotowe | zawartość zależna od miejsca, zamki, wytrychy; otwierania wytrychem jeszcze nie sprawdzono (F17) |
+| Skrzynie z zawartością i zabezpieczeniami | gotowe | zawartość zależna od miejsca, zamki, wytrychy; zamek i wyjmowanie rzeczy działają na świecie próbnym ([E35](EXPERIMENTS.md), F17) |
 | Przedmioty do podniesienia | gotowe w pierwszej wersji | w grze podniesione 66 z 66; broń i mikstury tylko w skrzyniach (F17) |
 | Skarby, sekretne pomieszczenia, nagrody za eksplorację | gotowe w pierwszej wersji | ukryta komora, szczyt i schowki; zdobyte w grze ([E34](EXPERIMENTS.md), F18) |
 | Rozmieszczenie wynikające z przeznaczenia miejsca | częściowo | pokoje mają zestawy mebli; przedmiotów i warsztatów to nie obejmuje (F5, F17) |
