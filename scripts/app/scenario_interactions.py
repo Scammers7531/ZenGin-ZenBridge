@@ -143,8 +143,11 @@ def main():
             time.sleep(0.6)
             before = zb.call("engine_mover_state", name=f"ZB_GATE_{n}")
             order = zb.call("engine_hero_use", position=[x, 1 + lift, 3900], state=1)
-            track, end = [], time.time() + 14
+            track, end, pressed = [], time.time() + 14, False
             while time.time() < end:
+                if not pressed and track and track[-1][2] == 0:  # postać trzyma dźwignię i czeka na klawisz „do przodu”
+                    zb.call("engine_hero_use", position=[x, 1 + lift, 3900], state=1)
+                    pressed = True
                 hero, gate = state(), zb.call("engine_mover_state", name=f"ZB_GATE_{n}")
                 track.append([hero["queue"], hero["body_state"], hero["mob"] and hero["mob"]["state"], gate["act_keyframe_f"], gate["num_trigger_events"], gate["state"], *(zb.call("engine_mob_state", position=[x, 1 + lift, 3900])[k] for k in ("state", "state_target", "tmp_state"))])
             kept = [row for k, row in enumerate(track) if not k or row != track[k - 1]]

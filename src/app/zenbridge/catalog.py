@@ -158,7 +158,7 @@ ENGINE = {
     "engine_hero_walk": ("hero_walk", "Każe postaci gracza przejść do punktu, z kolizjami silnika (sprawdzian, czy da się tam dojść). Postęp: engine_hero_position; zegar świata musi chodzić (engine_world_time frozen=false).",
                          {**_xyz(), "turn_first": {"type": "boolean", "required": False, "description": "true = postać od razu zwraca się do celu; do wnętrz. Domyślnie skręca w biegu łukiem ok. 1,5 m"}}, True),
     "engine_hero_use": ("hero_use", "Każe postaci gracza użyć obiektu interaktywnego najbliższego punktu (do 150 jednostek), tak jak AI_UseMob w skryptach: łóżko, krzesło, skrzynia, dźwignia, piec. Postęp i wynik: engine_hero_state; zegar świata musi chodzić.",
-                        {**_xyz(), "state": {"type": "integer", "required": False, "description": "stan docelowy obiektu; domyślnie 1, a -1 = odejść od obiektu"}}, True),
+                        {**_xyz(), "state": {"type": "integer", "required": False, "description": "stan docelowy obiektu; domyślnie 1, a -1 = odejść od obiektu. Przy dźwigni postać staje w stanie 0 i czeka: powtórz polecenie, żeby ją przestawiła"}}, True),
     "engine_hero_take": ("hero_take", "Każe postaci gracza podnieść przedmiot najbliższy punktu (do 150 jednostek), tak jak AI_TakeItem. Wynik: ekwipunek w engine_hero_state.", _xyz(), True),
     "engine_hero_state": ("hero_state", "Postać gracza w silniku: pozycja, życie, używany obiekt z jego stanem i zawartością, liczba poleceń w kolejce, ekwipunek.", {}, False),
     "engine_npc_spawn": ("npc_spawn", "Wstawia NPC do działającej gry przy punkcie WayNet. Nie trafia do zapisu świata.",

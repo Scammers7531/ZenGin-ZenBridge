@@ -806,6 +806,15 @@ std::string HeroAction(const std::string& cmd) {
   if (!mob) return fail("no_mob_nearby");
   // Silnik pozwala graczowi uzyc obiektu tylko z odleglosci do 150 od wolnego punktu ZS_POS, do ktorego nic nie zaslania drogi (0x71DF50).
   // Dlatego postac najpierw dochodzi do najblizszego wolnego punktu, a potem dostaje rozkaz z tym wlasnie obiektem.
+  // Przy dzwigni i plytce silnik czeka, az gracz wcisnie "do przodu" (Interact, 0x71F396). Drugi hero_use na uzywanym juz obiekcie robi to samo,
+  // co silnik po nacisnieciu klawisza: sprawdza, czy stan mozna zmienic, i zleca przejscie o jeden stan.
+  if (state >= 0 && hero->GetInteractMob() == mob && mob->state != state) {
+    const int next = mob->state + (state > mob->state ? 1 : -1);
+    if (!mob->CanChangeState(hero, mob->state, next)) return fail("state_change_refused");
+    mob->SendStateChange(mob->state, next);
+    mob->SetDirection(state > next - 1 ? oCMobInter::MOBINTER_DIRECTION_UP : oCMobInter::MOBINTER_DIRECTION_DOWN);
+    return "{\"ok\":true,\"command\":\"hero_use\",\"target_state\":" + std::to_string(state) + ",\"next_state\":" + std::to_string(next) + ",\"mob\":" + MobJson(mob) + "}";
+  }
   const bool enter = state >= 0 && hero->GetInteractMob() != mob;
   zVEC3 stand(0, 0, 0);
   int spots = 0;
