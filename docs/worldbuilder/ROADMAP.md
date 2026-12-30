@@ -60,15 +60,15 @@ Wyspa jest dużo mniejsza niż te światy, więc celem nie są te same liczby, a
 | Wyposażone budynki, zamki, kopalnie, krypty, ruiny | częściowo | są domy trzech typów, ruina, krypta; zamek i kopalnia zaplanowane (F3) |
 | WayNet i freepointy codziennych czynności | częściowo | spójny WayNet; freepointy chodzenia, rozmów, stania i zbierania; brak spania, siedzenia, pracy, straży (F6) |
 | Łóżka, krzesła, ławki, stoły, paleniska, kowadła | w większości gotowe | meble w domach działają w grze (32 z 32, [E33](EXPERIMENTS.md)); kuźnia, kowadło, kocioł i stół alchemiczny sprawdzone na świecie próbnym, generator jeszcze ich nie stawia (F5, F16) |
-| Drzwi, bramy, drabiny, dźwignie, mechanizmy | sprawdzone, nie wbudowane | drzwi, dźwignia i płytka z bramą działają na świecie próbnym ([E32](EXPERIMENTS.md)); generator jeszcze ich nie używa, drabiny niesprawdzone (F16) |
+| Drzwi, bramy, drabiny, dźwignie, mechanizmy | częściowo | drzwi w domach i ukryta ściana z płytką działają na wyspie ([E34](EXPERIMENTS.md)); dźwignia i brama tylko na świecie próbnym, drabiny niesprawdzone (F16) |
 | Skrzynie z zawartością i zabezpieczeniami | gotowe | zawartość zależna od miejsca, zamki, wytrychy; otwierania wytrychem jeszcze nie sprawdzono (F17) |
 | Przedmioty do podniesienia | gotowe w pierwszej wersji | w grze podniesione 66 z 66; broń i mikstury tylko w skrzyniach (F17) |
-| Skarby, sekretne pomieszczenia, nagrody za eksplorację | **brakowało** | F18 |
+| Skarby, sekretne pomieszczenia, nagrody za eksplorację | gotowe w pierwszej wersji | ukryta komora, szczyt i schowki; zdobyte w grze ([E34](EXPERIMENTS.md), F18) |
 | Rozmieszczenie wynikające z przeznaczenia miejsca | częściowo | pokoje mają zestawy mebli; przedmiotów i warsztatów to nie obejmuje (F5, F17) |
 | Światło, kolizje, portale, kompilacja | gotowe technicznie | sprawdzane w każdej próbie; wygląd światła wciąż poprawiany |
 | Dźwięk | częściowo | dźwięki otoczenia są, stref muzyki brak (F19) |
 | Triggery i kamery | zaplanowane | polecenia istnieją w 1.0, generator ich nie używa (F6, F16) |
-| Zagęszczenie, wartość łupów i sekrety ustawiane przez agenta | częściowo | parametry `items`, `loot_value`, `locked_chests`; sekretów i wyposażenia jeszcze nie (F20) |
+| Zagęszczenie, wartość łupów i sekrety ustawiane przez agenta | częściowo | parametry `items`, `loot_value`, `locked_chests`, `secrets`, `furnishing`, `doors`; dokładnego ustawiania według znaczenia jeszcze nie (F20) |
 | Precyzyjne ustawianie przez agenta | częściowo | pojedyncze polecenia edycji są; brak ustawiania według znaczenia, np. „miecz na stole w kuźni” (F20) |
 | Działanie w zwykłym Gothic II | potwierdzone dla obecnej wyspy | trzeba powtórzyć po dodaniu mechanizmów i łupów |
 

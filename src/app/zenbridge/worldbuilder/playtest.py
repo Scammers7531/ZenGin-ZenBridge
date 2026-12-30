@@ -37,10 +37,34 @@ def route(plan, start, goal):
     return out[::-1]
 
 
+def open_doors(engine, plan, clock=time.time, sleep=time.sleep):
+    """Postać otwiera wszystkie drzwi, jak gracz; rozkaz marszu sam tego nie robi, a zmiana samego stanu nie rusza skrzydła (E34). Zwraca drzwi, których się nie dało."""
+    failed = []
+    for op in plan.ops:
+        if op["type"] != "oCMobDoor" or not op["visual"].upper().startswith("DOOR"):
+            continue
+        at = {"position": op["position"]}
+        spots = engine("engine_mob_spots", at)["spots"]
+        front = next((s for s in spots if "FRONT" in s["name"]), spots[0])["pos"]
+        engine("engine_hero_teleport", {"position": [front[0], front[1] + 10, front[2]]})
+        engine("engine_world_time", {"frozen": False})
+        sleep(1.0)
+        engine("engine_hero_use", {**at, "state": 1})
+        deadline, opened = clock() + 10, False
+        while clock() < deadline and not opened:
+            sleep(0.3)
+            opened = engine("engine_mob_state", at).get("state") == 1
+        sleep(1.5)  # skrzydło jeszcze się obraca
+        if not opened:
+            failed.append([round(v) for v in op["position"]])
+    return failed
+
+
 def run(engine, plan, wanted, clock=time.time, sleep=time.sleep):
     """engine(polecenie, parametry). Zwraca wynik każdej trasy; pierwszy zawód kończy trasę i podaje miejsce."""
     results = []
     position = lambda: engine("engine_hero_position", {})["pos"]  # noqa: E731
+    stuck_doors = open_doors(engine, plan, clock, sleep)
     for goal in wanted:
         start = goal[:goal.index("_", 3)] + "_GATE" if goal.startswith("WB_H") else "WB_TOWN"
         names = route(plan, start, goal)
@@ -80,4 +104,4 @@ def run(engine, plan, wanted, clock=time.time, sleep=time.sleep):
             engine("engine_world_time", {"frozen": True})
         results.append({"goal": goal, "ok": failed is None, "legs": len(names) - 1, "reached": reached, "repeated_orders": repeats, **({"failed": failed} if failed else {})})
     good = sum(r["ok"] for r in results)
-    return {"ok": good == len(results), "passed": good, "routes": len(results), "results": results}
+    return {"ok": good == len(results) and not stuck_doors, "stuck_doors": stuck_doors, "passed": good, "routes": len(results), "results": results}

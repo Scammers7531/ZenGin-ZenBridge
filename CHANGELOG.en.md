@@ -20,6 +20,7 @@ Under construction, no release.
 - **River and goals (generator 11):** the river has bends, and the crypt, ruin and cave lie farther apart. Checked in the game (E27).
 - **Facades (generator 12):** walls made of whole bays and house families measured in NEWWORLD, a two-storey town house, a beach only along the water (E28). The look in the game has not been judged yet.
 - **Loot (generator 16):** items on tables and outdoors, chest contents that depend on the place, locks and lockpicks; parameters `items`, `loot_value`, `locked_chests` (E33).
+- **Doors, secrets and the bridge (generator 17):** real doors in houses, a hidden chamber opened by a plate, a chest on a summit, stashes not visible from the road, steps at the bridge; parameters `doors`, `secrets`, `furnishing`. Moved world fragments keep the correct rotation of moving elements, and `engine_mover_state` gives their real position (E34).
 - **Furniture works:** it used to have zero states and part of it faced the wall, so the character could not use it. Older worlds have to be generated again (E33).
 - **Using the world in tests:** `engine_hero_use`, `engine_hero_take`, `engine_hero_state`, `engine_mob_spots` (E32).
 - **Engine rules:** `wb_plan` checks 12 rules and rejects a plan that breaks them.

@@ -3186,12 +3186,14 @@ void ProcessCommandOnEngineThread() {
     } else if (!mov) {
       std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"mover_state\",\"found\":false,\"name\":\"%s\"}", want.c_str());
     } else {
+      // position: where the object really is. The keyframe numbers alone run on even when a collision holds the mover in place.
+      const zVEC3 at = mov->GetPositionWorld();
       std::snprintf(resp, sizeof(resp),
                     "{\"ok\":true,\"command\":\"mover_state\",\"found\":true,\"name\":\"%s\",\"state\":%d,"
                     "\"act_keyframe\":%d,\"next_keyframe\":%d,\"act_keyframe_f\":%.4f,\"keyframes\":%d,"
-                    "\"move_speed\":%.4f,\"locked\":%d,\"num_trigger_events\":%d}",
+                    "\"move_speed\":%.4f,\"position\":[%.1f,%.1f,%.1f],\"locked\":%d,\"num_trigger_events\":%d}",
                     want.c_str(), static_cast<int>(mov->moverState), mov->actKeyframe, mov->nextKeyframe,
-                    mov->actKeyframeF, mov->keyframeList.GetNumInList(), mov->moveSpeed,
+                    mov->actKeyframeF, mov->keyframeList.GetNumInList(), mov->moveSpeed, at[0], at[1], at[2],
                     mov->moverLocked ? 1 : 0, mov->numTriggerEvents);
     }
   } else if (cmd.rfind("mover_trigger ", 0) == 0) {

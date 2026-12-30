@@ -411,6 +411,32 @@ Zanim to zadziałało, próba wykazała, że **we wszystkich wcześniejszych wys
 
 Świat zbudowany wcześniej trzeba wygenerować ponownie. Piec wymaga surowego mięsa, dlatego leży ono na najbliższym stole.
 
+## E34. Drzwi, sekrety i most
+
+Generator 17 stawia prawdziwe drzwi (`doors`, udział domów, domyślnie 0,6), reguluje liczbę mebli (`furnishing`, 0–2) i dodaje sekrety (`secrets`, 0–9, domyślnie 5) trzech rodzajów:
+
+| Rodzaj | Na czym polega |
+|---|---|
+| ukryta komora | ściana w krypcie zjeżdża pod posadzkę po naciśnięciu płytki w bocznej komorze; w środku najcenniejsza skrzynia |
+| szczyt | skrzynia na wzniesieniu, do którego da się dojść |
+| schowek | przedmioty w terenie, w miejscu niewidocznym z drogi |
+
+Drogi do sekretów liczy wyszukiwanie po terenie: bez wody, budynków, płotów i zboczy ponad 33°.
+
+**Ziarno 82 w grze** (`scenario_secrets.py`): 16 z 16 sprawdzeń. Ukryta ściana zamyka przejście, płytka ją opuszcza, postać wchodzi i otwiera skrzynię. Na szczyt i do 3 z 3 schowków dochodzi pieszo i zbiera całą zawartość schowków. `wb_playtest`: 20 z 20 tras, a drzwi postać otwiera sama. Skrzynia na szczycie jest zamknięta i odmawia; otwierania wytrychem jeszcze nie sprawdzono.
+
+Czego nauczyły nieudane próby:
+
+| Objaw | Przyczyna | Zabezpieczenie |
+|---|---|---|
+| ściana staje w poprzek wnęki po wczytaniu | klucz movera trzyma obrót **odwrotny** do macierzy obiektu (25 z 25 obróconych moverów NEWWORLD); ten sam błąd miało przenoszenie fragmentów światów | reguła `mover_first_key` |
+| mover zgłasza ostatnią klatkę, a stoi | `cd_static` blokuje go o posadzkę; w oryginałach wyłączone w 150 z 150 | reguła `mover_stuck`; `engine_mover_state` podaje teraz rzeczywiste `position` |
+| ściana rusza od dotknięcia | `react_to_on_touch`; w oryginałach 2 z 150 | reguła `mover_stuck` |
+| zamknięta ściana jest czarna | mover nie ma mapy światła | światło dynamiczne przed nią |
+| postać zawraca przed przejściem | pochodnia na ukrytej ścianie, na wysokości głowy | na tej ścianie nic nie wisi |
+| pomost 74 nad drogą | oba przyczółki mają jeden poziom, a brzegi różne | stopnie aż do gruntu |
+| postać schodzi z trasy | droga w poprzek stromego zbocza | limit nachylenia w każdym kierunku |
+
 ## Czego nie sprawdzono
 
 - NPC z rutyną, walki, dialogów;

@@ -82,10 +82,10 @@ def rotate_matrix(r, yaw):
 
 
 def rotate_quaternion(q, yaw):
-    """q = [x, y, z, w]; obrót świata wokół pionu składany z lewej."""
+    """q = [x, y, z, w] klucza movera po obrocie świata wokół pionu. ZenGin trzyma tu obrót odwrotny do macierzy obiektu (25 z 25 obróconych moverów NEWWORLD, E34), więc składa się z prawej, sprzężony."""
     s, c = math.sin(math.radians(yaw) / 2), math.cos(math.radians(yaw) / 2)
     x, y, z, w = q
-    return [c * x + s * z, c * y + s * w, c * z - s * x, c * w - s * y]
+    return [c * x + s * z, c * y - s * w, c * z - s * x, c * w + s * y]
 
 
 def placed(p, anchor, target, yaw):

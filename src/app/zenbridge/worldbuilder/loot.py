@@ -10,7 +10,8 @@ from . import interactive
 from .furnish import turn
 from .noise import unit
 
-GOLD, PICK, MEAT = "ITMI_GOLD", "ITKE_LOCKPICK", "ITFOMUTTONRAW"
+GOLD, PICK = "ITMI_GOLD", "ITKE_LOCKPICK"
+TOOLS = ("ITFOMUTTONRAW", "ITMI_SCOOP")  # bez nich piec i kocioł odmawiają
 FOOD = [("ITFO_BREAD", 5), ("ITFO_FISH", 4), ("ITFO_CHEESE", 3), ("ITFO_BACON", 3), ("ITFO_WATER", 3), ("ITFO_BEER", 3), ("ITFO_APPLE", 2), ("ITFO_MILK", 2), ("ITFO_HONEY", 1), ("ITFO_SAUSAGE", 2)]
 FINE = [("ITFO_WINE", 4), ("ITMI_SILVERCUP", 3), ("ITMI_SILVERPLATE", 2), ("ITMI_GOLDCANDLEHOLDER", 1), ("ITFO_FISHSOUP", 2)]
 TABLE = {"hut": FOOD, "cottage": FOOD, "farm": FOOD + [("ITPL_BEET", 3)], "town": FOOD + FINE + FINE, "ruin": [("ITFO_BOOZE", 1)], "crypt": [("ITMI_GOLDCHALICE", 1), ("ITMI_SILVERCHALICE", 2), ("ITPO_MANA_01", 2)]}
@@ -30,7 +31,7 @@ FLAT = 8.0  # przedmiot nie leży bliżej krawędzi blatu niż tyle
 
 def instances():
     """Wszystkie instancje, których moduł może użyć, w stałej kolejności."""
-    groups = [*TABLE.values(), BARREL, SUPPLIES, TREASURE, CAVE, [(w[0], 1) for w in WILD], [(GOLD, 1), (PICK, 1), (MEAT, 1)]]
+    groups = [*TABLE.values(), BARREL, SUPPLIES, TREASURE, CAVE, [(w[0], 1) for w in WILD], [(GOLD, 1), (PICK, 1)], [(t, 1) for t in TOOLS]]
     return sorted({name for group in groups for name, _ in group})
 
 
@@ -108,16 +109,22 @@ def chests(plan, info, seed, value, locked):
 def put(plan, models, info, instance, x, top, z, yaw):
     """Przedmiot stojący na wysokości top."""
     box = models.get(info[instance]["visual"])
-    plan.add("oCItem", (x, top - box["min"][1] + 0.5, z), name=instance, yaw=yaw, properties={"instance": instance, "cd_static": False, "cd_dynamic": False})
+    y = top - box["min"][1] + 0.5
+    plan.add("oCItem", (x, y, z), name=instance, yaw=yaw, properties={"instance": instance, "cd_static": True, "cd_dynamic": True})
+    corners = [turn(a, b, yaw) for a in (box["min"][0], box["max"][0]) for b in (box["min"][2], box["max"][2])]
+    # model przedmiotu zna dopiero silnik (ze skryptu), ale rysuje go według bryły z pliku: bez niej jedzenie na stole jest niewidoczne (E33)
+    plan.ops[-1]["fields"]["bbox"] = {"min": [round(x + min(q[0] for q in corners), 3), round(y + box["min"][1], 3), round(z + min(q[1] for q in corners), 3)],
+                                      "max": [round(x + max(q[0] for q in corners), 3), round(y + box["max"][1], 3), round(z + max(q[1] for q in corners), 3)]}
 
 
 def tops(plan, models, info, seed, density):
     """Jedzenie i naczynia na stołach, napitki na beczkach, dary na grobach."""
-    placed, kitchens = 0, set()
-    for stove in (op for op in plan.ops if (op.get("visual") or "").upper().startswith("STOVE")):  # piec działa tylko z surowym mięsem, więc leży ono na najbliższym stole
-        near = [(math.dist(op["position"], stove["position"]), k) for k, op in enumerate(plan.ops) if "TABLE" in (op.get("visual") or "").upper() and plan.where.get(k)]
-        if near and min(near)[0] < 900:
-            kitchens.add(min(near)[1])
+    placed, needed = 0, {}
+    for user in [op for op in plan.ops if op["type"].startswith("oCMob") and (op["properties"].get("item") or "").upper() in TOOLS]:  # piec chce surowego mięsa, kocioł chochli: leżą na najbliższym stole
+        near = [(math.dist(op["position"], user["position"]), k) for k, op in enumerate(plan.ops) if "TABLE" in (op.get("visual") or "").upper() and plan.where.get(k)]
+        tool = user["properties"]["item"].upper()
+        if near and min(near)[0] < 1300 and tool not in needed.setdefault(min(near)[1], []):
+            needed[min(near)[1]].append(tool)
     for k, op in list(enumerate(plan.ops)):
         place, visual = plan.where.get(k), (op.get("visual") or "").upper()
         table = TABLE.get(place) if "TABLE" in visual else TABLE["crypt"] if "COFFIN" in visual and place == "crypt" else BARREL if "_BARREL_0" in visual and place else None
@@ -127,11 +134,11 @@ def tops(plan, models, info, seed, density):
         most = 1 if "BARREL" in visual else 3
         count = sum(unit(s, n) < 0.62 * density / (1 + 0.45 * n) * (0.45 if "BARREL" in visual or "COFFIN" in visual else 1.0) for n in range(most))
         yaw = math.degrees(math.atan2(op["rotation"][2], op["rotation"][0]))
-        meat = density > 0 and k in kitchens and MEAT in info
-        count = max(count, 1) if meat else count
+        tools = [q for q in needed.get(k, []) if q in info] if density > 0 else []
+        count = max(count, len(tools))
         used = []
         for n in range(count):
-            name = MEAT if meat and n == 0 else draw(table, info, unit(s, 10 + n))
+            name = tools[n] if n < len(tools) else draw(table, info, unit(s, 10 + n))
             if name is None:
                 break
             item = models.get(info[name]["visual"])

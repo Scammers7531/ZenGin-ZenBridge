@@ -111,12 +111,12 @@ def _light_field_on(plan, surface):
     return [(o["name"] or o["type"], o["position"]) for o in plan.ops if o["type"] == "zCVobLight" and "on" in o["properties"] and o["properties"].get("is_static")]
 
 
-@rule("object_without_box", "silnik szuka obiektów po bryle: bez niej freepointów i świateł nie widać (E11, E20)")
+@rule("object_without_box", "silnik szuka obiektów i rysuje je według bryły: bez niej freepointów i świateł nie widzi, a przedmiotów nie rysuje (E11, E20, E33)")
 def _object_without_box(plan, surface):
     out = []
     for o in plan.ops:
         box = o.get("fields", {}).get("bbox")
-        needs = o["type"] in ("zCVobSpot", "zCVobStartpoint", "zCVobLight") or (o["visual"] and plan.models)
+        needs = o["type"] in ("zCVobSpot", "zCVobStartpoint", "zCVobLight", "oCItem") or (o["visual"] and plan.models)
         if needs and (not box or any(not box["min"][i] - 1 <= o["position"][i] <= box["max"][i] + 1 for i in range(3)) and o["type"] != "zCVob" and not o["visual"]):
             out.append((o["name"] or o["visual"] or o["type"], o["position"]))
     return out
@@ -141,6 +141,24 @@ def _fog_beyond_world(plan, surface):
 @rule("interactive_without_states", "obiekt interaktywny z zerem stanów jest atrapą: postać siada i od razu wstaje, skrzynia się nie otwiera (E33)")
 def _interactive_without_states(plan, surface):
     return [(o["visual"] or o["type"], o["position"]) for o in plan.ops if o["type"].startswith("oCMob") and not o["properties"].get("state_count")]
+
+
+@rule("mover_first_key", "pierwszy klucz movera musi być jego położeniem w świecie, z obrotem odwrotnym do macierzy obiektu; inaczej silnik przestawi go po wczytaniu (E34)")
+def _mover_first_key(plan, surface):
+    out = []
+    for o in plan.ops:
+        keys = o["properties"].get("keyframes") if o["type"] == "zCMover" else None
+        if keys:
+            x, y, z, w = keys[0]["rotation"]
+            inverse = (1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y), 2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x), 2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y))
+            if math.dist(keys[0]["position"], o["position"]) > 1 or max(abs(a - b) for a, b in zip(inverse, o["rotation"])) > 0.01:
+                out.append((o["name"] or o["visual"], o["position"]))
+    return out
+
+
+@rule("mover_stuck", "mover z cd_static blokuje się o posadzkę i ściany, a z react_to_on_touch rusza od dotknięcia; w oryginałach 150 z 150 ma cd_static wyłączone (E34)")
+def _mover_stuck(plan, surface):
+    return [(o["name"] or o["visual"], o["position"]) for o in plan.ops if o["type"] == "zCMover" and (o["fields"].get("cd_static") or o["properties"].get("react_to_on_touch"))]
 
 
 @rule("interactive_wrong_class", "model interaktywny z inną klasą lub bez wymaganych pól niż w oryginalnych światach nie działa jak w grze (E32)")

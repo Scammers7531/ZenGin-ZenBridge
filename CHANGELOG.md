@@ -20,6 +20,7 @@ W budowie, bez wydania.
 - **Rzeka i cele (generator 11):** rzeka ma zakola, a krypta, ruina i jaskinia leżą dalej od siebie. Sprawdzone w grze (E27).
 - **Elewacje (generator 12):** ściany z całych przęseł i rodziny domów zmierzone w NEWWORLD, piętrowy dom mieszczański, plaża tylko przy wodzie (E28). Wygląd w grze jeszcze nieoceniony.
 - **Łupy (generator 16):** przedmioty na stołach i w terenie, zawartość skrzyń zależna od miejsca, zamki i wytrychy; parametry `items`, `loot_value`, `locked_chests` (E33).
+- **Drzwi, sekrety i most (generator 17):** prawdziwe drzwi w domach, ukryta komora otwierana płytką, skrzynia na szczycie, schowki niewidoczne z drogi, stopnie przy moście; parametry `doors`, `secrets`, `furnishing`. Przenoszone fragmenty światów zachowują poprawny obrót ruchomych elementów, a `engine_mover_state` podaje ich rzeczywiste położenie (E34).
 - **Meble działają:** wcześniej miały zero stanów, a część stała przodem do ściany, więc postać ich nie używała. Starsze światy trzeba wygenerować ponownie (E33).
 - **Używanie świata w teście:** `engine_hero_use`, `engine_hero_take`, `engine_hero_state`, `engine_mob_spots` (E32).
 - **Reguły silnika:** `wb_plan` sprawdza 12 reguł i odrzuca plan, który je łamie.

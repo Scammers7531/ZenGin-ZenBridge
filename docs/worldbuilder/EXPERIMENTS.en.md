@@ -411,6 +411,32 @@ Before that worked, the trial showed that **in all earlier islands, the demo isl
 
 A world built earlier has to be generated again. A stove needs raw meat, so some lies on the nearest table.
 
+## E34. Doors, secrets and the bridge
+
+Generator 17 places real doors (`doors`, share of houses, 0.6 by default), controls the amount of furniture (`furnishing`, 0–2) and adds secrets (`secrets`, 0–9, 5 by default) of three kinds:
+
+| Kind | How it works |
+|---|---|
+| hidden chamber | a wall in the crypt sinks under the floor after pressing a plate in a side chamber; the most valuable chest is inside |
+| summit | a chest on a height that can be reached on foot |
+| stash | items in the open, in a place not visible from the road |
+
+The ways to the secrets come from a path search over the terrain: no water, buildings, fences or slopes above 33°.
+
+**Seed 82 in the game** (`scenario_secrets.py`): 16 of 16 checks. The hidden wall closes the way, the plate sinks it, the character walks in and opens the chest. It walks to the summit and to 3 of 3 stashes and collects everything in the stashes. `wb_playtest`: 20 of 20 routes, and the character opens the doors itself. The chest on the summit is locked and refuses; opening it with a lockpick has not been checked yet.
+
+What the failed trials taught:
+
+| Symptom | Cause | Guard |
+|---|---|---|
+| the wall stands across the recess after loading | a mover key holds the rotation **inverse** to the object matrix (25 of 25 rotated movers in NEWWORLD); moving world fragments had the same error | rule `mover_first_key` |
+| the mover reports the last key but stands still | `cd_static` blocks it against the floor; off in 150 of 150 originals | rule `mover_stuck`; `engine_mover_state` now gives the real `position` |
+| the wall moves when touched | `react_to_on_touch`; 2 of 150 originals | rule `mover_stuck` |
+| the closed wall is black | a mover has no lightmap | a dynamic light in front of it |
+| the character turns back before the passage | a torch on the hidden wall, at head height | nothing hangs on that wall |
+| a bridge deck 74 above the road | both abutments share one level, the banks do not | steps down to the ground |
+| the character leaves the route | a path across a steep slope | a slope limit in every direction |
+
 ## Not checked
 
 - NPCs with routines, combat, dialogues;

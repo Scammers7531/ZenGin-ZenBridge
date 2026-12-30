@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "app"))
 from zenbridge.errors import ZbError  # noqa: E402
 from zenbridge.imaging import rgb_to_png  # noqa: E402
-from zenbridge.worldbuilder import assets, loot, commands, island, playtest, rules  # noqa: E402
+from zenbridge.worldbuilder import assets, furnish, loot, commands, island, playtest, rules, secrets, transplant  # noqa: E402
 
 
 class FakeModels:
@@ -48,6 +48,82 @@ class Spec(unittest.TestCase):
 
     def test_components(self):
         self.assertEqual(commands.components("abcd", [("a", "b"), ("b", "c")]), [3, 1])
+
+
+class Secrets(unittest.TestCase):
+    """Sekrety: osiągalne, niewidoczne z drogi, a nagroda rośnie z trudnością (F18)."""
+
+    @classmethod
+    def setUpClass(cls):
+        names = {*loot.instances(), *secrets.instances()}
+        cls.info = {n: {"value": 1 if n == loot.GOLD else 10 + len(n) % 7 * 8, "visual": n + ".ITEM"} for n in names}
+        cls.plan = island.generate(5, ItemModels(), item_info=cls.info, secret_places=5)
+
+    def test_the_requested_number_of_at_least_three_kinds(self):
+        found = self.plan.report["secrets"]
+        self.assertEqual(self.plan.report["problems"], [])
+        self.assertEqual(len(found), 5)
+        self.assertEqual({s["kind"] for s in found}, {"chamber", "summit", "stash"})
+        self.assertEqual(rules.check(self.plan), [])
+
+    def test_paths_are_walkable_and_stashes_hidden(self):
+        t = self.plan.terrain
+        for s in self.plan.report["secrets"]:
+            if s["kind"] == "chamber":
+                continue
+            path = s["path"]
+            self.assertLess(math.dist(path[0], (self.plan.points["WB_TOWN"][0], self.plan.points["WB_TOWN"][2])), 400)
+            for a, b in zip(path, path[1:]):
+                self.assertLess(abs(t.sample(*a) - t.sample(*b)) / math.dist(a, b), math.tan(math.radians(27)))
+                self.assertGreater(t.sample(*b), 59)
+            if s["kind"] == "stash":
+                self.assertFalse(s["visible_from_road"])
+                self.assertGreater(s["value"], 20)
+
+    def test_hidden_wall_is_driven_by_the_plate_and_sinks_below_the_floor(self):
+        wall = next(op for op in self.plan.ops if op["type"] == "zCMover")
+        plate = next(op for op in self.plan.ops if op["name"] == "WB_SECRET_PLATE")
+        self.assertEqual(plate["properties"]["mob_target"], wall["name"])
+        a, b = (k["position"][1] for k in wall["properties"]["keyframes"])
+        self.assertEqual(a - b, 300)
+        self.assertEqual([round(v, 2) for v in wall["position"]], [round(v, 2) for v in wall["properties"]["keyframes"][0]["position"]])
+
+    def test_mover_keys_hold_the_inverse_rotation(self):
+        """Kontrola na znanym obrocie: sam obrót klucza w złą stronę stawiał ścianę w poprzek wnęki (E34)."""
+        self.assertNotIn("mover_first_key", {f["code"] for f in rules.check(self.plan)})
+        wall = next(op for op in self.plan.ops if op["type"] == "zCMover")
+        keys = wall["properties"]["keyframes"]
+        x, y, z, w = keys[0]["rotation"]
+        self.assertGreater(abs(y * w), 0.05)
+        wall["properties"]["keyframes"] = [{**k, "rotation": [x, -y, z, w]} for k in keys]
+        try:
+            self.assertIn("mover_first_key", {f["code"] for f in rules.check(self.plan)})
+        finally:
+            wall["properties"]["keyframes"] = keys
+        o = {"op": "add", "key": "k", "type": "zCMover", "name": "M", "visual": None, "position": [100.0, 0.0, 50.0], "rotation": [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0], "fields": {"bbox": {"min": [0, 0, 0], "max": [1, 1, 1]}},
+             "properties": {"keyframes": [{"position": [100.0, 0.0, 50.0], "rotation": [0.0, 0.0, 0.0, 1.0]}]}}
+        once = transplant.move_ops([o], (0, 0, 0), (0, 0, 0), 70.0, "t")
+        twice = transplant.move_ops(once, (0, 0, 0), (500, 0, 0), 35.0, "u")
+        for moved in (*once, *twice):
+            self.assertEqual(rules._mover_first_key(SimpleNamespace(ops=[moved]), None), [])
+
+    def test_mover_that_would_block_itself_is_reported(self):
+        wall = next(op for op in self.plan.ops if op["type"] == "zCMover")
+        for where, key in (("fields", "cd_static"), ("properties", "react_to_on_touch")):
+            self.assertEqual(rules._mover_stuck(self.plan, None), [])
+            before = wall[where].get(key)
+            wall[where][key] = True
+            self.assertEqual(len(rules._mover_stuck(self.plan, None)), 1)
+            wall[where][key] = before
+
+    def test_nothing_hangs_on_the_hidden_wall(self):
+        wall = next(op for op in self.plan.ops if op["type"] == "zCMover")
+        near = [op["visual"] for op in self.plan.ops if op is not wall and op.get("visual") and "SKELETON" not in op["visual"].upper()
+                and math.dist(op["position"], wall["position"]) < 200 and op["position"][1] > wall["position"][1] - 100]
+        self.assertEqual(near, [])
+
+    def test_no_secrets_leave_the_crypt_closed(self):
+        self.assertFalse([op for op in island.generate(5, ItemModels(), item_info=self.info, secret_places=0, features=("crypt",)).ops if op["type"] == "zCMover"])
 
 
 class ModelNodes(unittest.TestCase):
@@ -122,6 +198,12 @@ class Loot(unittest.TestCase):
         self.assertEqual(on_top, self.plan.report["loot"]["on_furniture"])
         self.assertGreater(on_top, 3)
 
+    def test_items_without_a_box_are_a_rule_violation(self):
+        self.assertEqual(rules.check(self.plan), [])
+        plan = self.make()
+        self.items(plan)[0]["fields"].pop("bbox")
+        self.assertEqual([b["code"] for b in rules.check(plan)], ["object_without_box"])
+
     def test_item_missing_from_the_scripts_is_never_used(self):
         info = {k: v for k, v in self.info.items() if k not in ("ITPL_MUSHROOM_01", "ITFO_BREAD", loot.PICK)}
         plan = self.make(info=info)
@@ -141,6 +223,40 @@ class Island(unittest.TestCase):
         self.assertEqual(self.plan.changeset(), again.changeset())
         other = island.generate(6, FakeModels(), houses=3, features=())
         self.assertNotEqual(self.plan.mesh.faces, other.mesh.faces)
+
+    def test_doors_stand_in_entrances_and_follow_the_share(self):
+        doors = [op for op in self.plan.ops if (op["visual"] or "").startswith("DOOR")]
+        suited = sum(n for kind, n in self.plan.report["houses"]["kinds"].items() if kind in island.DOORS)
+        self.assertEqual(len(doors), round(0.6 * suited))
+        self.assertGreater(len(doors), 0)
+        for op in doors:  # drzwi stoją między punktem przed wejściem a punktem za nim, przodem na zewnątrz
+            x, _, z = op["position"]
+            index = min((n for n in self.plan.points if n.endswith("_DOOR_OUT")), key=lambda n: math.dist((self.plan.points[n][0], self.plan.points[n][2]), (x, z)))
+            out, inside = self.plan.points[index], self.plan.points[index.replace("_OUT", "_IN")]
+            self.assertLess(math.dist((out[0], out[2]), (x, z)) + math.dist((inside[0], inside[2]), (x, z)), math.dist((out[0], out[2]), (inside[0], inside[2])) + 12)
+            r = op["rotation"]
+            front = (-r[2], -r[8])  # -z modelu, czyli strona ZS_POS0_FRONT
+            self.assertGreater(front[0] * (out[0] - x) + front[1] * (out[2] - z), 0)
+
+    def test_bridge_above_the_road_gets_steps_down_to_the_ground(self):
+        """Ziarno 82: pomost kończył się 74 nad drogą i postać nie mogła na niego wejść (E34)."""
+        slope = SimpleNamespace(sample=lambda x, z: 0.0 if z < 500 else 80.0)
+        plan = island.Plan(1, FakeModels())
+        bridge = {"ends": ((0.0, 0.0), (0.0, 1200.0)), "y": 70.0}
+        island._bridge(plan, 0, bridge, slope)
+        self.assertGreater(bridge["steps"][0], 150)
+        self.assertEqual(bridge["steps"][1], 0)
+        surface = rules.Surface(plan.mesh.faces)
+        heights = [max((h for h in surface.heights(5.0, -40.0 - 10 * k) if h < 200), default=0.0) for k in range(40)]
+        self.assertLess(max(abs(a - b) for a, b in zip(heights, heights[1:])), 25)  # tyle postać wejdzie bez skoku
+        self.assertIn("WB_BRIDGE0_A0", plan.points)
+        self.assertNotIn("WB_BRIDGE0_B0", plan.points)
+
+    def test_furnishing_adds_and_removes_furniture(self):
+        room = {"min": (-450, 0, -550), "max": (450, 260, 550)}
+        count = lambda f: len(furnish.furnish(room, "cottage", [], FakeModels(), 7, furnishing=f)[0])  # noqa: E731
+        self.assertLess(count(0.0), count(1.0))
+        self.assertLess(count(1.0), count(2.0))
 
     def test_features_can_be_left_out(self):
         self.assertEqual(self.plan.report["problems"], [])
@@ -258,6 +374,12 @@ class Island(unittest.TestCase):
         def underscore(plan):
             i = next(i for i, f in enumerate(plan.mesh.faces) if f[0].startswith("P:"))
             plan.mesh.faces[i] = ("P:A_B_C", *plan.mesh.faces[i][1:])
+
+        def mover(turned=0.0, **fields):
+            key = {"position": [0.0, 50.0, 0.0], "rotation": [0.0, math.sin(turned), 0.0, math.cos(turned)]}
+            return {"op": "add", "key": "m", "type": "zCMover", "name": "M", "visual": None, "position": [0.0, 50.0, 0.0], "rotation": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], "parent": None,
+                    "properties": {"keyframes": [key]}, "fields": {"cd_static": False, "bbox": {"min": [0, 0, 0], "max": [1, 1, 1]}, **fields}}
+        self.assertEqual(broken(lambda p: p.ops.append(mover())), set())
         a, b = self.plan.edges[0]
         cases = {
             "point_on_vertex": on_vertex,
@@ -271,6 +393,8 @@ class Island(unittest.TestCase):
             "bad_face": lambda p: p.mesh.faces.append(("GRASS", [(0, 0, 0), (100, 0, 0), (200, 0, 0)], [(0, 0)] * 3)),
             "interactive_without_states": lambda p: first(p, "oCMobInter")["properties"].update(state_count=0),
             "interactive_wrong_class": lambda p: next(o for o in p.ops if "BEDHIGH" in (o["visual"] or "")).update(type="oCMobInter"),
+            "mover_first_key": lambda p: p.ops.append(mover(turned=0.5)),
+            "mover_stuck": lambda p: p.ops.append(mover(cd_static=True)),
             "fog_beyond_world": lambda p: first(p, "zCZoneZFogDefault")["properties"].update(range_center=14000.0),
         }
         self.assertEqual(set(cases), set(rules.RULES))  # nowa reguła bez testu nie przejdzie
@@ -303,15 +427,20 @@ class Island(unittest.TestCase):
     def test_playtest_reports_success_and_the_place_of_failure(self):
         state = {"pos": [0.0, 0.0, 0.0], "t": 0.0}
 
-        def engine(blocked):
+        def engine(blocked, doors_stuck=False):
             def call(command, params):
                 if command == "engine_hero_teleport" or command == "engine_hero_walk" and params["position"] != blocked:
                     state["pos"] = list(params["position"])
-                return {"pos": state["pos"]}
+                if command == "engine_mob_spots":
+                    return {"spots": [{"name": "ZS_POS0_FRONT", "pos": list(params["position"])}]}
+                return {"pos": state["pos"], "state": 0 if doors_stuck else 1}
             return call
         clock, sleep = lambda: state["t"], lambda s: state.update(t=state["t"] + s)
         goal = playtest.goals(self.plan)[:1]
         self.assertTrue(playtest.run(engine(None), self.plan, goal, clock, sleep)["ok"])
+        doors = sum(op["type"] == "oCMobDoor" and op["visual"].upper().startswith("DOOR") for op in self.plan.ops)
+        shut = playtest.run(engine(None, doors_stuck=True), self.plan, goal, clock, sleep)
+        self.assertEqual((len(shut["stuck_doors"]), shut["ok"]), (doors, not doors))
         last = list(self.plan.points[goal[0]])
         failed = playtest.run(engine(last), self.plan, goal, clock, sleep)
         self.assertFalse(failed["ok"])

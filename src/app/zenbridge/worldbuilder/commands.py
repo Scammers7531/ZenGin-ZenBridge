@@ -11,11 +11,11 @@ from pathlib import Path
 from .. import bsptree, geometry, lightnote
 from ..errors import BackendLost, ZbError
 from ..imaging import rgb_to_png
-from . import architecture, furnish, island, knowledge, loot, openings, playtest, rebuild, remake, rules, transplant
+from . import architecture, furnish, island, knowledge, loot, openings, playtest, rebuild, remake, rules, secrets, transplant
 from .assets import Models
 from .mesh import Mesh, newell
 
-VERSION = 16  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
+VERSION = 17  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
 KEPT_PLANS = 3
 SPECS = {
     "island": {
@@ -26,6 +26,9 @@ SPECS = {
             "peak": {"type": "number", "min": 1500, "max": 9000, "default": 5200, "description": "wysokość gór ponad wzgórza"},
             "houses": {"type": "integer", "min": 1, "max": 9, "default": 7, "description": "ile domów próbować postawić wokół placu; domy kolidujące z drogą odpadają"},
             "features": {"type": "array", "values": ["port", "crypt", "cave", "ruin"], "default": ["port", "crypt", "cave", "ruin"], "description": "dodatkowe miejsca"},
+            "furnishing": {"type": "number", "min": 0, "max": 2, "default": 1, "description": "zagęszczenie wyposażenia domów i piwnic; 1 = połowa listy dodatków, 2 = wszystkie, na które jest miejsce"},
+            "doors": {"type": "number", "min": 0, "max": 1, "default": 0.6, "description": "udział domów z drzwiami; pozostałe stoją otworem jak większość domów w NEWWORLD. Chaty drzwi nie mają"},
+            "secrets": {"type": "integer", "min": 0, "max": 9, "default": 5, "description": "ile sekretów: komora za ruchomą ścianą w krypcie, skrzynia na najwyższym dostępnym miejscu i schowki niewidoczne z drogi; raport podaje pozycje i drogę do każdego"},
             "items": {"type": "number", "min": 0, "max": 3, "default": 1, "description": "zagęszczenie przedmiotów do podniesienia: zioła i grzyby w terenie, jedzenie i naczynia w domach. 1 = jak w OLDWORLD, 0 = bez przedmiotów"},
             "loot_value": {"type": "number", "min": 0.2, "max": 5, "default": 1, "description": "wartość zawartości skrzyń względem oryginału; najcenniejsze są krypta i ruina"},
             "locked_chests": {"type": "number", "min": 0, "max": 1, "default": 0.68, "description": "udział skrzyń zamkniętych na wytrych; wytrychy leżą w otwartych skrzyniach"},
@@ -127,7 +130,7 @@ class WorldBuilderCommands:
         scripts = Path(self.config.game_dir) / "_work" / "Data" / "Scripts" / "_compiled" / "GOTHIC.DAT"
         if not scripts.is_file():
             raise ZbError("scripts_missing", "brak skryptów gry; łupy wymagają pliku GOTHIC.DAT", {"path": str(scripts)})
-        names = loot.instances()
+        names = sorted({*loot.instances(), *secrets.instances()})
         key = hashlib.sha256(scripts.read_bytes() + json.dumps(names).encode()).hexdigest()
         store = Path(self.config.work_dir) / "library" / "items.json"
         try:
@@ -176,7 +179,8 @@ class WorldBuilderCommands:
             self._op_begin("wb_plan")
         started = time.perf_counter()
         try:
-            arguments = {k: v for k, v in spec.items() if k not in ("type", "seed")}
+            arguments = {k: v for k, v in spec.items() if k not in ("type", "seed", "secrets")}
+            arguments["secret_places"] = spec["secrets"]
             plan = island.generate(spec["seed"], models, item_info=info, progress=self._op_stage, **{**arguments, "features": tuple(arguments["features"])})
             self._op_stage("reguły silnika")
             broken = rules.check(plan)

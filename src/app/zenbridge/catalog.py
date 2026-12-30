@@ -120,7 +120,7 @@ VEGETATION = ("GRASS", "WEED", "FARN", "FERN", "BUSH", "UNTERHOLZ", "NW_CAVE_PLA
 ENGINE = {
     "engine_trigger_state": ("trigger_state", "Stan triggera w silniku: cel, liczniki aktywacji.", _name(), False),
     "engine_trigger_fire": ("trigger_fire", "Wyzwala trigger w silniku (jak jego własne OnTrigger). Nie zmienia danych świata.", _name(), True),
-    "engine_mover_state": ("mover_state", "Stan movera w silniku: faza ruchu i klatka.", _name(), False),
+    "engine_mover_state": ("mover_state", "Stan movera w silniku: faza ruchu, klatka i rzeczywiste położenie (position). Sama klatka nie dowodzi ruchu: zablokowany mover też dochodzi do ostatniej.", _name(), False),
     "engine_mover_trigger": ("mover_trigger", "Uruchamia ruch movera w silniku. Nie zmienia danych świata.", _name(), True),
     "engine_sound_state": ("sound_state", "Stan obiektu dźwiękowego w silniku po nazwie.", _name(), False),
     "engine_sound_state_at": ("sound_state_at", "Stan obiektu dźwiękowego w silniku najbliższego pozycji (do 5 jednostek).", _xyz(), False),

@@ -25,6 +25,8 @@ def main():
     parser.add_argument("--value", type=float, default=1.0)
     parser.add_argument("--locked", type=float, default=0.68)
     parser.add_argument("--take", type=int, default=40)
+    parser.add_argument("--furnishing", type=float, default=1.0)
+    parser.add_argument("--walk", action="store_true", help="na koniec wb_playtest: przejście do każdego pomieszczenia")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     out = ROOT / "build" / "app-loot" / time.strftime("%Y%m%d-%H%M%S")
@@ -48,8 +50,8 @@ def main():
             call("open_world", path=args.world, discard=True)
         else:
             call("new_world", name=f"loot-{args.seed}-{int(time.time())}", discard=True)
-            plan = call("wb_plan", spec={"type": "island", "seed": args.seed, "items": args.items, "loot_value": args.value, "locked_chests": args.locked})
-            result["plan"] = {k: plan[k] for k in ("problems", "objects", "sha256", "seconds")} | {"loot": plan["report"].get("loot"), "land_m2": plan["report"]["terrain"]["land_m2"]}
+            plan = call("wb_plan", spec={"type": "island", "seed": args.seed, "items": args.items, "loot_value": args.value, "locked_chests": args.locked, "furnishing": args.furnishing})
+            result["plan"] = {k: plan[k] for k in ("problems", "objects", "sha256", "seconds")} | {"loot": plan["report"].get("loot"), "doors": plan["report"].get("doors"), "skipped": plan["report"].get("furniture_skipped"), "land_m2": plan["report"]["terrain"]["land_m2"]}
             print("plan", json.dumps(result["plan"], ensure_ascii=False), flush=True)
             check("plan_has_no_problems", not plan["problems"], plan["problems"])
             call("wb_apply", plan=plan["plan"], lighting="low", timeout=3600)
@@ -106,8 +108,13 @@ def main():
                     if call("engine_mob_spots", position=o["position"])["usable_from_here"]:
                         break
                 call("engine_hero_use", position=o["position"], state=1)
-                seen = watch(8, lambda s: s["mob"] and s["mob"]["state"] >= 1)
-                row["state"] = seen["mob"]["state"] if seen["mob"] else 0
+                if (o.get("visual") or "").upper().startswith("DOOR"):  # drzwi postać otwiera i puszcza, liczy się stan samych drzwi
+                    watch(6, lambda s: not s["queue"])
+                    time.sleep(1.5)
+                    row["state"], seen = call("engine_mob_state", position=o["position"])["state"], call("engine_hero_state")
+                else:
+                    seen = watch(8, lambda s: s["mob"] and s["mob"]["state"] >= 1)
+                    row["state"] = seen["mob"]["state"] if seen["mob"] else 0
                 hero = seen["pos"]
                 row["off"] = round(((hero[0] - sx) ** 2 + (hero[2] - sz) ** 2) ** 0.5)
                 call("engine_hero_use", position=o["position"], state=-1)
@@ -121,6 +128,11 @@ def main():
         check("locked_chests_refuse", all(r.get("state") == 0 for r in table if r["locked"]), json.dumps([r for r in table if r["locked"] and r.get("state") != 0])[:600])
         result["use_summary"] = {"tried": len(table), "locked": sum(r["locked"] for r in table), "used": sum(r.get("state") == 1 for r in table)}
         print(json.dumps(result["use_summary"]), flush=True)
+        if args.walk and not args.world:
+            call("engine_world_time", frozen=True)
+            walk = call("wb_playtest", plan=plan["plan"])
+            result["walk"] = walk
+            check("hero_walks_through_doors_to_every_room", walk["ok"], json.dumps({"passed": walk["passed"], "routes": walk["routes"], "failed": [r for r in walk["results"] if not r["ok"]]})[:900])
     except Exception as e:  # noqa: BLE001
         check("scenario_completed", False, f"{type(e).__name__}: {e}")
     finally:

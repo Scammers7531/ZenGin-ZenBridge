@@ -6,7 +6,7 @@ import math
 from collections import Counter
 
 from .. import defaults
-from . import building, dressing, facade, furnish, interactive, loot, nav, terrain
+from . import building, dressing, facade, furnish, interactive, loot, nav, secrets, terrain
 from .borders import chaikin
 from .cave import Cave, Outcrop, open_mouth
 from .cells import LINK, OUTSIDE, Cells, rectangles
@@ -99,7 +99,7 @@ class Plan:
         reach = op["properties"].get("range") if cls == "zCVobLight" else None
         if visual:
             op["visual"] = visual
-            fields.update(show_visual=True, vob_static=True)
+            fields.update(show_visual=True, vob_static=cls != "zCMover")
             if self.models:
                 box = self.models.get(visual)
                 corners = [furnish.turn(x, z, yaw) for x in (box["min"][0], box["max"][0]) for z in (box["min"][2], box["max"][2])]
@@ -171,7 +171,7 @@ def choose_site(t, radius, want):
     return best and best[1:]
 
 
-def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses=7, features=("port", "crypt", "cave", "ruin"), items=1.0, loot_value=1.0, locked_chests=0.68, item_info=None, progress=lambda text: None):
+def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses=7, features=("port", "crypt", "cave", "ruin"), items=1.0, loot_value=1.0, locked_chests=0.68, furnishing=1.0, doors=0.6, secret_places=5, item_info=None, progress=lambda text: None):
     house_count = houses
     plan = Plan(seed, models)
     progress("teren")
@@ -229,7 +229,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     roads, bridges = [], []
     avoid, crypt_yaw = (), None
     if crypt:  # droga prowadzi przed drzwi kaplicy i omija budynek, zejście i jaskinię od tyłu
-        crypt_yaw = _crypt_yaw(t, crypt, t.sample(*crypt), CRYPT_BOXES)[1]
+        crypt_yaw = _crypt_yaw(t, crypt, t.sample(*crypt), {**CRYPT_BOXES, "SECRET": secrets.chamber_boxes(CRYPT_D, CRYPT_HALL + 1160.0)[-1]})[1]
         behind = furnish.turn(0, 700, crypt_yaw)
         avoid = ((*crypt, 760.0), (crypt[0] + behind[0], crypt[1] + behind[1], 620.0))
         front = furnish.turn(0, -1150, crypt_yaw)
@@ -343,6 +343,8 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     plan.report["terrain"] = {"triangles": len(ground.faces), "materials": dict(kinds), "highest": round(max(t.h)), "land_m2": round(sum(1 for h in t.h if h > 0) * cell * cell / 1e4)}
 
     rooms_done = []
+    suited = sorted((k for k, site in enumerate(sites) if site["info"]["kind"] in DOORS), key=lambda k: unit(seed, 640, k))
+    with_door = set(suited[:round(doors * len(suited))])  # w NEWWORLD drzwi ma mniejszość domów, reszta stoi otworem
     for index, site in enumerate(sites):
         x, z, y, yaw, mesh, info = (site[k] for k in ("x", "z", "y", "yaw", "mesh", "info"))
         w, d = info["size"]
@@ -350,7 +352,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         plan.mesh.extend(mesh, (x, y, z), yaw)
         plan.blocked.append((x, z, 0.72 * max(w, d)))
         plan.solid.append((x, z, 0.5 * min(w, d)))
-        _outfit(plan, models, info, (x, y, z), yaw, seed + index * 31, f"H{index}", town, plaza_y)
+        _outfit(plan, models, info, (x, y, z), yaw, seed + index * 31, f"H{index}", town, plaza_y, furnishing, index in with_door)
         _yard(plan, t, models, info, (x, y, z), yaw, seed + index * 37, lane_distance)
         rooms_done.append(len(info["rooms"]))
     plan.report["houses"] = {"count": len(sites), "rooms": sum(rooms_done), "kinds": dict(Counter(site["info"]["kind"] for site in sites))}
@@ -358,11 +360,11 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     if shore and roads and roads[0][0] == "PORT":
         _pier(plan, t, shore, roads[0][1])
     for number, bridge in enumerate(bridges):
-        _bridge(plan, number, bridge)
+        _bridge(plan, number, bridge, t)
     if ruin:
         _ruin(plan, t, ground, models, (ruin[0], ruin_y, ruin[1]), ruin_yaw, seed)
     if crypt:
-        _crypt(plan, t, ground, models, crypt, crypt_y, seed, crypt_yaw)
+        _crypt(plan, t, ground, models, crypt, crypt_y, seed, crypt_yaw, item_info if secret_places else None, loot_value)
     if cave_site:
         _cave(plan, t, ground, models, (fx, cave_y, fz), cave_yaw, seed)
     plan.edges_xz = Edges(ground.faces)
@@ -377,6 +379,8 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     if item_info is not None:  # bez danych o przedmiotach ze skryptów gry (testy geometrii) wyspa powstaje bez łupów
         progress("łupy")
         add_loot(plan, models, item_info, seed, items, loot_value, locked_chests)
+        found = plan.report.setdefault("secrets", [])
+        found += secrets.outdoors(plan, models, item_info, seed, secret_places - len(found), loot_value, *plan.surroundings)
     _clear_ground(plan, t)
     _check_ground(plan, t, sites, [part for _, part in parts])
     hub = plan.points["WB_TOWN"]
@@ -607,8 +611,8 @@ def _parts(road, bridges):
     return [p for p in [*out, part] if len(p) > 1]
 
 
-def _bridge(plan, number, bridge):
-    """Drewniany most na palach: poziomy pomost, podłużnice i poręcze."""
+def _bridge(plan, number, bridge, t):
+    """Drewniany most na palach: poziomy pomost, podłużnice i poręcze, a tam, gdzie pomost kończy się nad ziemią, stopnie."""
     a, b = bridge["ends"]
     length, yaw = math.dist(a, b), math.degrees(math.atan2(b[0] - a[0], b[1] - a[1]))
     wood, post = "NW_CITY_BODENDIELEN_02", "NW_CITY_WOODBEAM_02"
@@ -627,10 +631,30 @@ def _bridge(plan, number, bridge):
             z = min(length - 12, length * s / rails)
             c.solid((x, 10, z), (x + 12, 104, z + 12), post)
         c.solid((x, 92, 0), (x + 12, 104, length), post)
-    mesh, _ = c.build({"*": {"floor": wood, "wall": post, "ceiling": wood}}, 300.0)
     origin = (a[0], bridge["y"], a[1])
+    steps = []  # przyczółek leży wyżej niż droga, gdy po jednej stronie rzeki grunt jest niski (E34, ziarno 82)
+    for side, edge in ((-1, -110.0), (1, length + 110.0)):
+        reach, drop = 0.0, 0.0
+        for _ in range(4):  # stopnie schodzą aż do gruntu, a grunt może dalej opadać
+            low = min(t.sample(*_xz(origin, yaw, (x, 0, edge + side * reach))) for x in (-130, 0, 130)) - bridge["y"]
+            drop = 10.0 - low
+            reach = max(0.0, drop) / 0.42
+        for k in range(math.ceil(drop / 17) if drop > 14 else 0):
+            n = math.ceil(drop / 17)
+            near, far = edge + side * reach * k / n, edge + side * reach * (k + 1) / n
+            c.solid((-150, -900, min(near, far)), (150, 10 - drop * (k + 1) / (n + 1), max(near, far)), wood)
+        steps.append(reach if drop > 14 else 0.0)
+    bridge["steps"] = [round(s) for s in steps]
+    mesh, _ = c.build({"*": {"floor": wood, "wall": post, "ceiling": wood}}, 300.0)
     plan.mesh.extend(mesh, origin, yaw)
     ends = [plan.waypoint(f"WB_BRIDGE{number}_{tag}", to_world(origin, yaw, (0, 105, z))) for tag, z in (("A", 60.0), ("B", length - 60.0))]
+    for tag, near, side, z in (("A", ends[0], -1, -110.0), ("B", ends[1], 1, length + 110.0)):
+        far = steps[0 if side < 0 else 1]
+        if far:  # punkt u stóp stopni: droga dochodzi pod kątem, a wejść można tylko na wprost
+            foot = plan.waypoint(f"WB_BRIDGE{number}_{tag}0", to_world(origin, yaw, (0, 95, z + side * (far + 60))))
+            x, _, w = plan.points[foot]
+            plan.points[foot] = (x, t.sample(x, w) + 95, w)
+            plan.link(foot, near)
     middle = plan.waypoint(f"WB_BRIDGE{number}_M", to_world(origin, yaw, (0, 105, length / 2)))
     plan.link(ends[0], middle)
     plan.link(middle, ends[1])
@@ -773,7 +797,21 @@ def _yard(plan, t, models, info, origin, yaw, seed, lane_distance):
                 plan.blocked.append((wx, wz, 130.0))
 
 
-def _outfit(plan, models, info, origin, yaw, seed, tag, town, plaza_y):
+# typ domu -> modele drzwi; chata ma na nie za niski otwór
+DOORS = {"cottage": ("DOOR_NW_POOR_01.MDS", "DOOR_NW_NORMAL_01.MDS"), "farm": ("DOOR_NW_POOR_01.MDS", "DOOR_NW_NORMAL_01.MDS"), "town": ("DOOR_NW_NORMAL_01.MDS", "DOOR_NW_RICH_01.MDS")}
+SWING = (95.0, 130.0)  # wolne miejsce przy drzwiach: połowa szerokości i głębokość w głąb pokoju
+
+
+def _door(plan, info, origin, yaw, seed):
+    """Drzwi w wejściu. Model z ramą ma 170 x 250 i środek 10 od osi, więc rama kryje się w ościeżu; przód (ZS_POS0_FRONT) patrzy na zewnątrz."""
+    x, y, z = next(q["at"] for q in info["links"] if q["kind"] == "door" and q["from"] == "")
+    visual = DOORS[info["kind"]][unit(seed, 641) < 0.5]
+    cls, fields = interactive.recipe(visual)
+    plan.add(cls, to_world(origin, yaw, (x + 10.0, y, z)), visual, yaw, properties={**fields, "cd_static": False, "cd_dynamic": True})
+    plan.report["doors"] = plan.report.get("doors", 0) + 1
+
+
+def _outfit(plan, models, info, origin, yaw, seed, tag, town, plaza_y, furnishing=1.0, door=False):
     """Wyposażenie i WayNet budynku: meble nie mogą rozciąć przejść, a waypointy wynikają z tras omijających to, co stoi."""
     doors = [l for l in info["links"] if l["kind"] == "door"]
     stairs = [l for l in info["links"] if l["kind"] == "stairs"]
@@ -796,12 +834,16 @@ def _outfit(plan, models, info, origin, yaw, seed, tag, town, plaza_y):
         ports[s["from"]].append((a, ax, az))
         ports[s["to"]].append((b, bx, bz))
         plan.link(a, b)
+    if door:
+        _door(plan, info, origin, yaw, seed)
     for room in info["rooms"]:
         name, lo, hi = room["name"], room["min"], room["max"]
         free = [(x - 60, z - 60, x + 60, z + 60) for _, x, z in ports[name]]
+        if door:
+            free += [(q["at"][0] - SWING[0], lo[2], q["at"][0] + SWING[0], lo[2] + SWING[1]) for q in doors if q["from"] == "" and q["to"] == name]
         blocks = [s["opening"] for s in stairs if name in (s["from"], s["to"])] + info["blocks"].get(name, [])
         kind = "cellar" if room["level"] < 0 else info["kind"]
-        items, skipped, space = furnish.furnish(room, kind, free + blocks, models, seed + room["level"] * 7 + ord(name[-1]), blocks, [(x, z) for _, x, z in ports[name]])
+        items, skipped, space = furnish.furnish(room, kind, free + blocks, models, seed + room["level"] * 7 + ord(name[-1]), blocks, [(x, z) for _, x, z in ports[name]], furnishing)
         for v in skipped:
             plan.report.setdefault("furniture_skipped", Counter())[v] += 1
         plan.place = kind
@@ -879,6 +921,9 @@ CRYPT_BOXES = {"HALL": ((-650, CRYPT_D, CRYPT_HALL), (650, CRYPT_D + 340, CRYPT_
                "SIDEB": ((690, CRYPT_D, CRYPT_HALL + 260), (1180, CRYPT_D + 280, CRYPT_HALL + 760))}
 
 
+PLATE_ROOM = (1060.0, CRYPT_HALL + 560.0, 1180.0, CRYPT_HALL + 720.0)  # wolne miejsce przed płytką w komorze SIDEB
+
+
 def _crypt_yaw(t, site, y, boxes):
     """(najmniejszy grunt nad podziemiami, obrót), przy którym jest go najwięcej."""
     best = None
@@ -890,13 +935,13 @@ def _crypt_yaw(t, site, y, boxes):
     return best
 
 
-def _crypt(plan, t, ground, models, site, y, seed, yaw):
-    """Kamienna kaplica, prosty bieg w dół pod opadającym stropem, sala z filarami i dwie boczne komory."""
+def _crypt(plan, t, ground, models, site, y, seed, yaw, item_info=None, loot_value=1.0):
+    """Kamienna kaplica, prosty bieg w dół pod opadającym stropem, sala z filarami, dwie boczne komory, a z danymi o przedmiotach także ukryta komora za salą."""
     H, D, floor = 320.0, CRYPT_D, 15.0  # wysokość kaplicy, poziom posadzki podziemi i kaplicy względem terenu
     top, run = 500.0, (floor - D) * building.STAIR_RUN
     low = top + run
     hall, boxes = CRYPT_HALL, CRYPT_BOXES
-    cover = min(t.sample(*_xz((site[0], y, site[1]), yaw, (x, 0, z))) - (y + b[1][1]) for b in boxes.values()
+    cover = min(t.sample(*_xz((site[0], y, site[1]), yaw, (x, 0, z))) - (y + b[1][1]) for b in (*boxes.values(), secrets.chamber_boxes(D, hall + 1160.0)[-1])
                 for x in (b[0][0], (b[0][0] + b[1][0]) / 2, b[1][0]) for z in (b[0][2], (b[0][2] + b[1][2]) / 2, b[1][2]))
     plan.report["crypt_cover"] = round(cover)
     if cover < 60:
@@ -922,6 +967,12 @@ def _crypt(plan, t, ground, models, site, y, seed, yaw):
     c.room((-110, D, low), (110, D + 250, hall - 40), "CORR")
     for name, box in boxes.items():
         c.room(*box, name)
+    end = hall + 1160.0
+    if item_info is not None:
+        hidden = secrets.chamber_boxes(D, end)
+        c.solid((-230, D - 40, end), (230, D + 340, hidden[-1][1][2] + 40))
+        for box in hidden:
+            c.room(*box, "HALL")
     c.opening(2, hall - 40, 40, (-65, D), (65, D + 240), "CORR", "HALL")
     c.opening(0, -690, 40, (D, hall + 420), (D + 230, hall + 580), "SIDEA", "HALL")
     c.opening(0, 650, 40, (D, hall + 420), (D + 230, hall + 580), "HALL", "SIDEB")
@@ -956,20 +1007,28 @@ def _crypt(plan, t, ground, models, site, y, seed, yaw):
         place.model(dressing.COFFIN, (x, D - stand["min"][1], z), 0.0, True)
     solid = [furnish.rectangle(stand, x, z, 0.0) for x, z in coffins]
     dressing.underground(place, (-410, floor, -360), (410, floor + H, 360), [(0, -360), (0, 360)], seed + 51, 2, graves=1, webs=2, models=models)
-    dressing.underground(place, lo, hi, [(0, hall), (lo[0], hall + 500), (hi[0], hall + 500)], seed + 52, 6, bones=4, graves=3, webs=4, taken=solid, models=models)
+    passages = [(0, hall), (lo[0], hall + 500), (hi[0], hall + 500)]
+    if item_info is not None:  # na ukrytej ścianie nic nie wisi: zostałoby w powietrzu, a pochodnia na wysokości głowy zawraca postać (E34)
+        passages += [(x, hi[2]) for x in (-150, 0, 150)]
+    if item_info is not None:  # ruchoma ściana nie ma mapy światła: bez światła dynamicznego przed nią jest czarna i zdradza przejście (E34)
+        place.light((0, D + 155, end - 250), (150, 160, 150), 700.0, True)
+    dressing.underground(place, lo, hi, passages, seed + 52, 6, bones=4, graves=3, webs=4, taken=solid, models=models)
     for z0, z1, ceiling in segments[1::2]:
         place.light((0, ceiling - 130, (z0 + z1) / 2), dressing.CRYPT_LOW, 480.0)
         place.torch((-65.0 + 15, ceiling - 90, (z0 + z1) / 2), 90.0, 400.0)
     for side in ("SIDEA", "SIDEB"):
         lo, hi = boxes[side]
         near = hi[0] - 60 if side == "SIDEA" else lo[0] + 60
-        items, _, _ = furnish.furnish({"min": lo, "max": hi}, "crypt", [(near - 70, hall + 420, near + 70, hall + 580), (min(near, (lo[0] + hi[0]) / 2) - 50, hall + 450, max(near, (lo[0] + hi[0]) / 2) + 50, hall + 550)],
+        items, _, _ = furnish.furnish({"min": lo, "max": hi}, "crypt", [*([PLATE_ROOM] if side == "SIDEB" else []), (near - 70, hall + 420, near + 70, hall + 580), (min(near, (lo[0] + hi[0]) / 2) - 50, hall + 450, max(near, (lo[0] + hi[0]) / 2) + 50, hall + 550)],
                                       models, seed + len(side) + ord(side[-1]), (), [(near, hall + 500), ((lo[0] + hi[0]) / 2, hall + 500)])
         for item in items:
             plan.add(item["type"], to_world(origin, yaw, item["position"]), item["visual"], (item["yaw"] + yaw) % 360, properties={**item["properties"], "cd_static": True, "cd_dynamic": True})
-        full = [furnish.rectangle(models.get(i["visual"]), i["position"][0], i["position"][2], i["yaw"], 10.0) for i in items]
+        full = [furnish.rectangle(models.get(i["visual"]), i["position"][0], i["position"][2], i["yaw"], 10.0) for i in items] + ([PLATE_ROOM] if side == "SIDEB" else [])
         dressing.underground(place, lo, hi, [(near, hall + 500)], seed + 53 + ord(side[-1]), 2, bones=2, webs=3, taken=full, models=models)
     plan.place = None
+    if item_info is not None:
+        plan.report.setdefault("secrets", []).append(secrets.chamber(plan, models, item_info, to_world, origin, yaw, D, end, ((boxes["SIDEB"][1][0] - 1, hall + 640.0), 90.0), seed, loot_value))
+        place.light((0.0, D + 190.0, end + 330.0), dressing.CRYPT_LOW, 420.0)
 
 
 def _xz(origin, yaw, p):
@@ -1096,10 +1155,11 @@ def _roads_net(plan, t, roads, town, plaza_y, sites, bridges):
             crossing = _bridge_at(bridges, a, b)
             if crossing:  # po moście prowadzą jego własne punkty, na wysokości pomostu
                 number, back = crossing
-                for end in ("BA" if back else "AB"):
+                for end in ("B0", "B", "A", "A0") if back else ("A0", "A", "B", "B0"):
                     w = f"WB_BRIDGE{number}_{end}"
-                    plan.link(previous, w)
-                    previous = w
+                    if w in plan.points:
+                        plan.link(previous, w)
+                        previous = w
                 travelled = 0.0
                 continue
             travelled += math.dist(a, b)
@@ -1127,7 +1187,7 @@ PLANTS = [("tree", 640.0, 0.62, 0.05, [("NW_NATURE_TANNE_75P.3DS", 4), ("OW_NATU
 
 def visuals():
     """Wszystkie modele, których używa generator: sprawdzane przed planowaniem."""
-    names = {v for pair in interactive.CHESTS.values() for v in pair} | dressing.visuals() | {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
+    names = {secrets.WALL, secrets.PLATE} | {v for pair in interactive.CHESTS.values() for v in pair} | {v for pair in DOORS.values() for v in pair} | {v for items in furnish.MORE.values() for _, v, _, _ in items} | dressing.visuals() | {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
     return sorted(names | {"NW_HARBOUR_BARRELGROUP_01.3DS", "NW_HARBOUR_BARREL_01.3DS", "NW_CITY_WINDOW_WOOD_OUT_01.3DS", "NW_NATURE_SIDEPLANT_01.3DS", "NW_NATURE_FENCE_01.3DS", "NW_HARBOUR_SMALL_BOAT_01.3DS", "NW_HARBOUR_SMALL_BOAT_02.3DS"})
 
 

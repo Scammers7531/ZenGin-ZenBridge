@@ -1,7 +1,7 @@
 """Wyposażanie pomieszczeń: meble przy ścianach, wolne drzwi, okna i schody, a przed każdym obiektem interaktywnym miejsce dla postaci."""
 import math
 
-from . import nav
+from . import interactive, nav
 from .noise import unit
 
 HERO = 38.0  # połowa szerokości wolnego miejsca dla postaci
@@ -25,11 +25,18 @@ SETS = {
     "cellar": [("zCVob", "NW_HARBOUR_BARREL_01.3DS", 4, "wall"), ("oCMobContainer", "CHESTBIG_NW_NORMAL_OPEN.MDS", 1, "wall"), ("zCVob", "NW_HARBOUR_BARRELGROUP_01.3DS", 1, "wall")],
     "crypt": [("oCMobContainer", "CHESTBIG_OCCHESTMEDIUM.MDS", 1, "wall"), ("zCVob", "ADDON_DUNGEON_BROKENSTONE_03.3DS", 1, "wall")],
 }
-EXTRA = {
-    "oCMobDoor": {"on_state_change_function": "SLEEPABIT", "mob_name": "MOBNAME_BED"},
-    "oCMobContainer": {"mob_name": "MOBNAME_CHEST", "contents": "ItMi_Gold:12"},
-    "STOVE": {"mob_name": "MOBNAME_STOVE", "item": "ItFoMuttonRaw"}, "CHAIR": {"mob_name": "MOBNAME_CHAIR"}, "BENCH": {"mob_name": "MOBNAME_BENCH"},
+# dodatkowe wyposażenie według ważności; ile z niego trafi do pokoju, mówi ustawienie furnishing
+MORE = {
+    "hut": [("zCVob", "NW_HARBOUR_BARREL_01.3DS", 1, "wall"), ("oCMobInter", "CHAIR_NW_NORMAL_01.ASC", 1, "wall"), ("zCVob", "OC_SAECKE_01.3DS", 1, "wall"), ("zCVob", "NW_HARBOUR_CRATE_01.3DS", 1, "wall")],
+    "cottage": [("oCMobInter", "BENCH_NW_CITY_01.ASC", 1, "wall"), ("zCVob", "NW_HARBOUR_BARREL_01.3DS", 1, "wall"), ("oCMobInter", "CHAIR_NW_NORMAL_01.ASC", 1, "wall"), ("zCVob", "OC_SAECKE_01.3DS", 1, "wall"),
+                ("oCMobContainer", "CHESTSMALL_NW_POOR_OPEN.MDS", 1, "wall"), ("zCVob", "NW_HARBOUR_CRATE_01.3DS", 1, "wall")],
+    "town": [("oCMobInter", "THRONE_NW_CITY_01.ASC", 1, "wall"), ("oCMobInter", "BENCH_NW_CITY_01.ASC", 1, "wall"), ("oCMobContainer", "CHESTBIG_NW_RICH_OPEN.MDS", 1, "wall"), ("zCVob", "NW_HARBOUR_BARREL_01.3DS", 1, "wall"),
+             ("oCMobInter", "CHAIR_NW_NORMAL_01.ASC", 1, "wall"), ("zCVob", "NW_HARBOUR_CRATE_01.3DS", 1, "wall")],
+    "farm": [("oCMobInter", "CAULDRON_OC.ASC", 1, "wall"), ("zCVob", "OC_SAECKE_01.3DS", 2, "wall"), ("oCMobInter", "BENCH_NW_CITY_01.ASC", 1, "wall"), ("zCVob", "NW_HARBOUR_BARREL_01.3DS", 1, "wall"),
+             ("oCMobContainer", "CHESTSMALL_NW_POOR_OPEN.MDS", 1, "wall"), ("zCVob", "NW_HARBOUR_CRATE_01.3DS", 1, "wall")],
+    "cellar": [("zCVob", "NW_HARBOUR_CRATE_01.3DS", 2, "wall"), ("zCVob", "OC_SAECKE_01.3DS", 2, "wall"), ("oCMobContainer", "CHESTSMALL_NW_POOR_OPEN.MDS", 1, "wall")],
 }
+EXTRA = {"oCMobContainer": {"mob_name": "MOBNAME_CHEST", "contents": "ItMi_Gold:12"}}  # pola pozostałych modeli: interactive.RECIPES
 
 
 def turn(x, z, yaw):
@@ -46,7 +53,7 @@ def overlap(a, b):
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-def furnish(room, kind, keep_free, models, seed, obstacles=(), key_points=()):
+def furnish(room, kind, keep_free, models, seed, obstacles=(), key_points=(), furnishing=0.0):
     """Obiekty w układzie lokalnym budynku. keep_free: prostokąty XZ, na których nic nie stoi (drzwi, schody); obstacles: bryły w pokoju (schody);
     key_points: punkty, które muszą pozostać połączone przejściem dla postaci. Zwraca (obiekty, niezmieszczone)."""
     x0, y0, z0 = room["min"]
@@ -54,7 +61,11 @@ def furnish(room, kind, keep_free, models, seed, obstacles=(), key_points=()):
     taken, needed, out, skipped = [], [], [], []
     index = 0
     space, points = nav.Room(x0, z0, x1, z1, obstacles), list(key_points)
-    for cls, visual, count, how in SETS[kind]:
+    more = MORE.get(kind, [])
+    wanted = [*SETS[kind], *more[:round(len(more) * min(1.0, furnishing / 2))]]
+    if furnishing < 1:  # poniżej 1 ubywa też z zestawu podstawowego, od końca listy
+        wanted = wanted[:max(1, math.ceil(len(SETS[kind]) * (0.4 + 0.6 * furnishing)))]
+    for cls, visual, count, how in wanted:
         model = models.get(visual)
         for n in range(count):
             index += 1
@@ -102,10 +113,7 @@ def furnish(room, kind, keep_free, models, seed, obstacles=(), key_points=()):
             space.obstacles.append((area[0] - loose, area[1] - loose, area[2] + loose, area[3] + loose))
             needed += stands
             points += [((q[0] + q[2]) / 2, (q[1] + q[3]) / 2) for q in stands]
-            props = dict(EXTRA.get(cls, {}))
-            for token, extra in EXTRA.items():
-                if token in visual:
-                    props.update(extra)
+            props = interactive.recipe(visual)[1] if visual in interactive.RECIPES else dict(EXTRA.get(cls, {}))
             out.append({"type": cls, "visual": visual, "position": (x, y0 - model["min"][1], z), "yaw": yaw, "properties": props,
                         "stand": [((s[0] + s[2]) / 2, (s[1] + s[3]) / 2) for s in stands]})
     return out, skipped, space
