@@ -18,11 +18,13 @@ target_compile_definitions(zenbridge_offline_tests PRIVATE
   ZENBRIDGE_EXAMPLES_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_agent_examples.py"
   ZENBRIDGE_CLIENT_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_common_client.py"
   ZENBRIDGE_APP_TEST="${CMAKE_SOURCE_DIR}/tests/app/test_real_offline.py"
+  ZENBRIDGE_SHUTDOWN_TEST="${CMAKE_SOURCE_DIR}/tests/app/test_shutdown_recovery.py"
   ZENBRIDGE_UNKNOWN_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_unknown_classes.py"
   ZENBRIDGE_TOOLS_TEST="${CMAKE_SOURCE_DIR}/tests/app/test_real_tools.py"
   ZENBRIDGE_EFFECTS_TEST="${CMAKE_SOURCE_DIR}/scripts/app/suite_effects.py"
   ZENBRIDGE_REFUSALS_TEST="${CMAKE_SOURCE_DIR}/scripts/app/suite_refusals.py"
   ZENBRIDGE_DAMAGED_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_damaged_worlds.py"
+  ZENBRIDGE_RAW_VALUES_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_raw_values.py"
   ZENBRIDGE_CHANGESET_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_changeset_input.py"
   ZENBRIDGE_ACCEPTANCE_TEST="${CMAKE_CURRENT_SOURCE_DIR}/test_acceptance_script.py")
 add_dependencies(zenbridge_offline_tests zenbridge-offline)

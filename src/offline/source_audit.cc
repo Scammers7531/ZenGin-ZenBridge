@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <string_view>
@@ -174,6 +176,7 @@ Archive parse(std::string_view b) {
 			const auto id = u16(b, p + 2);
 			p += 8;
 			if (id >= count || p + len > b.size()) malformed("uszkodzona tabela kluczy");
+			if (keys[id].data() != nullptr) malformed("numer nazwy pola powtarza się w tabeli kluczy");
 			keys[id] = b.substr(p, len);
 			p += len;
 		}
@@ -487,6 +490,27 @@ std::vector<Difference> compare_object(Format format, const Object& a, const Obj
 }
 
 } // namespace
+
+std::size_t binsafe_names(const std::filesystem::path& path) {
+	std::ifstream in(path, std::ios::binary);
+	std::string head(512, '\0');
+	in.read(head.data(), static_cast<std::streamsize>(head.size()));
+	head.resize(static_cast<std::size_t>(in.gcount()));
+	const auto end = head.find("\nEND\n");
+	if (head.find("\nBIN_SAFE\n") == std::string::npos || end == std::string::npos) return 0;
+	in.clear();
+	in.seekg(u32(head, end + 5 + 8)); // po nagłówku: wersja, liczba obiektów, położenie tabeli
+	std::string count(4, '\0');
+	if (!in.read(count.data(), 4)) malformed("tabela kluczy poza plikiem");
+	return u32(count, 0);
+}
+
+void require_readable_archive(const std::string& archive) {
+	const Archive a = parse(archive);
+	if (a.format == Format::Binary) return;
+	std::size_t skipped = 0;
+	(void) objects_of(a, {}, skipped, true);
+}
 
 json compare_archives(const std::string& source, const std::vector<std::string>& written, const std::set<std::string>& unknown_classes) {
 	const Archive a = parse(source);

@@ -351,6 +351,15 @@ bool json_close(const json& a, const json& b, double tol) {
 }
 } // namespace
 
+void keep_stored_bits(json& fingerprint) {
+	for (auto& row : fingerprint.at("vobs")) {
+		for (auto& item : row) {
+			if (!item.is_object()) continue;
+			if (auto it = item.find("sprite_camera_facing_mode"); it != item.end()) *it = it->get<std::int64_t>() & 3;
+		}
+	}
+}
+
 json diff_fingerprints(const json& expected, const json& actual, size_t max_items, double float_tolerance) {
 	json out = json::array();
 	auto add = [&](const std::string& where, const json& e, const json& a, const json& who = nullptr) {

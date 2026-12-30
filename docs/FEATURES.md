@@ -2,7 +2,7 @@
 
 [English version](FEATURES.en.md)
 
-Funkcje dostępne w 1.0.0-rc.1: [README.md](../README.md), [APP.md](APP.md), [macierz zgodności](SPACER_PARITY_MATRIX.md). Poniższy katalog to historyczny zakres docelowy, a nie aktualny spis działających komend.
+Funkcje dostępne w 1.0.0-rc.2: [README.md](../README.md), [APP.md](APP.md), [macierz zgodności](SPACER_PARITY_MATRIX.md). Poniższy katalog to historyczny zakres docelowy, a nie aktualny spis działających komend.
 
 > To jest katalog zakresu docelowego; co działa, podaje [macierz zgodności](SPACER_PARITY_MATRIX.md). Uwaga z 2026-12-12: część pozycji jest zrealizowana w backendzie offline (testy syntetyczne) — lista i statusy: [HANDOVER_PL.md](HANDOVER_PL.md) §3 oraz [macierz zgodności](SPACER_PARITY_MATRIX.md). Poniższa lista pozostaje listą celów, nie deklaracją zgodności.
 

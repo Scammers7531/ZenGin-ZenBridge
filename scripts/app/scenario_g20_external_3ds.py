@@ -210,22 +210,24 @@ def main():
             pos = zb.call("engine_hero_position")["pos"]
             return pos, label
 
-        pos_tower, _ = stand_at([TOWER_TOP[0], 700.0, TOWER_TOP[2]], "tower")
+        # nie w środku bryły: tam biegnie wspólna krawędź dwóch trójkątów i silnik bywa, że przepuszcza przez nią postać (KNOWN_LIMITATIONS)
+        pos_tower, _ = stand_at([TOWER_TOP[0] + 30, 700.0, TOWER_TOP[2]], "tower")
         run.measurements["hero_on_tower"] = pos_tower
         run.check("hero_stands_on_imported_tower", abs(pos_tower[1] - (TOWER_TOP[1] + HERO_OFFSET)) < 30, f"y={pos_tower[1]} oczekiwano ok. {TOWER_TOP[1] + HERO_OFFSET:.1f}")
 
+        pos_control, _ = stand_at([1730.0, 700.0, 200.0], "control")
+        run.measurements["hero_on_native_control"] = pos_control
+        run.check("hero_stands_on_native_control_box", abs(pos_control[1] - (CONTROL_MAX[1] + HERO_OFFSET)) < 30, f"y={pos_control[1]}")
+
+        pos_side, _ = stand_at([700.0, 400.0, TOWER_TOP[2]], "beside")
+        run.measurements["hero_beside_tower"] = pos_side
+        run.check("hero_falls_beside_tower_to_floor", abs(pos_side[1] - HERO_OFFSET) < 30, f"y={pos_side[1]}")
+
+        # ostrosłup na końcu: postać zsuwa się z niego i kolejny pomiar zaczynałaby w ruchu
         pos_pyr, _ = stand_at([PYRAMID_APEX_XZ[0], 800.0, PYRAMID_APEX_XZ[1]], "pyramid")
         run.measurements["hero_on_pyramid"] = pos_pyr
         # zsuwa się po ścianach ostrosłupa (wierzchołek jest punktowy): wystarczy, że stoi na nim, a nie na podłodze
         run.check("hero_stands_on_imported_pyramid", 230 < pos_pyr[1] < PYRAMID_TOP_Y + 30, f"y={pos_pyr[1]}")
-
-        pos_control, _ = stand_at([1700.0, 800.0, 200.0], "control")
-        run.measurements["hero_on_native_control"] = pos_control
-        run.check("hero_stands_on_native_control_box", abs(pos_control[1] - (CONTROL_MAX[1] + HERO_OFFSET)) < 30, f"y={pos_control[1]}")
-
-        pos_side, _ = stand_at([700.0, 700.0, TOWER_TOP[2]], "beside")
-        run.measurements["hero_beside_tower"] = pos_side
-        run.check("hero_falls_beside_tower_to_floor", abs(pos_side[1] - HERO_OFFSET) < 30, f"y={pos_side[1]}")
 
         zb.call("engine_world_time", frozen=True)
         # dowód wizualny: wieża i bryła kontrolna z kamery ustawionej z boku (bez oceny zaliczenia)

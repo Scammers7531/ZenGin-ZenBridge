@@ -32,7 +32,7 @@ DOCS = [
     "docs/SPACER_PARITY_MATRIX.md", "docs/SPACER_PARITY_MATRIX.en.md", "docs/COMMANDS_OFFLINE.md", "docs/OFFLINE_BACKEND.md", "docs/OFFLINE_BACKEND.en.md",
     "docs/NATIVE_INTEGRATION.md", "docs/NATIVE_INTEGRATION.en.md", "docs/INSTALLATION.md", "docs/QUICKSTART.md", "docs/INSTALLER_SAFETY.md", "docs/INSTALLER_SAFETY.en.md",
     "docs/INSTALLATION.en.md", "docs/KNOWN_LIMITATIONS.en.md", "docs/QUICKSTART.en.md", "docs/AI_USAGE.md", "docs/AI_USAGE.en.md",
-    "docs/COMPATIBILITY.md", "docs/COMPATIBILITY.en.md", "SECURITY.md", "SECURITY.en.md", "docs/worldbuilder/ROADMAP.md", "docs/worldbuilder/ROADMAP.en.md",
+    "docs/COMPATIBILITY.md", "docs/COMPATIBILITY.en.md", "docs/RC1_GO3_REPORT.md", "docs/RC1_GO3_REPORT.en.md", "docs/RC2_REPORT.md", "docs/RC2_REPORT.en.md", "SECURITY.md", "SECURITY.en.md", "docs/worldbuilder/ROADMAP.md", "docs/worldbuilder/ROADMAP.en.md",
 ]
 REPOSITORY = "https://github.com/Scammers7531/ZenGin-ZenBridge"
 OPTIONAL_DOCS = {"docs/USER_GUIDE.md", "docs/USER_GUIDE.en.md", "docs/AGENT_GUIDE.md", "docs/AGENT_GUIDE.en.md"}  # do czasu napisania

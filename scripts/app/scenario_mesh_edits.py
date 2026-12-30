@@ -137,6 +137,9 @@ class Engine:
             self.alpha[stage] = alpha
             polys = {i: off.call("get_polygon", session=session, polygon=i) for i in polygons}
             (self.run.out_dir / f"{self.label}_{stage}_materials.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+            for m in rows:  # mieszanie portalu przełącza samo rysowanie, zależnie od odległości kamery; tak samo w scenario_material_state.py
+                if m["name"].upper().startswith(("P:", "PN:", "PI:")):
+                    m.pop("alpha_func")
             return {"lightmap_count": off.call("geometry_summary", session=session)["lightmaps"], "lightmaps": self.lightmaps(stage, "game_save", lm.canonical(lm.read(path))),
                     "polygons": {i: {"material": rows[p["material"]]["name"], "key": corner_key(p["vertices"]), "lightmap": p["lightmap"]} for i, p in polys.items()},
                     "materials": {m: {k: v for k, v in rows[m].items() if k != "index"} for m in materials},

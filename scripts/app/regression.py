@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Pełna regresja kandydata do wydania: wszystkie scenariusze po kolei, na jednym wskazanym programie offline.
+
+  set ZENBRIDGE_OFFLINE_EXE=...   (bez tego: build/integration-x64)
+  python scripts/app/regression.py build/regression-rc2 [--only wzorzec] [--list]
+
+Wymaga Windows, kopii testowej gry i kilku godzin. Dziennik każdej pozycji i SUMMARY.json leżą w podanym katalogu; ponowne uruchomienie pomija
+pozycje zaliczone na tym samym programie, wtyczce i commicie. Zatrzymuje się, gdy na dysku zostaje mniej niż 2 GB.
+"""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+EXE = Path(os.environ.get("ZENBRIDGE_OFFLINE_EXE") or ROOT / "build/integration-x64/src/offline/Release/zenbridge-offline.exe")
+PLUGIN = ROOT / "build/integration-native-x86/Release/ZenBridgeNative.dll"
+WORLDS = ROOT / "sandbox/worlds/extracted-gothicvdfs/Worlds_Addon/_WORK/DATA/WORLDS"
+REAL = [x for w in ("OLDWORLD/OLDWORLD.ZEN", "NEWWORLD/NEWWORLD.ZEN", "ADDON/ADDONWORLD.ZEN") for x in ("--world", str(WORLDS / w))]
+# Najpierw zapis, odczyt i odzyskiwanie sesji, na końcu najdłuższe pomiary światła i pamięci.
+ITEMS = [
+    "scenario_raw_values.py", "scenario.py", "scenario_api_world_edits.py", "scenario_engine_fields.py", "scenario_g07_engine.py",
+    "scenario_g07_engine.py --structure", "scenario_concurrency.py", "scenario_stability.py --cycles 5", "scenario_mesh_edits.py",
+    "scenario_modder.py", "scenario_acceptance.py", "scenario_editing_tools.py", "scenario_api_engine.py", "scenario_agent.py",
+    "scenario_cameras.py", "scenario_npc_zen.py", "scenario_npc.py", "scenario_pfx_dat.py", "scenario_convert_object.py",
+    "scenario_material_group.py", "scenario_generated_assets.py", "scenario_compile_progress.py", "scenario_g20_external_3ds.py",
+    "scenario_uncompiled_indoor.py", "scenario_bsp_repair.py", "scenario_material_state.py",
+    *[f"suite_{n}.py" for n in ("queries", "editing", "assets", "world", "scripts", "geometry", "params", "refusals")],
+    "scenario_time_rain.py", "scenario_rain_hold.py", "scenario_render_view.py", "scenario_view_range.py", "scenario_pfx_preview.py",
+    "scenario_geometry.py --only house,uncompiled,edits,materials,occluder,oldworld", "diag_light_sectors.py", "scenario_region_light.py",
+    "scenario_region_seam.py", "diag_region_world.py", "diag_region_polygons.py --quality mid --negative-control",
+    "diag_region_polygons.py --layout grid --quality mid --negative-control", "diag_region_boundary.py", "diag_region_memory.py",
+    "scenario_world_reloads.py --loads 30", "scenario_world_reloads.py --loads 100 --only raw",
+    "../acceptance-real-worlds.py", "scenario_geometry.py --only newworld,addonworld",
+]
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--only", default="")
+    parser.add_argument("--list", action="store_true")
+    args = parser.parse_args()
+    items = [i for i in ITEMS if args.only in i]
+    if args.list:
+        return print("\n".join(items))
+    args.out.mkdir(parents=True, exist_ok=True)
+    summary = args.out / "SUMMARY.json"
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    code = {"commit": commit, "exe": sha(EXE), "plugin": sha(PLUGIN)}
+    done = json.loads(summary.read_text(encoding="utf-8")) if summary.is_file() else {}
+    env = dict(os.environ, ZENBRIDGE_OFFLINE_EXE=str(EXE), PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
+    failed = []
+    for item in items:
+        if done.get(item, {}).get("exit") == 0 and done[item]["code"] == code:
+            continue
+        if shutil.disk_usage(ROOT).free < 2 * 2**30:
+            sys.exit("mniej niż 2 GB wolnego miejsca: przerwano")
+        script, *rest = item.split()
+        if "acceptance" in script and "real-worlds" in script:
+            rest = ["--exe", str(EXE), *REAL, "--save", "--out-dir", str(args.out / "real-worlds"), "--report", str(args.out / "real-worlds.json")]
+        started, log = time.time(), args.out / (item.replace("../", "").replace(" ", "_").replace(",", "+").replace(".py", "") + ".log")
+        with open(log, "w", encoding="utf-8") as f:
+            exit_code = subprocess.run([sys.executable, str(ROOT / "scripts/app" / script), *rest], cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT).returncode
+        shutil.rmtree(args.out / "real-worlds", ignore_errors=True)
+        same = sha(EXE) == code["exe"] and sha(PLUGIN) == code["plugin"]
+        lines = [x for x in log.read_text(encoding="utf-8", errors="replace").splitlines() if x.strip()]
+        done[item] = {"exit": exit_code if same else -1, "seconds": round(time.time() - started), "last": lines[-1][:200] if lines else "", "code": code}
+        summary.write_text(json.dumps(done, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"{'PASS' if done[item]['exit'] == 0 else 'FAIL'}  {item}  {done[item]['seconds']} s  {done[item]['last']}", flush=True)
+        if done[item]["exit"]:
+            failed.append(item)
+    print(f"{len(items) - len(failed)}/{len(items)} pozycji", "NIEUDANE: " + "; ".join(failed) if failed else "", flush=True)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

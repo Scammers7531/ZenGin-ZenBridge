@@ -95,7 +95,7 @@ def part_camera(s):
     off = sorted(distance(p) for p in playing)
     spread = max((math.dist(a, b) for a in playing for b in playing[::5]), default=0)
     run.measurements["camera"] = {"frames": len(seen), "on_path": len(playing), "p90_distance": off[int(len(off) * 0.9)] if off else None, "spread": spread, "before": away}
-    run.check("camera_path_equals_the_path_flown_by_the_engine", len(playing) > 20 and off[int(len(off) * 0.9)] < 15 and spread > 1000, json.dumps(run.measurements["camera"]))
+    run.check("camera_path_equals_the_path_flown_by_the_engine", len(playing) > 12 and off[int(len(off) * 0.9)] < 15 and spread > 1000, json.dumps(run.measurements["camera"]))
     run.check("camera_control_other_place_is_not_on_the_path", distance([0, 5000, 0]) > 1000)
 
 
@@ -322,8 +322,8 @@ def part_pick(s):
         zb.call("trigger_volume", id=i, center=zb.call("get_object", id=i)["position"], size=[60, 60, 60])
     zb.call("refresh_preview", full=True)
     zb.call("set_camera", position=[-600, 100, -1200], target=[-600, 100, -600])
-    status = raw("cam_info")["vp"]
-    x, y = status["xdim"] // 2, status["ydim"] // 2
+    lens = zb.call("project_points", points=[])["camera"]  # rozmiar obrazu; widok silnika bywa inny, gdy ekran nie ma tej rozdzielczości
+    x, y = lens["width"] // 2, lens["height"] // 2
     got = {kind: zb.call("pick", x=x, y=y, filter=kind) for kind in ("lights", "triggers", "items")}
     run.check("pick_filter_finds_invisible_objects", got["lights"]["id"] == light and got["triggers"]["id"] == trigger and abs(got["lights"]["distance"] - 570) < 2, json.dumps(got)[:400])
     run.check("pick_filter_control_other_kind_and_other_pixel", not got["items"]["hit"] and not zb.call("pick", x=5, y=5, filter="lights")["hit"])

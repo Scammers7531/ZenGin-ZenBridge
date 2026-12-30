@@ -1,4 +1,4 @@
-# ZenGin ZenBridge — edytor światów ZEN Gothic II dla AI (1.0.0-rc.1)
+# ZenGin ZenBridge — edytor światów ZEN Gothic II dla AI (1.0.0-rc.2)
 
 **Polski** · [English version](README.en.md)
 
@@ -8,7 +8,7 @@
 
 Agent otwiera świat, rozgląda się po nim, przestawia obiekty, sprawdza efekt w oryginalnym silniku gry i zapisuje wynik — przez jeden interfejs poleceń JSON, bez klikania i bez symulowania myszy. Człowiek może w tym czasie patrzeć, co agent robi, w opcjonalnym GUI.
 
-> **To jest kandydat do wydania, [1.0.0-rc.1](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1), a nie stabilna wersja 1.0.** Przeszedł pełną regresję w grze i niezależny audyt, ale czeka jeszcze na praktyczny test na dużym modzie (GO3). Zapis światów jest eksperymentalny. Pracuj wyłącznie na kopiach. Zobacz [ograniczenia](#ograniczenia).
+> **To jest kandydat do wydania, [1.0.0-rc.2](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.2), a nie stabilna wersja 1.0.** Usuwa błędy, przez które RC1 nie zapisywał światów ze Spacera, m.in. moda GO3. Przeszedł regresję w grze, ale powtórnego testu na oryginalnym GO3 jeszcze nie było. Zapis światów jest eksperymentalny. Pracuj wyłącznie na kopiach. Zobacz [ograniczenia](#ograniczenia).
 
 ![GUI ZenBridge: drzewo obiektów Khorinis, podgląd 3D z oryginalnego silnika Gothic II i trzy beczki dodane przez API](docs/images/zenbridge-gui.jpg)
 
@@ -44,7 +44,7 @@ Zrzuty pochodzą z działającego ZenBridge i kopii Gothic II Noc Kruka. Widoczn
 
 **Najprościej: gotowa paczka (Windows 10 lub 11, x64).**
 
-1. Pobierz `zenbridge-1.0.0-rc.1-windows-x64.zip` z [wydania v1.0.0-rc.1](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1) i rozpakuj do dowolnego folderu.
+1. Pobierz `zenbridge-1.0.0-rc.2-windows-x64.zip` z [wydania v1.0.0-rc.2](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.2) i rozpakuj do dowolnego folderu.
 2. Uruchom `Install-ZenBridge.cmd`. Instalator tworzy osobną kopię Twojej gry i nie zmienia oryginału. Do podglądu 3D potrzebny jest Union 1.0m.
 3. Uruchom `zenbridge.cmd`.
 
@@ -197,7 +197,7 @@ Khorinis (ponad 23 000 obiektów), jeden komputer deweloperski, pojedyncze przeb
 ## Ograniczenia
 
 - **Zapis światów jest eksperymentalny.** Każdy zapis powstaje jako nowy plik i jest weryfikowany, ale nie wszystkie klasy obiektów i nie wszystkie światy sprawdzono w grze. Trzymaj kopie zapasowe.
-- **Nie było jeszcze praktycznego testu na dużym modzie (GO3)** ani na świeżym Windows 11.
+- **Próba RC1 na dużym modzie (GO3) wykryła blokadę zapisu.** RC2 ją usuwa ([raport](docs/RC1_GO3_REPORT.md)), ale na oryginalnym GO3 trzeba to jeszcze potwierdzić. Nie testowano na świeżym Windows 11.
 - Kompilacja geometrii i światła wymaga podglądu 3D. Duży świat liczy się długo: NEWWORLD na słabym komputerze około godziny.
 - Światło przeliczone tylko w regionie jest robocze i nie jest szybsze od pełnego. Przed końcowym zapisem program wymaga przeliczenia całego świata.
 - Obiekty klas nieznanych ZenKit (np. z modów) są przenoszone bez zmian w domyślnym formacie zapisu. Gdy to niemożliwe, program odmawia zapisu, zamiast zgubić dane.
@@ -210,7 +210,7 @@ Pełna lista: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
 ## Przed stabilnym 1.0
 
-Został praktyczny test na kopii moda (GO3), ewentualne poprawki po nim i decyzja o wydaniu. Kryteria: [GOAL.md](GOAL.md), porównanie ze Spacerem II: [macierz zgodności](docs/SPACER_PARITY_MATRIX.md).
+Został powtórny test na kopii moda (GO3), ewentualne poprawki po nim i decyzja o wydaniu. Kryteria: [GOAL.md](GOAL.md), porównanie ze Spacerem II: [macierz zgodności](docs/SPACER_PARITY_MATRIX.md).
 
 ## Jak to jest zbudowane
 
@@ -230,7 +230,7 @@ Agent rozmawia tylko z programem; pozostałych dwóch składników nie musi zna�
 
 **Czy ZenBridge zastępuje Spacera II?** W zakresie pracy agenta tak: wszystkie 25 obszarów ma dowód z gry, a różnice i świadome wyłączenia opisuje [macierz zgodności](docs/SPACER_PARITY_MATRIX.md). To nadal kandydat, nie stabilne wydanie.
 
-**Czy potrzebuję Gothic II lub Union?** Nie do edycji offline; oba są potrzebne do podglądu 3D i kompilacji ([zgodność](docs/COMPATIBILITY.md)). Instalator jest w [paczce](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.1).
+**Czy potrzebuję Gothic II lub Union?** Nie do edycji offline; oba są potrzebne do podglądu 3D i kompilacji ([zgodność](docs/COMPATIBILITY.md)). Instalator jest w [paczce](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.2).
 
 ## Dokumentacja
 

@@ -151,6 +151,7 @@ class EngineBackend:
         self.memory_limit_mb = memory_limit_mb
         self.memory_mb = None  # ostatni pomiar pamięci prywatnej gry
         self.memory_restarts = 0
+        self._frame_size = None  # prawdziwy rozmiar klatki tej gry; zob. _frame_and_viewport
         self.resolution = None  # (szerokość, wysokość) albo None = ustawienie kopii testowej
         self.leftover_ini_error = None
         # Po zabiciu serwera w trakcie pracy Gothic.ini kopii testowej zostaje zmieniony; przywracamy go od razu,
@@ -261,6 +262,7 @@ class EngineBackend:
         self._check_installation()
         self._install_plugin()
         self._apply_resolution()
+        self._frame_size = None
         for name in ("zenbridge-command.txt", "zenbridge-response.json"):
             self._remove(self.system / name)
         self._process = subprocess.Popen([str(self.system / "Gothic2.exe"), "-zwindow"], cwd=str(self.system))
@@ -537,7 +539,18 @@ class EngineBackend:
         self._call("shot", file=_SHOT_NAME)
         data = path.read_bytes()
         self._remove(path)
+        self._frame_size = (int.from_bytes(data[12:14], "little"), int.from_bytes(data[14:16], "little"))
         return data
+
+    def _frame_and_viewport(self):
+        """(stan kamery, rozmiar klatki, rozmiar widoku według silnika).
+
+        Gdy ekran nie obsługuje rozdzielczości z Gothic.ini, gra rysuje w innej (np. 1440x900 zamiast 1600x900), a kamera silnika nadal podaje
+        ustawioną. Piksele w odpowiedziach i poleceniach dotyczą obrazu, więc przelicza je proporcja obu rozmiarów."""
+        info = self._call("cam_info")
+        if self._frame_size is None:
+            self._take_shot()
+        return info, self._frame_size, (info["vp"]["xdim"], info["vp"]["ydim"])
 
     def frame(self):
         """Surowa klatka: (szerokość, wysokość, piksele BGRA)."""
@@ -554,11 +567,12 @@ class EngineBackend:
 
     def camera(self):
         self._require_world()
-        info = self._call("cam_info")
-        return Camera.from_view(info["pos"], info["at"], info["fov_x"], info["fov_y"], info["vp"]["xdim"], info["vp"]["ydim"])
+        info, size, _ = self._frame_and_viewport()
+        return Camera.from_view(info["pos"], info["at"], info["fov_x"], info["fov_y"], *size)
 
     def scan(self, columns, rows):
         self._require_world()
+        _, size, view = self._frame_and_viewport()
         self._call("scan", args=[int(columns), int(rows)])
         path = self.system / "zenbridge-scan.tsv"
         samples = []
@@ -571,6 +585,8 @@ class EngineBackend:
                                 "vob_position": (float(f[5]), float(f[6]), float(f[7])),
                                 "point": (float(f[8]), float(f[9]), float(f[10])), "distance": float(f[14])})
         self._remove(path)
+        for s in samples:
+            s["px"], s["py"] = s["px"] * size[0] // view[0], s["py"] * size[1] // view[1]
         return samples
 
     def sync(self, operations):
@@ -612,7 +628,8 @@ class EngineBackend:
 
     def pick(self, x, y):
         self._require_world()
-        return self._call("pick", args=[int(x), int(y), 100000])
+        _, size, view = self._frame_and_viewport()
+        return self._call("pick", args=[int(x) * view[0] // size[0], int(y) * view[1] // size[1], 100000])
 
     def vob_dump(self):
         self._require_world()

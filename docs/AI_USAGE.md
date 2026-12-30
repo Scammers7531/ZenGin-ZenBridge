@@ -4,7 +4,7 @@
 
 **Aktualna instrukcja pracy agenta: [AGENT_GUIDE.md](AGENT_GUIDE.md)** (PL; [EN](AGENT_GUIDE.en.md)).
 
-ZenBridge ma jeden interfejs JSON (243 polecenia w wersji 1.0.0-rc.1). Nie wymaga określonego modelu, MCP ani klikania GUI. Najpierw wykonaj [instalację](INSTALLATION.md) i zapoznaj się z [bezpieczeństwem](SAFETY.md) oraz [ograniczeniami](KNOWN_LIMITATIONS.md).
+ZenBridge ma jeden interfejs JSON (243 polecenia w wersji 1.0.0-rc.2). Nie wymaga określonego modelu, MCP ani klikania GUI. Najpierw wykonaj [instalację](INSTALLATION.md) i zapoznaj się z [bezpieczeństwem](SAFETY.md) oraz [ograniczeniami](KNOWN_LIMITATIONS.md).
 
 ## Pierwsze polecenia (tylko odczyt)
 

@@ -2,7 +2,7 @@
 
 [English version](COMPATIBILITY.en.md)
 
-Wersja 1.0.0-rc.1 — zakres opisany w [README.md](../README.md), [APP.md](APP.md) i [ograniczeniach](KNOWN_LIMITATIONS.md).
+Wersja 1.0.0-rc.2 — zakres opisany w [README.md](../README.md), [APP.md](APP.md) i [ograniczeniach](KNOWN_LIMITATIONS.md).
 
 | Komponent | Stan |
 |---|---|
@@ -13,4 +13,4 @@ Wersja 1.0.0-rc.1 — zakres opisany w [README.md](../README.md), [APP.md](APP.m
 | G2MDK / SystemPack | Brak odrębnej gwarancji zgodności. |
 | Gothic I / Gothic II klasyczny / inne wersje | Brak deklarowanego wsparcia. |
 
-Udana kompilacja nie dowodzi zgodności z silnikiem. Zapis pozostaje eksperymentalny. Świata moda (GO3) jeszcze nie sprawdzono.
+Udana kompilacja nie dowodzi zgodności z silnikiem. Zapis pozostaje eksperymentalny. Zapis świata moda sprawdzono na Archolos (ASCII); GO3 czeka na powtórny test.
