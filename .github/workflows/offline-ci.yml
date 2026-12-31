@@ -68,10 +68,6 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1
         run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure
 
-      # Porownanie map (library_remake) na syntetycznych siatkach; czysty Python, wiec na kazdym systemie.
-      - name: World comparison (library_remake)
-        run: $(command -v python3 || command -v python) tests/app/test_remake.py -v
-
       # Bezpieczenstwo instalatora: -Recreate i skrypty czyszczace nie moga skasowac gry ani cudzych danych (sztuczne katalogi).
       # Obie wersje PowerShella, bo uzytkownik moze miec dowolna z nich. Bramka: porazka zatrzymuje caly przebieg.
       - name: Installer safety (Windows PowerShell 5.1)

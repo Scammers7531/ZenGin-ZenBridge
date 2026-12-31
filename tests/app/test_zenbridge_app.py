@@ -732,6 +732,29 @@ class Preview(CoreTestCase):
         self.assertEqual(preview["state"], "failed")
         self.assertEqual(preview["error"]["code"], "engine_failed")
 
+    def test_closed_error_windows_are_shown_not_swallowed(self):
+        """Podgląd zamykał okna błędów gry i nikomu o tym nie mówił (E37)."""
+        self.assertNotIn("engine_dialogs", self.core.refresh_preview())
+        original = self.engine.open_world
+
+        def with_window(path):
+            original(path)
+            self.engine.dialogs = {"Error-Message: skipping object-chunk": 2}
+        self.engine.open_world = with_window
+        self.assertEqual(self.core.refresh_preview(full=True)["engine_dialogs"], [{"message": "Error-Message: skipping object-chunk", "count": 2}])
+        self.engine.open_world = original
+        self.assertNotIn("engine_dialogs", self.core.refresh_preview(full=True))
+
+    def test_load_check_refuses_before_it_touches_the_preview(self):
+        """Na Linuksie polecenie wywracało się zamiast odmówić (CI, 2026-12-31)."""
+        def refuse():
+            raise ZbError("engine_unsupported", "podgląd w silniku wymaga Windows")
+        self.core.refresh_preview()
+        self.engine._check_installation = refuse
+        self.assertCode("engine_unsupported", self.core.engine_load_check)
+        self.assertTrue(self.engine.running)
+        self.assertTrue(self.core.status()["preview"]["current"])
+
     def test_failed_engine_does_not_block_editing_or_saving(self):
         self.engine.fail_opens = 2
         self.assertCode("engine_failed", self.core.refresh_preview)

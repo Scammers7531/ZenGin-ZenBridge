@@ -1177,6 +1177,9 @@ class Core(GeometryCommands, EditingTools, Perception, WorldBuilderCommands):
                 self._read("export_preview", output=str(exported))
             else:
                 shutil.copyfile(self._source_path(path), exported)
+            check = getattr(self.engine, "_check_installation", None)
+            if check:
+                check()  # poza Windows i bez kopii gry: czytelna odmowa, zanim cokolwiek się zmieni
             from .enginelog import EngineLog
             self.engine.stop()
             self._binding = self._preview_revision = None
