@@ -454,6 +454,30 @@ Próbę bram z E32 powtórzono z pomiarem rzeczywistego położenia zamiast klat
 
 **Dziury w terenie.** Reguła `bad_face` zatrzymała plan ziarna 84: granica lasu 0,1 mm od wierzchołka zostawiała trójkąty, które kompilator gubi. Granica bliższa niż 1 jednostka przechodzi teraz dokładnie przez wierzchołek. Test pilnuje, żeby nie powstały szczeliny ani nakładki i żeby pole się zgadzało. Ziarna 84–89 mają czyste plany.
 
+## E37. Klasa wizualizacji nowych obiektów 3DS
+
+Zgłoszenie z GO3: świat z nowymi `zCVob` i modelami `.3DS` przechodził walidację ZenBridge, a Gothic II zatrzymywał się przy ok. 52% ładowania z błędem o `zCMesh` i `zCProgMeshProto`.
+
+**Przyczyna.** Przy wczytywaniu VOba silnik sam tworzy wizualizację z nazwy modelu (dla `.3DS` jest to `zCProgMeshProto`), a potem czyta z pliku zapisany obiekt na jej miejsce. ZenBridge do 1.0.0-rc.2 zapisywał tam `zCMesh`. Silnik pomija wtedy fragment pliku i zgłasza `Fault: skipping object-chunk, class from file does not match class from 'objectUseThis', file: zCMesh, obj: zCProgMeshProto`. Reguła w kodzie była opisana jako hipoteza, a test utrwalił jej błędną wersję.
+
+**Pomiar oryginałów.** W NEWWORLD i OLDWORLD wszystkie 15 987 modeli `.3DS` przy zwykłych obiektach ma `zCProgMeshProto`. `zCMesh` mają tylko obiekty `zCVobLevelCompo`. Tak samo jest w trzech światach modów (Kroniki Myrtany, SAMOA, Velaya).
+
+**Reprodukcja:** mały świat z trzema stołami z `add_object`, zapisany przez 1.0.0-rc.2.
+
+| Uruchomienie gry | Wynik |
+|---|---|
+| bez dziennika | wczytuje się, błąd znika bez śladu |
+| `-zlog:0,s` | wczytuje się, 3 błędy w dzienniku |
+| `-zlog:5,s` | staje na oknie błędu przy pierwszym obiekcie |
+
+Dlatego podgląd ZenBridge, który uruchamia grę bez dziennika, niczego nie pokazywał. Co więcej, sam zamykał okna błędów gry i tylko je zliczał.
+
+**Naprawa.** Klasa wynika teraz z rozszerzenia i z klasy obiektu, przy tworzeniu, zmianie wizualizacji, duplikowaniu i imporcie. Nowa niezgodność blokuje zapis, a zastana jest ostrzeżeniem `visual_class_mismatch`; naprawia ją `repair_world`. Nowe polecenie `engine_load_check` wczytuje świat w grze z dziennikiem i zwraca błędy silnika, a `refresh_preview` podaje treść zamkniętych okien w `engine_dialogs`.
+
+**Potwierdzenie w grze** (`scenario_visual_class.py`): 7 z 7. Świat z obiektami nowymi, zmienionymi, zduplikowanymi i skopiowanymi z innego świata wczytuje się bez błędów. Stary świat jest wykrywany, a po naprawie wczytuje się czysto.
+
+**Zapis bez zmian.** Porównanie OLDWORLD z kopią zapisaną przez 1.0.0-rc.2, własnym czytnikiem bez ZenKit: 16 649 z 16 707 obiektów ma identyczne dane, a siatka i numery pól są te same. W 58 obiektach ta sama wartość jest zapisana inaczej (prawda jako 1 zamiast -1, szary kolor trzema liczbami zamiast jedną). Poza tym różnią się data i użytkownik w nagłówku oraz kolejność tabeli nazw pól.
+
 ## Czego nie sprawdzono
 
 - NPC z rutyną, walki, dialogów;

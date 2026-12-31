@@ -454,6 +454,30 @@ The gate trial from E32 was repeated with the real position measured instead of 
 
 **Holes in the terrain.** The rule `bad_face` stopped the plan of seed 84: a forest border 0.1 mm from a vertex left triangles that the compiler loses. A border closer than 1 unit now passes exactly through the vertex. A test guards against gaps and overlaps and checks the area. Seeds 84–89 have clean plans.
 
+## E37. The visual class of new 3DS objects
+
+A report from GO3: a world with new `zCVob` objects and `.3DS` models passed ZenBridge validation, but Gothic II stopped at about 52% of loading with an error about `zCMesh` and `zCProgMeshProto`.
+
+**Cause.** When loading a VOb, the engine creates the visual itself from the model name (`zCProgMeshProto` for `.3DS`) and then reads the stored object from the file into its place. ZenBridge up to 1.0.0-rc.2 stored `zCMesh` there. The engine then skips that part of the file and reports `Fault: skipping object-chunk, class from file does not match class from 'objectUseThis', file: zCMesh, obj: zCProgMeshProto`. The rule in the code was marked as a hypothesis, and a test had fixed its wrong version.
+
+**Originals measured.** In NEWWORLD and OLDWORLD all 15,987 `.3DS` models on ordinary objects are `zCProgMeshProto`. Only `zCVobLevelCompo` objects have `zCMesh`. Three mod worlds follow the same rule (The Chronicles of Myrtana, SAMOA, Velaya).
+
+**Reproduction:** a small world with three tables from `add_object`, saved by 1.0.0-rc.2.
+
+| How the game is started | Result |
+|---|---|
+| without a log | it loads, the error leaves no trace |
+| `-zlog:0,s` | it loads, 3 errors in the log |
+| `-zlog:5,s` | it stops at an error window on the first object |
+
+This is why the ZenBridge preview, which starts the game without a log, showed nothing. It also closed the error windows of the game itself and only counted them.
+
+**Fix.** The class now follows from the extension and the class of the object, when creating, changing the visual, duplicating and importing. A new mismatch blocks saving; an inherited one is the warning `visual_class_mismatch`, and `repair_world` fixes it. The new command `engine_load_check` loads the world in a game with the log on and returns the engine errors, and `refresh_preview` gives the text of closed windows in `engine_dialogs`.
+
+**Confirmed in the game** (`scenario_visual_class.py`): 7 of 7. A world with new, changed, duplicated and copied objects loads without errors. The old world is detected and loads cleanly after the repair.
+
+**Saving without changes.** OLDWORLD compared with a copy saved by 1.0.0-rc.2, with our own reader without ZenKit: 16,649 of 16,707 objects have identical data, and the mesh and the field numbers are the same. In 58 objects the same value is written differently (true as 1 instead of -1, a grey colour as three numbers instead of one). Besides that, the date and user in the header and the order of the field name table differ.
+
 ## Not checked
 
 - NPCs with routines, combat, dialogues;

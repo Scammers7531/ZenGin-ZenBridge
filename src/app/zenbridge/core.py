@@ -1163,7 +1163,40 @@ class Core(GeometryCommands, EditingTools, Perception, WorldBuilderCommands):
                 self._full_refresh()
                 sync = {"mode": "full", "reason": reason, "npc": self._npc_last}
             sync["seconds"] = round(time.perf_counter() - started, 2)
-            return {"revision": self.revision, "sync": sync, "preview": self._preview_state()}
+            shown = {"engine_dialogs": [{"message": m, "count": n} for m, n in self.engine.dialogs.items()]} if getattr(self.engine, "dialogs", None) else {}
+            return {"revision": self.revision, "sync": sync, "preview": self._preview_state(), **shown}
+
+    def engine_load_check(self, path=None):
+        """Wczytuje świat w osobnym uruchomieniu gry z włączonym dziennikiem silnika i zwraca jego błędy; zwykły podgląd ich nie widzi (E37)."""
+        with self._lock:
+            started, exported = time.perf_counter(), self._session_dir / "load-check.ZEN"
+            self._session_dir.mkdir(parents=True, exist_ok=True)
+            _remove(exported)
+            if path is None:
+                self._require_world()
+                self._read("export_preview", output=str(exported))
+            else:
+                shutil.copyfile(self._source_path(path), exported)
+            from .enginelog import EngineLog
+            self.engine.stop()
+            self._binding = self._preview_revision = None
+            log, reason = EngineLog(), None
+            self.engine.log, self.engine.dialogs, self.engine.dialogs_closed = log, {}, 0
+            try:
+                self.engine.open_world(exported, _retry=False)
+                time.sleep(1.0)  # ostatnie wpisy dziennika
+            except (EngineLost, ZbError) as e:
+                reason = str(e)
+            finally:
+                self.engine.stop()
+                self.engine.log = None
+                log.close()
+                _remove(exported)
+            problems = [{"message": m, "count": n} for m, n in log.problems()]
+            dialogs = [{"message": m, "count": n} for m, n in self.engine.dialogs.items()]
+            self.engine.dialogs = {}
+            return {"ok": reason is None and not problems and not dialogs, "loaded": reason is None, **({"reason": reason} if reason else {}), "engine_errors": problems, "dialogs": dialogs,
+                    "log_lines": len(log.lines), "seconds": round(time.perf_counter() - started, 1), "next": "refresh_preview uruchomi podgląd ponownie"}
 
     def _live_refresh(self):
         if self._preview_revision is None or self._binding is None or self._preview_error is not None:
@@ -1204,6 +1237,7 @@ class Core(GeometryCommands, EditingTools, Perception, WorldBuilderCommands):
         self._preview_revision = None
         self._preview_error = None
         last = None
+        self.engine.dialogs = {}
         for _ in range(2):  # jedna ponowna próba z nowym procesem gry
             _remove(exported)
             self._read("export_preview", output=str(exported))

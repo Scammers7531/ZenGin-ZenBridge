@@ -3394,7 +3394,7 @@ TEST_CASE("visual classes follow the extension (PFX, model, morph mesh, decal) a
 	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
 	s->begin_edit();
 	struct Case { const char* name; int type; };
-	const Case cases[] = {{"FIRE.PFX", 3}, {"HUMANS.MDS", 5}, {"FACE.MMB", 6}, {"MOON.TGA", 0}, {"ROCK.3DS", 1}, {"ROCK.MRM", 2}};
+	const Case cases[] = {{"FIRE.PFX", 3}, {"HUMANS.MDS", 5}, {"FACE.MMB", 6}, {"MOON.TGA", 0}, {"ROCK.3DS", 2}, {"ROCK.MRM", 2}};
 	std::vector<std::string> ids;
 	for (auto const& c : cases) {
 		auto id = s->add_object("zCVob", std::string("V_") + c.name, {0, 0, 0}, std::nullopt, std::string(c.name), std::nullopt)["id"].get<std::string>();
@@ -3405,7 +3405,7 @@ TEST_CASE("visual classes follow the extension (PFX, model, morph mesh, decal) a
 	s->set_property(ids[4], "visual", "TORCH.PFX");
 	CHECK(s->get_object(ids[4])["visual_type"] == 3);
 	s->undo();
-	CHECK(s->get_object(ids[4])["visual_type"] == 1);
+	CHECK(s->get_object(ids[4])["visual_type"] == 2);
 	s->redo();
 	s->commit_edit();
 	auto out = temp_dir() / "visuals_out.zen";
@@ -3421,6 +3421,80 @@ TEST_CASE("visual classes follow the extension (PFX, model, morph mesh, decal) a
 	CHECK(re->get_object(fire)["visual_type"] == 3);
 	auto mds = re->find_vobs(std::string("V_HUMANS.MDS"), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
 	CHECK(re->get_object(mds)["visual_type"] == 5);
+}
+
+// Klasa, którą silnik tworzy z nazwy modelu; reguła zmierzona na oryginalnych światach (E37). Wcześniej .3DS dostawał zCMesh i gra zatrzymywała się przy wczytywaniu.
+namespace {
+int visual_type_in(const fs::path& file, const std::string& name) {
+	auto s = WorldSession::open("look", file);
+	auto found = s->find_vobs(name, std::nullopt, std::nullopt, 1)["objects"];
+	REQUIRE(found.size() == 1);
+	return s->get_object(found[0]["id"].get<std::string>())["visual_type"].get<int>();
+}
+size_t mismatches(const json& validation, const char* severity) {
+	size_t n = 0;
+	for (auto const& i : validation["issues"]) n += i.value("code", "") == "visual_class_mismatch" && i["severity"] == severity;
+	return n;
+}
+} // namespace
+
+TEST_CASE("3DS visuals get the class the engine creates: new, duplicated, changed, imported and reopened") {
+	auto s = WorldSession::open("proto", make_fixture("proto.zen"));
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	s->begin_edit();
+	auto id_of = [](const json& r) { return r["id"].get<std::string>(); };
+	auto fresh = id_of(s->add_object("zCVob", "FRESH", {0, 0, 0}, std::nullopt, std::string("table.3ds"), std::nullopt));
+	auto changed = id_of(s->add_object("zCVob", "CHANGED", {100, 0, 0}, std::nullopt, std::string("FIRE.PFX"), std::nullopt));
+	s->set_property(changed, "visual", "TABLE.3DS");
+	auto mob = id_of(s->add_object("oCMobInter", "MOB", {200, 0, 0}, std::nullopt, std::string("TABLE.3DS"), std::nullopt));
+	DuplicateOptions options;
+	options.name_mode = "map";
+	options.name_map = {{"FRESH", "COPY"}};
+	s->duplicate_object(fresh, {0, 0, 300}, options);
+	for (auto const& id : {fresh, changed, mob}) CHECK(s->get_object(id)["visual_type"] == 2);
+	CHECK(mismatches(s->validate(), "error") == 0);
+	s->commit_edit();
+	auto out = temp_dir() / "proto_out.zen";
+	fs::remove(out);
+	CHECK(s->save_experimental(out)["verification"]["differences"] == 0);
+	for (auto name : {"FRESH", "CHANGED", "MOB", "COPY"}) CHECK(visual_type_in(out, name) == 2);
+	std::ifstream raw(out, std::ios::binary);
+	const std::string bytes((std::istreambuf_iterator<char>(raw)), std::istreambuf_iterator<char>());
+	CHECK(bytes.find("zCProgMeshProto") != std::string::npos);
+}
+
+TEST_CASE("a wrong visual class from an older version is reported, copied correctly and repaired") {
+	auto path = make_fixture("legacy.zen"); // skrzynia z modelem .3DS i klasą zCMesh, jaką zapisywał 1.0.0-rc.2
+	CHECK(visual_type_in(path, "CHEST") == 1);
+	auto s = WorldSession::open("legacy", path);
+	s->set_verifier(ZENBRIDGE_VERIFIER_EXE);
+	CHECK(mismatches(s->validate(), "warning") == 1);
+	auto old = s->find_vobs(std::string("CHEST"), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
+	s->begin_edit();
+	DuplicateOptions options;
+	options.name_mode = "map";
+	options.name_map = {{"CHEST", "CHEST_COPY"}};
+	s->duplicate_object(old, {0, 0, 300}, options);
+	auto copy = s->find_vobs(std::string("CHEST_COPY"), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
+	CHECK(s->get_object(copy)["visual_type"] == 2);
+	CHECK(mismatches(s->validate(), "error") == 0); // zastana niezgodność nie blokuje zapisu
+	size_t fixes = 0;
+	const auto diagnosis = s->diagnose(false, 1.0f, 100);
+	for (auto const& f : diagnosis["findings"]) {
+		if (f["code"] != "visual_class_mismatch") continue;
+		++fixes;
+		CHECK(f["fix"]["safe"] == true);
+		auto const& p = f["fix"]["params"];
+		s->set_property(p["id"].get<std::string>(), p["field"].get<std::string>(), p["value"]);
+	}
+	CHECK(fixes == 1);
+	CHECK(s->get_object(old)["visual_type"] == 2);
+	CHECK(mismatches(s->validate(), "warning") == 0);
+	s->commit_edit();
+	auto out = temp_dir() / "legacy_out.zen";
+	fs::remove(out);
+	CHECK(s->save_experimental(out)["verification"]["differences"] == 0);
+	CHECK(visual_type_in(out, "CHEST") == 2);
 }
 
 TEST_CASE("extended class properties: filters, code masters, earthquake, fog, NPC, with verified save") {

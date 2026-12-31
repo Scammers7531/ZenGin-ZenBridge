@@ -477,20 +477,32 @@ def concurrency(zb, source):
     revisions, errors, reads = [], [], []
     seq = zb("history_log")["last_seq"]
 
+    seen, changed = threading.Semaphore(0), threading.Event()  # pierwszy odczyt przed zmianami, ostatni po którejś z nich: przeplot nie zależy od szczęścia
+
     def writer(n):
+        ready.wait(60)
         for i in range(10):
             answer = zb.raw("add_object", type="zCVob", name=f"T{n}_{i}", position=[n, i, 0])
             (revisions if answer["ok"] else errors).append(answer["result"]["revision"] if answer["ok"] else answer)
+            changed.set()
+    ready = threading.Event()
 
     def reader():
         own = []
-        for _ in range(30):
+        for number in range(30):
+            if number == 1:
+                seen.release()
+            if number == 29:
+                changed.wait(60)
             answer = zb.raw("find_objects", name_contains="T", limit=1000)
             (own if answer["ok"] else errors).append(answer["result"]["total_matches"] if answer["ok"] else answer)
         reads.append(own)
     threads = [threading.Thread(target=writer, args=(n,)) for n in range(6)] + [threading.Thread(target=reader) for _ in range(2)]
     for t in threads:
         t.start()
+    for _ in range(2):
+        seen.acquire(timeout=60)
+    ready.set()
     for t in threads:
         t.join(120)
     check("równoczesne zmiany: żadna nie zginęła i żadna się nie powtórzyła", not errors and len(set(revisions)) == 60 and zb("world_summary")["vob_count"] == before + 60, (errors[:2], len(set(revisions))))

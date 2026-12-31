@@ -233,6 +233,8 @@ ZENBRIDGE = {
     "preview": {
         "refresh_preview": ("Doprowadza podgląd w silniku do bieżącej rewizji. Proste zmiany są nanoszone na żywo (ułamek sekundy), pozostałe przez pełne wczytanie świata. Uruchamia grę w razie potrzeby.",
                             {"full": _opt("boolean", "wymuś pełne wczytanie świata")}),
+        "engine_load_check": ("Sprawdza, czy silnik wczytuje świat bez błędów: uruchamia grę z włączonym dziennikiem i zwraca jego komunikaty Fault i Fatal oraz okna błędu. Zwykły podgląd ich nie pokazuje, bo bez dziennika gra je przemilcza, a u kogoś innego mogą zatrzymać ładowanie. Zamyka podgląd; ok. minuty.",
+                              {"path": _opt("string", "zapisany świat .ZEN; bez niego bieżący świat")}),
         "set_camera": ("Ustawia kamerę podglądu.", {"position": _req("vec3", "pozycja kamery"), "target": _req("vec3", "punkt, na który kamera patrzy")}),
         "move_camera": ("Porusza kamerą względem bieżącego widoku. Wszystkie parametry są opcjonalne i domyślnie równe 0.",
                         {"forward": _opt("number", "naprzód w poziomie (ujemne: wstecz), jednostki świata"), "right": _opt("number", "w prawo (ujemne: w lewo)"),

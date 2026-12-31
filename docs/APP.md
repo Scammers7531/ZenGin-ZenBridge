@@ -53,7 +53,7 @@ Poleceń jest ponad 250 (dokładną liczbę podaje `command_count`), więc `desc
 | `session` | świat, zapis, historia | `open_world`, `save_world`, `undo`, `redo`, `compare_with`, `history_log` |
 | `objects` | podstawowa edycja | `add_object`, `move_object`, `rotate_object`, `delete_object`, `copy_from_world` |
 | `waynet_basic` | punkty WayNet | `add_waypoint`, `connect_waypoints`, `get_waypoint` |
-| `preview` | silnik i kamera | `refresh_preview`, `set_camera`, `move_camera`, `screenshot`, `set_resolution` |
+| `preview` | silnik i kamera | `refresh_preview`, `engine_load_check`, `set_camera`, `move_camera`, `screenshot`, `set_resolution` |
 | `perception` | obraz i przestrzeń | `observe`, `pick`, `project_points`, `object_visibility`, `frame_view`, `preview_model`, `evaluate_placement` |
 | `geometry` | geometria poziomu i kompilacja | `geometry_open`, `geometry_add_box`, `geometry_add_portal`, `compile_geometry`, `compile_lighting` |
 | `queries` | zapytania | `find_near`, `find_in_box`, `raycast`, `surroundings`, `placement_check`, `waypoint_path`, `navigation_analysis` |

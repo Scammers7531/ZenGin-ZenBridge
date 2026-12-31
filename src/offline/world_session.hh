@@ -445,6 +445,7 @@ private:
 	/// Zwalnia obiekty o ID >= first_id, ktorych nie ma juz w swiecie (po cofnieciu zmian).
 	void release_detached_from(std::uint64_t first_id);
 	/// next_id_ w chwili begin_edit: granica dla zwalniania obiektow przy rollback_edit.
+	std::optional<std::set<std::string>> visual_baseline_; ///< obiekty ze złą klasą wizualizacji zastane przed pierwszą edycją
 	std::uint64_t edit_first_id_ = 1;
 	Slot slot_of(const std::shared_ptr<zenkit::VirtualObject>& obj) const;
 	void push_op(std::function<void()> undo, std::function<void()> redo);
