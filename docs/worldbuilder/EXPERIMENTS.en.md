@@ -454,6 +454,21 @@ The gate trial from E32 was repeated with the real position measured instead of 
 
 **Holes in the terrain.** The rule `bad_face` stopped the plan of seed 84: a forest border 0.1 mm from a vertex left triangles that the compiler loses. A border closer than 1 unit now passes exactly through the vertex. A test guards against gaps and overlaps and checks the area. Seeds 84–89 have clean plans.
 
+## E36. The smithy and the alchemist's workshop
+
+Generator 19 places a smithy (`smithy`) in the settlement and an alchemy table in one of the stone houses (`alchemy`). Both are on by default in `features`.
+
+**The smithy** is a shed on posts with a forge under the ridge (the model is 383 high), an anvil, a bucket, a grindstone and a table with steel. The game itself runs the forging: the forge turns `ITMISWORDRAW` into `ITMISWORDRAWHOT`, and the anvil takes it and opens the forging menu. The alchemy table with a flask `ITMI_FLASK` opens the brewing menu. The bucket wants a hot blade, so without one it refuses the player.
+
+**Seed 85 in the game** (`scenario_loot.py`): 80 of 80 items picked up, all unlocked objects used, the locked chests and the bucket refuse. `wb_playtest`: 21, 15 and 21 of 21 routes in three walks of one game; the six failures are doors that the test itself had closed.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| the cauldron, forge and grindstone refuse | the scoop, steel and blade were too long for any rotation on a table, so the generator skipped them silently | long things lie along the table, and a missing tool goes to the `notes` of the plan |
+| the character gets stuck before the cave | waypoints every 700 cut a bend of the road through a rock | a link stays within 110 of the axis of the road |
+| the character does not enter houses on the second walk | the test used an open door and so closed it | open doors are left alone |
+| the character stands still after using the alchemy table | the game menu waits for a choice | `engine_hero_press` operates the menu, and `engine_hero_state` gives it in the field `menu` |
+
 ## E37. The visual class of new 3DS objects
 
 A report from GO3: a world with new `zCVob` objects and `.3DS` models passed ZenBridge validation, but Gothic II stopped at about 52% of loading with an error about `zCMesh` and `zCProgMeshProto`.

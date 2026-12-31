@@ -11,10 +11,10 @@ from .furnish import turn
 from .noise import unit
 
 GOLD, PICK = "ITMI_GOLD", "ITKE_LOCKPICK"
-TOOLS = ("ITFOMUTTONRAW", "ITMI_SCOOP")  # bez nich piec i kocioł odmawiają
+TOOLS = ("ITFOMUTTONRAW", "ITMI_SCOOP", "ITMISWORDRAW", "ITMI_FLASK", "ITMISWORDBLADE")  # bez nich piec, kocioł, palenisko kuźni, stół alchemiczny i szlifierka odmawiają
 FOOD = [("ITFO_BREAD", 5), ("ITFO_FISH", 4), ("ITFO_CHEESE", 3), ("ITFO_BACON", 3), ("ITFO_WATER", 3), ("ITFO_BEER", 3), ("ITFO_APPLE", 2), ("ITFO_MILK", 2), ("ITFO_HONEY", 1), ("ITFO_SAUSAGE", 2)]
 FINE = [("ITFO_WINE", 4), ("ITMI_SILVERCUP", 3), ("ITMI_SILVERPLATE", 2), ("ITMI_GOLDCANDLEHOLDER", 1), ("ITFO_FISHSOUP", 2)]
-TABLE = {"hut": FOOD, "cottage": FOOD, "farm": FOOD + [("ITPL_BEET", 3)], "town": FOOD + FINE + FINE, "ruin": [("ITFO_BOOZE", 1)], "crypt": [("ITMI_GOLDCHALICE", 1), ("ITMI_SILVERCHALICE", 2), ("ITPO_MANA_01", 2)]}
+TABLE = {"smithy": [("ITMISWORDRAW", 1)], "hut": FOOD, "cottage": FOOD, "farm": FOOD + [("ITPL_BEET", 3)], "town": FOOD + FINE + FINE, "ruin": [("ITFO_BOOZE", 1)], "crypt": [("ITMI_GOLDCHALICE", 1), ("ITMI_SILVERCHALICE", 2), ("ITPO_MANA_01", 2)]}
 BARREL = [("ITFO_WATER", 3), ("ITFO_BEER", 2), ("ITPL_BEET", 2), ("ITFO_WINE", 1), ("ITFO_BOOZE", 2)]
 SUPPLIES = [("ITRW_ARROW", 6), ("ITRW_BOLT", 3), ("ITFO_FISH", 4), ("ITFO_BOOZE", 3), ("ITLSTORCH", 2), ("ITMW_1H_VLK_DAGGER", 2), ("ITPO_HEALTH_01", 2), ("ITMI_PITCH", 1), ("ITMI_SULFUR", 1)]
 TREASURE = [("ITPO_HEALTH_02", 3), ("ITPO_MANA_02", 3), ("ITMI_ROCKCRYSTAL", 2), ("ITMI_QUARTZ", 2), ("ITMI_GOLDCUP", 2), ("ITMI_SILVERCHALICE", 2), ("ITSC_LIGHTHEAL", 1), ("ITSC_FIREBOLT", 1), ("ITRI_PROT_EDGE_01", 1), ("ITMI_GOLDNECKLACE", 1)]
@@ -157,20 +157,33 @@ def tops(plan, models, info, seed, density):
                 break
             item = models.get(info[name]["visual"])
             half = max(abs(v) for v in (item["min"][0], item["max"][0], item["min"][2], item["max"][2]))
-            for attempt in range(12):
-                span = [(box["min"][a] + half + FLAT, box["max"][a] - half - FLAT) for a in (0, 2)]
+            side, middle, spin = (half, half), (0.0, 0.0), 360 * unit(s, 90 + n)
+            if any(box["max"][a] - box["min"][a] < 2 * (half + FLAT) for a in (0, 2)):  # chochla i stal nie zmieszczą się w dowolnym obrocie: leżą wzdłuż stołu (E36)
+                wide, deep = (item["max"][a] - item["min"][a] for a in (0, 2))
+                along = (wide >= deep) == (box["max"][0] - box["min"][0] >= box["max"][2] - box["min"][2])
+                spin, side = (0.0, (wide / 2, deep / 2)) if along else (90.0, (deep / 2, wide / 2))
+                middle = turn((item["min"][0] + item["max"][0]) / 2, (item["min"][2] + item["max"][2]) / 2, spin)
+            for attempt in range(40):
+                span = [(box["min"][a] + side[b] + FLAT, box["max"][a] - side[b] - FLAT) for b, a in enumerate((0, 2))]
                 if any(a > b for a, b in span):
                     break
-                lx, lz = (span[a][0] + (span[a][1] - span[a][0]) * unit(s, 40 + 20 * n + attempt, a) for a in (0, 1))
+                lx, lz = (span[a][0] + (span[a][1] - span[a][0]) * unit(s, 40 + 60 * n + attempt, a) for a in (0, 1))
                 if "BARREL" in visual:
                     lx, lz = (box["min"][0] + box["max"][0]) / 2, (box["min"][2] + box["max"][2]) / 2
-                if all(math.hypot(lx - q[0], lz - q[1]) > half + q[2] + 3 for q in used):
-                    used.append((lx, lz, half))
-                    dx, dz = turn(lx, lz, yaw)
-                    put(plan, models, info, name, op["position"][0] + dx, op["position"][1] + box["max"][1], op["position"][2] + dz, 360 * unit(s, 90 + n))
+                if all(abs(lx - q[0]) > side[0] + q[2] + 2 or abs(lz - q[1]) > side[1] + q[3] + 2 for q in used):
+                    used.append((lx, lz, *side))
+                    dx, dz = turn(lx - middle[0], lz - middle[1], yaw)
+                    put(plan, models, info, name, op["position"][0] + dx, op["position"][1] + box["max"][1], op["position"][2] + dz, spin if side[0] == side[1] else yaw + spin)
                     placed += 1
                     break
     return placed
+
+
+def missing_tools(plan):
+    """[(przedmiot, model)] obiektów, do których potrzebnego przedmiotu nie ma nigdzie na wyspie: postać nigdy ich nie użyje."""
+    there = {op["name"].upper() for op in plan.ops if op["type"] == "oCItem"}
+    wanted = {((op["properties"].get("item") or "").upper(), op["visual"]) for op in plan.ops if op["type"].startswith("oCMob")}
+    return sorted(q for q in wanted if q[0] in TOOLS and q[0] not in there)
 
 
 def wild(plan, models, info, seed, density, t, lane_distance, near_river, cover):

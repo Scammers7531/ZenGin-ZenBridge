@@ -768,6 +768,8 @@ std::string MobJson(oCMobInter* mob) {
   return std::string(head) + (box ? ",\"contents\":[" + contents + "]}" : "}");
 }
 
+std::string ChoiceJson();
+
 // Postac uzywa swiata tak jak w skryptach gry (AI_UseMob, AI_TakeItem): komunikat w kolejce NPC, a silnik sam podchodzi, gra animacje i zmienia stany.
 //   hero_use x y z state   obiekt interaktywny najblizszy punktu (150); state -1 = odejdz od niego
 //   hero_take x y z        przedmiot najblizszy punktu (150)
@@ -787,7 +789,7 @@ std::string HeroAction(const std::string& cmd) {
     char head[200];
     std::snprintf(head, sizeof(head), "{\"ok\":true,\"command\":\"hero_state\",\"pos\":[%.2f,%.2f,%.2f],\"health\":%d,\"health_max\":%d,\"queue\":%d,\"body_state\":%d,\"mob\":", x, y, z,
                   hero->GetAttribute(0), hero->GetAttribute(1), hero->GetEM(FALSE)->GetNumMessages(), hero->GetBodyState());
-    return head + MobJson(hero->GetInteractMob()) + ",\"inventory\":[" + items + "]}";
+    return head + MobJson(hero->GetInteractMob()) + ",\"menu\":" + ChoiceJson() + ",\"inventory\":[" + items + "]}";
   }
   float x = 0, y = 0, z = 0;
   int state = 1;
@@ -858,6 +860,17 @@ std::string HeroAction(const std::string& cmd) {
   return "{\"ok\":true,\"command\":\"hero_use\",\"target_state\":" + std::to_string(state) + (enter ? place : "") + ",\"mob\":" + MobJson(mob) + "}";
 }
 
+// Otwarte menu wyboru (rozmowa, warzenie mikstur, kucie) albo nullptr. Dopoki jest otwarte, postac nie wykonuje zadnych polecen.
+zCViewDialogChoice* OpenChoice() {
+  zCViewDialogChoice* choice = oCInformationManager::GetInformationManager().DlgChoice;
+  return choice && choice->IsActivated && choice->Choices > 0 ? choice : nullptr;
+}
+
+std::string ChoiceJson() {
+  const zCViewDialogChoice* choice = OpenChoice();
+  return choice ? "{\"choices\":" + std::to_string(choice->Choices) + ",\"selected\":" + std::to_string(choice->ChoiceSelected) + "}" : "null";
+}
+
 // Klawisz gracza przy uzywanym obiekcie: hero_press left|right|up|down|action. Ustawia stan logicznego klawisza tak jak zCInput::SetState (bez warunku
 // aktywnego okna) i oddaje sterowanie kodowi gry: zamek czyta lewo/prawo w oCMobLockable::Interact (0x723CF0), a okno skrzyni klawisze w HandleEvent (0x70A640).
 std::string HeroPress(const std::string& key) {
@@ -867,12 +880,16 @@ std::string HeroPress(const std::string& key) {
   if (wanted == known.end()) return fail("bad_args");
   oCNpc* hero = ogame && ogame->GetGameWorld() ? oCNpc::player : nullptr;
   if (!hero || !zinput) return fail("no_world_or_hero");
-  oCMobInter* mob = hero->GetInteractMob();
-  if (!mob) return fail("no_mob_in_use");
   zSKeyMapping* mapping = nullptr;
   for (int i = 0; i < zinput->mapList.GetNum(); ++i)
     if (zinput->mapList[i] && zinput->mapList[i]->logicalID == wanted->second) mapping = zinput->mapList[i];
   if (!mapping || !mapping->controlValues.GetNum()) return fail("key_not_bound");
+  if (zCViewDialogChoice* choice = OpenChoice()) {  // up/down zmienia pozycje menu, action ja zatwierdza (0x68EBA0)
+    choice->HandleEvent(mapping->controlValues[0]);
+    return "{\"ok\":true,\"command\":\"hero_press\",\"key\":\"" + key + "\",\"menu\":" + ChoiceJson() + "}";
+  }
+  oCMobInter* mob = hero->GetInteractMob();
+  if (!mob) return fail("no_mob_in_use");
   auto* lock = dynamic_cast<oCMobLockable*>(mob);
   auto* box = dynamic_cast<oCMobContainer*>(mob);
   const int before = lock ? lock->pickLockNr : 0, set = mapping->set;
@@ -3365,6 +3382,7 @@ void ProcessCommandOnEngineThread() {
       wsprintfA(resp, "{\"ok\":false,\"command\":\"hero_teleport\",\"error\":\"bad_args\"}");
     } else {
       zVEC3 target(tx, ty, tz);
+      heroNpc->GetEM(FALSE)->Clear();  // zalegly marsz ciagnalby przeniesiona postac do starego celu
       heroNpc->ResetPos(target);
       float px = 0, py = 0, pz = 0;
       heroNpc->GetPositionWorld(px, py, pz);

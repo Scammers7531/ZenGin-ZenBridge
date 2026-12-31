@@ -8,7 +8,7 @@ ARRIVED_INSIDE, ARRIVED_OUTSIDE = 110.0, 130.0  # silnik kończy rozkaz 65-99 cm
 
 def goals(plan):
     """Pomieszczenia i końce dróg; każdy ma być osiągalny z osady."""
-    named = [n for n in plan.points if n in ("WB_CRYPT_HALL_C", "WB_CRYPT_SIDEA", "WB_CRYPT_SIDEB", "WB_CAVE_ROOM_A", "WB_CAVE_ROOM_B", "WB_RUIN_LOW")]
+    named = [n for n in plan.points if n in ("WB_CRYPT_HALL_C", "WB_CRYPT_SIDEA", "WB_CRYPT_SIDEB", "WB_CAVE_ROOM_A", "WB_CAVE_ROOM_B", "WB_RUIN_LOW", "WB_SMITHY")]
     piers = sorted((n for n in plan.points if n.startswith("WB_PORT_PIER_")), key=lambda n: int(n.rsplit("_", 1)[1]))
     named += [n for n in plan.points if n.startswith("WB_CAMP_")]
     return piers[-1:] + named + [n for n in plan.points if n.startswith("WB_H") and n.split("_")[-1][:1] == "H"]
@@ -44,6 +44,8 @@ def open_doors(engine, plan, clock=time.time, sleep=time.sleep):
         if op["type"] != "oCMobDoor" or not op["visual"].upper().startswith("DOOR"):
             continue
         at = {"position": op["position"]}
+        if engine("engine_mob_state", at).get("state") == 1:  # ponowne użycie zamknęłoby otwarte drzwi (E36)
+            continue
         spots = engine("engine_mob_spots", at)["spots"]
         front = next((s for s in spots if "FRONT" in s["name"]), spots[0])["pos"]
         engine("engine_hero_teleport", {"position": [front[0], front[1] + 10, front[2]]})
@@ -83,10 +85,11 @@ def run(engine, plan, wanted, clock=time.time, sleep=time.sleep):
                 order = {"position": [x, y, z], "turn_first": inside}
                 engine("engine_hero_walk", order)
                 deadline = clock() + 8 + math.dist(position(), (x, y, z)) / (60 if inside else 90)
-                last, since, ok = None, clock(), False
+                last, since, ok, trace, begun = None, clock(), False, [], clock()
                 while clock() < deadline:
                     sleep(0.35)
                     p = position()
+                    trace.append([round(clock() - begun, 1), *(round(v) for v in p)])
                     if math.hypot(p[0] - x, p[2] - z) < near and abs(p[1] - y) < 140:
                         ok = True
                         break
@@ -97,7 +100,7 @@ def run(engine, plan, wanted, clock=time.time, sleep=time.sleep):
                         repeats += 1
                         last, since = p, clock()
                 if not ok:
-                    failed = {"waypoint": name, "stopped_at": [round(v) for v in p], "target": [round(x), round(y), round(z)]}
+                    failed = {"waypoint": name, "stopped_at": [round(v) for v in p], "target": [round(x), round(y), round(z)], "trace": trace[::max(1, len(trace) // 12)]}  # [sekunda, x, y, z]
                     break
                 reached += 1
         finally:

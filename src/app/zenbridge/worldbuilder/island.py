@@ -6,7 +6,7 @@ import math
 from collections import Counter
 
 from .. import defaults
-from . import building, dressing, facade, furnish, interactive, loot, nav, secrets, terrain
+from . import building, dressing, facade, furnish, interactive, loot, nav, secrets, terrain, workshops
 from .borders import chaikin
 from .cave import Cave, Outcrop, open_mouth
 from .cells import LINK, OUTSIDE, Cells, rectangles
@@ -171,7 +171,7 @@ def choose_site(t, radius, want):
     return best and best[1:]
 
 
-def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses=7, features=("port", "crypt", "cave", "ruin"), items=1.0, loot_value=1.0, locked_chests=0.68, furnishing=1.0, doors=0.6, secret_places=5, item_info=None, progress=lambda text: None):
+def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses=7, features=("port", "crypt", "cave", "ruin", "smithy", "alchemy"), items=1.0, loot_value=1.0, locked_chests=0.68, furnishing=1.0, doors=0.6, secret_places=5, item_info=None, progress=lambda text: None):
     house_count = houses
     plan = Plan(seed, models)
     progress("teren")
@@ -303,9 +303,12 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
 
     # place pod budynki muszą powstać przed trójkątami terenu
     progress("budynki i siatka terenu")
-    sites = _village(t, seed, house_count, town, plaza_y, roads, near_river, [q for q in (shore and (*shore, 900.0), crypt and (*crypt, 1500.0), cave_site and (*cave_site[:2], 1500.0), *([(*p, 1450.0) for p in _cave_zone(*cave_site)] if cave_site else ()), ruin and (*ruin, 1500.0)) if q])
-    if len(sites) < house_count:
-        plan.report["notes"].append(f"zmieściło się {len(sites)} z {house_count} domów")
+    sites = _village(t, seed, house_count, town, plaza_y, roads, near_river, [q for q in (shore and (*shore, 900.0), crypt and (*crypt, 1500.0), cave_site and (*cave_site[:2], 1500.0), *([(*p, 1450.0) for p in _cave_zone(*cave_site)] if cave_site else ()), ruin and (*ruin, 1500.0)) if q], "smithy" in features)
+    built = sum(site["info"]["kind"] != "smithy" for site in sites)
+    if built < house_count:
+        plan.report["notes"].append(f"zmieściło się {built} z {house_count} domów")
+    if "smithy" in features and built == len(sites):
+        plan.report["notes"].append("nie znaleziono miejsca na kuźnię")
     if crypt:
         crypt_y = terrain.flatten(t, *crypt, 900, 900)
     if ruin:
@@ -352,10 +355,15 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         plan.mesh.extend(mesh, (x, y, z), yaw)
         plan.blocked.append((x, z, 0.72 * max(w, d)))
         plan.solid.append((x, z, 0.5 * min(w, d)))
+        if info["kind"] == "smithy":
+            workshops.equip(plan, models, (x, y, z), yaw, f"H{index}", to_world)
+            continue
+        if info["kind"] == "town" and "alchemy" in features and "alchemy" not in plan.report:
+            info["role"], plan.report["alchemy"] = "alchemist", f"H{index}"
         _outfit(plan, models, info, (x, y, z), yaw, seed + index * 31, f"H{index}", town, plaza_y, furnishing, index in with_door)
         _yard(plan, t, models, info, (x, y, z), yaw, seed + index * 37, lane_distance)
         rooms_done.append(len(info["rooms"]))
-    plan.report["houses"] = {"count": len(sites), "rooms": sum(rooms_done), "kinds": dict(Counter(site["info"]["kind"] for site in sites))}
+    plan.report["houses"] = {"count": built, "rooms": sum(rooms_done), "kinds": dict(Counter(site["info"]["kind"] for site in sites))}
 
     if shore and roads and roads[0][0] == "PORT":
         _pier(plan, t, shore, roads[0][1])
@@ -382,6 +390,8 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         found = plan.report.setdefault("secrets", [])
         found += secrets.outdoors(plan, models, item_info, seed, secret_places - len(found), loot_value, *plan.surroundings)
         plan.report["loot"]["lockpicks"] = loot.lockpicks(plan, item_info)
+        if items > 0:
+            plan.report["notes"] += [f"{visual} jest nie do użycia: na wyspie nie ma {name}" for name, visual in loot.missing_tools(plan)]
     _clear_ground(plan, t)
     _check_ground(plan, t, sites, [part for _, part in parts])
     hub = plan.points["WB_TOWN"]
@@ -470,7 +480,7 @@ def _life(plan, t, seed, town, plaza_y, sites, near_river, lane_distance, cover)
         side = -1 if door[0] > 0 else 1
         x, _, z = to_world(origin, site["yaw"], (door[0] + side * 190, 0, door[1] - 95))
         spot("STAND", x, z, site["yaw"] + 180)
-        if site["info"]["kind"] != "hut":
+        if site["info"]["kind"] not in ("hut", "smithy"):
             for k in (-1, 1):
                 x, _, z = to_world(origin, site["yaw"], (k * 150, 0, back + 250))
                 spot("PICK", x, z, site["yaw"] + 90 * k)
@@ -697,7 +707,7 @@ def _ruin(plan, t, ground, models, origin, yaw, seed):
         plan.add("zCVob", (wx, (origin[1] + 15 if inside else t.sample(wx, wz)) - models.get(visual)["min"][1] - 20, wz), visual, unit(seed, 950 + q, 3) * 360, properties={"cd_static": False, "cd_dynamic": False, "far_clip_scale": 0.5})
 
 
-def _village(t, seed, count, town, plaza_y, roads, near_river, reserved):
+def _village(t, seed, count, town, plaza_y, roads, near_river, reserved, smithy=False):
     """Domy przy placu i drogach, a nie na okręgu: każdy frontem do najbliższej drogi, w nierównych odstępach, na możliwie płaskim gruncie."""
     lines = [r for _, r in roads]
     sites = []
@@ -708,11 +718,8 @@ def _village(t, seed, count, town, plaza_y, roads, near_river, reserved):
         rim = (town[0] + (x - town[0]) / d * PLAZA * 0.8, town[1] + (z - town[1]) / d * PLAZA * 0.8)
         spots = [(math.dist((x, z), rim), rim)] + [(math.dist((x, z), p), p) for r in lines for p in r]
         return min(spots)
-    for index in range(count):
-        kind = VILLAGE[index % len(VILLAGE)]
-        choice = facade.FOR_KIND[kind]
-        style = facade.styled(INTERIORS[int(unit(seed, index, 41) * len(INTERIORS))], choice[int(unit(seed, index, 42) * len(choice))])
-        mesh, info = cottage(f"H{index}", kind, seed * 13 + index, style, cellar=index % 4 == 0)
+
+    def add(kind, index, mesh, info):
         half = 0.5 * math.hypot(*info["size"])
         best = None
         for attempt in range(420):
@@ -732,10 +739,17 @@ def _village(t, seed, count, town, plaza_y, roads, near_river, reserved):
             if best is None or score < best[0]:
                 best = (score, x, z, goal, u(4))
         if best is None:
-            continue
+            return
         _, x, z, goal, turn = best
         yaw = math.degrees(math.atan2(-(goal[0] - x), -(goal[1] - z))) + (turn - 0.5) * 34
         sites.append(dict(x=x, z=z, yaw=yaw, mesh=mesh, info=info, size=info["size"], half=half, goal=goal))
+    for index in range(count):
+        kind = VILLAGE[index % len(VILLAGE)]
+        choice = facade.FOR_KIND[kind]
+        style = facade.styled(INTERIORS[int(unit(seed, index, 41) * len(INTERIORS))], choice[int(unit(seed, index, 42) * len(choice))])
+        add(kind, index, *cottage(f"H{index}", kind, seed * 13 + index, style, cellar=index % 4 == 0))
+    if smithy:  # kuźnia stoi jak dom: przy placu lub drodze, ale nie wprost przy cudzej ścianie
+        add("smithy", count, *workshops.smithy())
     for site in sites:  # podłoga na średniej wysokości gruntu, więc fundament widać tylko od strony stoku
         x, z = site["x"], site["z"]
         level = sum(t.sample(x + a * site["half"] * 0.7, z + b * site["half"] * 0.7) for a in (-1, 0, 1) for b in (-1, 0, 1)) / 9
@@ -844,7 +858,7 @@ def _outfit(plan, models, info, origin, yaw, seed, tag, town, plaza_y, furnishin
             free += [(q["at"][0] - SWING[0], lo[2], q["at"][0] + SWING[0], lo[2] + SWING[1]) for q in doors if q["from"] == "" and q["to"] == name]
         blocks = [s["opening"] for s in stairs if name in (s["from"], s["to"])] + info["blocks"].get(name, [])
         kind = "cellar" if room["level"] < 0 else info["kind"]
-        items, skipped, space = furnish.furnish(room, kind, free + blocks, models, seed + room["level"] * 7 + ord(name[-1]), blocks, [(x, z) for _, x, z in ports[name]], furnishing)
+        items, skipped, space = furnish.furnish(room, info.get("role", kind) if room["level"] == 0 else kind, free + blocks, models, seed + room["level"] * 7 + ord(name[-1]), blocks, [(x, z) for _, x, z in ports[name]], furnishing)
         for v in skipped:
             plan.report.setdefault("furniture_skipped", Counter())[v] += 1
         plan.place = kind
@@ -1137,6 +1151,22 @@ def _water(plan, t, river, level, sea):
         plan.mesh.poly("ZB_RIVER", [a, d, c], (0, 1, 0), uv=[(0, v0), (1, v1), (0, v1)])
 
 
+CUT = 110.0  # odcinek między waypointami nie odchodzi od osi drogi dalej niż tyle: przy zakręcie skracałby drogę przez skałę albo wodę (E36)
+
+
+def _strays(trail):
+    """Największa odległość punktów drogi od cięciwy między pierwszym a ostatnim z nich."""
+    (ax, az), (bx, bz) = trail[0], trail[-1]
+    length = math.dist(trail[0], trail[-1])
+    if length < 1:
+        return 0.0
+    out = 0.0
+    for x, z in trail[1:-1]:
+        q = max(0.0, min(1.0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / length ** 2))
+        out = max(out, math.hypot(x - ax - q * (bx - ax), z - az - q * (bz - az)))
+    return out
+
+
 def _roads_net(plan, t, roads, town, plaza_y, sites, bridges):
     centre = plan.waypoint("WB_TOWN", (town[0], plaza_y + 95, town[1]))
     gates = []
@@ -1151,7 +1181,15 @@ def _roads_net(plan, t, roads, town, plaza_y, sites, bridges):
     ends = {"PORT": "WB_PORT_SHORE", "CRYPT": "WB_CRYPT_OUT", "CAVE": "WB_CAVE_OUT", "RUIN": "WB_RUIN_OUT"}
     along = [(centre, *town)]
     for name, road in roads:
-        previous, travelled, index = centre, 0.0, 0
+        previous, travelled, index, trail = centre, 0.0, 0, [tuple(road[0])]
+
+        def mark(p):
+            nonlocal previous, travelled, index, trail
+            travelled, index, trail = 0.0, index + 1, [tuple(p)]
+            w = plan.waypoint(f"WB_ROAD_{name}_{index:02d}", (p[0], t.sample(*p) + 95, p[1]))  # noqa: B023
+            plan.link(previous, w)
+            previous = w
+            along.append((w, *p))
         for a, b in zip(road, road[1:]):
             crossing = _bridge_at(bridges, a, b)
             if crossing:  # po moście prowadzą jego własne punkty, na wysokości pomostu
@@ -1161,16 +1199,18 @@ def _roads_net(plan, t, roads, town, plaza_y, sites, bridges):
                     if w in plan.points:
                         plan.link(previous, w)
                         previous = w
-                travelled = 0.0
+                travelled, trail = 0.0, [tuple(b)]
                 continue
+            if len(trail) > 1 and _strays([*trail, tuple(b)]) > CUT:
+                mark(a)
             travelled += math.dist(a, b)
+            trail.append(tuple(b))
             if travelled >= 700:
-                travelled, index = 0.0, index + 1
-                w = plan.waypoint(f"WB_ROAD_{name}_{index:02d}", (b[0], t.sample(*b) + 95, b[1]))
-                plan.link(previous, w)
-                previous = w
-                along.append((w, *b))
+                mark(b)
         if ends[name] in plan.points:
+            x, _, z = plan.points[ends[name]]
+            if len(trail) > 1 and _strays([*trail, (x, z)]) > CUT:
+                mark(road[-1])
             plan.link(previous, ends[name])
     for gate, gx, gz in gates:
         plan.link(gate, min(along, key=lambda q: math.hypot(q[1] - gx, q[2] - gz))[0])
@@ -1188,7 +1228,7 @@ PLANTS = [("tree", 640.0, 0.62, 0.05, [("NW_NATURE_TANNE_75P.3DS", 4), ("OW_NATU
 
 def visuals():
     """Wszystkie modele, których używa generator: sprawdzane przed planowaniem."""
-    names = {secrets.WALL, secrets.PLATE} | {v for pair in interactive.CHESTS.values() for v in pair} | {v for pair in DOORS.values() for v in pair} | {v for items in furnish.MORE.values() for _, v, _, _ in items} | dressing.visuals() | {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
+    names = {secrets.WALL, secrets.PLATE} | workshops.visuals() | {v for pair in interactive.CHESTS.values() for v in pair} | {v for pair in DOORS.values() for v in pair} | {v for items in furnish.MORE.values() for _, v, _, _ in items} | dressing.visuals() | {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
     return sorted(names | {"NW_HARBOUR_BARRELGROUP_01.3DS", "NW_HARBOUR_BARREL_01.3DS", "NW_CITY_WINDOW_WOOD_OUT_01.3DS", "NW_NATURE_SIDEPLANT_01.3DS", "NW_NATURE_FENCE_01.3DS", "NW_HARBOUR_SMALL_BOAT_01.3DS", "NW_HARBOUR_SMALL_BOAT_02.3DS"})
 
 

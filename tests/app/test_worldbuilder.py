@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "app"))
 from zenbridge.errors import ZbError  # noqa: E402
 from zenbridge.imaging import rgb_to_png  # noqa: E402
-from zenbridge.worldbuilder import assets, borders, furnish, loot, commands, island, mesh, playtest, rules, secrets, transplant  # noqa: E402
+from zenbridge.worldbuilder import assets, borders, furnish, loot, commands, island, mesh, playtest, rules, secrets, transplant, workshops  # noqa: E402
 
 
 class FakeModels:
@@ -41,7 +41,7 @@ class ItemModels(FakeModels):
 class Spec(unittest.TestCase):
     def test_defaults_and_refusals(self):
         spec = commands.check_spec({"type": "island", "seed": 3})
-        self.assertEqual((spec["houses"], spec["features"]), (7, ["port", "crypt", "cave", "ruin"]))
+        self.assertEqual((spec["houses"], spec["features"]), (7, ["port", "crypt", "cave", "ruin", "smithy", "alchemy"]))
         for bad in (None, [], {}, {"type": "zamek"}, {"type": "island"}, {"type": "island", "seed": True}, {"type": "island", "seed": 1.5}, {"type": "island", "seed": 1, "radius": float("nan")},
                     {"type": "island", "seed": 1, "houses": 0}, {"type": "island", "seed": 1, "features": ["port", "port"]}, {"type": "island", "seed": 1, "x": 1}):
             with self.assertRaises(ZbError) as caught:
@@ -78,6 +78,85 @@ class Borders(unittest.TestCase):
             outer = sum(any(all(abs(q[axis] - side) < 1e-6 for q in e) for axis in (0, 2) for side in (0.0, (n - 1) * 200.0)) for e, c in edges.items() if c == 1)
             self.assertEqual(outer, sum(c == 1 for c in edges.values()))  # każda krawędź wewnątrz ma sąsiada z identycznymi końcami
             self.assertLessEqual(max(edges.values()), 2)
+
+
+class Workshops(unittest.TestCase):
+    """Kuźnia i pracownia (F16, E36) na wymiarach prawdziwych modeli."""
+    SIZES = {"BSFIRE_OC.MDS": ((-99, 0, -132), (92, 383, 82), [(-25, -168)]), "BSANVIL_OC.MDS": ((-45, 0, -41), (83, 89, 41), [(0, -68), (38, 67)]), "BSCOOL_OC.MDS": ((-43, 0, -38), (46, 64, 43), [(8, -75)]),
+             "BSSHARP_OC.MDS": ((-38, 0, -57), (47, 120, 46), [(0, -68)]), "NW_CITY_TABLE_PEASANT_01.3DS": ((-100, -45, -60), (100, 45, 60), [])}
+
+    def test_every_object_fits_under_the_roof_and_can_be_reached(self):
+        boxes, stands = {}, []
+        for visual, x, z in workshops.PLACES:
+            lo, hi, spots = self.SIZES[visual]
+            boxes[visual] = (x + lo[0], z + lo[2], x + hi[0], z + hi[2])
+            stands += [(x + a, z + b) for a, b in spots]
+            self.assertLess(max(abs(boxes[visual][0]), abs(boxes[visual][2])), workshops.SIZE[0] / 2 - 32)
+            self.assertLess(boxes[visual][3], workshops.SIZE[1] / 2 - 14)
+            for edge in (boxes[visual][1], boxes[visual][3]):  # dach nad najwyższym punktem modelu
+                roof = workshops.EAVE + workshops.RISE * (1 - abs(edge) / (workshops.SIZE[1] / 2))
+                self.assertLess(workshops.FLOOR + hi[1] - lo[1], roof, visual)
+        names = list(boxes)
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                self.assertFalse(furnish.overlap(boxes[a], boxes[b]), (a, b))
+        cells = {(x, z) for x in range(-360, 361, 20) for z in range(-420, 261, 20)
+                 if not any(b[0] - 25 < x < b[2] + 25 and b[1] - 25 < z < b[3] + 25 for b in boxes.values())}  # 25: połowa szerokości postaci
+        queue, seen = [min(cells, key=lambda q: math.dist(q, workshops.ENTRY))], set()
+        while queue:
+            q = queue.pop()
+            if q in cells and q not in seen:
+                seen.add(q)
+                queue += [(q[0] + 20, q[1]), (q[0] - 20, q[1]), (q[0], q[1] + 20), (q[0], q[1] - 20)]
+        for spot in stands:
+            self.assertLess(min(math.dist(spot, q) for q in seen), 60, spot)
+
+    def test_long_tools_lie_along_the_table_without_overlapping(self):
+        """Chochla i stal były dłuższe niż pół stołu i znikały bez słowa (ziarno 85, E36); wymiary prawdziwych modeli."""
+        real = {"ITMI_SCOOP": ((-11, -8, -3), (98, 8, 5)), "ITMISWORDRAW": ((-69, -2, -1), (16, 1, 1)), "ITMISWORDBLADE": ((-63, -1, -3), (43, 1, 5)), "ITFOMUTTONRAW": ((-5, -6, -29), (10, 7, 18))}
+
+        class Real(ItemModels):
+            def get(self, visual):
+                lo, hi = real.get(visual.removesuffix(".ITEM")) or Workshops.SIZES.get(visual, (None, None))[:2]
+                return {"min": list(lo), "max": list(hi), "stand": []} if lo else super().get(visual)
+        info = {n: {"value": 5, "visual": n + ".ITEM"} for n in real}
+        for turned in (0, 90, 37):
+            for seed in range(30):
+                plan = island.Plan(seed, Real())
+                plan.place = "smithy"
+                table = plan.add("zCVob", (0.0, 45.0, 0.0), workshops.TABLE, turned) or plan.ops[-1]
+                for k, item in enumerate(("ITMISWORDRAW", "ITMISWORDBLADE", "ITMI_SCOOP")):
+                    plan.add("oCMobInter", (300.0, 0.0, 100.0 * k), "BSFIRE_OC.MDS", properties={"item": item})
+                loot.tops(plan, Real(), info, seed, 1.0)
+                self.assertEqual(loot.missing_tools(plan), [], (turned, seed))
+                boxes = []
+                for op in [q for q in plan.ops if q["type"] == "oCItem"]:
+                    lo, hi = real[op["name"]]
+                    spin = math.degrees(math.atan2(op["rotation"][2], op["rotation"][0]))
+                    corners = []
+                    for a in (lo[0], hi[0]):
+                        for b in (lo[2], hi[2]):
+                            x, z = furnish.turn(a, b, spin)
+                            corners.append(furnish.turn(op["position"][0] + x - table["position"][0], op["position"][2] + z - table["position"][2], -turned))
+                    boxes.append((min(q[0] for q in corners), min(q[1] for q in corners), max(q[0] for q in corners), max(q[1] for q in corners)))
+                self.assertTrue(all(b[0] > -100 and b[2] < 100 and b[1] > -60 and b[3] < 60 for b in boxes), (turned, seed, boxes))
+                self.assertFalse(any(furnish.overlap(a, b) for i, a in enumerate(boxes) for b in boxes[i + 1:]), (turned, seed))
+        self.assertEqual(loot.missing_tools(SimpleNamespace(ops=[{"type": "oCMobInter", "name": "", "visual": "X", "properties": {"item": "ItMi_Scoop"}}])), [("ITMI_SCOOP", "X")])
+
+    def test_the_village_has_one_smithy_and_one_alchemist_with_their_materials(self):
+        names = {*loot.instances(), *secrets.instances()}
+        info = {n: {"value": 10, "visual": n + ".ITEM"} for n in names}
+        plan = island.generate(5, ItemModels(), item_info=info, features=("smithy", "alchemy"))
+        found = Counter(op["visual"] for op in plan.ops)
+        self.assertEqual([found[v] for v in ("BSFIRE_OC.MDS", "BSANVIL_OC.MDS", "BSCOOL_OC.MDS", "BSSHARP_OC.MDS", "LAB_PSI.ASC")], [1] * 5)
+        self.assertEqual((plan.report["problems"], rules.check(plan)), ([], []))
+        self.assertIn("WB_SMITHY", playtest.goals(plan))
+        at = {n: [op["position"] for op in plan.ops if op["name"] == n] for n in ("ITMISWORDRAW", "ITMISWORDBLADE", "ITMI_FLASK")}
+        fire, lab = (next(op["position"] for op in plan.ops if op["visual"] == v) for v in ("BSFIRE_OC.MDS", "LAB_PSI.ASC"))
+        self.assertLess(min(math.dist(p, fire) for p in at["ITMISWORDRAW"]), 700)
+        self.assertTrue(at["ITMISWORDBLADE"])
+        self.assertLess(min(math.dist(p, lab) for p in at["ITMI_FLASK"]), 1300)
+        self.assertEqual(plan.report["houses"]["count"] + 1, sum(plan.report["houses"]["kinds"].values()))  # kuźnia nie zabiera miejsca domom
 
 
 class Secrets(unittest.TestCase):
@@ -443,6 +522,18 @@ class Island(unittest.TestCase):
             self.assertIn(code, broken(damage))
         self.assertIn("portal_pair", broken(underscore))
 
+    def test_road_waypoints_do_not_cut_corners(self):
+        """Ziarno 85: ostatni odcinek do jaskini szedł na wprost przez skałę, którą droga omija (E36)."""
+        road = [(0.0, 100.0 * k) for k in range(7)] + [(100.0 * k, 600.0) for k in range(1, 6)]
+        self.assertAlmostEqual(island._strays([(0.0, 0.0), (0.0, 600.0), (600.0, 600.0)]), 600 / math.sqrt(2), places=6)
+        plan = island.Plan(1, FakeModels())
+        plan.waypoint("WB_CAVE_OUT", (600.0, 95.0, 600.0))
+        island._roads_net(plan, SimpleNamespace(sample=lambda x, z: 0.0), [("CAVE", road)], (0.0, 0.0), 0.0, [], [])
+        links = [[(plan.points[n][0], plan.points[n][2]) for n in edge] for edge in plan.edges]
+        for x, z in road:
+            self.assertLess(min(island._strays([a, (x, z), b]) for a, b in links), island.CUT + 1)
+        self.assertIn("WB_ROAD_CAVE_01", plan.points)
+
     def test_river_bends(self):
         """Najdłuższy odcinek osi, który mieści się 150 od cięciwy; przed zakolami miał na 12 ziarnach 55-157 m (E27)."""
         line, longest = self.plan.river, 0.0
@@ -486,6 +577,24 @@ class Island(unittest.TestCase):
         failed = playtest.run(engine(last), self.plan, goal, clock, sleep)
         self.assertFalse(failed["ok"])
         self.assertEqual(failed["results"][0]["failed"]["waypoint"], goal[0])
+
+
+class Doors(unittest.TestCase):
+    def test_open_doors_are_left_open(self):
+        """Drugie przejście tej samej gry zamykało drzwi, które otworzyło pierwsze (ziarno 85, E36)."""
+        state, clock = {(0.0, 0.0, 0.0): 0, (500.0, 0.0, 0.0): 1}, {"t": 0.0}
+
+        def engine(command, params):
+            key = tuple(params.get("position", ()))
+            if command == "engine_hero_use":
+                state[key] = 1 - state[key]  # silnik przełącza
+            if command == "engine_mob_spots":
+                return {"spots": [{"name": "ZS_POS0_FRONT", "pos": list(key)}]}
+            return {"state": state.get(key, 0)}
+        doors = SimpleNamespace(ops=[{"type": "oCMobDoor", "visual": "DOOR_NW_POOR_01.MDS", "position": p} for p in state])
+        for _ in range(2):
+            self.assertEqual(playtest.open_doors(engine, doors, lambda: clock["t"], lambda s: clock.update(t=clock["t"] + s)), [])
+            self.assertEqual(set(state.values()), {1})
 
 
 class Commit(unittest.TestCase):

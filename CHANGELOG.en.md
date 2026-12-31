@@ -26,6 +26,7 @@ Under construction, no release.
 - **Furniture works:** it used to have zero states and part of it faced the wall, so the character could not use it. Older worlds have to be generated again (E33).
 - **Using the world in tests:** `engine_hero_use`, `engine_hero_take`, `engine_hero_state`, `engine_mob_spots` (E32).
 - **Engine rules:** `wb_plan` checks 12 rules and rejects a plan that breaks them.
+- **Workshops (generator 19):** a smithy under a shed and an alchemy table with the materials they need; they open the game menus. Options `smithy` and `alchemy` in `features` (E36).
 - **New 3DS objects load in the game:** they get the visual class the engine expects. Before, a game started with a log stopped at an error window (1.0.0-rc.2 is affected too). `repair_world` fixes older worlds, and `engine_load_check` checks a world in the game together with the engine errors (E37).
 - **World library:** `library_build` also measures the architecture of any ZEN world, `library_compare` puts worlds side by side, and `library_remake` studies how a map was rebuilt. The algorithm of the last one was corrected after an audit: it computes the real surface coverage and the UVs at the vertices, and the clusters of change per tile do not depend on the order of vertices or the triangulation (E31).
 - **Origin of a world:** `open_world` returns `worldbuilder.spec`, and later saves no longer lose it.

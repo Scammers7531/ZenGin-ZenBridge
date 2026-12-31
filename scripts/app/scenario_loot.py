@@ -96,10 +96,11 @@ def main():
         check("every_sampled_item_can_be_picked_up", not failed, json.dumps(result["taken"]))
 
         table = []
+        mobs.sort(key=lambda o: "BSANVIL" in (o.get("visual") or ""))  # kowadło po palenisku: rozgrzaną stal robi z surowej sama gra
         for o in mobs:
             fields = call("get_object", id=o["id"])["properties"]
             x, y, z = o["position"]
-            row = {"visual": o.get("visual"), "at": [round(v) for v in o["position"]], "locked": bool(fields.get("locked"))}
+            row = {"visual": o.get("visual"), "at": [round(v) for v in o["position"]], "locked": bool(fields.get("locked")), "needs": fields.get("item") or ""}
             try:
                 for spot in call("engine_mob_spots", position=o["position"])["spots"]:  # łóżko ma dwie strony, a przy ścianie stoi tylko jedna wolna
                     sx, sy, sz = spot["pos"]
@@ -113,9 +114,31 @@ def main():
                     time.sleep(1.5)
                     row["state"], seen = call("engine_mob_state", position=o["position"])["state"], call("engine_hero_state")
                 else:
+                    if "TOUCHPLATE" in (o.get("visual") or "").upper():  # płytka czeka na klawisz „do przodu”
+                        height = lambda: call("engine_mover_state", name=fields["mob_target"])["position"][1]  # noqa: E731, B023
+                        watch(6, lambda s: s["mob"])
+                        time.sleep(1)
+                        closed = height()
+                        call("engine_hero_use", position=o["position"], state=1)
+                        time.sleep(8)
+                        row["wall_moved"] = round(abs(height() - closed))
                     seen = watch(8, lambda s: s["mob"] and s["mob"]["state"] >= 1)
                     row["state"] = seen["mob"]["state"] if seen["mob"] else 0
+                if row.get("wall_moved", 0) > 200:  # postać puszcza płytkę od razu, więc liczy się skutek
+                    row["state"] = 1
                 hero = seen["pos"]
+                if row["needs"] in ("ITMI_FLASK", "ITMISWORDRAWHOT"):  # stół alchemiczny i kowadło otwierają menu gry; ostatnia pozycja to KONIEC
+                    menu = watch(12, lambda s: s["menu"])["menu"]
+                    row["menu"] = menu and menu["choices"]
+                    if row["menu"]:  # kowadło po otwarciu menu wraca do stanu 0
+                        row["state"] = 1
+                    for _ in range(20):
+                        menu = call("engine_hero_state")["menu"]
+                        if not menu:
+                            break
+                        call("engine_hero_press", key="down" if menu["selected"] < menu["choices"] - 1 else "action")
+                        time.sleep(0.7)
+                    watch(8, lambda s: not s["menu"])
                 row["off"] = round(((hero[0] - sx) ** 2 + (hero[2] - sz) ** 2) ** 0.5)
                 call("engine_hero_use", position=o["position"], state=-1)
                 watch(6, lambda s: not s["mob"] and not s["queue"])
@@ -123,12 +146,29 @@ def main():
                 row["error"] = str(e)[:160]
             table.append(row)
         result["use"] = table
-        open_ = [r for r in table if not r["locked"]]
+        # wiadro do hartowania chce rozgrzanej klingi, którą ma w ręku tylko kowal przy pracy; gracz spotka się z odmową także w Khorinis
+        bucket = [r for r in table if r["needs"].upper() == "ITMISWORDBLADEHOT"]
+        check("bucket_refuses_without_a_hot_blade", all(r.get("state") == 0 for r in bucket), json.dumps(bucket))
+        benches = [r for r in table if r["needs"] in ("ITMI_FLASK", "ITMISWORDRAWHOT")]
+        check("alchemy_table_and_anvil_open_the_game_menu", all((r.get("menu") or 0) > 1 for r in benches), json.dumps(benches))
+        open_ = [r for r in table if not r["locked"] and r not in bucket]
         check("every_unlocked_object_can_be_used", all(r.get("state") == 1 for r in open_), json.dumps([r for r in open_ if r.get("state") != 1])[:900])
         check("locked_chests_refuse", all(r.get("state") == 0 for r in table if r["locked"]), json.dumps([r for r in table if r["locked"] and r.get("state") != 0])[:600])
         result["use_summary"] = {"tried": len(table), "locked": sum(r["locked"] for r in table), "used": sum(r.get("state") == 1 for r in table)}
         print(json.dumps(result["use_summary"]), flush=True)
+        for visual, tag in (("BSFIRE_OC.MDS", "kuznia"), ("LAB_PSI.ASC", "alchemia")):
+            for o in [o for o in mobs if o.get("visual") == visual][:1]:
+                r = call("get_object", id=o["id"])["rotation"]
+                front = (-r[2], -r[8])  # oś -z obiektu: strona, z której się go używa
+                x, y, z = o["position"]
+                far, up = (900, 330) if tag == "kuznia" else (230, 170)
+                call("engine_set_time", hour=12, minute=0)
+                call("set_camera", position=[x + front[0] * far + front[1] * 250, y + up, z + front[1] * far - front[0] * 250], target=[x, y + 90, z])
+                time.sleep(0.6)
+                (out / f"{tag}.png").write_bytes(Path(call("screenshot", name=f"loot-{tag}")["path"]).read_bytes())
         if args.walk and not args.world:
+            call("refresh_preview", full=True)  # po kowadle i stole alchemicznym postać miewa przerwy w marszu; trasy sprawdza świeża gra (E36)
+            call("engine_set_time", hour=12, minute=0)
             call("engine_world_time", frozen=True)
             walk = call("wb_playtest", plan=plan["plan"])
             result["walk"] = walk

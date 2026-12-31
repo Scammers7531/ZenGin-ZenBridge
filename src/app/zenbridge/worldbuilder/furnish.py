@@ -19,6 +19,8 @@ SETS = {
     "town": [("oCMobDoor", "BEDHIGH_NW_NORMAL_01.ASC", 1, "wall"), ("oCMobInter", "STOVE_NW_CITY_01.ASC", 1, "wall"), ("zCVob", "NW_CITY_TABLE_PEASANT_01.3DS", 1, "centre"),
              ("zCVob", "NW_CITY_CUPBOARD_POOR_01.3DS", 1, "wall"), ("zCVob", "NW_CITY_CUPBOARD_POOR_02.3DS", 1, "wall"), ("oCMobContainer", "CHESTBIG_NW_NORMAL_OPEN.MDS", 1, "wall"),
              ("oCMobInter", "CHAIR_NW_NORMAL_01.ASC", 2, "wall")],
+    "alchemist": [("oCMobInter", "LAB_PSI.ASC", 1, "wall"), ("oCMobDoor", "BEDHIGH_NW_NORMAL_01.ASC", 1, "wall"), ("zCVob", "NW_CITY_TABLE_PEASANT_01.3DS", 1, "centre"),
+                  ("zCVob", "NW_CITY_CUPBOARD_POOR_01.3DS", 1, "wall"), ("oCMobContainer", "CHESTBIG_NW_NORMAL_OPEN.MDS", 1, "wall"), ("oCMobInter", "CHAIR_NW_NORMAL_01.ASC", 1, "wall")],
     "farm": [("oCMobDoor", "BEDHIGH_NW_NORMAL_01.ASC", 2, "wall"), ("oCMobInter", "STOVE_NW_CITY_01.ASC", 1, "wall"), ("zCVob", "NW_CITY_TABLE_PEASANT_01.3DS", 1, "centre"),
              ("zCVob", "NW_CITY_CUPBOARD_POOR_01.3DS", 1, "wall"), ("zCVob", "NW_CITY_CUPBOARD_POOR_02.3DS", 1, "wall"), ("oCMobInter", "BENCH_NW_CITY_02.ASC", 1, "wall"),
              ("oCMobContainer", "CHESTBIG_NW_NORMAL_OPEN.MDS", 1, "wall"), ("oCMobInter", "CHAIR_NW_NORMAL_01.ASC", 2, "wall"), ("zCVob", "NW_HARBOUR_BARREL_01.3DS", 1, "wall")],

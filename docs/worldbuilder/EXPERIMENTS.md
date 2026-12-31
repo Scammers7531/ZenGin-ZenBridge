@@ -454,6 +454,21 @@ Próbę bram z E32 powtórzono z pomiarem rzeczywistego położenia zamiast klat
 
 **Dziury w terenie.** Reguła `bad_face` zatrzymała plan ziarna 84: granica lasu 0,1 mm od wierzchołka zostawiała trójkąty, które kompilator gubi. Granica bliższa niż 1 jednostka przechodzi teraz dokładnie przez wierzchołek. Test pilnuje, żeby nie powstały szczeliny ani nakładki i żeby pole się zgadzało. Ziarna 84–89 mają czyste plany.
 
+## E36. Kuźnia i pracownia alchemiczna
+
+Generator 19 stawia w osadzie kuźnię (`smithy`) i stół alchemiczny w jednym z kamiennych domów (`alchemy`). Oba są domyślnie włączone w `features`.
+
+**Kuźnia** to szopa na słupach z paleniskiem pod kalenicą (model ma 383 wysokości), kowadłem, wiadrem, szlifierką i stołem ze stalą. Kucie prowadzi sama gra: palenisko zamienia `ITMISWORDRAW` w `ITMISWORDRAWHOT`, a kowadło ją przyjmuje i otwiera menu kucia. Stół alchemiczny z butelką `ITMI_FLASK` otwiera menu warzenia. Wiadro chce rozgrzanej klingi, więc bez niej odmawia graczowi.
+
+**Ziarno 85 w grze** (`scenario_loot.py`): 80 z 80 przedmiotów podniesionych, wszystkie otwarte obiekty użyte, zamknięte skrzynie i wiadro odmawiają. `wb_playtest`: w trzech przejściach jednej gry 21, 15 i 21 z 21 tras; sześć porażek to drzwi, które test sam zamknął.
+
+| Objaw | Przyczyna | Poprawka |
+|---|---|---|
+| kocioł, palenisko i szlifierka odmawiają | chochla, stal i klinga były za długie na dowolny obrót na stole, więc generator pomijał je bez słowa | długie rzeczy leżą wzdłuż stołu, a brak narzędzia trafia do `notes` planu |
+| postać utyka przed jaskinią | waypointy co 700 ścinały zakręt drogi przez skałę | odcinek nie odchodzi od osi drogi dalej niż 110 |
+| postać nie wchodzi do domów w drugim przejściu | test użył otwartych drzwi, więc je zamknął | otwarte drzwi zostają |
+| postać stoi po użyciu stołu alchemicznego | menu gry czeka na wybór | `engine_hero_press` obsługuje menu, a `engine_hero_state` podaje je w polu `menu` |
+
 ## E37. Klasa wizualizacji nowych obiektów 3DS
 
 Zgłoszenie z GO3: świat z nowymi `zCVob` i modelami `.3DS` przechodził walidację ZenBridge, a Gothic II zatrzymywał się przy ok. 52% ładowania z błędem o `zCMesh` i `zCProgMeshProto`.
