@@ -4,6 +4,19 @@
 
 Zmiany projektu zapisujemy tutaj. Numery wersji: [Semantic Versioning](https://semver.org/lang/pl/).
 
+## 1.0.0-rc.3 — 2027-01-01
+
+Trzeci publiczny kandydat do wydania 1.0. To nie jest stabilna wersja 1.0. Usuwa błąd RC1 i RC2, przez który gra mogła zatrzymać się przy wczytywaniu świata z nowymi obiektami. **Światy edytowane w RC1 lub RC2 sprawdź i napraw: [REPAIR_RC_WORLDS.md](docs/REPAIR_RC_WORLDS.md).** Wyniki: [RC3_REPORT.md](docs/RC3_REPORT.md).
+
+- **Nowe obiekty `.3DS`:** dostają klasę wizualizacji `zCProgMeshProto`, której oczekuje silnik; `zCMesh` zostaje tylko przy `zCVobLevelCompo`. Wcześniej gra uruchomiona z dziennikiem zatrzymywała się na oknie błędu. Reguła pochodzi z pomiaru 10 oryginalnych światów.
+- **Wykrywanie i naprawa:** `open_world` i `save_world` podają liczbę wadliwych obiektów (`visual_class_mismatches`), `diagnose_world` je wskazuje, a `repair_world` naprawia. Nowa niezgodność blokuje zapis.
+- **`engine_load_check`:** nowe polecenie wczytuje świat w grze z dziennikiem silnika i zwraca jego błędy. Oryginalne światy nie zgłaszają żadnego.
+- **Podgląd nie ukrywa błędów gry:** zamykał okna błędów i tylko je zliczał. Teraz `refresh_preview` podaje ich treść w `engine_dialogs`.
+- **`zCPFXController` bez nazwy efektu:** walidacja ostrzega, bo silnik zgłasza wtedy błąd.
+- **`engine_mover_state`:** podaje rzeczywiste położenie movera. Sama klatka ruchu rośnie także wtedy, gdy mover jest zablokowany.
+- **Kanał poleceń wtyczki:** chwilowo zablokowany plik odpowiedzi nie przerywa już polecenia.
+- **Regresja:** każde uruchomienie gry ma włączony dziennik silnika, a każdy błąd i każde zamknięte okno oblewa pozycję.
+
 ## 1.0.0-rc.2 — 2026-12-30
 
 Drugi publiczny kandydat do wydania 1.0. To nie jest stabilna wersja 1.0. Priorytetem jest bezpieczna praca na istniejących modach. **Test na oryginalnym świecie GO3 trzeba powtórzyć, więc zgodność z nim nie jest potwierdzona.** Wyniki: [RC2_REPORT.md](docs/RC2_REPORT.md), ograniczenia: [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).

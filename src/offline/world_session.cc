@@ -1997,20 +1997,70 @@ json light_preset_json(const zenkit::VLight& l) {
 void apply_preset_fields(zenkit::VLight& dst, const zenkit::VLight& src) {
 	static_cast<zenkit::LightPreset&>(dst) = static_cast<const zenkit::LightPreset&>(src);
 }
-std::shared_ptr<zenkit::Visual> make_visual_for(const std::string& name) {
-	// Klasa wizualizacji wynika z rozszerzenia (hipoteza B: zgodnie z konwencją silnika Gothic).
+std::string visual_extension(const std::string& name) {
 	std::string ext;
 	if (auto dot = name.rfind('.'); dot != std::string::npos) {
 		ext = name.substr(dot + 1);
 		for (auto& c : ext) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
 	}
+	return ext;
+}
+
+// Klasa, którą silnik sam tworzy z nazwy modelu przy wczytywaniu VOba (zCVisual::LoadVisual). Potem czyta z pliku zapisany obiekt na jej miejsce,
+// a przy innej klasie pomija fragment i zgłasza Fault: „class from file does not match class from 'objectUseThis'”; gra uruchomiona z dziennikiem
+// zatrzymuje się wtedy na oknie błędu. W oryginalnych światach reguła nie ma wyjątków: we wszystkich 10 światach G2 i Nocy Kruka 36 970 modeli .3DS
+// to zCProgMeshProto, a zCMesh ma tylko 52 obiekty zCVobLevelCompo. Pusty wynik: rozszerzenie, którego silnik nie zna.
+std::optional<zenkit::VisualType> engine_visual_type(const VirtualObject& owner, const std::string& name) {
+	const auto ext = visual_extension(name);
+	if (ext == "3DS") return vob_type_of(owner) == zenkit::VirtualObjectType::zCVobLevelCompo ? zenkit::VisualType::MESH : zenkit::VisualType::MULTI_RESOLUTION_MESH;
+	if (ext == "ASC" || ext == "MDS") return zenkit::VisualType::MODEL;
+	if (ext == "MMS") return zenkit::VisualType::MORPH_MESH;
+	if (ext == "PFX") return zenkit::VisualType::PARTICLE_EFFECT;
+	if (ext == "TGA") return zenkit::VisualType::DECAL;
+	return std::nullopt;
+}
+
+std::string upper_copy_ascii(std::string text) {
+	for (auto& c : text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+	return text;
+}
+
+bool visual_class_mismatch(const VirtualObject& o) {
+	if (!o.visual || o.visual->name.empty()) return false;
+	const auto expected = engine_visual_type(o, o.visual->name);
+	return expected && *expected != o.visual->type;
+}
+
+const char* visual_class_name(zenkit::VisualType type) {
+	switch (type) {
+	case zenkit::VisualType::DECAL: return "zCDecal";
+	case zenkit::VisualType::MESH: return "zCMesh";
+	case zenkit::VisualType::MULTI_RESOLUTION_MESH: return "zCProgMeshProto";
+	case zenkit::VisualType::PARTICLE_EFFECT: return "zCParticleFX";
+	case zenkit::VisualType::AI_CAMERA: return "zCAICamera";
+	case zenkit::VisualType::MODEL: return "zCModel";
+	case zenkit::VisualType::MORPH_MESH: return "zCMorphMesh";
+	default: return "?";
+	}
+}
+
+std::shared_ptr<zenkit::Visual> make_visual_for(const VirtualObject& owner, const std::string& name) {
+	const auto ext = visual_extension(name);
+	auto type = engine_visual_type(owner, name).value_or(zenkit::VisualType::MESH);
+	// Rozszerzenia plików skompilowanych: silnik nie wczyta ich z nazwy, ale zachowujemy dotychczasowy odczyt i zapis.
+	if (ext == "MDL" || ext == "MDM") type = zenkit::VisualType::MODEL;
+	else if (ext == "MMB") type = zenkit::VisualType::MORPH_MESH;
+	else if (ext == "MRM") type = zenkit::VisualType::MULTI_RESOLUTION_MESH;
 	std::shared_ptr<zenkit::Visual> v;
-	if (ext == "PFX") v = std::make_shared<zenkit::VisualParticleEffect>(), v->type = zenkit::VisualType::PARTICLE_EFFECT;
-	else if (ext == "MDS" || ext == "MDL" || ext == "MDM" || ext == "ASC") v = std::make_shared<zenkit::VisualModel>(), v->type = zenkit::VisualType::MODEL;
-	else if (ext == "MMS" || ext == "MMB") v = std::make_shared<zenkit::VisualMorphMesh>(), v->type = zenkit::VisualType::MORPH_MESH;
-	else if (ext == "MRM") v = std::make_shared<zenkit::VisualMultiResolutionMesh>(), v->type = zenkit::VisualType::MULTI_RESOLUTION_MESH;
-	else if (ext == "TGA") v = std::make_shared<zenkit::VisualDecal>(), v->type = zenkit::VisualType::DECAL;
-	else v = std::make_shared<zenkit::VisualMesh>(), v->type = zenkit::VisualType::MESH;
+	switch (type) {
+	case zenkit::VisualType::PARTICLE_EFFECT: v = std::make_shared<zenkit::VisualParticleEffect>(); break;
+	case zenkit::VisualType::MODEL: v = std::make_shared<zenkit::VisualModel>(); break;
+	case zenkit::VisualType::MORPH_MESH: v = std::make_shared<zenkit::VisualMorphMesh>(); break;
+	case zenkit::VisualType::MULTI_RESOLUTION_MESH: v = std::make_shared<zenkit::VisualMultiResolutionMesh>(); break;
+	case zenkit::VisualType::DECAL: v = std::make_shared<zenkit::VisualDecal>(); break;
+	default: v = std::make_shared<zenkit::VisualMesh>(); break;
+	}
+	v->type = type;
 	v->name = name;
 	return v;
 }
@@ -2354,6 +2404,18 @@ json WorldSession::validate() const {
 			else if (b.min.x > b.max.x || b.min.y > b.max.y || b.min.z > b.max.z) add("warning", id, "bbox odwrócony (min > max)");
 		}
 		if (o.show_visual && (!o.visual || o.visual->name.empty())) ++show_visual_without_visual;
+		if (visual_class_mismatch(o)) {
+			// Zastana niezgodność (np. świat z 1.0.0-rc.2) nie blokuje zapisu, bo dotąd nie blokowała; nowa jest błędem. Naprawia obie repair_world.
+			const bool inherited = !visual_baseline_ || visual_baseline_->count(id);
+			add(inherited ? "warning" : "error", id,
+			    std::string("klasa wizualizacji ") + visual_class_name(o.visual->type) + " nie pasuje do " + o.visual->name + " (silnik tworzy " +
+			        visual_class_name(*engine_visual_type(o, o.visual->name)) + "); gra może zatrzymać się przy wczytywaniu świata",
+			    "visual_class_mismatch");
+		}
+		// Silnik zgłasza Fault „could not load visual '.PFX'”; w oryginalnych światach każdy kontroler ma efekt.
+		if (auto const* pfx = dynamic_cast<const zenkit::VParticleEffectController*>(&o); pfx && (pfx->pfx_name.empty() || upper_copy_ascii(pfx->pfx_name) == ".PFX")) {
+			add("warning", id, "zCPFXController bez nazwy efektu (pfx_name); gra zgłosi błąd przy wczytywaniu świata", "pfx_controller_without_effect");
+		}
 		if (auto const* l = dynamic_cast<const zenkit::VLight*>(&o)) {
 			if (!std::isfinite(l->range) || l->range < 0) add("error", id, "zasięg światła ujemny lub nieskończony");
 		}
@@ -2440,11 +2502,17 @@ json WorldSession::begin_edit() {
 	if (edit_active_) {
 		throw OfflineError("edit_already_active", "sesja edycji jest już aktywna");
 	}
+	if (!visual_baseline_) {
+		visual_baseline_.emplace();
+		visit([&](const VirtualObject& o, const VirtualObject*, int) {
+			if (visual_class_mismatch(o)) visual_baseline_->insert(id_of(&o));
+		});
+	}
 	edit_active_ = true;
 	edit_first_id_ = next_id_;
 	ops_.clear();
 	cursor_ = 0;
-	return json {{"session", id_}, {"in_edit", true}};
+	return json {{"session", id_}, {"in_edit", true}, {"visual_class_mismatches", visual_baseline_->size()}};
 }
 
 json WorldSession::commit_edit() {
@@ -2616,7 +2684,7 @@ json WorldSession::set_property(const std::string& id, const std::string& field,
 		}
 		before = (obj->visual && !obj->visual->name.empty()) ? json(obj->visual->name) : json(nullptr);
 		// Wizualizacje inne niż mesh mogą być współdzielone po duplikacji: zastępujemy je, nie edytujemy.
-		obj->visual = make_visual_for(name);
+		obj->visual = make_visual_for(*obj, name);
 	} else if (field == "show_visual" || field == "cd_static" || field == "cd_dynamic" || field == "vob_static") {
 		if (!value.is_boolean()) {
 			throw OfflineError("invalid_params", field + " musi być wartością logiczną");
@@ -2887,7 +2955,7 @@ json WorldSession::add_object(const std::string& type,
 	}
 	if (visual) {
 		if (visual->empty()) throw OfflineError("invalid_params", "visual nie może być pusty");
-		obj->visual = make_visual_for(*visual);
+		obj->visual = make_visual_for(*obj, *visual);
 		obj->show_visual = true;
 	}
 
@@ -2942,6 +3010,8 @@ json WorldSession::convert_object(const std::string& id, const std::string& new_
 
 	copy_vob_base(*old_obj, *fresh);
 	fresh->type = *vtype;
+	// zCVobLevelCompo ma zCMesh, pozostałe klasy zCProgMeshProto: nowy obiekt dostaje klasę właściwą dla siebie, a stary zachowuje swoją do cofnięcia.
+	if (visual_class_mismatch(*fresh)) fresh->visual = make_visual_for(*fresh, fresh->visual->name);
 	id_of_[fresh.get()] = id;  // identyfikator sesji przechodzi na nowy obiekt
 	retained_.push_back(fresh);
 	const auto slot = detach(old_obj);
@@ -3002,7 +3072,9 @@ std::shared_ptr<VirtualObject> WorldSession::deep_clone(const VirtualObject& src
 	copy->children.clear();
 	// Wizualizacje mesh kopiujemy; pozostałe (w tym puste) są współdzielone, bo set_property
 	// zastępuje wizualizacje niebędące meshem zamiast je edytować.
-	if (src.visual && src.visual->type == zenkit::VisualType::MESH) {
+	if (visual_class_mismatch(src)) { // kopia obiektu z wersji do 1.0.0-rc.2 nie dziedziczy złej klasy
+		copy->visual = make_visual_for(src, src.visual->name);
+	} else if (src.visual && src.visual->type == zenkit::VisualType::MESH) {
 		auto v = std::make_shared<zenkit::VisualMesh>();
 		v->type = src.visual->type;
 		v->name = src.visual->name;
@@ -4830,6 +4902,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	    {"verification", summary},
 	    {"backup", backup_info},
 	    {"unknown_objects", unknown_objects},
+	    {"visual_class_mismatches", std::count_if(pre["issues"].begin(), pre["issues"].end(), [](const json& i) { return i.value("code", "") == "visual_class_mismatch"; })},
 	};
 }
 
@@ -5734,6 +5807,8 @@ json WorldSession::diagnose(bool check_ground, float waypoint_tolerance, size_t 
 		if (i.value("code", "") == "waynet_self_edge") {
 			auto name = i["id"].get<std::string>().substr(3); // "wp:<nazwa>"
 			fix = json {{"command", "disconnect_waypoints"}, {"params", {{"a", name}, {"b", name}}}, {"safe", false}};
+		} else if (i.value("code", "") == "visual_class_mismatch") { // ta sama nazwa ustawiona od nowa dostaje właściwą klasę
+			fix = json {{"command", "set_property"}, {"params", {{"id", i["id"]}, {"field", "visual"}, {"value", get_object(i["id"].get<std::string>())["visual"]}}}, {"safe", true}};
 		}
 		add(i["severity"].get<std::string>() == "error" ? "error" : "warning", i.value("code", "invariant").c_str(), i["id"].get<std::string>(), i["message"].get<std::string>(), fix);
 	}

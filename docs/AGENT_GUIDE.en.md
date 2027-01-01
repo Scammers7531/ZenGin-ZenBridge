@@ -23,7 +23,7 @@ Run `Install-ZenBridge.cmd` before first use (see [USER_GUIDE.en.md](USER_GUIDE.
 
 ## 3. Discovering commands
 
-There are 243 commands. `describe` with no parameters returns the groups, `{"group": "perception"}` the commands of a group, `{"command": "evaluate_placement"}` the schema of one command. Start with the groups `perception`, `queries`, `editing`, `geometry`.
+There are 244 commands. `describe` with no parameters returns the groups, `{"group": "perception"}` the commands of a group, `{"command": "evaluate_placement"}` the schema of one command. Start with the groups `perception`, `queries`, `editing`, `geometry`.
 
 ## 4. Working loop
 

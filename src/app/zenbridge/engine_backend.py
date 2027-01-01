@@ -4,6 +4,7 @@ Uruchamia grę z kopii testowej w oknie (-zwindow), otwiera w niej świat podgl�
 klatki. Gra jest przypięta do obiektu zadania Windows, więc kończy się razem z programem, także po jego awarii.
 """
 import ctypes
+import json
 import os
 import re
 import shutil
@@ -101,9 +102,9 @@ def _close_job(job):
 
 
 def _close_modal_dialogs(pid):
-    """Zamyka okna dialogowe (#32770) procesu gry; bez tego okno błędu silnika zatrzymuje automatyzację."""
+    """Zamyka okna dialogowe (#32770) procesu gry, bo okno błędu silnika zatrzymuje automatyzację. Zwraca ich treść: błąd nie może zniknąć bez śladu."""
     if os.name != "nt":
-        return 0
+        return []
     import ctypes.wintypes as wt
     user32 = ctypes.windll.user32
     found = []
@@ -119,10 +120,23 @@ def _close_modal_dialogs(pid):
                 found.append(hwnd)
         return True
 
+    def text(hwnd):
+        buffer = ctypes.create_unicode_buffer(2048)
+        user32.GetWindowTextW(hwnd, buffer, 2048)
+        return " ".join(buffer.value.split())
     user32.EnumWindows(visit, 0)
+    texts = []
     for hwnd in found:
+        parts = []
+        inner = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)(lambda child, _: parts.append(text(child)) or True)  # noqa: B023
+        user32.EnumChildWindows(hwnd, inner, 0)
+        texts.append(": ".join(p for p in (text(hwnd), " ".join(q for q in parts if q and q != "OK")) if p))
         user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
-    return len(found)
+    return texts
+
+
+LOG_ARGUMENT = "-zlog:0,s"  # dziennik silnika do zSpy; poziom 0 wystarcza na Fault i Fatal, a nie zalewa kanału tysiącami wpisów
+DIALOG_LIMIT = 10  # tyle okien błędu zamyka sprawdzenie świata z dziennikiem, zanim uzna go za niewczytany
 
 
 class EngineBackend:
@@ -147,6 +161,9 @@ class EngineBackend:
         self._unconfirmed_slots = set()
         self._menu_ready = False
         self.dialogs_closed = 0
+        self.dialogs = {}  # treść zamkniętego okna gry -> ile razy, od ostatniego wczytania świata
+        self._audit = None  # EngineLog na czas jednego uruchomienia gry, gdy ZENBRIDGE_ENGINE_LOG wskazuje plik wyników
+        self.log = None  # EngineLog: gra startuje z dziennikiem silnika (engine_load_check)
         self.starts = 0
         self.memory_limit_mb = memory_limit_mb
         self.memory_mb = None  # ostatni pomiar pamięci prywatnej gry
@@ -265,7 +282,10 @@ class EngineBackend:
         self._frame_size = None
         for name in ("zenbridge-command.txt", "zenbridge-response.json"):
             self._remove(self.system / name)
-        self._process = subprocess.Popen([str(self.system / "Gothic2.exe"), "-zwindow"], cwd=str(self.system))
+        if self.log is None and os.environ.get("ZENBRIDGE_ENGINE_LOG"):  # regresja: każde uruchomienie gry z dziennikiem, żeby błąd silnika nie zniknął (regression.py)
+            from .enginelog import EngineLog
+            self._audit = EngineLog()
+        self._process = subprocess.Popen([str(self.system / "Gothic2.exe"), "-zwindow", *([LOG_ARGUMENT] if self.log or self._audit else [])], cwd=str(self.system))
         self._job = _kill_on_close_job(self._process)
         self.starts += 1
         self._reset_world_state()
@@ -293,7 +313,14 @@ class EngineBackend:
         while not stop.wait(1.0):
             if process.poll() is not None:
                 return
-            self.dialogs_closed += _close_modal_dialogs(process.pid)
+            for text in _close_modal_dialogs(process.pid):
+                self.dialogs_closed += 1
+                self.dialogs[text] = self.dialogs.get(text, 0) + 1
+                if self._audit:
+                    self._audit.windows.append(text)
+                if self.log and self.dialogs_closed >= DIALOG_LIMIT:  # u gracza gra stanęłaby na pierwszym; dalsze zamykanie nic nie wnosi
+                    process.kill()
+                    return
 
     def stop(self):
         process, self._process = self._process, None
@@ -305,6 +332,12 @@ class EngineBackend:
             if process.poll() is None:
                 process.kill()
             process.wait(timeout=15)
+        audit, self._audit = self._audit, None
+        if audit is not None:
+            audit.close()
+            row = {"errors": audit.problems(), "dialogs": audit.windows, "lines": len(audit.lines)}
+            with open(os.environ["ZENBRIDGE_ENGINE_LOG"], "a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
         # Gothic.ini wraca dopiero po zakończeniu całego zadania gry (także procesów potomnych).
         self.last_stop = {"processes_left": _job_terminate_and_wait(job)}
         _close_job(job)

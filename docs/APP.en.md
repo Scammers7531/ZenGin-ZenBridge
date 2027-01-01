@@ -53,7 +53,7 @@ There are 214 commands, so `describe` works at three levels: without parameters 
 | `session` | world, saving, history | `open_world`, `save_world`, `undo`, `redo`, `compare_with` |
 | `objects` | basic editing | `add_object`, `move_object`, `rotate_object`, `delete_object`, `copy_from_world` |
 | `waynet_basic` | WayNet points | `add_waypoint`, `connect_waypoints`, `get_waypoint` |
-| `preview` | engine and camera | `refresh_preview`, `set_camera`, `move_camera`, `screenshot`, `set_resolution` |
+| `preview` | engine and camera | `refresh_preview`, `engine_load_check`, `set_camera`, `move_camera`, `screenshot`, `set_resolution` |
 | `perception` | image and space | `observe`, `pick`, `project_points`, `object_visibility`, `frame_view`, `preview_model`, `evaluate_placement` |
 | `geometry` | level geometry and compilation | `geometry_open`, `geometry_add_box`, `geometry_add_portal`, `compile_geometry`, `compile_lighting` |
 | `queries` | queries | `find_near`, `find_in_box`, `raycast`, `surroundings`, `placement_check`, `waypoint_path`, `navigation_analysis` |

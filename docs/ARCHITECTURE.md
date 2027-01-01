@@ -2,7 +2,7 @@
 
 [English version](ARCHITECTURE.en.md)
 
-**Stan 1.0.0-rc.2:** program Python `src/app/` udostępnia jednolite API JSON, zarządza sesją i przekazuje operacje do backendu offline C++20/ZenKit (`src/offline/`) lub wtyczki Union x86 (`src/native/`) w kopii Gothic II. Własny kod MIT; aktualne szczegóły i ograniczenia: [APP.md](APP.md), [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md). Geometrię, BSP i oświetlenie kompiluje oryginalny silnik przez wtyczkę.
+**Stan 1.0.0-rc.3:** program Python `src/app/` udostępnia jednolite API JSON, zarządza sesją i przekazuje operacje do backendu offline C++20/ZenKit (`src/offline/`) lub wtyczki Union x86 (`src/native/`) w kopii Gothic II. Własny kod MIT; aktualne szczegóły i ograniczenia: [APP.md](APP.md), [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md). Geometrię, BSP i oświetlenie kompiluje oryginalny silnik przez wtyczkę.
 
 ## Historyczna architektura i decyzje (2026-12-11)
 

@@ -4,6 +4,19 @@
 
 Version numbers: [Semantic Versioning](https://semver.org/).
 
+## 1.0.0-rc.3 — 2027-01-01
+
+The third public release candidate for 1.0. It is not the stable 1.0. It fixes an error of RC1 and RC2 that could stop the game while loading a world with new objects. **Check and repair worlds edited with RC1 or RC2: [REPAIR_RC_WORLDS.en.md](docs/REPAIR_RC_WORLDS.en.md).** Results: [RC3_REPORT.en.md](docs/RC3_REPORT.en.md).
+
+- **New `.3DS` objects** get the visual class `zCProgMeshProto`, which the engine expects; `zCMesh` stays only on `zCVobLevelCompo`. Before, a game started with a log stopped at an error window. The rule comes from measuring 10 original worlds.
+- **Detection and repair:** `open_world` and `save_world` give the number of defective objects (`visual_class_mismatches`), `diagnose_world` points them out and `repair_world` repairs them. A new mismatch blocks saving.
+- **`engine_load_check`:** a new command that loads the world in a game with the engine log on and returns its errors. The original worlds report none.
+- **The preview does not hide game errors:** it used to close error windows and only count them. Now `refresh_preview` gives their text in `engine_dialogs`.
+- **`zCPFXController` without an effect name:** validation warns about it, because the engine reports an error.
+- **`engine_mover_state`** gives the real position of the mover. The movement key alone goes up even when the mover is blocked.
+- **Plugin command channel:** a response file locked for a moment no longer interrupts a command.
+- **Regression:** every start of the game has the engine log on, and every error and every closed window fails the item.
+
 ## 1.0.0-rc.2 — 2026-12-30
 
 The second public release candidate for 1.0. It is not the stable 1.0. The priority is safe work on existing mods. **The test on the original GO3 world has to be repeated, so compatibility with it is not confirmed.** Results: [RC2_REPORT.en.md](docs/RC2_REPORT.en.md), limitations: [KNOWN_LIMITATIONS.en.md](docs/KNOWN_LIMITATIONS.en.md).

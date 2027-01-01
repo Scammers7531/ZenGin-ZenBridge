@@ -2,7 +2,7 @@
 
 [English version](COMPATIBILITY.en.md)
 
-Wersja 1.0.0-rc.2 — zakres opisany w [README.md](../README.md), [APP.md](APP.md) i [ograniczeniach](KNOWN_LIMITATIONS.md).
+Wersja 1.0.0-rc.3 — zakres opisany w [README.md](../README.md), [APP.md](APP.md) i [ograniczeniach](KNOWN_LIMITATIONS.md).
 
 | Komponent | Stan |
 |---|---|

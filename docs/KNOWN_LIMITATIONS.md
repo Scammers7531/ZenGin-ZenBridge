@@ -2,7 +2,7 @@
 
 [English version](KNOWN_LIMITATIONS.en.md)
 
-Stan: 2026-12-29, wersja 1.0.0-rc.2 (kandydat, nie wydanie stabilne). Test RC1 na modzie GO3 z 2026-12-29 wykrył blokadę zapisu; naprawa jest w RC2, a powtórzenie na oryginalnym GO3 przed nami: [RC1_GO3_REPORT.md](RC1_GO3_REPORT.md). Obszary funkcjonalne porównane ze Spacerem II: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Starsze ustalenia: [CHANGELOG.md](../CHANGELOG.md) i historia Git.
+Stan: 2027-01-01, wersja 1.0.0-rc.3 (kandydat, nie wydanie stabilne). **Światy, w których RC1 lub RC2 utworzyły obiekty `.3DS`, trzeba naprawić:** [REPAIR_RC_WORLDS.md](REPAIR_RC_WORLDS.md). Test RC1 na modzie GO3 z 2026-12-29 wykrył blokadę zapisu; naprawa jest w RC2, a powtórzenie na oryginalnym GO3 przed nami: [RC1_GO3_REPORT.md](RC1_GO3_REPORT.md). Obszary funkcjonalne porównane ze Spacerem II: [SPACER_PARITY_MATRIX.md](SPACER_PARITY_MATRIX.md). Starsze ustalenia: [CHANGELOG.md](../CHANGELOG.md) i historia Git.
 
 ## Zapis światów
 

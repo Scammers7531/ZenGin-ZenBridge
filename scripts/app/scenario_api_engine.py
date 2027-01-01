@@ -258,7 +258,7 @@ def part_simulation(run, zb, site, ctx):
     time.sleep(2.5)
     moved = zb.call("engine_mover_state", name="EVT_XARDAS_SECRET_01")
     run.measurements["mover"] = {"before": mover, "after": moved}
-    run.check("engine_mover_trigger_changes_state", mover.get("found") and differs(mover, moved), json.dumps({"before": mover, "after": moved})[:400])
+    run.check("engine_mover_trigger_changes_state", mover.get("found") and abs(moved["position"][1] - mover["position"][1]) > 100, json.dumps({"before": mover, "after": moved})[:400])
     # dźwięk po nazwie i po pozycji
     sounds = named("zCVobSound")
     if sounds:

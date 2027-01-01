@@ -2,7 +2,7 @@
 
 [Wersja polska](COMPATIBILITY.md)
 
-Version 1.0.0-rc.2 — scope documented in [README.en.md](../README.en.md), [APP.en.md](APP.en.md) and [limitations](KNOWN_LIMITATIONS.en.md).
+Version 1.0.0-rc.3 — scope documented in [README.en.md](../README.en.md), [APP.en.md](APP.en.md) and [limitations](KNOWN_LIMITATIONS.en.md).
 
 | Component | Status |
 |---|---|
