@@ -10,13 +10,14 @@ Trzeci publiczny kandydat do wydania 1.0. To nie jest stabilna wersja 1.0. Usuwa
 
 - **Nowe obiekty `.3DS`:** dostają klasę wizualizacji `zCProgMeshProto`, której oczekuje silnik; `zCMesh` zostaje tylko przy `zCVobLevelCompo`. Wcześniej gra uruchomiona z dziennikiem zatrzymywała się na oknie błędu. Reguła pochodzi z pomiaru 10 oryginalnych światów.
 - **Wykrywanie i naprawa:** `open_world` i `save_world` podają liczbę wadliwych obiektów (`visual_class_mismatches`), `diagnose_world` je wskazuje, a `repair_world` naprawia. Nowa niezgodność blokuje zapis.
-- **`engine_load_check`:** nowe polecenie wczytuje świat w grze z dziennikiem silnika i zwraca jego błędy. Oryginalne światy nie zgłaszają żadnego.
+- **`engine_load_check`:** nowe polecenie wczytuje zapisany plik ZEN w grze z dziennikiem silnika i zwraca jego błędy. Oryginalne światy nie zgłaszają żadnego. Wynik `ok: true` wymaga dowodów: dziennik musi odebrać znacznik wysłany przez silnik przed wczytaniem i po nim, suma SHA-256 wczytanego pliku musi zgadzać się z zapisanym, a gra musi widzieć co najmniej tyle obiektów, ile jest w pliku. Bez nich wynik to `status: unverified` (audyt 2027-01-01).
+- **`save_world`:** podaje sumę SHA-256 zapisanego pliku.
 - **Podgląd nie ukrywa błędów gry:** zamykał okna błędów i tylko je zliczał. Teraz `refresh_preview` podaje ich treść w `engine_dialogs`.
 - **`zCPFXController` bez nazwy efektu:** walidacja ostrzega, bo silnik zgłasza wtedy błąd.
 - **`engine_mover_state`:** podaje rzeczywiste położenie movera. Sama klatka ruchu rośnie także wtedy, gdy mover jest zablokowany.
 - **Kanał poleceń wtyczki:** chwilowo zablokowany plik odpowiedzi nie przerywa już polecenia.
 - **Kompilacja geometrii:** gra zgłaszała przy niej błąd `BSP leaf destroyed, but had still vob(s)`, a z włączonymi oknami błędów mogła się na nim zatrzymać. Przyczyną była kolejność czynności we wtyczce. Skompilowane wcześniej światy nie są uszkodzone: wynik przed poprawką i po niej jest taki sam.
-- **Regresja:** każde uruchomienie gry ma włączony dziennik silnika, a każdy błąd i każde zamknięte okno oblewa pozycję.
+- **Regresja:** każde uruchomienie gry ma włączony dziennik silnika, a każdy błąd, każde zamknięte okno i każdy niepotwierdzony dziennik oblewa pozycję.
 
 ## 1.0.0-rc.2 — 2026-12-30
 

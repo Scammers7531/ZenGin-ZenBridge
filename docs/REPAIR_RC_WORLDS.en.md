@@ -62,7 +62,15 @@ Work on a copy. The program never overwrites the source file, but a copy makes c
    {"command": "engine_load_check"}
    ```
 
-   The command starts the game with a log and returns the engine errors. A good result is `"ok": true` with empty `engine_errors` and `dialogs`. The original Gothic II worlds report no errors at all, so every entry is worth explaining.
+   The command loads in the game exactly the file that was just saved. Point to another file with `path`. The checked file and the game saves stay unchanged.
+
+   | `status` | Meaning |
+   |---|---|
+   | `passed` | the only good result (`"ok": true`): the world loaded, the engine log was working and it has no errors |
+   | `failed` | the engine reported an error, showed an error window or did not load the world; see `engine_errors`, `dialogs` and `reason` |
+   | `unverified` | evidence is missing, e.g. the log did not work; `unverified` gives the cause. It does not mean that the world is fine. Close other zSpy programs and repeat |
+
+   Before you put the file into a mod, compare its SHA-256 with the field `file.sha256`. The original Gothic II worlds report no errors at all, so every entry is worth explaining.
 
 Without a copy of the game, do steps 1–4 and then load the world in your own game started with `-zlog:5,s`.
 

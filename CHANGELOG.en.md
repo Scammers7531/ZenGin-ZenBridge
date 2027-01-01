@@ -10,13 +10,14 @@ The third public release candidate for 1.0. It is not the stable 1.0. It fixes a
 
 - **New `.3DS` objects** get the visual class `zCProgMeshProto`, which the engine expects; `zCMesh` stays only on `zCVobLevelCompo`. Before, a game started with a log stopped at an error window. The rule comes from measuring 10 original worlds.
 - **Detection and repair:** `open_world` and `save_world` give the number of defective objects (`visual_class_mismatches`), `diagnose_world` points them out and `repair_world` repairs them. A new mismatch blocks saving.
-- **`engine_load_check`:** a new command that loads the world in a game with the engine log on and returns its errors. The original worlds report none.
+- **`engine_load_check`:** a new command that loads a saved ZEN file in a game with the engine log on and returns its errors. The original worlds report none. `ok: true` needs evidence: the log must receive a mark sent by the engine before and after loading, the SHA-256 of the loaded file must match the saved one, and the game must see at least as many objects as the file has. Without it the result is `status: unverified` (audit of 2027-01-01).
+- **`save_world`** gives the SHA-256 of the saved file.
 - **The preview does not hide game errors:** it used to close error windows and only count them. Now `refresh_preview` gives their text in `engine_dialogs`.
 - **`zCPFXController` without an effect name:** validation warns about it, because the engine reports an error.
 - **`engine_mover_state`** gives the real position of the mover. The movement key alone goes up even when the mover is blocked.
 - **Plugin command channel:** a response file locked for a moment no longer interrupts a command.
 - **Compiling geometry:** the game reported the error `BSP leaf destroyed, but had still vob(s)` during it, and with error windows on it could stop there. The cause was the order of steps in the plugin. Worlds compiled before are not damaged: the result before and after the fix is the same.
-- **Regression:** every start of the game has the engine log on, and every error and every closed window fails the item.
+- **Regression:** every start of the game has the engine log on, and every error, every closed window and every unconfirmed log fails the item.
 
 ## 1.0.0-rc.2 — 2026-12-30
 

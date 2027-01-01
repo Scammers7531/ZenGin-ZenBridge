@@ -6,7 +6,8 @@
 
 Wymaga Windows, kopii testowej gry i kilku godzin. Dziennik każdej pozycji i SUMMARY.json leżą w podanym katalogu; ponowne uruchomienie pomija
 pozycje zaliczone na tym samym programie, wtyczce i commicie. Każde uruchomienie gry ma włączony dziennik silnika: błąd Fault albo Fatal i każde okno,
-które program zamknął, oblewa pozycję, chyba że jest opisane w EXPECTED (oryginalne światy nie zgłaszają żadnego). Zatrzymuje się, gdy na dysku zostaje mniej niż 2 GB.
+które program zamknął, oblewa pozycję, chyba że jest opisane w EXPECTED (oryginalne światy nie zgłaszają żadnego). Oblewa ją też uruchomienie, w którym dziennik
+nie odebrał znacznika sondy: pusty dziennik nie dowodzi, że błędów nie było. Zatrzymuje się, gdy na dysku zostaje mniej niż 2 GB.
 """
 import argparse
 import hashlib
@@ -25,7 +26,7 @@ WORLDS = ROOT / "sandbox/worlds/extracted-gothicvdfs/Worlds_Addon/_WORK/DATA/WOR
 REAL = [x for w in ("OLDWORLD/OLDWORLD.ZEN", "NEWWORLD/NEWWORLD.ZEN", "ADDON/ADDONWORLD.ZEN") for x in ("--world", str(WORLDS / w))]
 # Najpierw świat testowy dla pozostałych pozycji (scenario_material_group), zapis, odczyt i odzyskiwanie sesji, na końcu najdłuższe pomiary światła i pamięci.
 ITEMS = [
-    "scenario_material_group.py", "scenario_visual_class.py", "scenario_raw_values.py", "scenario.py", "scenario_api_world_edits.py", "scenario_engine_fields.py", "scenario_g07_engine.py",
+    "scenario_material_group.py", "scenario_load_check.py", "scenario_visual_class.py", "scenario_raw_values.py", "scenario.py", "scenario_api_world_edits.py", "scenario_engine_fields.py", "scenario_g07_engine.py",
     "scenario_g07_engine.py --structure", "scenario_concurrency.py", "scenario_stability.py --cycles 5", "scenario_mesh_edits.py",
     "scenario_modder.py", "scenario_acceptance.py", "scenario_editing_tools.py", "scenario_api_engine.py", "scenario_agent.py",
     "scenario_cameras.py", "scenario_npc_zen.py", "scenario_npc.py", "scenario_pfx_dat.py", "scenario_convert_object.py",
@@ -53,7 +54,9 @@ EXPECTED = {
 
 
 def engine_problems(path, item):
-    """{komunikat: ile razy} ze wszystkich uruchomień gry w pozycji, bez komunikatów, które pozycja wywołuje celowo (EXPECTED)."""
+    """{komunikat: ile razy} ze wszystkich uruchomień gry w pozycji, bez komunikatów, które pozycja wywołuje celowo (EXPECTED).
+
+    Uruchomienie bez potwierdzonego dziennika też jest problemem."""
     found = {}
     if path.is_file():
         for line in path.read_text(encoding="utf-8").splitlines():
@@ -62,6 +65,10 @@ def engine_problems(path, item):
                 text = " ".join(text.split())
                 if not any(known in text for known in EXPECTED.get(item, ())):
                     found[text] = found.get(text, 0) + count
+            for arrived, reason in row.get("probes") or [(False, "brak sondy")]:
+                if not arrived:
+                    text = f"niepotwierdzony dziennik silnika: {reason}"
+                    found[text] = found.get(text, 0) + 1
     return found
 
 

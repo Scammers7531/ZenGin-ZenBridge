@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import catalog, datpatch, dialogcams, lightnote, lightpresets, livesync, sessionlog, spatial
+from . import catalog, datpatch, dialogcams, lightnote, lightpresets, livesync, loadcheck, sessionlog, spatial
 from . import defaults as engine_defaults
 from .binding import Binding, EngineVob
 from .errors import BackendLost, EngineLost, ZbError
@@ -53,6 +53,7 @@ class Core(GeometryCommands, EditingTools, Perception):
         self._revisions = []          # historia numerów rewizji; _revisions[_cursor] jest bieżąca
         self._cursor = 0
         self._saved_revision = None
+        self._saved_file = None       # (plik, SHA-256): ostatni zapis albo otwarty plik; sprawdza go engine_load_check
         self._accepted_losses = None  # straty odczytu, na które agent się zgodził (accept_source_losses)
         self._preview_revision = None
         self._preview_error = None
@@ -281,6 +282,7 @@ class Core(GeometryCommands, EditingTools, Perception):
             self._session = summary["session"]
             edit = self.offline.call("begin_edit", session=self._session)
             self._source, self._base = source, base
+            self._saved_file = (source, loadcheck.sha256(base))
             self._revisions = [self._new_revision()]
             self._cursor = 0
             self._moved()
@@ -346,6 +348,7 @@ class Core(GeometryCommands, EditingTools, Perception):
             except (BackendLost, ZbError, OSError) as e:
                 raise ZbError("recovery_incomplete", "odtworzono tylko część zmian; otwarty świat zawiera to, co się udało", {"restored": restored, "of": len(entries), "error": str(e)})
             self._source = Path(header.get("source") or self._source)
+            self._saved_file = None  # otwarta została kopia robocza, nie plik użytkownika
             shutil.rmtree(self._previous_dir, ignore_errors=True)
             return {**opened, "source": str(self._source), "restored_changes": restored, "revision": self.revision, "unsaved_changes": self.revision != self._saved_revision}
 
@@ -428,11 +431,12 @@ class Core(GeometryCommands, EditingTools, Perception):
                 self._recover(str(e))
                 raise ZbError("save_failed", "backend offline uległ awarii podczas zapisu; stan świata został odtworzony wraz z historią Undo, plik nie jest zapisany")
             self._saved_revision = self.revision
+            self._saved_file = (output, loadcheck.sha256(output))
             self._log.mark_saved()
             if not lighting["final"]:
                 lightnote.write(output, lighting["regions"])
             verification = result.get("verification", {})
-            return {"path": str(output), "revision": self.revision, "verified": verification.get("differences") == 0, "lighting": lighting,
+            return {"path": str(output), "sha256": self._saved_file[1], "revision": self.revision, "verified": verification.get("differences") == 0, "lighting": lighting,
                     "verification": verification, **self._visual_class_note(result), **({"accepted_losses": self._accepted_losses} if self._accepted_losses else {})}
 
     def source_integrity(self):
@@ -1161,39 +1165,9 @@ class Core(GeometryCommands, EditingTools, Perception):
             return {"revision": self.revision, "sync": sync, "preview": self._preview_state(), **shown}
 
     def engine_load_check(self, path=None):
-        """Wczytuje świat w osobnym uruchomieniu gry z włączonym dziennikiem silnika i zwraca jego błędy; zwykły podgląd ich nie widzi."""
+        """Wczytuje zapisany plik ZEN w osobnym uruchomieniu gry z włączonym dziennikiem silnika; zob. loadcheck."""
         with self._lock:
-            started, exported = time.perf_counter(), self._session_dir / "load-check.ZEN"
-            self._session_dir.mkdir(parents=True, exist_ok=True)
-            _remove(exported)
-            if path is None:
-                self._require_world()
-                self._read("export_preview", output=str(exported))
-            else:
-                shutil.copyfile(self._source_path(path), exported)
-            check = getattr(self.engine, "_check_installation", None)
-            if check:
-                check()  # poza Windows i bez kopii gry: czytelna odmowa, zanim cokolwiek się zmieni
-            from .enginelog import EngineLog
-            self.engine.stop()
-            self._binding = self._preview_revision = None
-            log, reason = EngineLog(), None
-            self.engine.log, self.engine.dialogs, self.engine.dialogs_closed = log, {}, 0
-            try:
-                self.engine.open_world(exported, _retry=False)
-                time.sleep(1.0)  # ostatnie wpisy dziennika
-            except (EngineLost, ZbError) as e:
-                reason = str(e)
-            finally:
-                self.engine.stop()
-                self.engine.log = None
-                log.close()
-                _remove(exported)
-            problems = [{"message": m, "count": n} for m, n in log.problems()]
-            dialogs = [{"message": m, "count": n} for m, n in self.engine.dialogs.items()]
-            self.engine.dialogs = {}
-            return {"ok": reason is None and not problems and not dialogs, "loaded": reason is None, **({"reason": reason} if reason else {}), "engine_errors": problems, "dialogs": dialogs,
-                    "log_lines": len(log.lines), "seconds": round(time.perf_counter() - started, 1), "next": "refresh_preview uruchomi podgląd ponownie"}
+            return loadcheck.run(self, path)
 
     def _live_refresh(self):
         if self._preview_revision is None or self._binding is None or self._preview_error is not None:

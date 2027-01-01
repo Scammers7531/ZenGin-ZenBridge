@@ -4472,6 +4472,18 @@ void ProcessCommandOnEngineThread() {
   } else if (cmd == "mem_reclaim on" || cmd == "mem_reclaim off") {
     g_reclaim = cmd == "mem_reclaim on";
     std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"mem_reclaim\",\"on\":%s}", g_reclaim ? "true" : "false");
+  } else if (cmd.rfind("log_probe ", 0) == 0) {
+    // Dowod, ze kanal dziennika dziala: znacznik idzie ta sama droga i z tym samym typem (Fault) co prawdziwe bledy silnika.
+    // "D:" to znak autora, ktorego silnik oczekuje na poczatku kazdego wpisu. Bez znacznika pusty dziennik wyglada tak samo jak swiat bez bledow.
+    const std::string mark = cmd.substr(10);
+    const bool valid = !mark.empty() && mark.size() <= 64 && std::all_of(mark.begin(), mark.end(), [](unsigned char c) { return std::isalnum(c) != 0; });
+    if (valid && zerr) {
+      const zSTRING text(("D: ZB-LOG-PROBE " + mark).c_str());
+      zerr->Report(zERR_TYPE_FAULT, 0, text, 0, 0, __LINE__, const_cast<char*>("zenbridge_plugin.cc"), nullptr);
+    }
+    std::snprintf(resp, sizeof(resp), "{\"ok\":%s,\"command\":\"log_probe\",\"target\":%d,\"filter_level\":%d,\"spy_window\":%s%s}", valid && zerr ? "true" : "false",
+                  zerr ? zerr->target : 0, zerr ? zerr->filter_level : 0, zerr && zerr->spyHandle && IsWindow(zerr->spyHandle) ? "true" : "false",
+                  valid && zerr ? "" : ",\"error\":\"invalid_mark\"");
   } else if (cmd == "mem_purge") {
     // Oproznia pamieci podreczne zasobow silnika (tekstury, siatki, animacje); wczyta je ponownie, gdy beda potrzebne.
     if (zresMan) zresMan->PurgeCaches(nullptr);

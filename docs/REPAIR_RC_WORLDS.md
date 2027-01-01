@@ -62,7 +62,15 @@ Pracuj na kopii. Program nigdy nie nadpisuje pliku źródłowego, ale kopia uła
    {"command": "engine_load_check"}
    ```
 
-   Polecenie uruchamia grę z dziennikiem i zwraca błędy silnika. Dobry wynik to `"ok": true`, puste `engine_errors` i puste `dialogs`. Oryginalne światy Gothic II nie zgłaszają żadnego błędu, więc każdy wpis warto wyjaśnić.
+   Polecenie wczytuje w grze dokładnie ten plik, który właśnie zapisano. Inny plik wskaż przez `path`. Sprawdzany plik i zapisy gry zostają bez zmian.
+
+   | `status` | Znaczenie |
+   |---|---|
+   | `passed` | jedyny dobry wynik (`"ok": true`): świat się wczytał, dziennik silnika działał i nie ma w nim błędów |
+   | `failed` | silnik zgłosił błąd, pokazał okno błędu albo nie wczytał świata; zobacz `engine_errors`, `dialogs` i `reason` |
+   | `unverified` | zabrakło dowodu, np. dziennik nie działał; przyczyna jest w `unverified`. To nie znaczy, że świat jest dobry. Zamknij inne programy zSpy i powtórz |
+
+   Przed dodaniem pliku do moda porównaj jego sumę SHA-256 z polem `file.sha256`. Oryginalne światy Gothic II nie zgłaszają żadnego błędu, więc każdy wpis warto wyjaśnić.
 
 Bez kopii gry wykonaj kroki 1–4, a potem wczytaj świat w swojej grze uruchomionej z `-zlog:5,s`.
 

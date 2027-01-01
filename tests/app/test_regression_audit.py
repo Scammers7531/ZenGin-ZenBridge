@@ -16,7 +16,7 @@ class ExpectedMessages(unittest.TestCase):
     def problems(self, item, *errors, dialogs=()):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "x.engine.jsonl"
-            path.write_text(json.dumps({"errors": [[e, 1] for e in errors], "dialogs": list(dialogs), "lines": 1}) + "\n", encoding="utf-8")
+            path.write_text(json.dumps({"errors": [[e, 1] for e in errors], "dialogs": list(dialogs), "lines": 1, "probes": [[True, None]]}) + "\n", encoding="utf-8")
             return regression.engine_problems(path, item)
 
     def test_exception_works_only_in_its_own_item(self):
@@ -30,6 +30,20 @@ class ExpectedMessages(unittest.TestCase):
         other = "Fault: 0 D:   (zCVob::SetVisual): could not load visual 'INNY.3DS' for vobName 'X'"
         for item in regression.EXPECTED:
             self.assertEqual(len(self.problems(item, LEAF, other, dialogs=["Access Violation"])), 3)
+
+
+class UnconfirmedLog(unittest.TestCase):
+    def problems(self, **row):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "x.engine.jsonl"
+            path.write_text(json.dumps({"errors": [], "dialogs": [], "lines": 0, **row}) + "\n", encoding="utf-8")
+            return regression.engine_problems(path, "scenario.py")
+
+    def test_empty_log_without_a_confirmed_probe_fails(self):
+        self.assertEqual(len(self.problems()), 1)
+        self.assertEqual(len(self.problems(probes=[])), 1)
+        self.assertEqual(len(self.problems(probes=[[True, None], [False, "nie wrócił"]])), 1)
+        self.assertEqual(self.problems(probes=[[True, None], [True, None]]), {})
 
 
 @unittest.skipUnless(sys.platform == "win32", "okno dziennika działa tylko w Windows")

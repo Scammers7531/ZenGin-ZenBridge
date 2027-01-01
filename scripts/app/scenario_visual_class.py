@@ -4,10 +4,11 @@
 Każde wczytanie to engine_load_check: gra z włączonym dziennikiem. Punkt odniesienia: oryginalne światy nie zgłaszają żadnego błędu.
   paths     nowy obiekt 3DS, kopia, zmiana wizualizacji, kopia z innego świata, zmiana klasy obiektu; zapis i ponowne otwarcie
   classes   każda klasa z list_classes, z modelem 3DS i bez, oraz każde rozszerzenie wizualizacji, które zna silnik
+  models    40 różnych modeli 3DS ze zwykłych VObów oryginalnego OLDWORLD: nowy obiekt ma tę samą klasę co oryginał
   legacy    świat, jaki zapisywały 1.0.0-rc.1 i rc.2 (zCMesh przy zwykłych obiektach): błąd musi zostać wykryty, a po repair_world zniknąć
   original  niezmieniony OLDWORLD i jego zapis z ZenBridge
 
-  python scripts/app/scenario_visual_class.py [--only paths,classes,legacy,original]
+  python scripts/app/scenario_visual_class.py [--only paths,classes,models,legacy,original]
 Wynik: build/app-visual-class/<znacznik>/result.json. Wymaga Windows i kopii testowej Gothic II (jak scenario_agent.py).
 """
 import argparse
@@ -65,7 +66,7 @@ def older(path, out):
 
 
 def verdict(result):
-    return json.dumps({k: result.get(k) for k in ("ok", "loaded", "reason", "engine_errors", "dialogs", "seconds")}, ensure_ascii=False)[:1500]
+    return json.dumps({k: result.get(k) for k in ("ok", "status", "loaded", "reason", "unverified", "engine_errors", "dialogs", "log_channel", "seconds")}, ensure_ascii=False)[:1500]
 
 
 def part_paths(run, zb):
@@ -115,9 +116,37 @@ def part_classes(run, zb):
     run.check("mesh_class_belongs_only_to_level_compo", all((v == MESH) == (cls == "zCVobLevelCompo") for cls, v in found.values()) and MESH in {v for _, v in found.values()}, json.dumps(found)[:600])
     types = {o["name"]: zb.call("get_object", id=o["id"])["visual_type"] for o in zb.call("find_objects", limit=500)["objects"] if o["name"].startswith("EXT_")}
     run.check("every_extension_has_the_measured_class", types == {f"EXT_{e}": t for e, (_, t) in EXTENSIONS.items()}, json.dumps(types))
+    zb.call("save_world", name=f"vc_classes_{STAMP}")
     result = zb.call("engine_load_check")
     run.measurements["classes"] = {"created": len(made), "classes": len({c for c, _ in made})}
     run.check("every_class_and_extension_loads_without_engine_errors", result["ok"], f"{len(made)} obiektów; {verdict(result)}")
+
+
+def part_models(run, zb):
+    run.step("modele 3DS z oryginalnego świata")
+    zb.call("open_world", path=str(WORLD), discard=True)
+    ids, offset = {}, 0
+    while True:
+        page = zb.call("find_objects", type="zCVob", visual_contains=".3DS", limit=1000, offset=offset)
+        for o in page["objects"]:
+            if o["type"].split(":")[0] == "zCVob" and o["visual"].upper().endswith(".3DS"):
+                ids.setdefault(o["visual"].upper(), o["id"])
+        offset += len(page["objects"])
+        if not page.get("has_more") or not page["objects"]:
+            break
+    names = sorted(ids)
+    chosen = names[::max(1, len(names) // 40)][:40]  # równomiernie po całej liście, zawsze te same
+    original = {n: zb.call("get_object", id=ids[n])["visual_type"] for n in chosen}
+    room(zb, "vc_models")
+    for i, name in enumerate(chosen):
+        zb.call("add_object", type="zCVob", name=f"M_{i:02d}", position=[400 + 800 * (i % 10), 100, 500 + 900 * (i // 10)], visual=name)
+    path = zb.call("save_world", name=f"vc_models_{STAMP}")["path"]
+    zb.call("open_world", path=path, discard=True)
+    made = {o["visual"].upper(): zb.call("get_object", id=o["id"])["visual_type"] for o in zb.call("find_objects", limit=500)["objects"] if o["name"].startswith("M_")}
+    run.measurements["models"] = {"distinct_in_world": len(names), "tested": chosen}
+    run.check("new_objects_have_the_class_of_the_originals", len(chosen) == 40 and made == original and set(made.values()) == {PROTO}, f"{len(made)} z {len(names)} modeli")
+    result = zb.call("engine_load_check")
+    run.check("representative_models_load_without_engine_errors", result["ok"] and result["file"]["path"] == path, verdict(result))
 
 
 def part_legacy(run, zb, out_dir):
@@ -155,7 +184,7 @@ def part_original(run, zb):
     run.check("edited_original_world_loads_without_engine_errors", result["ok"], verdict(result))
 
 
-PARTS = ("paths", "classes", "legacy", "original")
+PARTS = ("paths", "classes", "models", "legacy", "original")
 
 
 def main():
