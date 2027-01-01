@@ -46,6 +46,8 @@ MISSING = "(zCVob::SetVisual): could not load visual '{}'"
 EXPECTED = {
     "scenario_agent.py": [MISSING.format("ZB_THIS_MODEL_DOES_NOT_EXIST.3DS")],  # podgląd nieistniejącego modelu ma dać czytelny błąd
     "scenario_editing_tools.py": [MISSING.format("ZB_NIE_MA_TAKIEGO.3DS")],  # obiekt z brakującym modelem ma być wykryty
+    # zCPFXController: obiekty ZBF_ mają domyślnie pustą nazwę efektu, a pole pfxName dostaje wymyślony tekst, który ma dojść do silnika bez zmian
+    "scenario_engine_fields.py": [MISSING.format(".PFX") + " for vobName 'ZBF_", MISSING.format("ZBQ_PFX_NAME.PFX") + " for vobName 'ZBF_"],
     "scenario_generated_assets.py": [MISSING.format("ZBGA_LOOSE.3DS")],  # kontrola: obiekt z samym .MSH, bez .MRM, jest w grze pusty
 }
 
