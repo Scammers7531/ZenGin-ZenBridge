@@ -61,6 +61,16 @@ class EngineLog:
                 count[text] = count.get(text, 0) + 1
         return list(count.items())
 
+    def context(self, before=12, after=4):
+        """Wpisy wokół pierwszego wystąpienia każdego błędu, z czasem: bez nich nie wiadomo, przy jakiej czynności powstał."""
+        seen, rows = set(), []
+        for i, (_, line) in enumerate(self.lines):
+            text = line.split("....")[0].strip()
+            if ("Fault:" in line[:24] or "Fatal:" in line[:24]) and text not in seen:
+                seen.add(text)
+                rows.append([[round(t, 3), x[:200]] for t, x in self.lines[max(0, i - before):i + after + 1]])
+        return rows
+
     def close(self):
         self.on = False
         user32.PostMessageA(self.window, 0, 0, 0)

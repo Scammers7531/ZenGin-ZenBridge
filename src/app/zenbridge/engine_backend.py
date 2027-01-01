@@ -335,7 +335,7 @@ class EngineBackend:
         audit, self._audit = self._audit, None
         if audit is not None:
             audit.close()
-            row = {"errors": audit.problems(), "dialogs": audit.windows, "lines": len(audit.lines)}
+            row = {"errors": audit.problems(), "dialogs": audit.windows, "lines": len(audit.lines), "context": audit.context()}
             with open(os.environ["ZENBRIDGE_ENGINE_LOG"], "a", encoding="utf-8") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
         # Gothic.ini wraca dopiero po zakończeniu całego zadania gry (także procesów potomnych).

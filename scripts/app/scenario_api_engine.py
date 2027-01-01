@@ -255,8 +255,12 @@ def part_simulation(run, zb, site, ctx):
     # mover
     mover = zb.call("engine_mover_state", name="EVT_XARDAS_SECRET_01")
     zb.call("engine_mover_trigger", name="EVT_XARDAS_SECRET_01")
-    time.sleep(2.5)
-    moved = zb.call("engine_mover_state", name="EVT_XARDAS_SECRET_01")
+    deadline = time.time() + 30  # ruch trwa kilka do kilkunastu sekund, zależnie od szybkości komputera
+    while True:
+        time.sleep(1)
+        moved = zb.call("engine_mover_state", name="EVT_XARDAS_SECRET_01")
+        if abs(moved["position"][1] - mover["position"][1]) > 100 or time.time() > deadline:
+            break
     run.measurements["mover"] = {"before": mover, "after": moved}
     run.check("engine_mover_trigger_changes_state", mover.get("found") and abs(moved["position"][1] - mover["position"][1]) > 100, json.dumps({"before": mover, "after": moved})[:400])
     # dźwięk po nazwie i po pozycji

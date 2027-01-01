@@ -723,6 +723,22 @@ zCVob* FindVobByName(oCWorld* world, const std::string& want) {
   return nullptr;
 }
 
+// Wypina VOby z lisci BSP przed DisposeStaticWorld. Swiat z pliku 3DS ma jeden tymczasowy lisc, a w nim zCVobLevelCompo. Silnik niszczy
+// ten lisc, zanim przepnie VOba do nowego, i zglasza Fault "BSP leaf destroyed, but had still vob(s)"; z dziennikiem -zlog:5 zatrzymuje to gre
+// oknem bledu. CompileWorld wpina VOby do gotowego drzewa od nowa.
+void DetachVobsFromBsp(zCWorld* world) {
+  std::vector<zCTree<zCVob>*> pending;
+  if (world->globalVobTree.firstChild) pending.push_back(world->globalVobTree.firstChild);
+  while (!pending.empty()) {
+    zCTree<zCVob>* node = pending.back();
+    pending.pop_back();
+    for (zCTree<zCVob>* n = node; n; n = n->next) {
+      if (n->data) n->data->RemoveVobFromBspTree();
+      if (n->firstChild) pending.push_back(n->firstChild);
+    }
+  }
+}
+
 // Diagnostics for compile_world: walks globalVobTree like FindVobByName and counts zCVobLevelCompo vobs by the class
 // name the engine reports (className of _GetClassDef()), plus class names containing "Compo" as a sample.
 struct LevelCompoScan { int vobs = 0; int levelCompos = 0; std::string sample; std::map<std::string, int> classes; std::vector<std::string> visualRows; };
@@ -1907,6 +1923,7 @@ void ProcessCommandOnEngineThread() {
       } else {
         const DWORD t1 = GetTickCount();
         AppendLog("zenbridge-native: mesh_compile bsp enter");
+        DetachVobsFromBsp(world);
         world->DisposeStaticWorld();
         world->CompileWorld(mode == "outdoor" ? zBSP_MODE_OUTDOOR : zBSP_MODE_INDOOR, 1.0f, FALSE, 0, nullptr);
         AppendLog("zenbridge-native: mesh_compile bsp exit");

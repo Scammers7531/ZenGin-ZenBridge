@@ -15,6 +15,7 @@ The third public release candidate for 1.0. It is not the stable 1.0. It fixes a
 - **`zCPFXController` without an effect name:** validation warns about it, because the engine reports an error.
 - **`engine_mover_state`** gives the real position of the mover. The movement key alone goes up even when the mover is blocked.
 - **Plugin command channel:** a response file locked for a moment no longer interrupts a command.
+- **Compiling geometry:** the game reported the error `BSP leaf destroyed, but had still vob(s)` during it, and with error windows on it could stop there. The cause was the order of steps in the plugin. Worlds compiled before are not damaged: the result before and after the fix is the same.
 - **Regression:** every start of the game has the engine log on, and every error and every closed window fails the item.
 
 ## 1.0.0-rc.2 — 2026-12-30

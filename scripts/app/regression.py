@@ -23,13 +23,13 @@ EXE = Path(os.environ.get("ZENBRIDGE_OFFLINE_EXE") or ROOT / "build/integration-
 PLUGIN = ROOT / "build/integration-native-x86/Release/ZenBridgeNative.dll"
 WORLDS = ROOT / "sandbox/worlds/extracted-gothicvdfs/Worlds_Addon/_WORK/DATA/WORLDS"
 REAL = [x for w in ("OLDWORLD/OLDWORLD.ZEN", "NEWWORLD/NEWWORLD.ZEN", "ADDON/ADDONWORLD.ZEN") for x in ("--world", str(WORLDS / w))]
-# Najpierw zapis, odczyt i odzyskiwanie sesji, na końcu najdłuższe pomiary światła i pamięci.
+# Najpierw świat testowy dla pozostałych pozycji (scenario_material_group), zapis, odczyt i odzyskiwanie sesji, na końcu najdłuższe pomiary światła i pamięci.
 ITEMS = [
-    "scenario_visual_class.py", "scenario_raw_values.py", "scenario.py", "scenario_api_world_edits.py", "scenario_engine_fields.py", "scenario_g07_engine.py",
+    "scenario_material_group.py", "scenario_visual_class.py", "scenario_raw_values.py", "scenario.py", "scenario_api_world_edits.py", "scenario_engine_fields.py", "scenario_g07_engine.py",
     "scenario_g07_engine.py --structure", "scenario_concurrency.py", "scenario_stability.py --cycles 5", "scenario_mesh_edits.py",
     "scenario_modder.py", "scenario_acceptance.py", "scenario_editing_tools.py", "scenario_api_engine.py", "scenario_agent.py",
     "scenario_cameras.py", "scenario_npc_zen.py", "scenario_npc.py", "scenario_pfx_dat.py", "scenario_convert_object.py",
-    "scenario_material_group.py", "scenario_generated_assets.py", "scenario_compile_progress.py", "scenario_g20_external_3ds.py",
+    "scenario_generated_assets.py", "scenario_compile_progress.py", "scenario_g20_external_3ds.py",
     "scenario_uncompiled_indoor.py", "scenario_bsp_repair.py", "scenario_material_state.py",
     *[f"suite_{n}.py" for n in ("queries", "editing", "assets", "world", "scripts", "geometry", "params", "refusals")],
     "scenario_time_rain.py", "scenario_rain_hold.py", "scenario_render_view.py", "scenario_view_range.py", "scenario_pfx_preview.py",
@@ -41,19 +41,24 @@ ITEMS = [
 ]
 
 
-# Komunikat silnika -> dlaczego jest zamierzony. Lista ma zostać krótka: każdy wpis to błąd, który scenariusz wywołuje celowo.
-EXPECTED = {}
+# Pozycja -> komunikaty, które wywołuje celowo. Wpis działa tylko w tej jednej pozycji i zawiera nazwę użytego w niej modelu, więc nie ukryje niczego innego.
+MISSING = "(zCVob::SetVisual): could not load visual '{}'"
+EXPECTED = {
+    "scenario_agent.py": [MISSING.format("ZB_THIS_MODEL_DOES_NOT_EXIST.3DS")],  # podgląd nieistniejącego modelu ma dać czytelny błąd
+    "scenario_editing_tools.py": [MISSING.format("ZB_NIE_MA_TAKIEGO.3DS")],  # obiekt z brakującym modelem ma być wykryty
+    "scenario_generated_assets.py": [MISSING.format("ZBGA_LOOSE.3DS")],  # kontrola: obiekt z samym .MSH, bez .MRM, jest w grze pusty
+}
 
 
-def engine_problems(path):
-    """{komunikat: ile razy} ze wszystkich uruchomień gry w pozycji, bez komunikatów z EXPECTED."""
+def engine_problems(path, item):
+    """{komunikat: ile razy} ze wszystkich uruchomień gry w pozycji, bez komunikatów, które pozycja wywołuje celowo (EXPECTED)."""
     found = {}
     if path.is_file():
         for line in path.read_text(encoding="utf-8").splitlines():
             row = json.loads(line)
             for text, count in [*row["errors"], *[(d, 1) for d in row["dialogs"]]]:
                 text = " ".join(text.split())
-                if not any(known in text for known in EXPECTED):
+                if not any(known in text for known in EXPECTED.get(item, ())):
                     found[text] = found.get(text, 0) + count
     return found
 
@@ -94,7 +99,7 @@ def main():
         shutil.rmtree(args.out / "real-worlds", ignore_errors=True)
         same = sha(EXE) == code["exe"] and sha(PLUGIN) == code["plugin"]
         lines = [x for x in log.read_text(encoding="utf-8", errors="replace").splitlines() if x.strip()]
-        problems = engine_problems(engine)
+        problems = engine_problems(engine, item)
         starts = len(engine.read_text(encoding="utf-8").splitlines()) if engine.is_file() else 0
         if problems and not exit_code:
             exit_code = 90  # scenariusz przeszedł, ale silnik zgłosił błąd: dotąd byłby to wynik fałszywie pozytywny

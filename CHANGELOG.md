@@ -15,6 +15,7 @@ Trzeci publiczny kandydat do wydania 1.0. To nie jest stabilna wersja 1.0. Usuwa
 - **`zCPFXController` bez nazwy efektu:** walidacja ostrzega, bo silnik zgłasza wtedy błąd.
 - **`engine_mover_state`:** podaje rzeczywiste położenie movera. Sama klatka ruchu rośnie także wtedy, gdy mover jest zablokowany.
 - **Kanał poleceń wtyczki:** chwilowo zablokowany plik odpowiedzi nie przerywa już polecenia.
+- **Kompilacja geometrii:** gra zgłaszała przy niej błąd `BSP leaf destroyed, but had still vob(s)`, a z włączonymi oknami błędów mogła się na nim zatrzymać. Przyczyną była kolejność czynności we wtyczce. Skompilowane wcześniej światy nie są uszkodzone: wynik przed poprawką i po niej jest taki sam.
 - **Regresja:** każde uruchomienie gry ma włączony dziennik silnika, a każdy błąd i każde zamknięte okno oblewa pozycję.
 
 ## 1.0.0-rc.2 — 2026-12-30
