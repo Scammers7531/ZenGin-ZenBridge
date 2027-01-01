@@ -32,7 +32,14 @@ jobs:
           -DCMAKE_POLICY_DEFAULT_CMP0091=NEW
           -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
       - name: Build
-        run: cmake --build build --config Release --parallel 4
+        # Błędy kompilatora i linkera trafiają też do adnotacji, bo pełny log widać tylko po zalogowaniu.
+        run: |
+          set -o pipefail
+          cmake --build build --config Release --parallel 4 2>&1 | tee build.log || {
+            grep -E '(fatal )?error [A-Z]+[0-9]+|error MSB' build.log | sort -u | head -8 | cut -c1-500 | sed 's/^/::error::/'
+            tail -3 build.log | cut -c1-300 | sed 's/^/::error::koniec logu: /'
+            exit 1
+          }
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Package
