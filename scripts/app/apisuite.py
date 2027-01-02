@@ -52,7 +52,7 @@ def fixture_path():
         found = sorted(p for p in SAVES.glob(pattern) if not p.name.endswith(".zbids.json"))
         if found:
             return found[-1]
-    raise SystemExit("brak świata testowego: ustaw ZB_API_FIXTURE albo zbuduj api-fixture (scripts/app/make_api_fixture.py)")
+    raise SystemExit("brak świata testowego: ustaw ZB_API_FIXTURE albo uruchom najpierw scripts/app/scenario_material_group.py (tworzy g15-material-group-*.ZEN)")
 
 
 class Suite:

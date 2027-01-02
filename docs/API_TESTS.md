@@ -36,8 +36,8 @@ Wywołanie polecenia nie dowodzi, że działa. `scripts/app/command_coverage.py`
 
 | Poziom | Znaczenie | Potwierdzone / dotyczy |
 |---|---|---|
-| wywołane | polecenie użyte w teście | 243 / 243 |
-| skutek | wynik porównany z niezależnym źródłem | 243 / 243 |
+| wywołane | polecenie użyte w teście | 244 / 244 |
+| skutek | wynik porównany z niezależnym źródłem | 244 / 244 |
 | trwałość | skutek jest w pliku po zapisie i otwarciu | 58 / 58 |
 | cofnięcie | `undo` przywraca stan | 52 / 52 |
 | silnik | skutek odczytany z działającego Gothica II | 102 / 102 |

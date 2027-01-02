@@ -733,7 +733,7 @@ class Preview(CoreTestCase):
         self.assertEqual(preview["error"]["code"], "engine_failed")
 
     def test_closed_error_windows_are_shown_not_swallowed(self):
-        """Podgląd zamykał okna błędów gry i nikomu o tym nie mówił (E37)."""
+        """Podgląd zamykał okna błędów gry i nikomu o tym nie mówił."""
         self.assertNotIn("engine_dialogs", self.core.refresh_preview())
         original = self.engine.open_world
 
@@ -744,6 +744,14 @@ class Preview(CoreTestCase):
         self.assertEqual(self.core.refresh_preview(full=True)["engine_dialogs"], [{"message": "Error-Message: skipping object-chunk", "count": 2}])
         self.engine.open_world = original
         self.assertNotIn("engine_dialogs", self.core.refresh_preview(full=True))
+
+    def test_worlds_from_older_versions_are_announced_when_opened_and_saved(self):
+        """Światy z 1.0.0-rc.1 i rc.2 mogą zatrzymać grę: użytkownik ma to zobaczyć bez pytania (zgłoszenie z GO3)."""
+        note = self.core._visual_class_note({"visual_class_mismatches": 3})["visual_class_mismatches"]
+        self.assertEqual(note["count"], 3)
+        self.assertIn("repair_world", note["hint"])
+        self.assertEqual(self.core._visual_class_note({"visual_class_mismatches": 0}), {})
+        self.assertEqual(self.core._visual_class_note({}), {})
 
     def test_load_check_refuses_before_it_touches_the_preview(self):
         """Na Linuksie polecenie wywracało się zamiast odmówić (CI, 2026-12-31)."""
@@ -1976,6 +1984,10 @@ class PortableLayout(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        # wartości domyślne sprawdzamy bez zmiennych, którymi regresja wskazuje badany program
+        clean = mock.patch.dict(os.environ, {k: "" for k in os.environ if k.startswith("ZENBRIDGE_")})
+        clean.start()
+        self.addCleanup(clean.stop)
 
     def test_defaults_follow_the_portable_layout_when_bin_exists(self):
         (self.root / "bin").mkdir()

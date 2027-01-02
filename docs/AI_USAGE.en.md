@@ -4,7 +4,7 @@
 
 **Current agent instructions: [AGENT_GUIDE.en.md](AGENT_GUIDE.en.md).**
 
-ZenBridge has one JSON interface (243 commands in version 1.0.0-rc.2). No specific model, MCP server or GUI clicking is necessary. First follow [installation](INSTALLATION.en.md), [safety](SAFETY.en.md) and [known limitations](KNOWN_LIMITATIONS.en.md).
+ZenBridge has one JSON interface (244 commands in version 1.0.0-rc.3). No specific model, MCP server or GUI clicking is necessary. First follow [installation](INSTALLATION.en.md), [safety](SAFETY.en.md) and [known limitations](KNOWN_LIMITATIONS.en.md).
 
 ## First commands (read-only)
 

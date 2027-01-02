@@ -33,6 +33,7 @@ DOCS = [
     "docs/NATIVE_INTEGRATION.md", "docs/NATIVE_INTEGRATION.en.md", "docs/INSTALLATION.md", "docs/QUICKSTART.md", "docs/INSTALLER_SAFETY.md", "docs/INSTALLER_SAFETY.en.md",
     "docs/INSTALLATION.en.md", "docs/KNOWN_LIMITATIONS.en.md", "docs/QUICKSTART.en.md", "docs/AI_USAGE.md", "docs/AI_USAGE.en.md",
     "docs/COMPATIBILITY.md", "docs/COMPATIBILITY.en.md", "docs/RC1_GO3_REPORT.md", "docs/RC1_GO3_REPORT.en.md", "docs/RC2_REPORT.md", "docs/RC2_REPORT.en.md", "SECURITY.md", "SECURITY.en.md", "docs/worldbuilder/ROADMAP.md", "docs/worldbuilder/ROADMAP.en.md",
+    "docs/RC3_REPORT.md", "docs/RC3_REPORT.en.md", "docs/REPAIR_RC_WORLDS.md", "docs/REPAIR_RC_WORLDS.en.md",
 ]
 REPOSITORY = "https://github.com/Scammers7531/ZenGin-ZenBridge"
 OPTIONAL_DOCS = {"docs/USER_GUIDE.md", "docs/USER_GUIDE.en.md", "docs/AGENT_GUIDE.md", "docs/AGENT_GUIDE.en.md"}  # do czasu napisania

@@ -2008,8 +2008,8 @@ std::string visual_extension(const std::string& name) {
 
 // Klasa, którą silnik sam tworzy z nazwy modelu przy wczytywaniu VOba (zCVisual::LoadVisual). Potem czyta z pliku zapisany obiekt na jej miejsce,
 // a przy innej klasie pomija fragment i zgłasza Fault: „class from file does not match class from 'objectUseThis'”; gra uruchomiona z dziennikiem
-// zatrzymuje się wtedy na oknie błędu (E37). W oryginalnych światach reguła nie ma wyjątków: 15 987 modeli .3DS to zCProgMeshProto,
-// a zCMesh mają tylko obiekty zCVobLevelCompo. Pusty wynik: rozszerzenie, którego silnik nie zna.
+// zatrzymuje się wtedy na oknie błędu. W oryginalnych światach reguła nie ma wyjątków: we wszystkich 10 światach G2 i Nocy Kruka 36 970 modeli .3DS
+// to zCProgMeshProto, a zCMesh ma tylko 52 obiekty zCVobLevelCompo. Pusty wynik: rozszerzenie, którego silnik nie zna.
 std::optional<zenkit::VisualType> engine_visual_type(const VirtualObject& owner, const std::string& name) {
 	const auto ext = visual_extension(name);
 	if (ext == "3DS") return vob_type_of(owner) == zenkit::VirtualObjectType::zCVobLevelCompo ? zenkit::VisualType::MESH : zenkit::VisualType::MULTI_RESOLUTION_MESH;
@@ -2018,6 +2018,11 @@ std::optional<zenkit::VisualType> engine_visual_type(const VirtualObject& owner,
 	if (ext == "PFX") return zenkit::VisualType::PARTICLE_EFFECT;
 	if (ext == "TGA") return zenkit::VisualType::DECAL;
 	return std::nullopt;
+}
+
+std::string upper_copy_ascii(std::string text) {
+	for (auto& c : text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+	return text;
 }
 
 bool visual_class_mismatch(const VirtualObject& o) {
@@ -2407,6 +2412,10 @@ json WorldSession::validate() const {
 			        visual_class_name(*engine_visual_type(o, o.visual->name)) + "); gra może zatrzymać się przy wczytywaniu świata",
 			    "visual_class_mismatch");
 		}
+		// Silnik zgłasza Fault „could not load visual '.PFX'”; w oryginalnych światach każdy kontroler ma efekt.
+		if (auto const* pfx = dynamic_cast<const zenkit::VParticleEffectController*>(&o); pfx && (pfx->pfx_name.empty() || upper_copy_ascii(pfx->pfx_name) == ".PFX")) {
+			add("warning", id, "zCPFXController bez nazwy efektu (pfx_name); gra zgłosi błąd przy wczytywaniu świata", "pfx_controller_without_effect");
+		}
 		if (auto const* l = dynamic_cast<const zenkit::VLight*>(&o)) {
 			if (!std::isfinite(l->range) || l->range < 0) add("error", id, "zasięg światła ujemny lub nieskończony");
 		}
@@ -2503,7 +2512,7 @@ json WorldSession::begin_edit() {
 	edit_first_id_ = next_id_;
 	ops_.clear();
 	cursor_ = 0;
-	return json {{"session", id_}, {"in_edit", true}};
+	return json {{"session", id_}, {"in_edit", true}, {"visual_class_mismatches", visual_baseline_->size()}};
 }
 
 json WorldSession::commit_edit() {
@@ -3001,6 +3010,8 @@ json WorldSession::convert_object(const std::string& id, const std::string& new_
 
 	copy_vob_base(*old_obj, *fresh);
 	fresh->type = *vtype;
+	// zCVobLevelCompo ma zCMesh, pozostałe klasy zCProgMeshProto: nowy obiekt dostaje klasę właściwą dla siebie, a stary zachowuje swoją do cofnięcia.
+	if (visual_class_mismatch(*fresh)) fresh->visual = make_visual_for(*fresh, fresh->visual->name);
 	id_of_[fresh.get()] = id;  // identyfikator sesji przechodzi na nowy obiekt
 	retained_.push_back(fresh);
 	const auto slot = detach(old_obj);
@@ -4891,6 +4902,7 @@ json WorldSession::save_experimental(const std::filesystem::path& output, std::f
 	    {"verification", summary},
 	    {"backup", backup_info},
 	    {"unknown_objects", unknown_objects},
+	    {"visual_class_mismatches", std::count_if(pre["issues"].begin(), pre["issues"].end(), [](const json& i) { return i.value("code", "") == "visual_class_mismatch"; })},
 	};
 }
 

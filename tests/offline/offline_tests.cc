@@ -3423,7 +3423,7 @@ TEST_CASE("visual classes follow the extension (PFX, model, morph mesh, decal) a
 	CHECK(re->get_object(mds)["visual_type"] == 5);
 }
 
-// Klasa, którą silnik tworzy z nazwy modelu; reguła zmierzona na oryginalnych światach (E37). Wcześniej .3DS dostawał zCMesh i gra zatrzymywała się przy wczytywaniu.
+// Klasa, którą silnik tworzy z nazwy modelu; reguła zmierzona na oryginalnych światach. Wcześniej .3DS dostawał zCMesh i gra zatrzymywała się przy wczytywaniu.
 namespace {
 int visual_type_in(const fs::path& file, const std::string& name) {
 	auto s = WorldSession::open("look", file);
@@ -3478,6 +3478,9 @@ TEST_CASE("a wrong visual class from an older version is reported, copied correc
 	auto copy = s->find_vobs(std::string("CHEST_COPY"), std::nullopt, std::nullopt, 1)["objects"][0]["id"].get<std::string>();
 	CHECK(s->get_object(copy)["visual_type"] == 2);
 	CHECK(mismatches(s->validate(), "error") == 0); // zastana niezgodność nie blokuje zapisu
+	auto kept = temp_dir() / "legacy_kept.zen";
+	fs::remove(kept);
+	CHECK(s->save_experimental(kept, {}, false, false, true, false, false, true)["visual_class_mismatches"] == 1); // ale zapis o niej mówi
 	size_t fixes = 0;
 	const auto diagnosis = s->diagnose(false, 1.0f, 100);
 	for (auto const& f : diagnosis["findings"]) {
@@ -3495,6 +3498,37 @@ TEST_CASE("a wrong visual class from an older version is reported, copied correc
 	fs::remove(out);
 	CHECK(s->save_experimental(out)["verification"]["differences"] == 0);
 	CHECK(visual_type_in(out, "CHEST") == 2);
+}
+
+TEST_CASE("the engine class depends on the owner too, and a PFX controller without an effect is reported") {
+	auto s = WorldSession::open("owner", make_fixture("owner.zen"));
+	s->begin_edit();
+	auto id = [](const json& r) { return r["id"].get<std::string>(); };
+	auto compo = id(s->add_object("zCVobLevelCompo", "COMPO", {0, 0, 0}, std::nullopt, std::string("LEVEL.3DS"), std::nullopt));
+	auto mover = id(s->add_object("zCMover", "MOVER", {0, 0, 0}, std::nullopt, std::string("GATE.3DS"), std::nullopt));
+	CHECK(s->get_object(compo)["visual_type"] == 1);
+	CHECK(s->get_object(mover)["visual_type"] == 2);
+	// zmiana klasy obiektu zmienia też klasę wizualizacji, w obie strony, a cofnięcie przywraca poprzednią
+	auto plain = id(s->add_object("zCVob", "PLAIN", {0, 0, 0}, std::nullopt, std::string("TABLE.3DS"), std::nullopt));
+	s->convert_object(plain, "zCVobLevelCompo", true);
+	CHECK(s->get_object(plain)["visual_type"] == 1);
+	s->undo();
+	CHECK(s->get_object(plain)["visual_type"] == 2);
+	s->redo();
+	CHECK(s->get_object(plain)["visual_type"] == 1);
+	s->convert_object(plain, "zCVob", true);
+	CHECK(s->get_object(plain)["visual_type"] == 2);
+	CHECK(mismatches(s->validate(), "error") == 0);
+	auto count = [&] {
+		size_t n = 0;
+		const auto v = s->validate();
+		for (auto const& i : v["issues"]) n += i.value("code", "") == "pfx_controller_without_effect";
+		return n;
+	};
+	auto pfx = id(s->add_object("zCPFXController", "PFX", {0, 0, 0}, std::nullopt, std::nullopt, std::nullopt));
+	CHECK(count() == 1);
+	s->set_property(pfx, "pfx_name", "FIRE.PFX");
+	CHECK(count() == 0);
 }
 
 TEST_CASE("extended class properties: filters, code masters, earthquake, fog, NPC, with verified save") {

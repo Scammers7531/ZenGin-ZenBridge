@@ -41,6 +41,21 @@ Under construction, no release.
 - **Trials** in `research/worldbuilder`: one seed gives an island with a settlement, port, interiors, crypt, cave and WayNet, compiled and walkable in Gothic II.
 - **`engine_hero_walk turn_first`:** the character faces the target at once. Without it, it turns while running in an arc of about 1.5 m and hits the walls of a room. The default behaviour has not changed. Needs the plug-in built from this branch.
 
+## 1.0.0-rc.3 — 2027-01-01
+
+The third public release candidate for 1.0. It is not the stable 1.0. It fixes an error of RC1 and RC2 that could stop the game while loading a world with new objects. **Check and repair worlds edited with RC1 or RC2: [REPAIR_RC_WORLDS.en.md](docs/REPAIR_RC_WORLDS.en.md).** Results: [RC3_REPORT.en.md](docs/RC3_REPORT.en.md).
+
+- **New `.3DS` objects** get the visual class `zCProgMeshProto`, which the engine expects; `zCMesh` stays only on `zCVobLevelCompo`. Before, a game started with a log stopped at an error window. The rule comes from measuring 10 original worlds.
+- **Detection and repair:** `open_world` and `save_world` give the number of defective objects (`visual_class_mismatches`), `diagnose_world` points them out and `repair_world` repairs them. A new mismatch blocks saving.
+- **`engine_load_check`:** a new command that loads a saved ZEN file in a game with the engine log on and returns its errors. The original worlds report none. `ok: true` needs evidence: the log must receive a mark sent by the engine before and after loading, the SHA-256 of the loaded file must match the saved one, and the game must see at least as many objects as the file has. Without it the result is `status: unverified` (audit of 2027-01-01).
+- **`save_world`** gives the SHA-256 of the saved file.
+- **The preview does not hide game errors:** it used to close error windows and only count them. Now `refresh_preview` gives their text in `engine_dialogs`.
+- **`zCPFXController` without an effect name:** validation warns about it, because the engine reports an error.
+- **`engine_mover_state`** gives the real position of the mover. The movement key alone goes up even when the mover is blocked.
+- **Plugin command channel:** a response file locked for a moment no longer interrupts a command.
+- **Compiling geometry:** the game reported the error `BSP leaf destroyed, but had still vob(s)` during it, and with error windows on it could stop there. The cause was the order of steps in the plugin. Worlds compiled before are not damaged: the result before and after the fix is the same.
+- **Regression:** every start of the game has the engine log on, and every error, every closed window and every unconfirmed log fails the item.
+
 ## 1.0.0-rc.2 — 2026-12-30
 
 The second public release candidate for 1.0. It is not the stable 1.0. The priority is safe work on existing mods. **The test on the original GO3 world has to be repeated, so compatibility with it is not confirmed.** Results: [RC2_REPORT.en.md](docs/RC2_REPORT.en.md), limitations: [KNOWN_LIMITATIONS.en.md](docs/KNOWN_LIMITATIONS.en.md).

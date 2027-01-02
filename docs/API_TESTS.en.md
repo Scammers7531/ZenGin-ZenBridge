@@ -36,8 +36,8 @@ Calling a command does not prove that it works. `scripts/app/command_coverage.py
 
 | Level | Meaning | Confirmed / applicable |
 |---|---|---|
-| called | the command is used in a test | 243 / 243 |
-| effect | the result was compared with an independent source | 243 / 243 |
+| called | the command is used in a test | 244 / 244 |
+| effect | the result was compared with an independent source | 244 / 244 |
 | persisted | the effect is in the file after saving and opening | 58 / 58 |
 | undo | `undo` restores the state | 52 / 52 |
 | engine | the effect was read from the running Gothic II | 102 / 102 |

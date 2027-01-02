@@ -1,4 +1,4 @@
-# ZenGin ZenBridge — Gothic II ZEN world editor for AI agents (1.0.0-rc.2)
+# ZenGin ZenBridge — Gothic II ZEN world editor for AI agents (1.0.0-rc.3)
 
 [Polski](README.md) · **English** (translation; the Polish version is authoritative)
 
@@ -8,7 +8,7 @@
 
 An agent opens a world, looks around it, rearranges objects, checks the result in the original game engine and saves it — through a single JSON command interface, with no clicking and no simulated mouse. A human can watch the agent work in an optional GUI.
 
-> **This is a release candidate, [1.0.0-rc.2](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.2), not the stable 1.0.** It fixes the errors that kept RC1 from saving worlds made in the Spacer, such as the GO3 mod. It passed the regression in the game, but the test on the original GO3 has not been repeated yet. World saving is experimental. Work on copies only. See [limitations](#limitations).
+> **This is a release candidate, [1.0.0-rc.3](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.3), not the stable 1.0.** It fixes an error of RC1 and RC2 that could stop the game while loading a world with new `.3DS` objects. [Check and repair](docs/REPAIR_RC_WORLDS.en.md) worlds edited with RC1 or RC2. World saving is experimental. Work on copies only. See [limitations](#limitations).
 
 ![ZenBridge GUI: the Khorinis object tree, a 3D preview from the original Gothic II engine and three barrels added through the API](docs/images/zenbridge-gui.jpg)
 
@@ -18,7 +18,7 @@ ZenBridge is a programmatic alternative to Spacer II for Gothic modding. [Gettin
 
 | | |
 |---|---|
-| **One API** | 243 commands behind a single interface (stdio, or HTTP on `127.0.0.1`). An agent discovers them itself with `describe`. |
+| **One API** | 244 commands behind a single interface (stdio, or HTTP on `127.0.0.1`). An agent discovers them itself with `describe`. |
 | **World editing** | VObs (add, remove, move, rotate, properties, hierarchy, prefabs, bulk operations) and the WayNet (points, connections, analysis, paths). |
 | **Level geometry** | Editing faces, materials, UV, portals and sectors, merging worlds and meshes; the mesh, BSP and lighting are compiled by the original engine. |
 | **Special objects** | Triggers, movers, camera paths, zones, NPCs and classes created by the engine itself; assembling a mod (`mod_build`). |
@@ -44,7 +44,7 @@ The screenshots come from ZenBridge running against a copy of Gothic II: Night o
 
 **The easiest way: the ready-made package (Windows 10 or 11, x64).**
 
-1. Download `zenbridge-1.0.0-rc.2-windows-x64.zip` from the [v1.0.0-rc.2 release](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.2) and unpack it to any folder.
+1. Download `zenbridge-1.0.0-rc.3-windows-x64.zip` from the [v1.0.0-rc.3 release](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.3) and unpack it to any folder.
 2. Run `Install-ZenBridge.cmd`. The installer makes a separate copy of your game and does not change the original. The 3D preview needs Union 1.0m.
 3. Run `zenbridge.cmd`.
 
@@ -173,7 +173,7 @@ ZenBridge has no MCP server mode.
 |---|---|---|
 | Full regression of the candidate: 55 items, including compiling the three original worlds, 100 world swaps and game crashes | Gothic II on a test copy, [RC report](docs/RC_REPORT.en.md) | **55/55** |
 | Independent audit: 8 findings | [answer to the audit](docs/AUDIT_RESPONSE_2026-12-25.en.md) | all closed |
-| Effect of each of the 243 commands and refusal of wrong input | `scripts/app/command_coverage.py` | **243/243**, refusals 237/237 |
+| Effect of each of the 244 commands and refusal of wrong input | `scripts/app/command_coverage.py` | **244/244**, refusals 238/238 |
 | Basic agent workflow: open, preview, edit, WayNet, undo/redo, save, reopen, killing the backend and the game mid-session | Gothic II, a copy of Khorinis, `scripts/app/scenario.py` | **54/54** |
 | Perception, live sync, occlusion, automatic placement, simulation | Gothic II, a copy of Khorinis, `scripts/app/scenario_agent.py` | **68/68** |
 | Pixel → world point → pixel agreement (1600×900, 4 cameras, 48 points) | same | median **0.00 px**, p95 0.01 px |
@@ -230,7 +230,7 @@ An agent only talks to the program; it does not need to know the other two compo
 
 **Does ZenBridge replace Spacer II?** For an agent's work, yes: all 25 areas have evidence from the game, and the [parity matrix](docs/SPACER_PARITY_MATRIX.en.md) describes the differences and deliberate exclusions. It is still a candidate, not a stable release.
 
-**Do I need Gothic II or Union?** Not for offline editing; both are needed for the 3D preview and compilation ([compatibility](docs/COMPATIBILITY.en.md)). The installer is in the [package](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.2).
+**Do I need Gothic II or Union?** Not for offline editing; both are needed for the 3D preview and compilation ([compatibility](docs/COMPATIBILITY.en.md)). The installer is in the [package](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.3).
 
 ## Documentation
 

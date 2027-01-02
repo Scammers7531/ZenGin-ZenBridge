@@ -252,6 +252,7 @@ PLUGIN_INTERNAL = {
     "open_keep_materials": "kontrola negatywna testów: wczytuje świat z błędem sprzed poprawki P1, nie do pracy (scripts/app/scenario_material_state.py, 2026-12-24)",
     "mem_report": "diagnostyka A-03: tylko odczyt, skąd bierze się pamięć gry (scripts/app/scenario_world_reloads.py)",
     "mem_sample": "diagnostyka A-03: tylko odczyt, zawartość bloków sterty o podanym rozmiarze",
+    "log_probe": "engine_load_check i regression.py: znacznik Fault przez dziennik silnika, dowód, że kanał dziennika działa (2027-01-01)",
     "mem_purge": "diagnostyka A-03: opróżnia pamięci podręczne zasobów silnika",
     "mem_reclaim": "kontrola negatywna testów A-03: wyłącza sprzątanie po silniku przy podmianie świata",
     "sector_dump": "diagnostyka F05: tylko odczyt, sektory i liście drzewa BSP w silniku (scripts/app/diag_light_sectors.py, 2026-12-21)",

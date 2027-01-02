@@ -6,7 +6,7 @@
 
 Jeden folder zawiera wszystko, czego program potrzebuje (Python, program, silnik offline, wtyczkę do podglądu 3D, dokumentację, instalator). Zasoby gry nie są dołączone. Pliki programu nie są podpisane cyfrowo, więc Windows może ostrzec przed ich uruchomieniem.
 
-1. Pobierz `zenbridge-1.0.0-rc.2-windows-x64.zip` ze strony [wydania v1.0.0-rc.2](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.2). Sumę z PowerShella (`Get-FileHash .\zenbridge-1.0.0-rc.2-windows-x64.zip`) porównaj z plikiem `.sha256` obok paczki.
+1. Pobierz `zenbridge-1.0.0-rc.3-windows-x64.zip` ze strony [wydania v1.0.0-rc.3](https://github.com/Scammers7531/ZenGin-ZenBridge/releases/tag/v1.0.0-rc.3). Sumę z PowerShella (`Get-FileHash .\zenbridge-1.0.0-rc.3-windows-x64.zip`) porównaj z plikiem `.sha256` obok paczki.
 2. Rozpakuj do dowolnego folderu.
 3. Uruchom `Install-ZenBridge.cmd` (albo `Install-ZenBridge.ps1 -GamePath <katalog gry> [-UnionFrom <folder Union>]`). Instalator tworzy kopię gry w `game-copy\`, wypakowuje światy do `worlds\`, zapisuje `config\local.zenbridge.json`.
 4. `zenbridge.cmd` (GUI), `zenbridge.cmd stdio` lub `zenbridge.cmd serve` (agent).

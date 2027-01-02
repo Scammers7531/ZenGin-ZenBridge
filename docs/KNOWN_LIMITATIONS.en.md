@@ -2,7 +2,7 @@
 
 [Wersja polska](KNOWN_LIMITATIONS.md) — the Polish version is authoritative and more detailed (measurements and causes).
 
-As of 2026-12-29, version 1.0.0-rc.2 (a candidate, not a stable release). The RC1 test on the GO3 mod on 2026-12-29 found blocked saving; the fix is in RC2 and the test on the original GO3 has yet to be repeated: [RC1_GO3_REPORT.en.md](RC1_GO3_REPORT.en.md). Comparison with Spacer II: [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md).
+As of 2027-01-01, version 1.0.0-rc.3 (a candidate, not a stable release). **Worlds in which RC1 or RC2 created `.3DS` objects have to be repaired:** [REPAIR_RC_WORLDS.en.md](REPAIR_RC_WORLDS.en.md). The RC1 test on the GO3 mod on 2026-12-29 found blocked saving; the fix is in RC2 and the test on the original GO3 has yet to be repeated: [RC1_GO3_REPORT.en.md](RC1_GO3_REPORT.en.md). Comparison with Spacer II: [SPACER_PARITY_MATRIX.en.md](SPACER_PARITY_MATRIX.en.md).
 
 ## Saving worlds
 

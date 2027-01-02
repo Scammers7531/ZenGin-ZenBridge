@@ -2,6 +2,10 @@
 add_executable(zenbridge_offline_tests offline_tests.cc)
 target_include_directories(zenbridge_offline_tests PRIVATE "${ZENBRIDGE_ZENKIT_DIR}/vendor/doctest")
 target_link_libraries(zenbridge_offline_tests PRIVATE zenbridge_offline)
+if(MSVC)
+  # Plik testow przekracza limit sekcji zwyklego .obj przy statycznym CRT (C1128 w CI paczki).
+  target_compile_options(zenbridge_offline_tests PRIVATE /bigobj)
+endif()
 find_package(Python3 QUIET COMPONENTS Interpreter)
 set(ZB_PYTHON "")
 if(Python3_Interpreter_FOUND)

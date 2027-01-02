@@ -4,6 +4,7 @@ Uruchamia grę z kopii testowej w oknie (-zwindow), otwiera w niej świat podgl�
 klatki. Gra jest przypięta do obiektu zadania Windows, więc kończy się razem z programem, także po jego awarii.
 """
 import ctypes
+import json
 import os
 import re
 import shutil
@@ -101,7 +102,7 @@ def _close_job(job):
 
 
 def _close_modal_dialogs(pid):
-    """Zamyka okna dialogowe (#32770) procesu gry, bo okno błędu silnika zatrzymuje automatyzację. Zwraca ich treść: błąd nie może zniknąć bez śladu (E37)."""
+    """Zamyka okna dialogowe (#32770) procesu gry, bo okno błędu silnika zatrzymuje automatyzację. Zwraca ich treść: błąd nie może zniknąć bez śladu."""
     if os.name != "nt":
         return []
     import ctypes.wintypes as wt
@@ -161,6 +162,7 @@ class EngineBackend:
         self._menu_ready = False
         self.dialogs_closed = 0
         self.dialogs = {}  # treść zamkniętego okna gry -> ile razy, od ostatniego wczytania świata
+        self._audit = None  # EngineLog na czas jednego uruchomienia gry, gdy ZENBRIDGE_ENGINE_LOG wskazuje plik wyników
         self.log = None  # EngineLog: gra startuje z dziennikiem silnika (engine_load_check)
         self.starts = 0
         self.memory_limit_mb = memory_limit_mb
@@ -277,7 +279,10 @@ class EngineBackend:
         self._frame_size = None
         for name in ("zenbridge-command.txt", "zenbridge-response.json"):
             self._remove(self.system / name)
-        self._process = subprocess.Popen([str(self.system / "Gothic2.exe"), "-zwindow", *([LOG_ARGUMENT] if self.log else [])], cwd=str(self.system))
+        if self.log is None and os.environ.get("ZENBRIDGE_ENGINE_LOG"):  # regresja: każde uruchomienie gry z dziennikiem, żeby błąd silnika nie zniknął (regression.py)
+            from .enginelog import EngineLog
+            self._audit = EngineLog()
+        self._process = subprocess.Popen([str(self.system / "Gothic2.exe"), "-zwindow", *([LOG_ARGUMENT] if self.log or self._audit else [])], cwd=str(self.system))
         self._job = _kill_on_close_job(self._process)
         self.starts += 1
         self._reset_world_state()
@@ -292,6 +297,8 @@ class EngineBackend:
             try:
                 with zenbridge_client.connect("native:" + str(self.system), timeout=10) as zb:
                     zb.call("ping")
+                if self._audit:
+                    self._audit.probe(self.log_probe)
                 return
             except zenbridge_client.BackendUnavailable:
                 self._remove(self.system / "zenbridge-command.txt")
@@ -308,6 +315,8 @@ class EngineBackend:
             for text in _close_modal_dialogs(process.pid):
                 self.dialogs_closed += 1
                 self.dialogs[text] = self.dialogs.get(text, 0) + 1
+                if self._audit:
+                    self._audit.windows.append(text)
                 if self.log and self.dialogs_closed >= DIALOG_LIMIT:  # u gracza gra stanęłaby na pierwszym; dalsze zamykanie nic nie wnosi
                     process.kill()
                     return
@@ -322,6 +331,12 @@ class EngineBackend:
             if process.poll() is None:
                 process.kill()
             process.wait(timeout=15)
+        audit, self._audit = self._audit, None
+        if audit is not None:
+            audit.close()
+            row = {"errors": audit.problems(), "dialogs": audit.windows, "lines": len(audit.lines), "probes": [[ok, reason] for _, ok, reason in audit.probes], "context": audit.context()}
+            with open(os.environ["ZENBRIDGE_ENGINE_LOG"], "a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
         # Gothic.ini wraca dopiero po zakończeniu całego zadania gry (także procesów potomnych).
         self.last_stop = {"processes_left": _job_terminate_and_wait(job)}
         _close_job(job)
@@ -443,6 +458,8 @@ class EngineBackend:
             first_frame = True
         self._call("cam_own")
         self._call("freeze_world", mode="on")
+        if self._audit:
+            self._audit.probe(self.log_probe)  # kanał działał także po wczytaniu tego świata
         if first_frame:
             # Mały świat wczytuje się szybciej, niż silnik rysuje klatkę po ukryciu menu; bez tej chwili pierwszy zrzut pokazywał menu gry.
             time.sleep(1.0)
@@ -524,6 +541,14 @@ class EngineBackend:
             raise ZbError("engine_no_output", "silnik zgłosił oświetlenie, ale nie zapisał wyniku")
         shutil.move(str(produced), str(output))
         return report
+
+    def log_probe(self, mark):
+        """Wtyczka zgłasza znacznik jako Fault przez dziennik silnika (zerr->Report)."""
+        return self._call("log_probe", args=[mark])
+
+    def loaded_file(self):
+        """Plik w katalogu światów kopii testowej, który silnik potwierdził jako wczytany."""
+        return None if self._active_slot is None else self.game_dir / "_work" / "Data" / "Worlds" / LIVE_WORLDS[self._active_slot]
 
     def log_tail(self, lines=12):
         """Ostatnie istotne wiersze dziennika wtyczki, do diagnozy awarii."""

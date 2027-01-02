@@ -908,6 +908,22 @@ std::string HeroPress(const std::string& key) {
   return "{\"ok\":true,\"command\":\"hero_press\",\"key\":\"" + key + "\"" + tail + MobJson(mob) + "}";
 }
 
+// Wypina VOby z lisci BSP przed DisposeStaticWorld. Swiat z pliku 3DS ma jeden tymczasowy lisc, a w nim zCVobLevelCompo. Silnik niszczy
+// ten lisc, zanim przepnie VOba do nowego, i zglasza Fault "BSP leaf destroyed, but had still vob(s)"; z dziennikiem -zlog:5 zatrzymuje to gre
+// oknem bledu. CompileWorld wpina VOby do gotowego drzewa od nowa.
+void DetachVobsFromBsp(zCWorld* world) {
+  std::vector<zCTree<zCVob>*> pending;
+  if (world->globalVobTree.firstChild) pending.push_back(world->globalVobTree.firstChild);
+  while (!pending.empty()) {
+    zCTree<zCVob>* node = pending.back();
+    pending.pop_back();
+    for (zCTree<zCVob>* n = node; n; n = n->next) {
+      if (n->data) n->data->RemoveVobFromBspTree();
+      if (n->firstChild) pending.push_back(n->firstChild);
+    }
+  }
+}
+
 // Diagnostics for compile_world: walks globalVobTree like FindVobByName and counts zCVobLevelCompo vobs by the class
 // name the engine reports (className of _GetClassDef()), plus class names containing "Compo" as a sample.
 struct LevelCompoScan { int vobs = 0; int levelCompos = 0; std::string sample; std::map<std::string, int> classes; std::vector<std::string> visualRows; };
@@ -2122,6 +2138,7 @@ void ProcessCommandOnEngineThread() {
       } else {
         const DWORD t1 = GetTickCount();
         AppendLog("zenbridge-native: mesh_compile bsp enter");
+        DetachVobsFromBsp(world);
         world->DisposeStaticWorld();
         world->CompileWorld(mode == "outdoor" ? zBSP_MODE_OUTDOOR : zBSP_MODE_INDOOR, 1.0f, FALSE, 0, nullptr);
         AppendLog("zenbridge-native: mesh_compile bsp exit");
@@ -4748,6 +4765,18 @@ void ProcessCommandOnEngineThread() {
   } else if (cmd == "mem_reclaim on" || cmd == "mem_reclaim off") {
     g_reclaim = cmd == "mem_reclaim on";
     std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"command\":\"mem_reclaim\",\"on\":%s}", g_reclaim ? "true" : "false");
+  } else if (cmd.rfind("log_probe ", 0) == 0) {
+    // Dowod, ze kanal dziennika dziala: znacznik idzie ta sama droga i z tym samym typem (Fault) co prawdziwe bledy silnika.
+    // "D:" to znak autora, ktorego silnik oczekuje na poczatku kazdego wpisu. Bez znacznika pusty dziennik wyglada tak samo jak swiat bez bledow.
+    const std::string mark = cmd.substr(10);
+    const bool valid = !mark.empty() && mark.size() <= 64 && std::all_of(mark.begin(), mark.end(), [](unsigned char c) { return std::isalnum(c) != 0; });
+    if (valid && zerr) {
+      const zSTRING text(("D: ZB-LOG-PROBE " + mark).c_str());
+      zerr->Report(zERR_TYPE_FAULT, 0, text, 0, 0, __LINE__, const_cast<char*>("zenbridge_plugin.cc"), nullptr);
+    }
+    std::snprintf(resp, sizeof(resp), "{\"ok\":%s,\"command\":\"log_probe\",\"target\":%d,\"filter_level\":%d,\"spy_window\":%s%s}", valid && zerr ? "true" : "false",
+                  zerr ? zerr->target : 0, zerr ? zerr->filter_level : 0, zerr && zerr->spyHandle && IsWindow(zerr->spyHandle) ? "true" : "false",
+                  valid && zerr ? "" : ",\"error\":\"invalid_mark\"");
   } else if (cmd == "mem_purge") {
     // Oproznia pamieci podreczne zasobow silnika (tekstury, siatki, animacje); wczyta je ponownie, gdy beda potrzebne.
     if (zresMan) zresMan->PurgeCaches(nullptr);
