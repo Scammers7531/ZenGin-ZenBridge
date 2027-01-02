@@ -524,7 +524,7 @@ Generator 21 places a castle (`castle.py`, option `castle`): a 30 × 30 m wall w
 | 85, walk 200 wide and denser points | 29 of 29 routes of the whole island, gate and ladder work, `engine_load_check`: `passed` without errors |
 | 91, full scenario | 18 of 18, 29 of 29 routes |
 
-The plan test also found a camp placed inside a bastion (seed 5): the square castle was described by one circle, which does not cover the corners. In seeds 84 and 91 the middle of the cellar fell into a pocket closed by barrels, with no way from the stairs; the generator now picks only places reachable from the doors and stairs, in houses too. Of 12 seeds checked, 11 have a clean plan and 104 reports the buried door of one house.
+The plan test also found a camp placed inside a bastion (seed 5): the square castle was described by one circle, which does not cover the corners. In seeds 84 and 91 the middle of the cellar fell into a pocket closed by barrels, with no way from the stairs; the generator now picks only places reachable from the doors and stairs, in houses too. Seed 104 reported the buried door of a house: it stood in the strip where the ground slopes to the castle level. Generator 22 keeps houses out of the whole levelled area. Seeds 11, 13, 21, 84, 90, 91 and 101–106 (104 after the correction) and 107 and 108 have clean plans.
 
 ## Not checked
 

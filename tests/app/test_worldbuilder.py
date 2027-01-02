@@ -219,6 +219,10 @@ class Castle(unittest.TestCase):
         w, d = castle.KEEP
         self.assertEqual([q for q in self.inside((-w / 2 + 5, -300, castle.KEEP_Z - d / 2 + 5), (w / 2 - 5, castle.FLOOR + 1, castle.KEEP_Z + d / 2 - 5))], [])
 
+    def test_levelling_the_castle_ground_does_not_bury_a_house(self):
+        """Ziarno 104: dom stał w pasie, w którym teren schodzi się do poziomu zamku, więc ziemia zasypała mu drzwi na 78."""
+        self.assertEqual(island.generate(104, ItemModels()).report["problems"], [])
+
     def test_the_island_castle_is_reachable_and_furnished_by_purpose(self):
         info = {n: {"value": 10, "visual": n + ".ITEM"} for n in {*loot.instances(), *secrets.instances()}}
         plan = island.generate(5, ItemModels(), houses=3, item_info=info, features=("castle",))

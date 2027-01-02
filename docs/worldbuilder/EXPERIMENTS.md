@@ -524,7 +524,7 @@ Generator 21 stawia zamek (`castle.py`, opcja `castle`): mur 30 × 30 m z chodni
 | 85, chodnik 200 i gęstsze punkty | 29 z 29 tras całej wyspy, brama i drabina działają, `engine_load_check`: `passed` bez błędów |
 | 91, pełny scenariusz | 18 z 18, 29 z 29 tras |
 
-Test planu wykrył też obozowisko postawione w baszcie (ziarno 5): kwadratowy zamek był opisany jednym kołem, które nie obejmuje rogów. Na ziarnach 84 i 91 środek piwnicy wypadał w kieszeni zamkniętej beczkami, bez przejścia od schodów; generator wybiera teraz tylko miejsca osiągalne od drzwi i schodów, także w domach. Z 12 sprawdzonych ziaren 11 ma czysty plan, a 104 zgłasza zasypane drzwi jednego domu.
+Test planu wykrył też obozowisko postawione w baszcie (ziarno 5): kwadratowy zamek był opisany jednym kołem, które nie obejmuje rogów. Na ziarnach 84 i 91 środek piwnicy wypadał w kieszeni zamkniętej beczkami, bez przejścia od schodów; generator wybiera teraz tylko miejsca osiągalne od drzwi i schodów, także w domach. Ziarno 104 zgłosiło zasypane drzwi domu: stał w pasie, w którym teren schodzi do poziomu zamku. Generator 22 trzyma domy poza całym wyrównywanym obszarem. Czyste plany mają ziarna 11, 13, 21, 84, 90, 91 i 101–106 (104 po poprawce) oraz 107 i 108.
 
 ## Czego nie sprawdzono
 

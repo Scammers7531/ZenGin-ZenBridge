@@ -323,9 +323,9 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
                 t.flags[i, k] = "plaza"
     plan.report.update(town=town, port=shore, crypt=crypt, cave=cave_site, ruin=ruin, castle=fort, bridges=len(bridges), roads={n_: round(sum(math.dist(a, b) for a, b in zip(r, r[1:]))) for n_, r in roads}, plaza_y=round(plaza_y))
 
-    # place pod budynki muszą powstać przed trójkątami terenu
+    # place pod budynki muszą powstać przed trójkątami terenu; domy omijają cały obszar, który dalej wyrównuje zamek i krypta (promień + przejście), bo zasypałby im drzwi (ziarno 104)
     progress("budynki i siatka terenu")
-    sites = _village(t, seed, house_count, town, plaza_y, roads, near_river, [q for q in (shore and (*shore, 900.0), crypt and (*crypt, 1500.0), cave_site and (*cave_site[:2], 1500.0), *([(*p, 1450.0) for p in _cave_zone(*cave_site)] if cave_site else ()), ruin and (*ruin, 1500.0), fort and (*fort, 2700.0)) if q], [kind for kind in OPEN if kind in features])
+    sites = _village(t, seed, house_count, town, plaza_y, roads, near_river, [q for q in (shore and (*shore, 900.0), crypt and (*crypt, 1800.0), cave_site and (*cave_site[:2], 1500.0), *([(*p, 1450.0) for p in _cave_zone(*cave_site)] if cave_site else ()), ruin and (*ruin, 1500.0), fort and (*fort, 3650.0)) if q], [kind for kind in OPEN if kind in features])
     built = sum(site["info"]["kind"] not in OPEN for site in sites)
     if built < house_count:
         plan.report["notes"].append(f"zmieściło się {built} z {house_count} domów")
