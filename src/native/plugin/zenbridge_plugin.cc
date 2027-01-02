@@ -873,7 +873,21 @@ std::string ChoiceJson() {
 
 // Klawisz gracza przy uzywanym obiekcie: hero_press left|right|up|down|action. Ustawia stan logicznego klawisza tak jak zCInput::SetState (bez warunku
 // aktywnego okna) i oddaje sterowanie kodowi gry: zamek czyta lewo/prawo w oCMobLockable::Interact (0x723CF0), a okno skrzyni klawisze w HandleEvent (0x70A640).
-std::string HeroPress(const std::string& key) {
+// Z drugim argumentem (hero_press up 3000) klawisz jest trzymany tyle milisekund: silnik sam czyta go w kazdej klatce przez zCInput::GetState (0x4D4D30),
+// wiec postac wspina sie po drabinie i chodzi tak jak u gracza. Pojedyncze nacisniecie na drabinie to za malo: na kazdym szczeblu postac sie osuwa (E38).
+zSKeyMapping* g_heldKey = nullptr;
+DWORD g_heldUntil = 0;
+void ApplyHeldKey() {
+  if (!g_heldKey) return;
+  const bool held = static_cast<int>(g_heldUntil - GetTickCount()) > 0;
+  g_heldKey->set = held ? 1 : 0;
+  if (!held) g_heldKey = nullptr;
+}
+
+std::string HeroPress(const std::string& request) {
+  const size_t space = request.find(' ');
+  const std::string key = request.substr(0, space);
+  const int hold = space == std::string::npos ? 0 : std::atoi(request.c_str() + space + 1);
   const auto fail = [&](const char* code) { return std::string("{\"ok\":false,\"command\":\"hero_press\",\"error\":\"") + code + "\"}"; };
   const std::map<std::string, int> known = {{"left", GAME_LEFT}, {"right", GAME_RIGHT}, {"up", GAME_UP}, {"down", GAME_DOWN}, {"action", GAME_ACTION}};
   const auto wanted = known.find(key);
@@ -884,6 +898,15 @@ std::string HeroPress(const std::string& key) {
   for (int i = 0; i < zinput->mapList.GetNum(); ++i)
     if (zinput->mapList[i] && zinput->mapList[i]->logicalID == wanted->second) mapping = zinput->mapList[i];
   if (!mapping || !mapping->controlValues.GetNum()) return fail("key_not_bound");
+  if (hold > 0) {
+    if (OpenChoice()) return fail("menu_open");
+    if (!*reinterpret_cast<int*>(0x008D1D64)) return fail("input_disabled");  // wtedy GetState zawsze zwraca 0
+    if (g_heldKey && g_heldKey != mapping) g_heldKey->set = 0;
+    g_heldKey = mapping;
+    g_heldUntil = GetTickCount() + static_cast<DWORD>(hold);
+    ApplyHeldKey();
+    return "{\"ok\":true,\"command\":\"hero_press\",\"key\":\"" + key + "\",\"held_ms\":" + std::to_string(hold) + ",\"mob\":" + MobJson(hero->GetInteractMob()) + "}";
+  }
   if (zCViewDialogChoice* choice = OpenChoice()) {  // up/down zmienia pozycje menu, action ja zatwierdza (0x68EBA0)
     choice->HandleEvent(mapping->controlValues[0]);
     return "{\"ok\":true,\"command\":\"hero_press\",\"key\":\"" + key + "\",\"menu\":" + ChoiceJson() + "}";
@@ -5111,6 +5134,7 @@ void __fastcall ZenBridgeRenderBlit(oCGame* self, void* vtable) {
   ++g_frames;
   if (g_frames == 1) AppendLog("zenbridge-native: first engine-thread oCGame::RenderBlit");
   ProcessCommandOnEngineThread();
+  ApplyHeldKey();
   ApplyRainHold();
   RenderBlitHook(self, vtable);
   ApplyRainHold();  // silnik mógł ustawić wagę w tej klatce

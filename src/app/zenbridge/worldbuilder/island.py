@@ -6,7 +6,7 @@ import math
 from collections import Counter
 
 from .. import defaults
-from . import building, dressing, facade, furnish, interactive, loot, nav, secrets, terrain, workshops
+from . import building, dressing, facade, furnish, interactive, loot, nav, secrets, terrain, tower, workshops
 from .borders import chaikin
 from .cave import Cave, Outcrop, open_mouth
 from .cells import LINK, OUTSIDE, Cells, rectangles
@@ -25,6 +25,7 @@ INTERIORS = [  # wnętrza domów; elewację dobiera facade według typu domu (E2
     dict(_COMMON, floor="NW_CITY_BODENDIELEN_02", inner="NW_CITY_HAFEN_HOLZWAND_01"),
 ]
 VILLAGE = ("town", "cottage", "farm", "hut", "town", "cottage", "farm", "cottage", "hut")  # kolejność typów domów
+OPEN = ("smithy", "tower")  # budowle osady bez izb: nie liczą się jako domy
 STONE, STONE_FLOOR = "NW_CITY_DUNGEONWALL_05", "NW_CITY_DUNGEONFLOOR_02"
 WATER = "NW_MISC_SWAMPWATER_SEA_01"
 WATER_TEXTURE = "NW_WATER_LAKE01_A0.TGA"
@@ -171,7 +172,7 @@ def choose_site(t, radius, want):
     return best and best[1:]
 
 
-def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses=7, features=("port", "crypt", "cave", "ruin", "smithy", "alchemy"), items=1.0, loot_value=1.0, locked_chests=0.68, furnishing=1.0, doors=0.6, secret_places=5, item_info=None, progress=lambda text: None):
+def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses=7, features=("port", "crypt", "cave", "ruin", "smithy", "alchemy", "tower"), items=1.0, loot_value=1.0, locked_chests=0.68, furnishing=1.0, doors=0.6, secret_places=5, item_info=None, progress=lambda text: None):
     house_count = houses
     plan = Plan(seed, models)
     progress("teren")
@@ -303,12 +304,13 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
 
     # place pod budynki muszą powstać przed trójkątami terenu
     progress("budynki i siatka terenu")
-    sites = _village(t, seed, house_count, town, plaza_y, roads, near_river, [q for q in (shore and (*shore, 900.0), crypt and (*crypt, 1500.0), cave_site and (*cave_site[:2], 1500.0), *([(*p, 1450.0) for p in _cave_zone(*cave_site)] if cave_site else ()), ruin and (*ruin, 1500.0)) if q], "smithy" in features)
-    built = sum(site["info"]["kind"] != "smithy" for site in sites)
+    sites = _village(t, seed, house_count, town, plaza_y, roads, near_river, [q for q in (shore and (*shore, 900.0), crypt and (*crypt, 1500.0), cave_site and (*cave_site[:2], 1500.0), *([(*p, 1450.0) for p in _cave_zone(*cave_site)] if cave_site else ()), ruin and (*ruin, 1500.0)) if q], [kind for kind in OPEN if kind in features])
+    built = sum(site["info"]["kind"] not in OPEN for site in sites)
     if built < house_count:
         plan.report["notes"].append(f"zmieściło się {built} z {house_count} domów")
-    if "smithy" in features and built == len(sites):
-        plan.report["notes"].append("nie znaleziono miejsca na kuźnię")
+    for kind, label in (("smithy", "kuźnię"), ("tower", "wieżę strażniczą")):
+        if kind in features and not any(site["info"]["kind"] == kind for site in sites):
+            plan.report["notes"].append(f"nie znaleziono miejsca na {label}")
     if crypt:
         crypt_y = terrain.flatten(t, *crypt, 900, 900)
     if ruin:
@@ -353,10 +355,13 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         w, d = info["size"]
         subtract_prism(ground, footprint_planes(x, z, w / 2 - 5, d / 2 - 5, yaw))
         plan.mesh.extend(mesh, (x, y, z), yaw)
-        plan.blocked.append((x, z, 0.72 * max(w, d)))
+        plan.blocked.append((x, z, 1000.0 if info["kind"] == "tower" else 0.72 * max(w, d)))  # drzewa nie zasłaniają strażnikowi drogi
         plan.solid.append((x, z, 0.5 * min(w, d)))
         if info["kind"] == "smithy":
             workshops.equip(plan, models, (x, y, z), yaw, f"H{index}", to_world)
+            continue
+        if info["kind"] == "tower":
+            tower.equip(plan, models, (x, y, z), yaw, f"H{index}", to_world)
             continue
         if info["kind"] == "town" and "alchemy" in features and "alchemy" not in plan.report:
             info["role"], plan.report["alchemy"] = "alchemist", f"H{index}"
@@ -479,8 +484,8 @@ def _life(plan, t, seed, town, plaza_y, sites, near_river, lane_distance, cover)
         origin, door, back = (site["x"], site["y"], site["z"]), site["info"]["door"], site["info"]["walls"][1]
         side = -1 if door[0] > 0 else 1
         x, _, z = to_world(origin, site["yaw"], (door[0] + side * 190, 0, door[1] - 95))
-        spot("STAND", x, z, site["yaw"] + 180)
-        if site["info"]["kind"] not in ("hut", "smithy"):
+        spot("GUARD" if site["info"]["kind"] == "tower" else "STAND", x, z, site["yaw"] + 180)
+        if site["info"]["kind"] not in ("hut", *OPEN):
             for k in (-1, 1):
                 x, _, z = to_world(origin, site["yaw"], (k * 150, 0, back + 250))
                 spot("PICK", x, z, site["yaw"] + 90 * k)
@@ -707,7 +712,7 @@ def _ruin(plan, t, ground, models, origin, yaw, seed):
         plan.add("zCVob", (wx, (origin[1] + 15 if inside else t.sample(wx, wz)) - models.get(visual)["min"][1] - 20, wz), visual, unit(seed, 950 + q, 3) * 360, properties={"cd_static": False, "cd_dynamic": False, "far_clip_scale": 0.5})
 
 
-def _village(t, seed, count, town, plaza_y, roads, near_river, reserved, smithy=False):
+def _village(t, seed, count, town, plaza_y, roads, near_river, reserved, extras=()):
     """Domy przy placu i drogach, a nie na okręgu: każdy frontem do najbliższej drogi, w nierównych odstępach, na możliwie płaskim gruncie."""
     lines = [r for _, r in roads]
     sites = []
@@ -719,7 +724,7 @@ def _village(t, seed, count, town, plaza_y, roads, near_river, reserved, smithy=
         spots = [(math.dist((x, z), rim), rim)] + [(math.dist((x, z), p), p) for r in lines for p in r]
         return min(spots)
 
-    def add(kind, index, mesh, info):
+    def add(kind, index, mesh, info, score=lambda uneven, r, gap, h: uneven + 0.16 * (r - PLAZA) + 0.25 * gap):
         half = 0.5 * math.hypot(*info["size"])
         best = None
         for attempt in range(420):
@@ -735,9 +740,9 @@ def _village(t, seed, count, town, plaza_y, roads, near_river, reserved, smithy=
             if gap < half + 230 or gap > half + 1500:
                 continue
             around = [t.sample(x + half * math.cos(k * 0.785), z + half * math.sin(k * 0.785)) for k in range(8)]
-            score = max(around) - min(around) + 0.16 * (r - PLAZA) + 0.25 * abs(gap - half - 420) + 90 * u(3)
-            if best is None or score < best[0]:
-                best = (score, x, z, goal, u(4))
+            rated = score(max(around) - min(around), r, abs(gap - half - 420), h) + 90 * u(3)
+            if best is None or rated < best[0]:
+                best = (rated, x, z, goal, u(4))
         if best is None:
             return
         _, x, z, goal, turn = best
@@ -748,8 +753,10 @@ def _village(t, seed, count, town, plaza_y, roads, near_river, reserved, smithy=
         choice = facade.FOR_KIND[kind]
         style = facade.styled(INTERIORS[int(unit(seed, index, 41) * len(INTERIORS))], choice[int(unit(seed, index, 42) * len(choice))])
         add(kind, index, *cottage(f"H{index}", kind, seed * 13 + index, style, cellar=index % 4 == 0))
-    if smithy:  # kuźnia stoi jak dom: przy placu lub drodze, ale nie wprost przy cudzej ścianie
+    if "smithy" in extras:  # kuźnia stoi jak dom: przy placu lub drodze, ale nie wprost przy cudzej ścianie
         add("smithy", count, *workshops.smithy())
+    if "tower" in extras:  # wieża na skraju osady, możliwie wysoko, żeby strażnik widział drogę
+        add("tower", count + 1, *tower.tower(), score=lambda uneven, r, gap, h: 1.5 * uneven - 0.25 * (r - PLAZA) + 0.25 * gap - 0.8 * h)
     for site in sites:  # podłoga na średniej wysokości gruntu, więc fundament widać tylko od strony stoku
         x, z = site["x"], site["z"]
         level = sum(t.sample(x + a * site["half"] * 0.7, z + b * site["half"] * 0.7) for a in (-1, 0, 1) for b in (-1, 0, 1)) / 9
@@ -1228,7 +1235,7 @@ PLANTS = [("tree", 640.0, 0.62, 0.05, [("NW_NATURE_TANNE_75P.3DS", 4), ("OW_NATU
 
 def visuals():
     """Wszystkie modele, których używa generator: sprawdzane przed planowaniem."""
-    names = {secrets.WALL, secrets.PLATE} | workshops.visuals() | {v for pair in interactive.CHESTS.values() for v in pair} | {v for pair in DOORS.values() for v in pair} | {v for items in furnish.MORE.values() for _, v, _, _ in items} | dressing.visuals() | {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
+    names = {secrets.WALL, secrets.PLATE} | workshops.visuals() | tower.visuals() | {v for pair in interactive.CHESTS.values() for v in pair} | {v for pair in DOORS.values() for v in pair} | {v for items in furnish.MORE.values() for _, v, _, _ in items} | dressing.visuals() | {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
     return sorted(names | {"NW_HARBOUR_BARRELGROUP_01.3DS", "NW_HARBOUR_BARREL_01.3DS", "NW_CITY_WINDOW_WOOD_OUT_01.3DS", "NW_NATURE_SIDEPLANT_01.3DS", "NW_NATURE_FENCE_01.3DS", "NW_HARBOUR_SMALL_BOAT_01.3DS", "NW_HARBOUR_SMALL_BOAT_02.3DS"})
 
 

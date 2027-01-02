@@ -27,6 +27,8 @@ W budowie, bez wydania.
 - **Używanie świata w teście:** `engine_hero_use`, `engine_hero_take`, `engine_hero_state`, `engine_mob_spots` (E32).
 - **Reguły silnika:** `wb_plan` sprawdza 12 reguł i odrzuca plan, który je łamie.
 - **Warsztaty (generator 19):** kuźnia pod szopą i stół alchemiczny z potrzebnymi materiałami; otwierają menu gry. Opcje `smithy` i `alchemy` w `features` (E36).
+- **Drabiny i wieża strażnicza (generator 20):** na skraju osady stoi wieża z drabiną, skrzynią i punktem straży; opcja `tower` w `features`. `wb_playtest` wchodzi po każdej drabinie i z niej schodzi (E38).
+- **Trzymanie klawisza w próbach:** `engine_hero_press` ma parametr `hold` w sekundach (E38).
 - **Nowe obiekty 3DS wczytują się w grze:** dostają klasę wizualizacji, której oczekuje silnik. Wcześniej gra uruchomiona z dziennikiem zatrzymywała się na oknie błędu (dotyczy też 1.0.0-rc.2). Starsze światy naprawia `repair_world`, a `engine_load_check` sprawdza świat w grze razem z błędami silnika (E37).
 - **Biblioteka światów:** `library_build` mierzy też architekturę dowolnego świata ZEN, `library_compare` zestawia światy, a `library_remake` bada, jak przebudowano mapę. Algorytm tego ostatniego poprawiono po audycie: liczy rzeczywiste pokrycie powierzchni i UV w wierzchołkach, a skupiska zmian w kaflach nie zależą od kolejności wierzchołków ani podziału na trójkąty (E31).
 - **Pochodzenie świata:** `open_world` podaje `worldbuilder.spec`, a kolejne zapisy go nie gubią.

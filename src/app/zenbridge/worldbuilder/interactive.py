@@ -31,6 +31,7 @@ RECIPES = {
     "ORE_GROUND.ASC": ("oCMobInter", {"mob_name": "MOBNAME_ORE", "item": "ITMW_2H_AXE_L_01"}),
     "TREASURE_ADDON_01.ASC": ("oCMobInter", {"item": "ITMW_2H_AXE_L_01", "on_state_change_function": "B_SCGETTREASURE"}),
     **{v: ("oCMobDoor", {"mob_name": "MOBNAME_DOOR"}) for v in ("DOOR_NW_POOR_01.MDS", "DOOR_NW_NORMAL_01.MDS", "DOOR_NW_RICH_01.MDS", "DOOR_WOODEN.MDS")},
+    **{f"LADDER_{n}.ASC": ("oCMobLadder", {}) for n in range(2, 11)},  # podest na wysokości 100 * n; zob. tower.py
     "LEVER_1_OC.MDS": ("oCMobSwitch", {"mob_name": "MOBNAME_SWITCH", "rewind": True}),
     "TOUCHPLATE_STONE.MDS": ("oCMobSwitch", {"mob_name": "MOBNAME_SECRETSWITCH"}),
     "VWHEEL_1_OC.MDS": ("oCMobWheel", {"mob_name": "MOBNAME_WHEEL"}),

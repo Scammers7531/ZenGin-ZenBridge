@@ -493,6 +493,23 @@ Dlatego podgląd ZenBridge, który uruchamia grę bez dziennika, niczego nie pok
 
 **Zapis bez zmian.** Porównanie OLDWORLD z kopią zapisaną przez 1.0.0-rc.2, własnym czytnikiem bez ZenKit: 16 649 z 16 707 obiektów ma identyczne dane, a siatka i numery pól są te same. W 58 obiektach ta sama wartość jest zapisana inaczej (prawda jako 1 zamiast -1, szary kolor trzema liczbami zamiast jedną). Poza tym różnią się data i użytkownik w nagłówku oraz kolejność tabeli nazw pól.
 
+## E38. Drabiny i wieża strażnicza
+
+**Oryginały.** W OLDWORLD i NEWWORLD nie ma ani jednej drabiny, a w ADDONWORLD są dwie (`oCMobLadder`, `LADDER_9.ASC`). Gra ma jednak modele `LADDER_2`–`LADDER_10` i animacje wspinania dla ludzi. Węzły modelu `LADDER_n` wyznaczają regułę: podest leży dokładnie 100·n nad podstawą, postać chwyta drabinę 48,6 przed jej płaszczyzną i schodzi 48,6 za nią.
+
+**Trzymany klawisz.** Próba wysyłała najpierw pojedyncze naciśnięcia. Nałożone na siebie zaczynały przejście od nowa, a robione z przerwami sprawiały, że postać osuwała się na szczeblach i spadała przy schodzeniu na podest. Silnik czyta stan klawisza w każdej klatce, więc `engine_hero_press` ma teraz `hold`: klawisz jest trzymany podany czas, tak jak u gracza.
+
+**Świat próbny** (`scenario_ladder.py`): 15 z 15 dla podestów 200, 500 i 900. Postać chwyta drabinę z dołu, wchodzi, przechodzi po podeście, chwyta ją z góry i schodzi bez utraty życia.
+
+**Wieża** (`tower.py`, generator 20): platforma na czterech słupach z `LADDER_5`, balustradą, dachem, skrzynią i lampą, a przy ścieżce punkt `FP_GUARD`. Stoi w osadzie; miejsca dalej od placu i wyżej mają pierwszeństwo, a w promieniu 1000 nie rosną drzewa. `wb_playtest` wchodzi po każdej drabinie świata i z niej schodzi.
+
+| Ziarno | Wynik w grze |
+|---|---|
+| 90 | 21 z 21 tras, wejście udane, zejście nie: rozkaz użycia prowadził postać łukiem 1,5 m aż do balustrady |
+| 92, po poprawce próby | 22 z 22 tras, wejście i zejście udane, cały scenariusz 18 z 18 |
+
+Plany ziaren 11, 84, 85, 90, 91 i 92 są bez problemów. Nie sprawdzono, czy NPC z rutyną sam wejdzie po drabinie, więc góra wieży nie ma waypointu.
+
 ## Czego nie sprawdzono
 
 - NPC z rutyną, walki, dialogów;

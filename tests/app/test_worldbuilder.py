@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "app"))
 from zenbridge.errors import ZbError  # noqa: E402
 from zenbridge.imaging import rgb_to_png  # noqa: E402
-from zenbridge.worldbuilder import assets, borders, furnish, loot, commands, island, mesh, playtest, rules, secrets, transplant, workshops  # noqa: E402
+from zenbridge.worldbuilder import assets, borders, furnish, loot, commands, island, mesh, playtest, rules, secrets, tower, transplant, workshops  # noqa: E402
 
 
 class FakeModels:
@@ -41,7 +41,7 @@ class ItemModels(FakeModels):
 class Spec(unittest.TestCase):
     def test_defaults_and_refusals(self):
         spec = commands.check_spec({"type": "island", "seed": 3})
-        self.assertEqual((spec["houses"], spec["features"]), (7, ["port", "crypt", "cave", "ruin", "smithy", "alchemy"]))
+        self.assertEqual((spec["houses"], spec["features"]), (7, ["port", "crypt", "cave", "ruin", "smithy", "alchemy", "tower"]))
         for bad in (None, [], {}, {"type": "zamek"}, {"type": "island"}, {"type": "island", "seed": True}, {"type": "island", "seed": 1.5}, {"type": "island", "seed": 1, "radius": float("nan")},
                     {"type": "island", "seed": 1, "houses": 0}, {"type": "island", "seed": 1, "features": ["port", "port"]}, {"type": "island", "seed": 1, "x": 1}):
             with self.assertRaises(ZbError) as caught:
@@ -157,6 +157,76 @@ class Workshops(unittest.TestCase):
         self.assertTrue(at["ITMISWORDBLADE"])
         self.assertLess(min(math.dist(p, lab) for p in at["ITMI_FLASK"]), 1300)
         self.assertEqual(plan.report["houses"]["count"] + 1, sum(plan.report["houses"]["kinds"].values()))  # kuźnia nie zabiera miejsca domom
+
+
+class Tower(unittest.TestCase):
+    def test_the_deck_matches_the_ladder_and_nothing_blocks_the_climb(self):
+        """LADDER_n stawia postać na wysokości 100 * n, 48,6 za drabiną; w grze wspina się 48,6 przed nią (E38)."""
+        made, _ = tower.tower()
+        self.assertEqual(tower.DECK, tower.FLOOR + 100 * tower.RUNGS)
+        flat = [(f[0], f[1]) for f in made.faces]
+
+        def crosses(lo, hi):
+            return [q for _, points in flat for q in [[(min(p[a] for p in points), max(p[a] for p in points)) for a in range(3)]] if all(q[a][0] < hi[a] and q[a][1] > lo[a] for a in range(3))]
+        self.assertEqual(crosses((-36, tower.FLOOR + 5, tower.LADDER_Z - 90), (36, tower.DECK + 180, tower.LADDER_Z)), [])  # wspinanie
+        self.assertEqual(crosses((-36, tower.DECK + 5, tower.LADDER_Z), (36, tower.DECK + 190, tower.LADDER_Z + 200)), [])  # zejście na podest
+        self.assertTrue(crosses((-5, tower.DECK - 1, tower.LADDER_Z + 40), (5, tower.DECK + 1, tower.LADDER_Z + 60)))  # podłoga tam, gdzie silnik stawia postać
+
+    def test_the_village_gets_a_tower_with_a_ladder_a_guard_and_a_chest(self):
+        info = {n: {"value": 10, "visual": n + ".ITEM"} for n in {*loot.instances(), *secrets.instances()}}
+        placed = 0
+        for seed in (5, 11, 21):
+            plan = island.generate(seed, ItemModels(), houses=3, item_info=info, features=("port", "tower"))
+            if "tower" not in plan.report:
+                self.assertIn("nie znaleziono miejsca na wieżę strażniczą", plan.report["notes"])
+                continue
+            placed += 1
+            self.assertEqual((plan.report["problems"], rules.check(plan)), ([], []))
+            ladder = [op for op in plan.ops if op["type"] == "oCMobLadder"]
+            self.assertEqual([op["visual"] for op in ladder], [tower.LADDER])
+            self.assertEqual(sum(op["name"].startswith("FP_GUARD") for op in plan.ops), 1)
+            deck = plan.report["tower"]["deck"]
+            self.assertTrue(any(op["type"] == "oCMobContainer" and op["properties"].get("contents") and math.dist(op["position"], deck) < 300 for op in plan.ops))
+            self.assertIn("WB_TOWER", playtest.goals(plan))
+            self.assertIsNotNone(playtest.route(plan, "WB_TOWN", "WB_TOWER"))
+        self.assertGreaterEqual(placed, 2)
+
+
+class Climbing(unittest.TestCase):
+    def climb(self, slips=False):
+        state = {"t": 0.0, "pos": [0.0, 110.0, -400.0], "mob": None, "key": None, "until": 0.0, "health": 40}
+
+        def engine(command, params):
+            if command == "engine_mob_spots":
+                return {"spots": [{"name": "ZS_POS0", "pos": [0.0, 98.0, -48.0]}, {"name": "ZS_POS1", "pos": [0.0, 598.0, 48.0]}]}
+            if command == "engine_hero_teleport":
+                state["pos"] = list(params["position"])
+            if command == "engine_hero_use":
+                state["mob"] = {"state": 0}
+            if command == "engine_hero_press":
+                state.update(key=params["key"], until=state["t"] + params["hold"])
+            if command == "engine_hero_state":
+                return {k: state[k] for k in ("pos", "mob", "health")}
+            return {}
+
+        def sleep(seconds):
+            state["t"] += seconds
+            if state["mob"] and state["key"] and state["t"] < state["until"]:
+                y = state["pos"][1] + (80 if state["key"] == "up" else -80) * seconds
+                if slips and y > 300:
+                    state.update(mob=None, pos=[0.0, 98.0, -60.0], health=20)
+                elif y >= 598 or y <= 98:
+                    state.update(mob=None, pos=[0.0, min(598.0, max(98.0, y)), 48.0 if y >= 598 else -48.0])
+                else:
+                    state["pos"][1] = y
+        plan = SimpleNamespace(ops=[{"type": "oCMobLadder", "name": "L", "position": [0.0, 0.0, 0.0]}, {"type": "oCMobDoor", "name": "D", "position": [0.0, 0.0, 0.0]}])
+        return playtest.climb(engine, plan, lambda: state["t"], sleep)
+
+    def test_climbs_up_and_down_every_ladder(self):
+        self.assertEqual([(r["ladder"], r["up"], r["down"]) for r in self.climb()], [("L", True, True)])
+
+    def test_a_fall_is_reported(self):
+        self.assertEqual([(r["up"], r["down"]) for r in self.climb(slips=True)], [(False, False)])
 
 
 class Secrets(unittest.TestCase):

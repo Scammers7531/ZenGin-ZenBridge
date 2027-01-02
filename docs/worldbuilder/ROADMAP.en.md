@@ -60,7 +60,7 @@ The island is much smaller than these worlds, so equal numbers are not the goal,
 | Furnished buildings, castles, mines, crypts, ruins | partly | three house types, a ruin, a crypt; castle and mine planned (F3) |
 | WayNet and freepoints for daily activities | partly | connected WayNet; freepoints for roaming, talking, standing and gathering; none for sleeping, sitting, working, guarding (F6) |
 | Beds, chairs, benches, tables, hearths, anvils | mostly done | the furniture in houses works in the game (32 of 32, [E33](EXPERIMENTS.en.md)); forge, anvil, cauldron and alchemy table work on the island of seed 85 ([E36](EXPERIMENTS.en.md), F5, F16) |
-| Doors, gates, ladders, levers, mechanisms | partly | house doors and a hidden wall with a plate work on the island ([E34](EXPERIMENTS.en.md)); a lever and a gate only in a test world, ladders not checked (F16) |
+| Doors, gates, ladders, levers, mechanisms | partly | house doors and a hidden wall with a plate work on the island ([E34](EXPERIMENTS.en.md)); a ladder leads up a watchtower ([E38](EXPERIMENTS.en.md)); a lever and a gate only in a test world (F16) |
 | Chests with contents and locks | done | contents depend on the place, locks, lockpicks; on the island of seed 84 the character opened and emptied 15 of 15 chests with the lockpicks it found ([E35](EXPERIMENTS.en.md), F17) |
 | Items to pick up | first version done | 66 of 66 picked up in the game; weapons and potions only in chests (F17) |
 | Treasure, secret rooms, rewards for exploring | first version done | a hidden chamber, a summit and stashes; reached in the game ([E34](EXPERIMENTS.en.md), F18) |

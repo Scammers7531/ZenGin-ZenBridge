@@ -1543,7 +1543,10 @@ class Core(GeometryCommands, EditingTools, Perception, WorldBuilderCommands):
             elif command == "engine_hero_press":
                 if params["key"] not in ("left", "right", "up", "down", "action"):
                     raise ZbError("invalid_params", "key: left, right, up, down albo action", {"key": params["key"]})
-                args = [params["key"]]
+                hold = float(params.get("hold", 0))
+                if not 0 <= hold <= 60:
+                    raise ZbError("invalid_params", "hold: 0..60 sekund", {"hold": hold})
+                args = [params["key"], *([round(1000 * hold)] if hold else [])]
             elif command == "engine_hero_talent":
                 if not (1 <= params["talent"] <= 21 and 0 <= params["level"] <= 3):
                     raise ZbError("invalid_params", "talent: 1..21, level: 0..3")

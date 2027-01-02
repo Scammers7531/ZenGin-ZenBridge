@@ -8,7 +8,7 @@ ARRIVED_INSIDE, ARRIVED_OUTSIDE = 110.0, 130.0  # silnik kończy rozkaz 65-99 cm
 
 def goals(plan):
     """Pomieszczenia i końce dróg; każdy ma być osiągalny z osady."""
-    named = [n for n in plan.points if n in ("WB_CRYPT_HALL_C", "WB_CRYPT_SIDEA", "WB_CRYPT_SIDEB", "WB_CAVE_ROOM_A", "WB_CAVE_ROOM_B", "WB_RUIN_LOW", "WB_SMITHY")]
+    named = [n for n in plan.points if n in ("WB_CRYPT_HALL_C", "WB_CRYPT_SIDEA", "WB_CRYPT_SIDEB", "WB_CAVE_ROOM_A", "WB_CAVE_ROOM_B", "WB_RUIN_LOW", "WB_SMITHY", "WB_TOWER")]
     piers = sorted((n for n in plan.points if n.startswith("WB_PORT_PIER_")), key=lambda n: int(n.rsplit("_", 1)[1]))
     named += [n for n in plan.points if n.startswith("WB_CAMP_")]
     return piers[-1:] + named + [n for n in plan.points if n.startswith("WB_H") and n.split("_")[-1][:1] == "H"]
@@ -62,6 +62,59 @@ def open_doors(engine, plan, clock=time.time, sleep=time.sleep):
     return failed
 
 
+def climb(engine, plan, clock=time.time, sleep=time.sleep):
+    """Postać wchodzi po każdej drabinie i z niej schodzi, trzymając klawisz jak gracz (E38). Zwraca opis każdej próby."""
+    results = []
+
+    def wait(done, seconds):
+        deadline = clock() + seconds
+        state = engine("engine_hero_state", {})
+        while clock() < deadline and not done(state):
+            sleep(0.3)
+            state = engine("engine_hero_state", {})
+        return state
+
+    def pass_over(at, key, seconds, near=None):
+        if near:  # rozkaz użycia prowadzi postać łukiem 1,5 m, a na małym podeście kończy się to na balustradzie (E38)
+            engine("engine_hero_walk", {"position": near, "turn_first": True})
+            wait(lambda s: math.hypot(s["pos"][0] - near[0], s["pos"][2] - near[2]) < ARRIVED_INSIDE, 8)
+            sleep(0.5)
+        engine("engine_hero_use", {**at, "state": 1})
+        if not wait(lambda s: s["mob"], 10)["mob"]:
+            return None
+        sleep(1.5)  # chwyt drabiny ma własną animację
+        engine("engine_hero_press", {"key": key, "hold": seconds})
+        state = wait(lambda s: not s["mob"], seconds)
+        engine("engine_hero_press", {"key": key, "hold": 0.01})
+        sleep(0.8)
+        return None if state["mob"] else engine("engine_hero_state", {})
+    for op in plan.ops:
+        if op["type"] != "oCMobLadder":
+            continue
+        at = {"position": op["position"]}
+        spots = {s["name"]: s["pos"] for s in engine("engine_mob_spots", at)["spots"]}
+        low, high = spots["ZS_POS0"], spots["ZS_POS1"]
+        out = [low[k] - high[k] for k in (0, 2)]
+        far = 150 / (math.hypot(*out) or 1.0)
+        engine("engine_hero_teleport", {"position": [low[0] + out[0] * far, low[1] + 10, low[2] + out[1] * far]})
+        engine("engine_world_time", {"frozen": False})
+        seconds, row = 4 + (high[1] - low[1]) / 45, {"ladder": op["name"], "up": False, "down": False}
+        try:
+            sleep(1.0)
+            health = engine("engine_hero_state", {})["health"]
+            top = pass_over(at, "up", seconds)
+            row["up"] = bool(top) and abs(top["pos"][1] - high[1]) < 60
+            row["top"] = top and [round(v) for v in top["pos"]]
+            if row["up"]:
+                bottom = pass_over(at, "down", seconds, high)
+                row["down"] = bool(bottom) and abs(bottom["pos"][1] - low[1]) < 90 and bottom["health"] == health
+                row["bottom"] = bottom and [round(v) for v in bottom["pos"]]
+        finally:
+            engine("engine_world_time", {"frozen": True})
+        results.append(row)
+    return results
+
+
 def run(engine, plan, wanted, clock=time.time, sleep=time.sleep):
     """engine(polecenie, parametry). Zwraca wynik każdej trasy; pierwszy zawód kończy trasę i podaje miejsce."""
     results = []
@@ -107,4 +160,5 @@ def run(engine, plan, wanted, clock=time.time, sleep=time.sleep):
             engine("engine_world_time", {"frozen": True})
         results.append({"goal": goal, "ok": failed is None, "legs": len(names) - 1, "reached": reached, "repeated_orders": repeats, **({"failed": failed} if failed else {})})
     good = sum(r["ok"] for r in results)
-    return {"ok": good == len(results) and not stuck_doors, "stuck_doors": stuck_doors, "passed": good, "routes": len(results), "results": results}
+    ladders = climb(engine, plan, clock, sleep)
+    return {"ok": good == len(results) and not stuck_doors and all(r["up"] and r["down"] for r in ladders), "stuck_doors": stuck_doors, "ladders": ladders, "passed": good, "routes": len(results), "results": results}

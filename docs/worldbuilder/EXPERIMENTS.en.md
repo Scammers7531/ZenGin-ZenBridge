@@ -493,6 +493,23 @@ This is why the ZenBridge preview, which starts the game without a log, showed n
 
 **Saving without changes.** OLDWORLD compared with a copy saved by 1.0.0-rc.2, with our own reader without ZenKit: 16,649 of 16,707 objects have identical data, and the mesh and the field numbers are the same. In 58 objects the same value is written differently (true as 1 instead of -1, a grey colour as three numbers instead of one). Besides that, the date and user in the header and the order of the field name table differ.
 
+## E38. Ladders and a watchtower
+
+**Originals.** OLDWORLD and NEWWORLD have no ladders at all, and ADDONWORLD has two (`oCMobLadder`, `LADDER_9.ASC`). The game does have the models `LADDER_2`–`LADDER_10` and human climbing animations. The nodes of the model `LADDER_n` give the rule: the deck lies exactly 100·n above the base, the character grabs the ladder 48.6 in front of its plane and steps off 48.6 behind it.
+
+**A held key.** The trial first sent single presses. When they overlapped, the transition started again; with pauses, the character slid down the rungs and fell while stepping onto the deck. The engine reads the key state in every frame, so `engine_hero_press` now has `hold`: the key is held for the given time, as a player does.
+
+**Test world** (`scenario_ladder.py`): 15 of 15 for decks at 200, 500 and 900. The character grabs the ladder from below, climbs, walks on the deck, grabs it from above and goes down without losing health.
+
+**The tower** (`tower.py`, generator 20): a deck on four posts with `LADDER_5`, a railing, a roof, a chest and a lamp, and an `FP_GUARD` point by the path. It stands in the settlement; places farther from the square and higher up are preferred, and no trees grow within 1000. `wb_playtest` climbs every ladder of the world up and down.
+
+| Seed | Result in the game |
+|---|---|
+| 90 | 21 of 21 routes, climbing up worked, going down did not: the use order led the character in a 1.5 m arc to the railing |
+| 92, after correcting the trial | 22 of 22 routes, up and down both worked, whole scenario 18 of 18 |
+
+The plans of seeds 11, 84, 85, 90, 91 and 92 have no problems. It was not checked whether an NPC with a routine climbs the ladder on its own, so the top of the tower has no waypoint.
+
 ## Not checked
 
 - NPCs with routines, combat, dialogues;

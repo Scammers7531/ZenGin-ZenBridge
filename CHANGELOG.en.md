@@ -27,6 +27,8 @@ Under construction, no release.
 - **Using the world in tests:** `engine_hero_use`, `engine_hero_take`, `engine_hero_state`, `engine_mob_spots` (E32).
 - **Engine rules:** `wb_plan` checks 12 rules and rejects a plan that breaks them.
 - **Workshops (generator 19):** a smithy under a shed and an alchemy table with the materials they need; they open the game menus. Options `smithy` and `alchemy` in `features` (E36).
+- **Ladders and a watchtower (generator 20):** a tower with a ladder, a chest and a guard post stands at the edge of the settlement; option `tower` in `features`. `wb_playtest` climbs every ladder up and down (E38).
+- **Holding a key in trials:** `engine_hero_press` has the parameter `hold` in seconds (E38).
 - **New 3DS objects load in the game:** they get the visual class the engine expects. Before, a game started with a log stopped at an error window (1.0.0-rc.2 is affected too). `repair_world` fixes older worlds, and `engine_load_check` checks a world in the game together with the engine errors (E37).
 - **World library:** `library_build` also measures the architecture of any ZEN world, `library_compare` puts worlds side by side, and `library_remake` studies how a map was rebuilt. The algorithm of the last one was corrected after an audit: it computes the real surface coverage and the UVs at the vertices, and the clusters of change per tile do not depend on the order of vertices or the triangulation (E31).
 - **Origin of a world:** `open_world` returns `worldbuilder.spec`, and later saves no longer lose it.
