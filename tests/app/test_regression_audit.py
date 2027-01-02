@@ -45,6 +45,22 @@ class UnconfirmedLog(unittest.TestCase):
         self.assertEqual(len(self.problems(probes=[[True, None], [False, "nie wrócił"]])), 1)
         self.assertEqual(self.problems(probes=[[True, None], [True, None]]), {})
 
+    def killed(self, numbers, *rows):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "x.engine.jsonl"
+            path.write_text("".join(json.dumps({"errors": [], "dialogs": [], "lines": 1, **row}) + "\n" for row in rows), encoding="utf-8")
+            path.with_suffix(".killed").write_text("".join(f"{n}\n" for n in numbers), encoding="utf-8")
+            return regression.engine_problems(path, "scenario_concurrency.py")
+
+    def test_game_killed_by_the_scenario_may_lack_its_last_probe_only(self):
+        good, cut, silent = {"probes": [[True, None]]}, {"probes": [[True, None], [False, "sonda w toku"]]}, {"probes": []}
+        self.assertEqual(self.killed([1, 2], good, cut, silent), {})
+        self.assertEqual(len(self.killed([], good, cut)), 1)  # nikt jej nie zabił
+        self.assertEqual(len(self.killed([0], good, cut)), 1)  # zabito inne uruchomienie
+        self.assertEqual(len(self.killed([1], good, {"probes": [[False, "nie wrócił"], [True, None]]})), 1)  # dziennik zawiódł wcześniej
+        self.assertEqual(len(self.killed([0, 1], cut, silent)), 1)  # żadne uruchomienie nie potwierdziło dziennika
+        self.assertEqual(len(self.killed([1], good, {**silent, "errors": [[LEAF, 1]], "dialogs": ["Access Violation"]})), 2)  # błędy liczą się dalej
+
 
 @unittest.skipUnless(sys.platform == "win32", "okno dziennika działa tylko w Windows")
 class ErrorContext(unittest.TestCase):

@@ -56,19 +56,31 @@ EXPECTED = {
 def engine_problems(path, item):
     """{komunikat: ile razy} ze wszystkich uruchomień gry w pozycji, bez komunikatów, które pozycja wywołuje celowo (EXPECTED).
 
-    Uruchomienie bez potwierdzonego dziennika też jest problemem."""
-    found = {}
+    Uruchomienie bez potwierdzonego dziennika też jest problemem. Wyjątek: gra, którą scenariusz sam zabił (numery uruchomień
+    zapisuje scenario_stability.kill_pid) i która nie zdążyła potwierdzić dziennika; jej błędy i okna liczą się jak zwykle,
+    a w pozycji musi być choć jedno uruchomienie z potwierdzonym dziennikiem."""
+    found, confirmed, excused = {}, 0, 0
+    killed = path.with_suffix(".killed")
+    killed = {int(x) for x in killed.read_text(encoding="utf-8").split()} if killed.is_file() else set()
     if path.is_file():
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
             row = json.loads(line)
             for text, count in [*row["errors"], *[(d, 1) for d in row["dialogs"]]]:
                 text = " ".join(text.split())
                 if not any(known in text for known in EXPECTED.get(item, ())):
                     found[text] = found.get(text, 0) + count
-            for arrived, reason in row.get("probes") or [(False, "brak sondy")]:
-                if not arrived:
+            probes = row.get("probes") or [(False, "brak sondy")]
+            missing = [reason for arrived, reason in probes if not arrived]
+            confirmed += not missing
+            # Zabicie przerywa co najwyżej ostatnią sondę. Wcześniejsza nieudana oznacza niesprawny dziennik.
+            if missing and number in killed and len(missing) == 1 and not probes[-1][0]:
+                excused += 1
+            else:
+                for reason in missing:
                     text = f"niepotwierdzony dziennik silnika: {reason}"
                     found[text] = found.get(text, 0) + 1
+    if excused and not confirmed:
+        found["niepotwierdzony dziennik silnika: w żadnym uruchomieniu"] = excused
     return found
 
 
@@ -103,6 +115,7 @@ def main():
         started, log = time.time(), args.out / (item.replace("../", "").replace(" ", "_").replace(",", "+").replace(".py", "") + ".log")
         engine = log.with_suffix(".engine.jsonl")
         engine.unlink(missing_ok=True)
+        engine.with_suffix(".killed").unlink(missing_ok=True)
         with open(log, "w", encoding="utf-8") as f:
             exit_code = subprocess.run([sys.executable, str(ROOT / "scripts/app" / script), *rest], cwd=ROOT, env=dict(env, ZENBRIDGE_ENGINE_LOG=str(engine)), stdout=f, stderr=subprocess.STDOUT).returncode
         shutil.rmtree(args.out / "real-worlds", ignore_errors=True)

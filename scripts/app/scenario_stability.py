@@ -38,7 +38,13 @@ def count_processes(image):
 
 
 def kill_pid(pid):
-    subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True)
+    """Zabija grę. W regresji zapisuje, które to uruchomienie (numer wiersza audytu), bo zabita gra nie może już potwierdzić dziennika."""
+    audit = Path(os.environ["ZENBRIDGE_ENGINE_LOG"]) if os.environ.get("ZENBRIDGE_ENGINE_LOG") else None
+    run = len(audit.read_text(encoding="utf-8").splitlines()) if audit and audit.is_file() else 0
+    killed = subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True).returncode == 0
+    if audit and killed:
+        with open(audit.with_suffix(".killed"), "a", encoding="utf-8") as f:
+            f.write(f"{run}\n")
 
 
 def start_server():
