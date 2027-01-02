@@ -526,6 +526,24 @@ Generator 21 places a castle (`castle.py`, option `castle`): a 30 × 30 m wall w
 
 The plan test also found a camp placed inside a bastion (seed 5): the square castle was described by one circle, which does not cover the corners. In seeds 84 and 91 the middle of the cellar fell into a pocket closed by barrels, with no way from the stairs; the generator now picks only places reachable from the doors and stairs, in houses too. Seed 104 reported the buried door of a house: it stood in the strip where the ground slopes to the castle level. Generator 22 keeps houses out of the whole levelled area. Seeds 11, 13, 21, 84, 90, 91 and 101–106 (104 after the correction) and 107 and 108 have clean plans.
 
+## E40. A mine
+
+**Measurement.** The gold mine in Jarkendar is a good model: 30 blocks of ore, a median drift width of 4.6 m and height of 2.35 m, usually 2–4 m between blocks, a torch at every second block, and props, barrels, crates and tables around. OLDWORLD has 15 `ORE_GROUND` blocks, mostly in high caves.
+
+Generator 23 digs the mine (`mine.py`, option `mine`) with the same code as the cave: an adit in the hillside, two side drifts and three working faces, 12 blocks of ore in all. A block works only with the pickaxe `ITMW_2H_AXE_L_01`, so a pickaxe and ore nuggets lie at every face. Without a hillside or a road the mine is left out, and the plan report says so.
+
+| Seed | Result in the game |
+|---|---|
+| 91 | 30 of 30 routes, including the three faces; `engine_load_check`: `passed` without errors |
+| 92 | 103 of 103 items picked up, ore used 12 of 12 times, 32 of 32 routes |
+| 101, first trial | routes to the mine blocked: a crate added in front of the entrance stood on the road |
+| 101, after the correction | 97 of 97 items, 80 of 80 open objects at the first try, 32 of 32 routes; `engine_load_check`: `passed` without errors |
+Without a pickaxe in the inventory the ore refused.
+
+**Errors of the trial, not of the world.** `scenario_loot.py` first failed the ladder, the levers and the beds. The sleep menu opens late and blocked the next object, and a character getting up from a bed lost the order. The trial now closes the menu and repeats a failed use at most once; repeats are in the result. The anvil refused because the game gives the hot steel only when the character steps back from the forge (state 1 → 0); the trial left too early.
+
+**A castle closer than 82 m pushed out the settlement.** On seed 91 the smithy disappeared because of the wide strip without buildings. The castle now picks farther places. The plans of ten seeds (5, 11, 84, 85, 91, 92, 101–104) have no problems, and each has a mine, a smithy and a tower. A settlement by the shore could not fit all houses around the square (seeds 5, 11, 85 and 102); when there is no room it now grows along the roads, and seeds 5, 11 and 85 have all of them.
+
 ## Not checked
 
 - NPCs with routines, combat, dialogues;

@@ -57,7 +57,7 @@ The island is much smaller than these worlds, so equal numbers are not the goal,
 | Requirement | State | What exists and what is missing |
 |---|---|---|
 | Terrain, vegetation, water, roads, caves, varied areas | mostly done | in the game: island, mountains, river with bridges, roads, forest, cave; no lakes or waterfalls (F1) |
-| Furnished buildings, castles, mines, crypts, ruins | partly | three house types, a ruin, a crypt, a watchtower and a castle ([E39](EXPERIMENTS.en.md)); mine planned (F3) |
+| Furnished buildings, castles, mines, crypts, ruins | partly | three house types, a ruin, a crypt, a watchtower, a castle ([E39](EXPERIMENTS.en.md)) and a mine ([E40](EXPERIMENTS.en.md)); no tavern or storehouse (F3) |
 | WayNet and freepoints for daily activities | partly | connected WayNet; freepoints for roaming, talking, standing and gathering; none for sleeping, sitting, working, guarding (F6) |
 | Beds, chairs, benches, tables, hearths, anvils | mostly done | the furniture in houses works in the game (32 of 32, [E33](EXPERIMENTS.en.md)); forge, anvil, cauldron and alchemy table work on the island of seed 85 ([E36](EXPERIMENTS.en.md), F5, F16) |
 | Doors, gates, ladders, levers, mechanisms | partly | house doors and a hidden wall with a plate work on the island ([E34](EXPERIMENTS.en.md)); a ladder leads up a watchtower ([E38](EXPERIMENTS.en.md)); a lever raises the grille of the castle gate ([E39](EXPERIMENTS.en.md), F16) |
@@ -116,7 +116,7 @@ An independent agent gets the finished package, the documentation and a one-sent
 
 ## Demo world
 
-[WorldBuilder Demo Island](DEMO_ISLAND.en.md) (seed 11) grows with the generator: after each stage a new version is made from the same seed, without manual fixes. Before the 1.5 release it must meet the acceptance conditions above, and the owner judges it by walking through it. It is then released as an optional, standalone mod. The sea only outside the land is done in generator 9 (E24). Next tasks from the review of demo-1: holes in the world, richer architecture and surroundings.
+[WorldBuilder Demo Island](DEMO_ISLAND.en.md) (seed 11) remains the main demo island. When the roadmap is done, one final version is made from it with everything the generator can do, without manual fixes; no more intermediate versions are prepared. It must meet the acceptance conditions above and the [conditions of the final version](DEMO_ISLAND.en.md#the-final-version). It is released with 1.5 as an optional, standalone mod, and the earlier versions are kept for comparison. The sea only outside the land is done in generator 9 (E24). Next tasks from the review of demo-1: holes in the world, richer architecture and surroundings.
 
 ## Estimated time
 

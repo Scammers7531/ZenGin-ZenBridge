@@ -29,6 +29,7 @@ W budowie, bez wydania.
 - **Warsztaty (generator 19):** kuźnia pod szopą i stół alchemiczny z potrzebnymi materiałami; otwierają menu gry. Opcje `smithy` i `alchemy` w `features` (E36).
 - **Drabiny i wieża strażnicza (generator 20):** na skraju osady stoi wieża z drabiną, skrzynią i punktem straży; opcja `tower` w `features`. `wb_playtest` wchodzi po każdej drabinie i z niej schodzi (E38).
 - **Zamek (generator 21):** mury z chodnikiem i blankami, brama z kratą podnoszoną dźwignią, dziedziniec i umeblowany donżon z piwnicą; opcja `castle` w `features`. `wb_playtest` sam otwiera bramę (E39).
+- **Kopalnia (generator 23):** stemplowane chodniki i trzy przodki z rudą, którą wydobywa się leżącym tam kilofem; opcja `mine` w `features` (E40).
 - **Trzymanie klawisza w próbach:** `engine_hero_press` ma parametr `hold` w sekundach (E38).
 - **Nowe obiekty 3DS wczytują się w grze:** dostają klasę wizualizacji, której oczekuje silnik. Wcześniej gra uruchomiona z dziennikiem zatrzymywała się na oknie błędu (dotyczy też 1.0.0-rc.2). Starsze światy naprawia `repair_world`, a `engine_load_check` sprawdza świat w grze razem z błędami silnika (E37).
 - **Biblioteka światów:** `library_build` mierzy też architekturę dowolnego świata ZEN, `library_compare` zestawia światy, a `library_remake` bada, jak przebudowano mapę. Algorytm tego ostatniego poprawiono po audycie: liczy rzeczywiste pokrycie powierzchni i UV w wierzchołkach, a skupiska zmian w kaflach nie zależą od kolejności wierzchołków ani podziału na trójkąty (E31).

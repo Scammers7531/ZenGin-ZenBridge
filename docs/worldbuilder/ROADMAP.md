@@ -57,7 +57,7 @@ Wyspa jest dużo mniejsza niż te światy, więc celem nie są te same liczby, a
 | Wymaganie | Stan | Co jest, a czego brakuje |
 |---|---|---|
 | Teren, roślinność, woda, drogi, jaskinie, różne obszary | w większości gotowe | w grze: wyspa, góry, rzeka z mostami, drogi, las, jaskinia; brak jezior i wodospadów (F1) |
-| Wyposażone budynki, zamki, kopalnie, krypty, ruiny | częściowo | są domy trzech typów, ruina, krypta, wieża strażnicza i zamek ([E39](EXPERIMENTS.md)); kopalnia zaplanowana (F3) |
+| Wyposażone budynki, zamki, kopalnie, krypty, ruiny | częściowo | są domy trzech typów, ruina, krypta, wieża strażnicza, zamek ([E39](EXPERIMENTS.md)) i kopalnia ([E40](EXPERIMENTS.md)); brak karczmy i magazynu (F3) |
 | WayNet i freepointy codziennych czynności | częściowo | spójny WayNet; freepointy chodzenia, rozmów, stania i zbierania; brak spania, siedzenia, pracy, straży (F6) |
 | Łóżka, krzesła, ławki, stoły, paleniska, kowadła | w większości gotowe | meble w domach działają w grze (32 z 32, [E33](EXPERIMENTS.md)); kuźnia, kowadło, kocioł i stół alchemiczny działają na wyspie z ziarna 85 ([E36](EXPERIMENTS.md), F5, F16) |
 | Drzwi, bramy, drabiny, dźwignie, mechanizmy | częściowo | drzwi w domach i ukryta ściana z płytką działają na wyspie ([E34](EXPERIMENTS.md)); drabina prowadzi na wieżę strażniczą ([E38](EXPERIMENTS.md)); dźwignia podnosi kratę w bramie zamku ([E39](EXPERIMENTS.md), F16) |
@@ -116,7 +116,7 @@ Niezależny agent dostaje gotowy pakiet, dokumentację i jednozdaniowe zadanie. 
 
 ## Świat demonstracyjny
 
-[WorldBuilder Demo Island](DEMO_ISLAND.md) (ziarno 11) rozwija się razem z generatorem: po każdym etapie powstaje nowa wersja z tego samego ziarna, bez ręcznych poprawek. Przed premierą 1.5 musi spełnić warunki akceptacji powyżej, a właściciel ocenia ją spacerem. Potem wychodzi jako opcjonalny, samodzielny mod. Morze tylko poza lądem jest gotowe w generatorze 9 (E24). Najbliższe zadania z oceny demo-1: dziury w świecie, bogatsza architektura i otoczenie.
+[WorldBuilder Demo Island](DEMO_ISLAND.md) (ziarno 11) pozostaje główną wyspą demonstracyjną. Po ukończeniu roadmapy powstaje z niej jedna, ostateczna wersja ze wszystkimi możliwościami generatora, bez ręcznych poprawek; kolejnych wersji pośrednich nie przygotowujemy. Musi spełnić warunki akceptacji powyżej i [warunki wersji ostatecznej](DEMO_ISLAND.md#wersja-ostateczna). Wychodzi razem z 1.5 jako opcjonalny, samodzielny mod, a wcześniejsze wersje zostają do porównania. Morze tylko poza lądem jest gotowe w generatorze 9 (E24). Najbliższe zadania z oceny demo-1: dziury w świecie, bogatsza architektura i otoczenie.
 
 ## Szacowany czas
 

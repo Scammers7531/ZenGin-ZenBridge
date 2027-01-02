@@ -2,7 +2,7 @@
 
 [English version](DEMO_ISLAND.en.md) · [Roadmapa](ROADMAP.md) · [Eksperymenty](EXPERIMENTS.md)
 
-Oficjalny świat demonstracyjny ZenBridge 1.5: wyspa wygenerowana z ziarna 11. Decyzja właściciela z 2026-12-28.
+Oficjalny świat demonstracyjny ZenBridge 1.5: wyspa wygenerowana z ziarna 11. Decyzja właściciela z 2026-12-28, potwierdzona 2027-01-02. Pozostałe ziarna służą do testów i do sprawdzania, czy generator jest uniwersalny.
 
 **Cel:** opcjonalna, samodzielna modyfikacja do Gothic II Noc Kruka, wydana razem z ZenBridge 1.5. Gracz nie potrzebuje ZenBridge. Do premiery paczki nie publikujemy.
 
@@ -13,13 +13,26 @@ Oficjalny świat demonstracyjny ZenBridge 1.5: wyspa wygenerowana z ziarna 11. D
 3. **Wersji nie usuwamy**, także przy porządkowaniu dysku. Każda ma wpis w [demo-island.json](demo-island.json): parametry, commit generatora, odcisk planu i sumy plików.
 4. **Paczka zawiera tylko świat, plik `.ini` i instrukcję.** Modele, tekstury, dźwięki i skrypty gra bierze z instalacji gracza.
 
+5. **Bez kolejnych wersji pośrednich dla właściciela** (decyzja z 2027-01-02). Następna paczka to wersja ostateczna, przekazana przy premierze 1.5. Do tego czasu ziarno 11 sprawdzamy tylko sami.
+
+## Wersja ostateczna
+
+Powstaje po ukończeniu pełnej roadmapy 1.5, z tego samego ziarna i gotowego generatora. Warunki:
+
+- **Wszystkie możliwości generatora:** zamek, kopalnia, wyposażone budynki, warsztaty, sekrety, przedmioty, interaktywne mechanizmy, kompletny WayNet i to, co jeszcze dojdzie z roadmapy.
+- **Grywalność:** w grze przechodzą wszystkie trasy, każdy przedmiot da się podnieść, każdy obiekt użyć, a każdy sekret znaleźć; `engine_load_check` daje `passed`.
+- **Zwykły Gothic II bez ZenBridge:** wczytanie, przejście głównej trasy, zapis i wczytanie gry.
+- **Jakość wizualna całej wyspy**, a nie wybranych miejsc: zrzuty porównane z oryginalnymi lokacjami, bez dziur, wiszących obiektów i pustych przestrzeni.
+- **Porównanie z wersjami 1–3:** te same ujęcia i liczby obok siebie.
+
 ## Wersje
 
 | Wersja | Generator | Stan |
 |---|---|---|
 | demo-1 (2026-12-28) | 6, commit `8a4a3cd` | pierwotna, zwiedzona przez właściciela; zachowana lokalnie w dwóch kopiach |
 | demo-2 (2026-12-29) | 9, commit `f478d06` | pośrednia: morze tylko poza lądem, ale krótka mgła |
-| **demo-3 (2026-12-29)** | 10, commit `dde958d` | **czeka na spacer właściciela**: morze (E24) i mgła (E26) poprawione |
+| demo-3 (2026-12-29) | 10, commit `dde958d` | ostatnia pośrednia: morze (E24) i mgła (E26) poprawione |
+| **ostateczna** | po ukończeniu roadmapy 1.5 | zaplanowana na premierę |
 
 Plan demo-1 odtworzono z tego commita: odcisk SHA-256 jest ten sam. Skompilowany plik świata nie musi być identyczny co do bajtu, bo kompiluje go silnik gry.
 

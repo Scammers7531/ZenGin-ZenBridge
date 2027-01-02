@@ -526,6 +526,24 @@ Generator 21 stawia zamek (`castle.py`, opcja `castle`): mur 30 × 30 m z chodni
 
 Test planu wykrył też obozowisko postawione w baszcie (ziarno 5): kwadratowy zamek był opisany jednym kołem, które nie obejmuje rogów. Na ziarnach 84 i 91 środek piwnicy wypadał w kieszeni zamkniętej beczkami, bez przejścia od schodów; generator wybiera teraz tylko miejsca osiągalne od drzwi i schodów, także w domach. Ziarno 104 zgłosiło zasypane drzwi domu: stał w pasie, w którym teren schodzi do poziomu zamku. Generator 22 trzyma domy poza całym wyrównywanym obszarem. Czyste plany mają ziarna 11, 13, 21, 84, 90, 91 i 101–106 (104 po poprawce) oraz 107 i 108.
 
+## E40. Kopalnia
+
+**Pomiar.** Dobrym wzorem jest kopalnia złota w Jarkendarze: 30 bloków rudy, mediana szerokości chodnika 4,6 m i wysokości 2,35 m, odstęp między blokami zwykle 2–4 m, pochodnia przy co drugim bloku, a wokół stemple, beczki, skrzynie i stoły. OLDWORLD ma 15 bloków `ORE_GROUND`, głównie w wysokich jaskiniach.
+
+Generator 23 drąży kopalnię (`mine.py`, opcja `mine`) tym samym kodem co jaskinię: sztolnia w stoku, dwa boczne chodniki i trzy przodki, razem 12 bloków rudy. Blok działa tylko z kilofem `ITMW_2H_AXE_L_01`, więc kilof i bryłki rudy leżą przy każdym przodku. Bez stoku albo drogi kopalnia nie powstaje, a raport planu to mówi.
+
+| Ziarno | Wynik w grze |
+|---|---|
+| 91 | 30 z 30 tras, w tym trzy przodki; `engine_load_check`: `passed` bez błędów |
+| 92 | podniesione 103 z 103 przedmiotów, ruda użyta 12 z 12 razy, 32 z 32 tras |
+| 101, pierwsza próba | trasy do kopalni zablokowane: skrzynia dostawiona przed wejściem stała na drodze |
+| 101, po poprawce | 97 z 97 przedmiotów, 80 z 80 otwartych obiektów za pierwszym razem, 32 z 32 tras; `engine_load_check`: `passed` bez błędów |
+Bez kilofa w ekwipunku ruda odmówiła.
+
+**Błędy próby, nie świata.** `scenario_loot.py` oblewał najpierw drabinę, dźwignie i łóżka. Menu snu otwiera się z opóźnieniem i blokowało następny obiekt, a postać wstająca z łóżka gubiła rozkaz. Próba zamyka teraz menu i powtarza nieudane użycie najwyżej raz; powtórki są w wyniku. Kowadło odmawiało, bo gra oddaje rozgrzaną stal dopiero, gdy postać cofnie się od paleniska (stan 1 → 0); próba odchodziła za wcześnie.
+
+**Zamek bliżej niż 82 m wypierał osadę.** Na ziarnie 91 przez szeroki pas bez zabudowy zniknęła kuźnia. Zamek wybiera teraz dalsze miejsca. Plany dziesięciu ziaren (5, 11, 84, 85, 91, 92, 101–104) są bez problemów, a każde ma kopalnię, kuźnię i wieżę. Osada nad brzegiem nie mieściła wszystkich domów przy placu (ziarna 5, 11, 85 i 102); gdy brakuje miejsca, rośnie teraz wzdłuż dróg, i ziarna 5, 11 oraz 85 mają komplet.
+
 ## Czego nie sprawdzono
 
 - NPC z rutyną, walki, dialogów;

@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "app"))
 from zenbridge.errors import ZbError  # noqa: E402
 from zenbridge.imaging import rgb_to_png  # noqa: E402
-from zenbridge.worldbuilder import assets, borders, castle, furnish, loot, commands, island, mesh, nav, playtest, rules, secrets, tower, transplant, workshops  # noqa: E402
+from zenbridge.worldbuilder import assets, borders, castle, furnish, loot, commands, island, mesh, mine, nav, playtest, rules, secrets, tower, transplant, workshops  # noqa: E402
 
 
 class FakeModels:
@@ -41,7 +41,7 @@ class ItemModels(FakeModels):
 class Spec(unittest.TestCase):
     def test_defaults_and_refusals(self):
         spec = commands.check_spec({"type": "island", "seed": 3})
-        self.assertEqual((spec["houses"], spec["features"]), (7, ["port", "crypt", "cave", "ruin", "smithy", "alchemy", "tower", "castle"]))
+        self.assertEqual((spec["houses"], spec["features"]), (7, ["port", "crypt", "cave", "ruin", "smithy", "alchemy", "tower", "castle", "mine"]))
         for bad in (None, [], {}, {"type": "zamek"}, {"type": "island"}, {"type": "island", "seed": True}, {"type": "island", "seed": 1.5}, {"type": "island", "seed": 1, "radius": float("nan")},
                     {"type": "island", "seed": 1, "houses": 0}, {"type": "island", "seed": 1, "features": ["port", "port"]}, {"type": "island", "seed": 1, "x": 1}):
             with self.assertRaises(ZbError) as caught:
@@ -235,6 +235,42 @@ class Castle(unittest.TestCase):
         self.assertEqual(len(levers), 2)  # z zewnątrz i z dziedzińca: nikt nie zostaje zamknięty w środku
         beds = Counter(op["visual"] for op in plan.ops if "BEDHIGH" in str(op["visual"]))
         self.assertEqual(beds["BEDHIGH_NW_MASTER_01.ASC"], 1)
+
+
+class Mine(unittest.TestCase):
+    def test_every_working_face_is_linked_and_the_drifts_are_not_too_steep(self):
+        points, links = mine.waypoints()
+        at = {n: p for n, *p in points}
+        self.assertTrue({"ROOM_A", "ROOM_B", "ROOM_C"} <= set(at))
+        seen, stack = set(), [points[0][0]]
+        while stack:
+            n = stack.pop()
+            if n not in seen:
+                seen.add(n)
+                stack += [b if a == n else a for a, b in links if n in (a, b)]
+        self.assertEqual(seen, set(at))
+        for a, b in links:
+            flat = math.hypot(at[a][0] - at[b][0], at[a][2] - at[b][2])
+            self.assertLess(math.degrees(math.atan2(abs(at[a][1] - at[b][1]), flat)), 20)
+
+    def test_the_mine_has_ore_with_pickaxes_and_free_drifts(self):
+        info = {n: {"value": 10, "visual": n + ".ITEM"} for n in {*loot.instances(), *secrets.instances(), *mine.instances()}}
+        plan = island.generate(101, ItemModels(), item_info=info, features=("mine",))
+        self.assertEqual((plan.report["problems"], rules.check(plan)), ([], []))
+        ore = [op for op in plan.ops if op["visual"] == mine.ORE]
+        axes = [op for op in plan.ops if op["name"] == mine.PICKAXE]
+        self.assertEqual((len(ore), len(axes)), (12, 3))
+        self.assertTrue(all(op["type"] == "oCMobInter" and op["properties"]["item"] == mine.PICKAXE for op in ore))
+        self.assertTrue(all(min(math.dist(o["position"], a["position"]) for a in axes) < 700 for o in ore))  # kilof leży przy przodku
+        self.assertEqual(loot.missing_tools(plan), [])
+        ways = ("WB_MINE", "WB_ROAD_MINE")
+        drift = [(plan.points[a], plan.points[b]) for a, b in plan.edges if a.startswith(ways) and b.startswith(ways)]
+        self.assertGreater(len(drift), 20)
+        solid = [op for op in plan.ops if op.get("fields", {}).get("cd_dynamic") and op["visual"] in mine.visuals()]
+        for a, b in drift:
+            for k in range(11):
+                x, z = a[0] + (b[0] - a[0]) * k / 10, a[2] + (b[2] - a[2]) * k / 10
+                self.assertGreater(min(math.hypot(op["position"][0] - x, op["position"][2] - z) for op in solid), 75)  # stemple i skrzynie poza osią chodnika i drogi (na ziarnie 101 skrzynia stała na drodze)
 
 
 class RoomCentre(unittest.TestCase):

@@ -6,7 +6,7 @@ import math
 from collections import Counter
 
 from .. import defaults
-from . import building, castle, dressing, facade, furnish, interactive, loot, secrets, terrain, tower, workshops
+from . import building, castle, dressing, facade, furnish, interactive, loot, mine, secrets, terrain, tower, workshops
 from .borders import chaikin
 from .cave import Cave, Outcrop, open_mouth
 from .cells import LINK, OUTSIDE, Cells, rectangles
@@ -64,14 +64,18 @@ def to_world(origin, yaw, p):
 CAVE_DEPTH, CAVE_AXIS = 520.0, 85.0  # długość portalu i oś tunelu nad jego posadzką; tunel od wejścia schodzi w dół
 CAVE_TUNNELS = [((0, 85, 400), (0, 85, 700), 225, 215), ((0, 85, 700), (0, -60, 1350), 215, 185), ((0, -60, 1350), (420, -110, 2150), 185, 420),
                 ((0, -60, 1350), (-620, -170, 1900), 175, 190), ((-620, -170, 1900), (-1000, -220, 2550), 190, 360)]
-CAVE_PROBES = [(a[0] + (b[0] - a[0]) * u + side * (ra + (rb - ra) * u), a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u + ahead * (ra + (rb - ra) * u), (ra + (rb - ra) * u) * (1.0 if not side and not ahead else 0.4) + 40)
-               for a, b, ra, rb in CAVE_TUNNELS for u in (0.25, 0.6, 1.0) for side, ahead in ((0, 0), (1, 0), (-1, 0), (0, 1))]
 
 
-def _cave_zone(x, z, yaw):
-    """Środki obszaru, który może podnieść raise_over nad tunelami jaskini w (x, z)."""
+def _probes(tunnels):
+    """(x, oś, z, promień) punktów, w których nad tunelami musi być grunt: oś, oba boki i przód."""
+    return [(a[0] + (b[0] - a[0]) * u + side * (ra + (rb - ra) * u), a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u + ahead * (ra + (rb - ra) * u), (ra + (rb - ra) * u) * (1.0 if not side and not ahead else 0.4) + 40)
+            for a, b, ra, rb in tunnels for u in (0.25, 0.6, 1.0) for side, ahead in ((0, 0), (1, 0), (-1, 0), (0, 1))]
+
+
+def _cave_zone(x, z, yaw, tunnels=CAVE_TUNNELS):
+    """Środki obszaru, który może podnieść raise_over nad tunelami jaskini albo kopalni w (x, z)."""
     out = []
-    for a, b, _, _ in CAVE_TUNNELS:
+    for a, b, _, _ in tunnels:
         for p in (a, b):
             ox, oz = furnish.turn(p[0], p[2] - 550, yaw)
             out.append((x + ox, z + oz))
@@ -172,7 +176,7 @@ def choose_site(t, radius, want):
     return best and best[1:]
 
 
-def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses=7, features=("port", "crypt", "cave", "ruin", "smithy", "alchemy", "tower", "castle"), items=1.0, loot_value=1.0, locked_chests=0.68, furnishing=1.0, doors=0.6, secret_places=5, item_info=None, progress=lambda text: None):
+def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses=7, features=("port", "crypt", "cave", "ruin", "smithy", "alchemy", "tower", "castle", "mine"), items=1.0, loot_value=1.0, locked_chests=0.68, furnishing=1.0, doors=0.6, secret_places=5, item_info=None, progress=lambda text: None):
     house_count = houses
     plan = Plan(seed, models)
     progress("teren")
@@ -231,11 +235,12 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     if "castle" in features:  # zamek: rozległe, możliwie równe wzniesienie z dala od osady i pozostałych celów
         def fort_score(x, z, h, spread):
             far = math.hypot(x - town[0], z - town[1])
-            if h < 250 or near_river(x, z) < 3300 or not 5600 < far < 14000 or any(q and math.hypot(x - q[0], z - q[1]) < 4700 for q in (crypt, ruin, shore)):
+            if h < 250 or near_river(x, z) < 3300 or not 5600 < far < 15000 or any(q and math.hypot(x - q[0], z - q[1]) < 4700 for q in (crypt, ruin, shore)):
                 return None
             around = [t.sample(x + r * math.cos(k * 0.5236), z + r * math.sin(k * 0.5236)) for r in (1100, 2200) for k in range(12)]
             uneven = max(*around, h) - min(*around, h)
-            return None if min(around) < 110 or uneven > 1300 else -uneven + 0.12 * min(h, 1500) + 0.02 * min(far, 9000.0)
+            crowd = 1.5 * max(0.0, 8200.0 - far)  # bliżej wypiera domy i kuźnię, bo cały pas do 3650 zostaje bez zabudowy (ziarno 91)
+            return None if min(around) < 110 or uneven > 1300 else -uneven - crowd + 0.12 * min(h, 1500)
         fort = choose_site(t, radius * 0.85, fort_score)
         if fort is None:
             plan.report["notes"].append("nie znaleziono miejsca na zamek")
@@ -267,43 +272,58 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         elif name.lower() in features:
             plan.report["problems"].append(f"brak drogi: {name}")
     # jaskinia: stok, do którego da się dojść, a teren za wejściem szybko rośnie. Pagórek nad tunelami nie może przykryć niczego, co już stoi (E21).
-    best = None
     taken = [(*p, 1500.0) for _, r in roads for p in _thin(r, 300)] + [(*town, 2300.0)] + [(*q, 2300.0) for q in (crypt, ruin) if q] + ([(*fort, 3900.0)] if fort else [])
-    for k in range(6, n - 6, 2) if "cave" in features else ():
-        for i in range(6, n - 6, 2):
-            x, z = t.world(i, k)
-            h = t.sample(x, z)
-            if h < 200 or near_river(x, z) < 2000 or math.hypot(x - town[0], z - town[1]) < 4500 or (crypt and math.hypot(x - crypt[0], z - crypt[1]) < 4000) or (ruin and math.hypot(x - ruin[0], z - ruin[1]) < 3600):
-                continue
-            for yaw in range(0, 360, 30):
-                dx, dz = furnish.turn(0, 1, yaw)
-                front = abs(t.sample(x - dx * 700, z - dz * 700) - h)
-                if front > 220:
+
+    def hillside(tunnels, others, taken, distances=(4500, 4000, 3600, 4000)):
+        """(x, z, obrót) najlepszego stoku na podziemia o podanych tunelach albo None."""
+        best, probes = None, _probes(tunnels)
+        for k in range(6, n - 6, 2):
+            for i in range(6, n - 6, 2):
+                x, z = t.world(i, k)
+                h = t.sample(x, z)
+                if h < 200 or near_river(x, z) < 2000 or any(q and math.hypot(x - q[0], z - q[1]) < least for q, least in zip(others, distances)):
                     continue
-                cover = math.inf  # grunt nad stropem w osi i na obu bokach każdego tunelu
-                for px, py, pz, r in CAVE_PROBES:
-                    ox, oz = furnish.turn(px, pz - 550, yaw)  # portal stoi 550 przed punktem stoku
-                    cover = min(cover, t.sample(x + ox, z + oz) - h - py - r)
-                    if cover < -700:
-                        break
-                if cover >= -700:  # brakujący grunt dosypuje raise_over
-                    apart = min(math.hypot(x - q[0], z - q[1]) for q in (town, crypt, ruin) if q)
-                    score = 0.8 * min(cover, 120) - front + 0.05 * min(apart, 8000.0) - 0.06 * max(0.0, math.hypot(x - town[0], z - town[1]) - 11000.0)  # cele rozrzucone po wyspie, nie stłoczone przy osadzie (E27)
-                    if (best is None or score > best[0]) and all(math.dist(p, q[:2]) > q[2] for p in _cave_zone(x, z, yaw) for q in taken):
-                        best = (score, x, z, yaw)
-    cave_site = best and best[1:]
-    if cave_site:
-        dx, dz = furnish.turn(0, 1, cave_site[2])
-        mouth = (cave_site[0] - dx * 900, cave_site[1] - dz * 900)
-        # droga obchodzi pagórek nad tunelami, także gdy wejście jest od strony przeciwnej niż osada (ziarno 46)
-        mound = [(*p, min(1250.0, math.dist(p, mouth) - 60)) for p in _cave_zone(*cave_site)]
+                for yaw in range(0, 360, 30):
+                    dx, dz = furnish.turn(0, 1, yaw)
+                    front = abs(t.sample(x - dx * 700, z - dz * 700) - h)
+                    if front > 220:
+                        continue
+                    cover = math.inf  # grunt nad stropem w osi i na obu bokach każdego tunelu
+                    for px, py, pz, r in probes:
+                        ox, oz = furnish.turn(px, pz - 550, yaw)  # portal stoi 550 przed punktem stoku
+                        cover = min(cover, t.sample(x + ox, z + oz) - h - py - r)
+                        if cover < -700:
+                            break
+                    if cover >= -700:  # brakujący grunt dosypuje raise_over
+                        apart = min(math.hypot(x - q[0], z - q[1]) for q in others if q)
+                        score = 0.8 * min(cover, 120) - front + 0.05 * min(apart, 8000.0) - 0.06 * max(0.0, math.hypot(x - town[0], z - town[1]) - 11000.0)  # cele rozrzucone po wyspie, nie stłoczone przy osadzie (E27)
+                        if (best is None or score > best[0]) and all(math.dist(p, q[:2]) > q[2] for p in _cave_zone(x, z, yaw, tunnels) for q in taken):
+                            best = (score, x, z, yaw)
+        return best and best[1:]
+
+    def approach(name, site, tunnels):
+        """Droga do wejścia w stoku; obchodzi pagórek nad tunelami, także gdy wejście jest od strony przeciwnej niż osada (ziarno 46)."""
+        dx, dz = furnish.turn(0, 1, site[2])
+        mouth = (site[0] - dx * 900, site[1] - dz * 900)
+        mound = [(*p, min(1250.0, math.dist(p, mouth) - 60)) for p in _cave_zone(*site, tunnels)]
         road = terrain.path(t, town, mouth, avoid=(*avoid, *mound), ford=river_nodes)
         if road:
-            roads.append(("CAVE", _crossings(chaikin(chaikin(_thin(road, 420))), near_river, bridges)))
-        else:
+            roads.append((name, _crossings(chaikin(chaikin(_thin(road, 420))), near_river, bridges)))
+        return bool(road)
+    cave_site = hillside(CAVE_TUNNELS, (town, crypt, ruin), taken) if "cave" in features else None
+    if cave_site:
+        if not approach("CAVE", cave_site, CAVE_TUNNELS):
             plan.report["problems"].append("brak drogi: CAVE")
     elif "cave" in features:
         plan.report["problems"].append("nie znaleziono stoku na jaskinię")
+    mine_site = None
+    if "mine" in features:  # nieobowiązkowa: bez stoku albo drogi nie powstaje
+        around = [(*p, 1500.0) for _, r in roads for p in _thin(r, 300)] + taken + ([(*p, 2800.0) for p in _cave_zone(*cave_site)] if cave_site else [])
+        mine_site = hillside(mine.TUNNELS, (town, crypt, ruin, cave_site), around, (7500, 4000, 3600, 4000))  # dalej od osady niż jaskinia, bo zajmuje dużo miejsca i wypierała domy
+        if mine_site is None or not approach("MINE", mine_site, mine.TUNNELS):
+            plan.report["notes"].append("nie znaleziono stoku na kopalnię" if mine_site is None else "kopalnia pominięta: brak drogi")
+            mine_site = None
+    underground = [(site, tunnels) for site, tunnels in ((cave_site, CAVE_TUNNELS), (mine_site, mine.TUNNELS)) if site]
     for q, h in saved.items():
         t.h[q[1] * n + q[0]] = h
     bed = {(i, k) for k in range(n) for i in range(n) if near_river(*t.world(i, k)) < 470}
@@ -321,11 +341,11 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
             x, z = t.world(i, k)
             if math.hypot(x - town[0], z - town[1]) < PLAZA:
                 t.flags[i, k] = "plaza"
-    plan.report.update(town=town, port=shore, crypt=crypt, cave=cave_site, ruin=ruin, castle=fort, bridges=len(bridges), roads={n_: round(sum(math.dist(a, b) for a, b in zip(r, r[1:]))) for n_, r in roads}, plaza_y=round(plaza_y))
+    plan.report.update(town=town, port=shore, crypt=crypt, cave=cave_site, ruin=ruin, castle=fort, mine=mine_site, bridges=len(bridges), roads={n_: round(sum(math.dist(a, b) for a, b in zip(r, r[1:]))) for n_, r in roads}, plaza_y=round(plaza_y))
 
     # place pod budynki muszą powstać przed trójkątami terenu; domy omijają cały obszar, który dalej wyrównuje zamek i krypta (promień + przejście), bo zasypałby im drzwi (ziarno 104)
     progress("budynki i siatka terenu")
-    sites = _village(t, seed, house_count, town, plaza_y, roads, near_river, [q for q in (shore and (*shore, 900.0), crypt and (*crypt, 1800.0), cave_site and (*cave_site[:2], 1500.0), *([(*p, 1450.0) for p in _cave_zone(*cave_site)] if cave_site else ()), ruin and (*ruin, 1500.0), fort and (*fort, 3650.0)) if q], [kind for kind in OPEN if kind in features])
+    sites = _village(t, seed, house_count, town, plaza_y, roads, near_river, [q for q in (shore and (*shore, 900.0), crypt and (*crypt, 1800.0), *((*site[:2], 1500.0) for site, _ in underground), *((*p, 1450.0) for site, tunnels in underground for p in _cave_zone(*site, tunnels)), ruin and (*ruin, 1500.0), fort and (*fort, 3650.0)) if q], [kind for kind in OPEN if kind in features])
     built = sum(site["info"]["kind"] not in OPEN for site in sites)
     if built < house_count:
         plan.report["notes"].append(f"zmieściło się {built} z {house_count} domów")
@@ -338,22 +358,24 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         ruin_y = terrain.flatten(t, *ruin, 720, 700)
     if fort:
         fort_y = terrain.flatten(t, *fort, 2350, 1300, sum(t.sample(fort[0] + a * 1400, fort[1] + b * 1400) for a in (-1, 0, 1) for b in (-1, 0, 1)) / 9)
-    if cave_site:
-        cx, cz, cave_yaw = cave_site
-        dx, dz = furnish.turn(0, 1, cave_yaw)
+    fronts = []
+    for site, tunnels in underground:
+        cx, cz, turned = site
+        dx, dz = furnish.turn(0, 1, turned)
         fx, fz = cx - dx * 550, cz - dz * 550
-        cave_y = terrain.flatten(t, fx, fz, 420, 350)
+        base = terrain.flatten(t, fx, fz, 420, 350)
         # próbki są w układzie portalu (front w z=0); portal zostaje odsłonięty, więc podnosimy dopiero za nim
-        lift = terrain.raise_over(t, [(fx + furnish.turn(px, pz, cave_yaw)[0], fz + furnish.turn(px, pz, cave_yaw)[1], 420, cave_y + py + r + 160) for px, py, pz, r in CAVE_PROBES if pz > CAVE_DEPTH - 100], 900,
-                                  lambda x, z: terrain.smoothstep(CAVE_DEPTH - 330, CAVE_DEPTH - 60, (x - fx) * dx + (z - fz) * dz))
-        plan.report["cave_lift"] = round(lift)
+        lift = terrain.raise_over(t, [(fx + furnish.turn(px, pz, turned)[0], fz + furnish.turn(px, pz, turned)[1], 420, base + py + r + 160) for px, py, pz, r in _probes(tunnels) if pz > CAVE_DEPTH - 100], 900,
+                                  lambda x, z: terrain.smoothstep(CAVE_DEPTH - 330, CAVE_DEPTH - 60, (x - fx) * dx + (z - fz) * dz))  # noqa: B023
+        plan.report["cave_lift" if tunnels is CAVE_TUNNELS else "mine_lift"] = round(lift)
+        fronts.append(((fx, base, fz), turned, tunnels))
 
     t.h = [max(h, SEA_FLOOR) for h in t.h]
     parts = [(name, part) for name, r in roads for part in _parts(r, bridges)]
     lanes = [_lane(r, 385.0, seed + 7 * q, town) for q, (_, r) in enumerate(parts)] + [_lane(site["lane"], 205.0, seed + 90 + q, town) for q, site in enumerate(sites) if site["lane"]]
     lane_distance = Distance([line for line, _ in lanes])
     quiet = [(site["x"], site["z"], 0.62 * max(site["size"])) for site in sites] + [(*town, PLAZA)] + ([(*crypt, 700.0)] if crypt else []) + ([(*ruin, 760.0)] if ruin else []) + ([(*fort, 2250.0)] if fort else [])
-    cover = Cover(t, seed, [line for line, _ in lanes], quiet, (*town, PLAZA), [(*_xz((fx, 0.0, fz), cave_yaw, (0, 0, CAVE_DEPTH * 0.8)), 1150.0)] if cave_site else ())
+    cover = Cover(t, seed, [line for line, _ in lanes], quiet, (*town, PLAZA), [(*_xz(front, turned, (0, 0, CAVE_DEPTH * 0.8)), 1150.0) for front, turned, _ in fronts])
     ground = cover.paint(terrain.triangles(t, seed, floor=SEA_FLOOR))
     kinds = Counter(f[0] for f in ground.faces)
     for number, (line, widths) in enumerate(lanes):
@@ -403,8 +425,11 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         _castle(plan, ground, models, (fort[0], fort_y, fort[1]), fort_yaw, seed, town, plaza_y, furnishing)
     if crypt:
         _crypt(plan, t, ground, models, crypt, crypt_y, seed, crypt_yaw, item_info if secret_places else None, loot_value)
-    if cave_site:
-        _cave(plan, t, ground, models, (fx, cave_y, fz), cave_yaw, seed)
+    for front, turned, tunnels in fronts:
+        if tunnels is CAVE_TUNNELS:
+            _cave(plan, t, ground, models, front, turned, seed)
+        else:
+            _mine(plan, t, ground, models, front, turned, seed, item_info, lane_distance)
     plan.edges_xz = Edges(ground.faces)
     plan.mesh.faces += ground.faces
     _water(plan, t, river, level, sea)
@@ -771,9 +796,11 @@ def _village(t, seed, count, town, plaza_y, roads, near_river, reserved, extras=
     def add(kind, index, mesh, info, score=lambda uneven, r, gap, h: uneven + 0.16 * (r - PLAZA) + 0.25 * gap):
         half = 0.5 * math.hypot(*info["size"])
         best = None
-        for attempt in range(420):
+        for attempt in range(1260):
+            if attempt == 420 and best:
+                break  # dalej szukamy tylko wtedy, gdy przy placu nie ma miejsca: osada nad brzegiem rośnie wzdłuż dróg (ziarna 5 i 11)
             u = lambda q: unit(seed + 500 + index, attempt, q)  # noqa: E731, B023
-            a, r = u(1) * 2 * math.pi, PLAZA + half + 60 + u(2) ** 1.4 * 3600
+            a, r = u(1) * 2 * math.pi, PLAZA + half + 60 + (u(2) ** 1.4 * 3600 if attempt < 420 else 1200 + 5400 * u(2))
             x, z = town[0] + r * math.cos(a), town[1] + r * math.sin(a)
             h = t.sample(x, z)
             if h < 170 or near_river(x, z) < 1100 + half or any(math.hypot(x - q[0], z - q[1]) < q[2] + half for q in reserved):
@@ -1101,8 +1128,8 @@ def _xz(origin, yaw, p):
     return q[0], q[2]
 
 
-def _cave(plan, t, ground, models, front, yaw, seed):
-    """Wejście pod skałą w stoku i jaskinia z dwiema komorami; sektor zaczyna się w połowie portalu."""
+def _burrow(plan, t, ground, front, yaw, seed, sector, label, tunnels, bounds):
+    """Wejście pod skałą w stoku i tunele za nim; sektor zaczyna się w połowie portalu. Zwraca pole tuneli."""
     x0, y, z0 = front
     depth = CAVE_DEPTH
     top = max(t.sample(*_xz(front, yaw, (a, 0, b))) for a in (-135, 0, 135) for b in (0, 200, depth + 60)) - y
@@ -1110,23 +1137,29 @@ def _cave(plan, t, ground, models, front, yaw, seed):
     c = Cells(ground=-120.0)
     c.solid((-135, -120, 0), (135, height, depth), "NW_MISC_CAVEWALL_02")
     c.room((-85, 0, 0), (85, 235, depth / 2), OUTSIDE)
-    c.room((-85, 0, depth / 2), (85, 235, depth), "CAVE")
+    c.room((-85, 0, depth / 2), (85, 235, depth), sector)
     c.ops.append(((-85, 0, depth), (85, 235, depth + 40), LINK, None))
     mesh, _ = c.build({"*": {"floor": "NW_NATURE_KIES_01", "wall": "NW_MISC_CAVEWALL_02", "ceiling": "NW_MISC_CAVEWALL_02"}, "": {"floor": "NW_NATURE_KIES_01", "wall": "NW_MISC_CAVEWALL_02", "ceiling": "NW_MISC_CAVEWALL_02"}}, 1307.0)
     mesh.extend(Outcrop(135.0, height, depth, (118.0, 268.0), seed + 420).shell(ROCK, 1000.0))
-    axis, tunnels = CAVE_AXIS, CAVE_TUNNELS
     cave = Cave(tunnels, seed + 400)
-    lo, hi = (-1500, axis - 800, depth - 420), (1000, axis + 520, depth + 2520)
+    lo, hi = bounds
     surface = cave.surface(lo, hi, 90.0, "NW_NATURE_KIES_01", "NW_MISC_CAVEWALL_02", 700.0)
     rim, loops, margin = open_mouth(surface, depth, (-85, 0, 85, 235), "NW_MISC_CAVEWALL_02", 700.0)
     cover = min(t.sample(*_xz(front, yaw, p)) - y - p[1] for _, points, _ in surface.faces for p in points if p[2] > depth + 60)
-    plan.report["cave"] = {"site": [round(x0), round(y), round(z0)], "yaw": yaw, "faces": len(surface.faces), "rim_points": rim, "rim_loops": loops, "mouth_margin": round(margin, 1), "cover": round(cover)}
+    plan.report[sector.lower()] = {"site": [round(x0), round(y), round(z0)], "yaw": yaw, "faces": len(surface.faces), "rim_points": rim, "rim_loops": loops, "mouth_margin": round(margin, 1), "cover": round(cover)}
     if cover < 30 or loops != 1 or margin < 4:
-        plan.report["problems"].append(f"jaskinia: pokrycie {cover:.0f}, pętle brzegu {loops}, zapas otworu {margin:.0f}")
+        plan.report["problems"].append(f"{label}: pokrycie {cover:.0f}, pętle brzegu {loops}, zapas otworu {margin:.0f}")
     subtract_prism(ground, footprint_planes(*_xz(front, yaw, (0, 0, depth / 2)), 130, depth / 2 - 5, yaw))
     plan.mesh.extend(mesh, front, yaw)
     plan.mesh.extend(surface, front, yaw)
     plan.blocked.append((*_xz(front, yaw, (0, 0, -100)), 600))
+    return cave
+
+
+def _cave(plan, t, ground, models, front, yaw, seed):
+    """Jaskinia z dwiema komorami."""
+    depth = CAVE_DEPTH
+    _burrow(plan, t, ground, front, yaw, seed, "CAVE", "jaskinia", CAVE_TUNNELS, ((-1500, CAVE_AXIS - 800, depth - 420), (1000, CAVE_AXIS + 520, depth + 2520)))
     w = lambda name, x, h, z: plan.waypoint(f"WB_CAVE_{name}", to_world(front, yaw, (x, h + 95, z)))  # noqa: E731
     hub = w("FORK", 0, -170, 1350)
     chain = [w("OUT", 0, 0, -300), w("GATE", 0, 0, depth / 2), w("IN", 0, 0, depth + 150), hub]
@@ -1140,6 +1173,19 @@ def _cave(plan, t, ground, models, front, yaw, seed):
         plan.light(to_world(front, yaw, p), (120, 134, 164), 1.25 * reach)
     place = dressing.Place(plan, front, yaw)
     place.campfire((575.0, -220.0 + 40.0, 2290.0), 0.0, 900.0)  # ślad po ludziach: ciepły punkt w zimnej jaskini, poza trasą
+
+
+def _mine(plan, t, ground, models, front, yaw, seed, item_info, lane_distance):
+    """Kopalnia z mine.py: sztolnia, chodniki i przodki z rudą."""
+    (x0, z0), (x1, top), z1 = mine.BOUNDS
+    cave = _burrow(plan, t, ground, front, yaw, seed + 60, "MINE", "kopalnia", mine.TUNNELS, ((x0, z0, CAVE_DEPTH - 420), (x1, top, z1)))
+    w = lambda name, x, h, z: plan.waypoint(f"WB_MINE_{name}", to_world(front, yaw, (x, h + 95, z)))  # noqa: E731
+    points, links = mine.waypoints()
+    names = {name: w(name, x, axis - mine.DROP, z) for name, x, axis, z in points}
+    chain = [w("OUT", 0, 0, -300), w("GATE", 0, 0, CAVE_DEPTH / 2), names[points[0][0]]]
+    for a, b in [*zip(chain, chain[1:]), *((names[a], names[b]) for a, b in links)]:
+        plan.link(a, b)
+    plan.report["mine"]["ore"] = mine.equip(plan, t, models, cave, front, yaw, seed, to_world, item_info, lane_distance)
 
 
 def _sea_cells(t, ground):
@@ -1228,7 +1274,7 @@ def _roads_net(plan, t, roads, town, plaza_y, sites, bridges):
         gate = plan.waypoint(name.replace("DOOR_OUT", "GATE"), (gx, t.sample(gx, gz) + 95, gz))
         plan.link(name, gate)
         gates.append((gate, gx, gz))
-    ends = {"PORT": "WB_PORT_SHORE", "CRYPT": "WB_CRYPT_OUT", "CAVE": "WB_CAVE_OUT", "RUIN": "WB_RUIN_OUT", "CASTLE": "WB_CASTLE_ROAD"}
+    ends = {"PORT": "WB_PORT_SHORE", "CRYPT": "WB_CRYPT_OUT", "CAVE": "WB_CAVE_OUT", "RUIN": "WB_RUIN_OUT", "CASTLE": "WB_CASTLE_ROAD", "MINE": "WB_MINE_OUT"}
     along = [(centre, *town)]
     for name, road in roads:
         previous, travelled, index, trail = centre, 0.0, 0, [tuple(road[0])]
@@ -1278,13 +1324,13 @@ PLANTS = [("tree", 640.0, 0.62, 0.05, [("NW_NATURE_TANNE_75P.3DS", 4), ("OW_NATU
 
 def visuals():
     """Wszystkie modele, których używa generator: sprawdzane przed planowaniem."""
-    names = {secrets.WALL, secrets.PLATE} | workshops.visuals() | tower.visuals() | castle.visuals() | {v for pair in interactive.CHESTS.values() for v in pair} | {v for pair in DOORS.values() for v in pair} | {v for items in furnish.MORE.values() for _, v, _, _ in items} | dressing.visuals() | {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
+    names = {secrets.WALL, secrets.PLATE} | workshops.visuals() | tower.visuals() | castle.visuals() | mine.visuals() | {v for pair in interactive.CHESTS.values() for v in pair} | {v for pair in DOORS.values() for v in pair} | {v for items in furnish.MORE.values() for _, v, _, _ in items} | dressing.visuals() | {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
     return sorted(names | {"NW_HARBOUR_BARRELGROUP_01.3DS", "NW_HARBOUR_BARREL_01.3DS", "NW_CITY_WINDOW_WOOD_OUT_01.3DS", "NW_NATURE_SIDEPLANT_01.3DS", "NW_NATURE_FENCE_01.3DS", "NW_HARBOUR_SMALL_BOAT_01.3DS", "NW_HARBOUR_SMALL_BOAT_02.3DS"})
 
 
 def _clear_ground(plan, t):
     """Odsuwa punkty stojące na terenie od krawędzi siatki i sprawdza wynik."""
-    outside = [n for n in plan.points if n == "WB_TOWN" or n.startswith(("WB_ROAD", "WB_CAMP")) or n.endswith(("_GATE", "_DOOR_OUT")) and n.startswith("WB_H") or n in ("WB_CRYPT_OUT", "WB_CAVE_OUT", "WB_RUIN_OUT")]
+    outside = [n for n in plan.points if n == "WB_TOWN" or n.startswith(("WB_ROAD", "WB_CAMP")) or n.endswith(("_GATE", "_DOOR_OUT")) and n.startswith("WB_H") or n in ("WB_CRYPT_OUT", "WB_CAVE_OUT", "WB_MINE_OUT", "WB_RUIN_OUT")]
     for name in outside:
         x, y, z = plan.points[name]
         nx, nz = plan.edges_xz.clear_spot(x, z)

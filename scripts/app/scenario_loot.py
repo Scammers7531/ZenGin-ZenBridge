@@ -26,6 +26,7 @@ def main():
     parser.add_argument("--locked", type=float, default=0.68)
     parser.add_argument("--take", type=int, default=40)
     parser.add_argument("--furnishing", type=float, default=1.0)
+    parser.add_argument("--only", default="", help="używa tylko obiektów, których model zawiera jeden z podanych tekstów (po przecinku); bez podnoszenia przedmiotów")
     parser.add_argument("--walk", action="store_true", help="na koniec wb_playtest: przejście do każdego pomieszczenia")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -45,6 +46,26 @@ def main():
             if done(seen) or time.time() > end:
                 return seen
             time.sleep(0.25)
+    def close_menu():
+        """Wybiera ostatnią pozycję otwartego menu gry (KONIEC). Łóżko otwiera je dopiero po chwili, a otwarte menu blokuje następny obiekt."""
+        for _ in range(20):
+            menu = call("engine_hero_state")["menu"]
+            if not menu:
+                return
+            call("engine_hero_press", key="down" if menu["selected"] < menu["choices"] - 1 else "action")
+            time.sleep(0.7)
+
+    def pull(o):
+        """Klawisz „do przodu” przy dźwigni i płytce; w trakcie animacji silnik odmawia, więc próbujemy, aż postać skończy chwyt."""
+        for _ in range(10):
+            try:
+                return call("engine_hero_use", position=o["position"], state=1)
+            except Exception as e:  # noqa: BLE001
+                if "state_change_refused" not in str(e):
+                    raise
+                time.sleep(0.5)
+        raise RuntimeError("silnik stale odmawia zmiany stanu")
+    only = [w for w in args.only.upper().split(",") if w]
     try:
         if args.world:
             call("open_world", path=args.world, discard=True)
@@ -68,7 +89,8 @@ def main():
             if not page["has_more"]:
                 break
         items = [o for o in found if o["type"].startswith("oCItem")]
-        mobs = [o for o in found if o["type"].startswith("oCMob")]
+        mobs = [o for o in found if o["type"].startswith("oCMob") and (not only or any(w in (o.get("visual") or "").upper() for w in only))]
+        items = [] if only else items
         result["counts"] = {"items": len(items), "interactive": dict(Counter(o["type"].split(":")[0] for o in mobs))}
 
         step = max(1, len(items) // args.take)
@@ -97,11 +119,14 @@ def main():
 
         table = []
         mobs.sort(key=lambda o: "BSANVIL" in (o.get("visual") or ""))  # kowadło po palenisku: rozgrzaną stal robi z surowej sama gra
-        for o in mobs:
+        queue, again = list(mobs), set()
+        while queue:
+            o = queue.pop(0)
             fields = call("get_object", id=o["id"])["properties"]
             x, y, z = o["position"]
             row = {"visual": o.get("visual"), "at": [round(v) for v in o["position"]], "locked": bool(fields.get("locked")), "needs": fields.get("item") or ""}
             try:
+                close_menu()
                 for spot in call("engine_mob_spots", position=o["position"])["spots"]:  # łóżko ma dwie strony, a przy ścianie stoi tylko jedna wolna
                     sx, sy, sz = spot["pos"]
                     call("engine_hero_teleport", position=[sx, sy + 10, sz])  # przy samym miejscu użycia; dojście sprawdza wb_playtest
@@ -114,36 +139,55 @@ def main():
                     time.sleep(1.5)
                     row["state"], seen = call("engine_mob_state", position=o["position"])["state"], call("engine_hero_state")
                 else:
-                    if "TOUCHPLATE" in (o.get("visual") or "").upper():  # płytka czeka na klawisz „do przodu”
+                    if (o.get("visual") or "").upper().startswith("LADDER"):  # po drabinie prowadzi trzymany klawisz (E38)
+                        low = watch(8, lambda s: s["mob"])["pos"][1]
+                        time.sleep(1.5)
+                        call("engine_hero_press", key="up", hold=16)
+                        top = watch(16, lambda s: not s["mob"])
+                        call("engine_hero_press", key="up", hold=0.01)
+                        row["climbed"] = round(top["pos"][1] - low)
+                    if any(w in (o.get("visual") or "").upper() for w in ("TOUCHPLATE", "LEVER")):  # płytka i dźwignia czekają na klawisz „do przodu”
                         height = lambda: call("engine_mover_state", name=fields["mob_target"])["position"][1]  # noqa: E731, B023
                         watch(6, lambda s: s["mob"])
                         time.sleep(1)
                         closed = height()
-                        call("engine_hero_use", position=o["position"], state=1)
-                        time.sleep(8)
+                        pull(o)
+                        time.sleep(13 if "LEVER" in o["visual"].upper() else 8)
                         row["wall_moved"] = round(abs(height() - closed))
                     seen = watch(8, lambda s: s["mob"] and s["mob"]["state"] >= 1)
                     row["state"] = seen["mob"]["state"] if seen["mob"] else 0
-                if row.get("wall_moved", 0) > 200:  # postać puszcza płytkę od razu, więc liczy się skutek
+                if row.get("wall_moved", 0) > 200 or row.get("climbed", 0) > 150:  # postać puszcza płytkę od razu, więc liczy się skutek
                     row["state"] = 1
                 hero = seen["pos"]
+                if "BSFIRE" in (o.get("visual") or "").upper() and row["state"] == 1:  # gra oddaje rozgrzaną stal dopiero, gdy postać cofnie się od ognia (E40)
+                    time.sleep(2.5)
+                    call("engine_hero_use", position=o["position"], state=0)
+                    watch(12, lambda s: not s["mob"] or s["mob"]["state"] == 0)
+                    time.sleep(1.5)
                 if row["needs"] in ("ITMI_FLASK", "ITMISWORDRAWHOT"):  # stół alchemiczny i kowadło otwierają menu gry; ostatnia pozycja to KONIEC
                     menu = watch(12, lambda s: s["menu"])["menu"]
                     row["menu"] = menu and menu["choices"]
                     if row["menu"]:  # kowadło po otwarciu menu wraca do stanu 0
                         row["state"] = 1
-                    for _ in range(20):
-                        menu = call("engine_hero_state")["menu"]
-                        if not menu:
-                            break
-                        call("engine_hero_press", key="down" if menu["selected"] < menu["choices"] - 1 else "action")
-                        time.sleep(0.7)
+                    close_menu()
                     watch(8, lambda s: not s["menu"])
+                if "BEDHIGH" in (o.get("visual") or "").upper():  # menu snu otwiera się po chwili i zablokowałoby następne łóżko
+                    row["menu"] = bool(watch(8, lambda s: s["menu"])["menu"])
+                    close_menu()
                 row["off"] = round(((hero[0] - sx) ** 2 + (hero[2] - sz) ** 2) ** 0.5)
                 call("engine_hero_use", position=o["position"], state=-1)
                 watch(6, lambda s: not s["mob"] and not s["queue"])
             except Exception as e:  # noqa: BLE001
                 row["error"] = str(e)[:160]
+            # po łóżku postać jeszcze wstaje, gdy próba przenosi ją dalej; jedna powtórka w spokoju, policzona w wyniku
+            if row.get("state") != 1 and not row["locked"] and row["needs"].upper() != "ITMISWORDBLADEHOT" and o["id"] not in again:
+                again.add(o["id"])
+                close_menu()
+                watch(8, lambda s: not s["mob"] and not s["queue"])
+                time.sleep(3)
+                queue.insert(0, o)
+                continue
+            row["repeated"] = o["id"] in again
             table.append(row)
         result["use"] = table
         # wiadro do hartowania chce rozgrzanej klingi, którą ma w ręku tylko kowal przy pracy; gracz spotka się z odmową także w Khorinis
@@ -154,7 +198,7 @@ def main():
         open_ = [r for r in table if not r["locked"] and r not in bucket]
         check("every_unlocked_object_can_be_used", all(r.get("state") == 1 for r in open_), json.dumps([r for r in open_ if r.get("state") != 1])[:900])
         check("locked_chests_refuse", all(r.get("state") == 0 for r in table if r["locked"]), json.dumps([r for r in table if r["locked"] and r.get("state") != 0])[:600])
-        result["use_summary"] = {"tried": len(table), "locked": sum(r["locked"] for r in table), "used": sum(r.get("state") == 1 for r in table)}
+        result["use_summary"] = {"tried": len(table), "locked": sum(r["locked"] for r in table), "used": sum(r.get("state") == 1 for r in table), "used_on_second_try": [r["visual"] for r in table if r.get("repeated") and r.get("state") == 1]}
         print(json.dumps(result["use_summary"]), flush=True)
         for visual, tag in (("BSFIRE_OC.MDS", "kuznia"), ("LAB_PSI.ASC", "alchemia")):
             for o in [o for o in mobs if o.get("visual") == visual][:1]:
