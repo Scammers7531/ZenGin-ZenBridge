@@ -130,7 +130,7 @@ def hang(place, visual, spot, floor, ceiling, half_height):
     return (x + dx, floor + min(height, ceiling - floor - half_height - 12.0), z + dz), (yaw + 180.0) % 360 if inward else yaw
 
 
-LAMPS = {"hut": 1, "cottage": 2, "town": 3, "farm": 4}
+LAMPS = {"hut": 1, "cottage": 2, "town": 3, "farm": 4, "castle": 4}
 
 
 def house_room(place, room, kind, items, doors, blocks, models, seed):

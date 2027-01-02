@@ -53,6 +53,25 @@ class Room:
                     stack.append(q)
         return all(g in seen for g in goals)
 
+    def reachable(self, cells, start):
+        """Komórki, do których da się dojść od punktu start."""
+        first = self.snap(cells, start)
+        seen, stack = {first} if first else set(), [first] if first else []
+        while stack:
+            i, k = stack.pop()
+            for q in ((i + 1, k), (i - 1, k), (i, k + 1), (i, k - 1)):
+                if q in cells and q not in seen:
+                    seen.add(q)
+                    stack.append(q)
+        return seen
+
+    def middle(self, centre, doors):
+        """Wolne miejsce najbliżej środka, do którego prowadzi przejście od drzwi i schodów; samo najbliższe bywa kieszenią między meblami (E39)."""
+        walk = self.grid()
+        open_ = self.reachable(walk, doors[0]) if doors else walk
+        cells = (self.grid(radius=RADIUS + 8) & open_) or open_ or walk
+        return self.point(min(cells, key=lambda c: math.dist(self.point(c), centre))) if cells else centre
+
     def clear(self, a, b):
         n = max(1, int(math.dist(a, b) / 8))
         return all(self.free(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, radius=RADIUS - 4) for i in range(n + 1))

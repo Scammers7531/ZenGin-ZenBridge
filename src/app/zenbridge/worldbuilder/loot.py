@@ -14,12 +14,12 @@ GOLD, PICK = "ITMI_GOLD", "ITKE_LOCKPICK"
 TOOLS = ("ITFOMUTTONRAW", "ITMI_SCOOP", "ITMISWORDRAW", "ITMI_FLASK", "ITMISWORDBLADE")  # bez nich piec, kocioł, palenisko kuźni, stół alchemiczny i szlifierka odmawiają
 FOOD = [("ITFO_BREAD", 5), ("ITFO_FISH", 4), ("ITFO_CHEESE", 3), ("ITFO_BACON", 3), ("ITFO_WATER", 3), ("ITFO_BEER", 3), ("ITFO_APPLE", 2), ("ITFO_MILK", 2), ("ITFO_HONEY", 1), ("ITFO_SAUSAGE", 2)]
 FINE = [("ITFO_WINE", 4), ("ITMI_SILVERCUP", 3), ("ITMI_SILVERPLATE", 2), ("ITMI_GOLDCANDLEHOLDER", 1), ("ITFO_FISHSOUP", 2)]
-TABLE = {"smithy": [("ITMISWORDRAW", 1)], "hut": FOOD, "cottage": FOOD, "farm": FOOD + [("ITPL_BEET", 3)], "town": FOOD + FINE + FINE, "ruin": [("ITFO_BOOZE", 1)], "crypt": [("ITMI_GOLDCHALICE", 1), ("ITMI_SILVERCHALICE", 2), ("ITPO_MANA_01", 2)]}
+TABLE = {"smithy": [("ITMISWORDRAW", 1)], "hut": FOOD, "cottage": FOOD, "farm": FOOD + [("ITPL_BEET", 3)], "town": FOOD + FINE + FINE, "castle": FOOD + FINE, "ruin": [("ITFO_BOOZE", 1)], "crypt": [("ITMI_GOLDCHALICE", 1), ("ITMI_SILVERCHALICE", 2), ("ITPO_MANA_01", 2)]}
 BARREL = [("ITFO_WATER", 3), ("ITFO_BEER", 2), ("ITPL_BEET", 2), ("ITFO_WINE", 1), ("ITFO_BOOZE", 2)]
 SUPPLIES = [("ITRW_ARROW", 6), ("ITRW_BOLT", 3), ("ITFO_FISH", 4), ("ITFO_BOOZE", 3), ("ITLSTORCH", 2), ("ITMW_1H_VLK_DAGGER", 2), ("ITPO_HEALTH_01", 2), ("ITMI_PITCH", 1), ("ITMI_SULFUR", 1)]
 TREASURE = [("ITPO_HEALTH_02", 3), ("ITPO_MANA_02", 3), ("ITMI_ROCKCRYSTAL", 2), ("ITMI_QUARTZ", 2), ("ITMI_GOLDCUP", 2), ("ITMI_SILVERCHALICE", 2), ("ITSC_LIGHTHEAL", 1), ("ITSC_FIREBOLT", 1), ("ITRI_PROT_EDGE_01", 1), ("ITMI_GOLDNECKLACE", 1)]
 # miejsce -> (wartość skrzyni w złocie, tabela, jak chętnie zamykana na tle innych)
-CHEST = {"hut": (22, SUPPLIES, 0.5), "cottage": (38, SUPPLIES, 0.8), "farm": (45, SUPPLIES, 0.9), "town": (95, SUPPLIES + TREASURE, 1.25), "cellar": (65, SUPPLIES, 1.0), "tower": (55, SUPPLIES, 0.9),
+CHEST = {"hut": (22, SUPPLIES, 0.5), "cottage": (38, SUPPLIES, 0.8), "farm": (45, SUPPLIES, 0.9), "town": (95, SUPPLIES + TREASURE, 1.25), "cellar": (65, SUPPLIES, 1.0), "tower": (55, SUPPLIES, 0.9), "castle": (150, SUPPLIES + TREASURE, 1.3),
          "ruin": (130, TREASURE + SUPPLIES, 1.2), "crypt": (190, TREASURE, 1.35), "cave": (150, TREASURE + SUPPLIES, 1.2)}
 # w terenie: (instancja, waga w lesie, na łące, przy wodzie)
 WILD = [("ITPL_MUSHROOM_01", 9, 1, 0), ("ITPL_MUSHROOM_02", 5, 0, 0), ("ITPL_HEALTH_HERB_01", 5, 8, 4), ("ITPL_HEALTH_HERB_02", 3, 4, 2), ("ITPL_HEALTH_HERB_03", 0.6, 1, 0.5), ("ITPL_BLUEPLANT", 2, 7, 3),

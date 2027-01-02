@@ -510,6 +510,22 @@ Dlatego podgląd ZenBridge, który uruchamia grę bez dziennika, niczego nie pok
 
 Plany ziaren 11, 84, 85, 90, 91 i 92 są bez problemów. Nie sprawdzono, czy NPC z rutyną sam wejdzie po drabinie, więc góra wieży nie ma waypointu.
 
+## E39. Zamek z bramą na dźwignię
+
+Generator 21 stawia zamek (`castle.py`, opcja `castle`): mur 30 × 30 m z chodnikiem, blankami i basztami, budynek bramny, schody na mur, dziedziniec ze studnią i wiatą oraz dwupiętrowy donżon z piwnicą. Komnaty mają osobne zestawy: sala, kuchnia, koszary, komnata pana. Gdy brakuje miejsca albo drogi, zamek nie powstaje, a raport planu mówi dlaczego.
+
+**Wzór z oryginałów.** W OLDWORLD i NEWWORLD dźwignia `LEVER_1_OC.MDS` wskazuje przez `mob_target` kratę `OC_LOB_GATE_*`, która jedzie ok. 210–250 w górę z prędkością 0,05–0,1 i dźwiękami `GATE_*`. Zamek używa kraty `OC_LOB_GATE_SMALL3` z podnoszeniem o 372 i dwóch dźwigni, na zewnątrz i na dziedzińcu. Silnik zatrzymuje ruchomy element na kolizji ze światem (E34), więc nad przejściem jest prawdziwa szczelina.
+
+`wb_playtest` otwiera teraz bramę dźwignią, tak jak gracz, a otwartej nie rusza.
+
+| Ziarno | Wynik w grze |
+|---|---|
+| 92, pierwsza wersja | brama otwarta, 6 z 7 tras zamku; z chodnika o wolnej szerokości 120 postać spadła przy zakręcie |
+| 85, chodnik 200 i gęstsze punkty | 29 z 29 tras całej wyspy, brama i drabina działają, `engine_load_check`: `passed` bez błędów |
+| 91, pełny scenariusz | 18 z 18, 29 z 29 tras |
+
+Test planu wykrył też obozowisko postawione w baszcie (ziarno 5): kwadratowy zamek był opisany jednym kołem, które nie obejmuje rogów. Na ziarnach 84 i 91 środek piwnicy wypadał w kieszeni zamkniętej beczkami, bez przejścia od schodów; generator wybiera teraz tylko miejsca osiągalne od drzwi i schodów, także w domach. Z 12 sprawdzonych ziaren 11 ma czysty plan, a 104 zgłasza zasypane drzwi jednego domu.
+
 ## Czego nie sprawdzono
 
 - NPC z rutyną, walki, dialogów;

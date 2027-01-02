@@ -57,10 +57,10 @@ Wyspa jest dużo mniejsza niż te światy, więc celem nie są te same liczby, a
 | Wymaganie | Stan | Co jest, a czego brakuje |
 |---|---|---|
 | Teren, roślinność, woda, drogi, jaskinie, różne obszary | w większości gotowe | w grze: wyspa, góry, rzeka z mostami, drogi, las, jaskinia; brak jezior i wodospadów (F1) |
-| Wyposażone budynki, zamki, kopalnie, krypty, ruiny | częściowo | są domy trzech typów, ruina, krypta; zamek i kopalnia zaplanowane (F3) |
+| Wyposażone budynki, zamki, kopalnie, krypty, ruiny | częściowo | są domy trzech typów, ruina, krypta, wieża strażnicza i zamek ([E39](EXPERIMENTS.md)); kopalnia zaplanowana (F3) |
 | WayNet i freepointy codziennych czynności | częściowo | spójny WayNet; freepointy chodzenia, rozmów, stania i zbierania; brak spania, siedzenia, pracy, straży (F6) |
 | Łóżka, krzesła, ławki, stoły, paleniska, kowadła | w większości gotowe | meble w domach działają w grze (32 z 32, [E33](EXPERIMENTS.md)); kuźnia, kowadło, kocioł i stół alchemiczny działają na wyspie z ziarna 85 ([E36](EXPERIMENTS.md), F5, F16) |
-| Drzwi, bramy, drabiny, dźwignie, mechanizmy | częściowo | drzwi w domach i ukryta ściana z płytką działają na wyspie ([E34](EXPERIMENTS.md)); drabina prowadzi na wieżę strażniczą ([E38](EXPERIMENTS.md)); dźwignia i brama tylko na świecie próbnym (F16) |
+| Drzwi, bramy, drabiny, dźwignie, mechanizmy | częściowo | drzwi w domach i ukryta ściana z płytką działają na wyspie ([E34](EXPERIMENTS.md)); drabina prowadzi na wieżę strażniczą ([E38](EXPERIMENTS.md)); dźwignia podnosi kratę w bramie zamku ([E39](EXPERIMENTS.md), F16) |
 | Skrzynie z zawartością i zabezpieczeniami | gotowe | zawartość zależna od miejsca, zamki, wytrychy; na wyspie z ziarna 84 postać otworzyła i opróżniła 15 z 15 skrzyń znalezionymi wytrychami ([E35](EXPERIMENTS.md), F17) |
 | Przedmioty do podniesienia | gotowe w pierwszej wersji | w grze podniesione 66 z 66; broń i mikstury tylko w skrzyniach (F17) |
 | Skarby, sekretne pomieszczenia, nagrody za eksplorację | gotowe w pierwszej wersji | ukryta komora, szczyt i schowki; zdobyte w grze ([E34](EXPERIMENTS.md), F18) |

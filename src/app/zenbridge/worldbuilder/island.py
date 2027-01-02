@@ -6,7 +6,7 @@ import math
 from collections import Counter
 
 from .. import defaults
-from . import building, dressing, facade, furnish, interactive, loot, nav, secrets, terrain, tower, workshops
+from . import building, castle, dressing, facade, furnish, interactive, loot, secrets, terrain, tower, workshops
 from .borders import chaikin
 from .cave import Cave, Outcrop, open_mouth
 from .cells import LINK, OUTSIDE, Cells, rectangles
@@ -172,7 +172,7 @@ def choose_site(t, radius, want):
     return best and best[1:]
 
 
-def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses=7, features=("port", "crypt", "cave", "ruin", "smithy", "alchemy", "tower"), items=1.0, loot_value=1.0, locked_chests=0.68, furnishing=1.0, doors=0.6, secret_places=5, item_info=None, progress=lambda text: None):
+def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses=7, features=("port", "crypt", "cave", "ruin", "smithy", "alchemy", "tower", "castle"), items=1.0, loot_value=1.0, locked_chests=0.68, furnishing=1.0, doors=0.6, secret_places=5, item_info=None, progress=lambda text: None):
     house_count = houses
     plan = Plan(seed, models)
     progress("teren")
@@ -227,6 +227,18 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         ruin = choose_site(t, radius * 0.85, ruin_score)
         if ruin is None:
             plan.report["problems"].append("brak miejsca na ruinę")
+    fort = None
+    if "castle" in features:  # zamek: rozległe, możliwie równe wzniesienie z dala od osady i pozostałych celów
+        def fort_score(x, z, h, spread):
+            far = math.hypot(x - town[0], z - town[1])
+            if h < 250 or near_river(x, z) < 3300 or not 5600 < far < 14000 or any(q and math.hypot(x - q[0], z - q[1]) < 4700 for q in (crypt, ruin, shore)):
+                return None
+            around = [t.sample(x + r * math.cos(k * 0.5236), z + r * math.sin(k * 0.5236)) for r in (1100, 2200) for k in range(12)]
+            uneven = max(*around, h) - min(*around, h)
+            return None if min(around) < 110 or uneven > 1300 else -uneven + 0.12 * min(h, 1500) + 0.02 * min(far, 9000.0)
+        fort = choose_site(t, radius * 0.85, fort_score)
+        if fort is None:
+            plan.report["notes"].append("nie znaleziono miejsca na zamek")
     roads, bridges = [], []
     avoid, crypt_yaw = (), None
     if crypt:  # droga prowadzi przed drzwi kaplicy i omija budynek, zejście i jaskinię od tyłu
@@ -239,15 +251,24 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         step = furnish.turn(-185, -1000, ruin_yaw)
         ruin_door = (ruin[0] + step[0], ruin[1] + step[1])
         avoid = (*avoid, (*ruin, 700.0))
-    for name, goal in (("PORT", shore), ("CRYPT", crypt and (crypt[0] + front[0], crypt[1] + front[1])), ("RUIN", ruin and ruin_door)):
+    if fort:
+        fort_yaw = math.degrees(math.atan2(-(town[0] - fort[0]), -(town[1] - fort[1])))
+        step = furnish.turn(0, -2300, fort_yaw)
+        fort_door = (fort[0] + step[0], fort[1] + step[1])
+        avoid = (*avoid, (*fort, 2180.0))
+    for name, goal in (("PORT", shore), ("CRYPT", crypt and (crypt[0] + front[0], crypt[1] + front[1])), ("RUIN", ruin and ruin_door), ("CASTLE", fort and fort_door)):
         road = goal and terrain.path(t, town, goal, avoid=avoid, ford=river_nodes)
         if road:
             roads.append((name, _crossings(chaikin(chaikin(_thin(road, 420))), near_river, bridges)))
+        elif name == "CASTLE":  # nieobowiązkowy: bez drogi nie powstaje
+            fort = None
+            if "castle" in features and goal:
+                plan.report["notes"].append("zamek pominięty: brak drogi")
         elif name.lower() in features:
             plan.report["problems"].append(f"brak drogi: {name}")
     # jaskinia: stok, do którego da się dojść, a teren za wejściem szybko rośnie. Pagórek nad tunelami nie może przykryć niczego, co już stoi (E21).
     best = None
-    taken = [(*p, 1500.0) for _, r in roads for p in _thin(r, 300)] + [(*town, 2300.0)] + [(*q, 2300.0) for q in (crypt, ruin) if q]
+    taken = [(*p, 1500.0) for _, r in roads for p in _thin(r, 300)] + [(*town, 2300.0)] + [(*q, 2300.0) for q in (crypt, ruin) if q] + ([(*fort, 3900.0)] if fort else [])
     for k in range(6, n - 6, 2) if "cave" in features else ():
         for i in range(6, n - 6, 2):
             x, z = t.world(i, k)
@@ -300,11 +321,11 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
             x, z = t.world(i, k)
             if math.hypot(x - town[0], z - town[1]) < PLAZA:
                 t.flags[i, k] = "plaza"
-    plan.report.update(town=town, port=shore, crypt=crypt, cave=cave_site, ruin=ruin, bridges=len(bridges), roads={n_: round(sum(math.dist(a, b) for a, b in zip(r, r[1:]))) for n_, r in roads}, plaza_y=round(plaza_y))
+    plan.report.update(town=town, port=shore, crypt=crypt, cave=cave_site, ruin=ruin, castle=fort, bridges=len(bridges), roads={n_: round(sum(math.dist(a, b) for a, b in zip(r, r[1:]))) for n_, r in roads}, plaza_y=round(plaza_y))
 
     # place pod budynki muszą powstać przed trójkątami terenu
     progress("budynki i siatka terenu")
-    sites = _village(t, seed, house_count, town, plaza_y, roads, near_river, [q for q in (shore and (*shore, 900.0), crypt and (*crypt, 1500.0), cave_site and (*cave_site[:2], 1500.0), *([(*p, 1450.0) for p in _cave_zone(*cave_site)] if cave_site else ()), ruin and (*ruin, 1500.0)) if q], [kind for kind in OPEN if kind in features])
+    sites = _village(t, seed, house_count, town, plaza_y, roads, near_river, [q for q in (shore and (*shore, 900.0), crypt and (*crypt, 1500.0), cave_site and (*cave_site[:2], 1500.0), *([(*p, 1450.0) for p in _cave_zone(*cave_site)] if cave_site else ()), ruin and (*ruin, 1500.0), fort and (*fort, 2700.0)) if q], [kind for kind in OPEN if kind in features])
     built = sum(site["info"]["kind"] not in OPEN for site in sites)
     if built < house_count:
         plan.report["notes"].append(f"zmieściło się {built} z {house_count} domów")
@@ -315,6 +336,8 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         crypt_y = terrain.flatten(t, *crypt, 900, 900)
     if ruin:
         ruin_y = terrain.flatten(t, *ruin, 720, 700)
+    if fort:
+        fort_y = terrain.flatten(t, *fort, 2350, 1300, sum(t.sample(fort[0] + a * 1400, fort[1] + b * 1400) for a in (-1, 0, 1) for b in (-1, 0, 1)) / 9)
     if cave_site:
         cx, cz, cave_yaw = cave_site
         dx, dz = furnish.turn(0, 1, cave_yaw)
@@ -329,7 +352,7 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
     parts = [(name, part) for name, r in roads for part in _parts(r, bridges)]
     lanes = [_lane(r, 385.0, seed + 7 * q, town) for q, (_, r) in enumerate(parts)] + [_lane(site["lane"], 205.0, seed + 90 + q, town) for q, site in enumerate(sites) if site["lane"]]
     lane_distance = Distance([line for line, _ in lanes])
-    quiet = [(site["x"], site["z"], 0.62 * max(site["size"])) for site in sites] + [(*town, PLAZA)] + ([(*crypt, 700.0)] if crypt else []) + ([(*ruin, 760.0)] if ruin else [])
+    quiet = [(site["x"], site["z"], 0.62 * max(site["size"])) for site in sites] + [(*town, PLAZA)] + ([(*crypt, 700.0)] if crypt else []) + ([(*ruin, 760.0)] if ruin else []) + ([(*fort, 2250.0)] if fort else [])
     cover = Cover(t, seed, [line for line, _ in lanes], quiet, (*town, PLAZA), [(*_xz((fx, 0.0, fz), cave_yaw, (0, 0, CAVE_DEPTH * 0.8)), 1150.0)] if cave_site else ())
     ground = cover.paint(terrain.triangles(t, seed, floor=SEA_FLOOR))
     kinds = Counter(f[0] for f in ground.faces)
@@ -376,6 +399,8 @@ def generate(seed, models, n=97, cell=500.0, radius=15500.0, peak=5200.0, houses
         _bridge(plan, number, bridge, t)
     if ruin:
         _ruin(plan, t, ground, models, (ruin[0], ruin_y, ruin[1]), ruin_yaw, seed)
+    if fort:
+        _castle(plan, ground, models, (fort[0], fort_y, fort[1]), fort_yaw, seed, town, plaza_y, furnishing)
     if crypt:
         _crypt(plan, t, ground, models, crypt, crypt_y, seed, crypt_yaw, item_info if secret_places else None, loot_value)
     if cave_site:
@@ -712,6 +737,25 @@ def _ruin(plan, t, ground, models, origin, yaw, seed):
         plan.add("zCVob", (wx, (origin[1] + 15 if inside else t.sample(wx, wz)) - models.get(visual)["min"][1] - 20, wz), visual, unit(seed, 950 + q, 3) * 360, properties={"cd_static": False, "cd_dynamic": False, "far_clip_scale": 0.5})
 
 
+def _castle(plan, ground, models, origin, yaw, seed, town, plaza_y, furnishing):
+    """Zamek z castle.py: mury i donżon, mechanizm bramy, a komnaty wyposażone tak jak izby domów, lecz według przeznaczenia."""
+    walls, keep, info = castle.castle(seed)
+    subtract_prism(ground, footprint_planes(origin[0], origin[2], castle.HALF - 5, castle.HALF - 5, yaw))
+    plan.mesh.extend(walls, origin, yaw)
+    place = to_world(origin, yaw, (0.0, 0.0, castle.KEEP_Z))
+    plan.mesh.extend(keep, place, yaw)
+    plan.solid.append((origin[0], origin[2], castle.HALF))
+    for sx in (-1, 1):  # koło o promieniu połowy boku nie obejmuje baszt: obozowisko stawało w murze (E39)
+        for sz in (-1, 1):
+            x, _, z = to_world(origin, yaw, (sx * 1170.0, 0.0, sz * 1170.0))
+            plan.solid.append((x, z, 560.0))
+    plan.blocked.append((origin[0], origin[2], 2350.0))
+    yard = castle.equip(plan, models, origin, yaw, to_world)
+    _outfit(plan, models, info, place, yaw, seed + 4100, "KEEP", town, plaza_y, furnishing)
+    plan.link(yard, "WB_KEEP_DOOR_OUT")
+    plan.report["castle_rooms"] = len(info["rooms"])
+
+
 def _village(t, seed, count, town, plaza_y, roads, near_river, reserved, extras=()):
     """Domy przy placu i drogach, a nie na okręgu: każdy frontem do najbliższej drogi, w nierównych odstępach, na możliwie płaskim gruncie."""
     lines = [r for _, r in roads]
@@ -865,7 +909,7 @@ def _outfit(plan, models, info, origin, yaw, seed, tag, town, plaza_y, furnishin
             free += [(q["at"][0] - SWING[0], lo[2], q["at"][0] + SWING[0], lo[2] + SWING[1]) for q in doors if q["from"] == "" and q["to"] == name]
         blocks = [s["opening"] for s in stairs if name in (s["from"], s["to"])] + info["blocks"].get(name, [])
         kind = "cellar" if room["level"] < 0 else info["kind"]
-        items, skipped, space = furnish.furnish(room, info.get("role", kind) if room["level"] == 0 else kind, free + blocks, models, seed + room["level"] * 7 + ord(name[-1]), blocks, [(x, z) for _, x, z in ports[name]], furnishing)
+        items, skipped, space = furnish.furnish(room, info.get("roles", {}).get(name) or (info.get("role", kind) if room["level"] == 0 else kind), free + blocks, models, seed + room["level"] * 7 + ord(name[-1]), blocks, [(x, z) for _, x, z in ports[name]], furnishing)
         for v in skipped:
             plan.report.setdefault("furniture_skipped", Counter())[v] += 1
         plan.place = kind
@@ -881,8 +925,7 @@ def _outfit(plan, models, info, origin, yaw, seed, tag, town, plaza_y, furnishin
             dressing.underground(place_in, lo, hi, doorways, seed + 31, 1, webs=2, taken=blocks + [furnish.rectangle(models.get(i["visual"]), i["position"][0], i["position"][2], i["yaw"]) for i in items], models=models)
         else:
             dressing.house_room(place_in, room, kind, items, doorways, blocks, models, seed)
-        cells = space.grid(radius=nav.RADIUS + 8) or space.grid()
-        spot = space.point(min(cells, key=lambda c: math.dist(space.point(c), centre))) if cells else centre
+        spot = space.middle(centre, doorways)
         node = place(name, spot[0], lo[1], spot[1])
         for number, (port, x, z) in enumerate(ports[name]):
             middle = space.route((x, z), spot)
@@ -1185,7 +1228,7 @@ def _roads_net(plan, t, roads, town, plaza_y, sites, bridges):
         gate = plan.waypoint(name.replace("DOOR_OUT", "GATE"), (gx, t.sample(gx, gz) + 95, gz))
         plan.link(name, gate)
         gates.append((gate, gx, gz))
-    ends = {"PORT": "WB_PORT_SHORE", "CRYPT": "WB_CRYPT_OUT", "CAVE": "WB_CAVE_OUT", "RUIN": "WB_RUIN_OUT"}
+    ends = {"PORT": "WB_PORT_SHORE", "CRYPT": "WB_CRYPT_OUT", "CAVE": "WB_CAVE_OUT", "RUIN": "WB_RUIN_OUT", "CASTLE": "WB_CASTLE_ROAD"}
     along = [(centre, *town)]
     for name, road in roads:
         previous, travelled, index, trail = centre, 0.0, 0, [tuple(road[0])]
@@ -1235,7 +1278,7 @@ PLANTS = [("tree", 640.0, 0.62, 0.05, [("NW_NATURE_TANNE_75P.3DS", 4), ("OW_NATU
 
 def visuals():
     """Wszystkie modele, których używa generator: sprawdzane przed planowaniem."""
-    names = {secrets.WALL, secrets.PLATE} | workshops.visuals() | tower.visuals() | {v for pair in interactive.CHESTS.values() for v in pair} | {v for pair in DOORS.values() for v in pair} | {v for items in furnish.MORE.values() for _, v, _, _ in items} | dressing.visuals() | {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
+    names = {secrets.WALL, secrets.PLATE} | workshops.visuals() | tower.visuals() | castle.visuals() | {v for pair in interactive.CHESTS.values() for v in pair} | {v for pair in DOORS.values() for v in pair} | {v for items in furnish.MORE.values() for _, v, _, _ in items} | dressing.visuals() | {v for items in furnish.SETS.values() for _, v, _, _ in items} | {v for kind in PLANTS for v, _ in kind[4]} | {v for v, _, _ in YARD}
     return sorted(names | {"NW_HARBOUR_BARRELGROUP_01.3DS", "NW_HARBOUR_BARREL_01.3DS", "NW_CITY_WINDOW_WOOD_OUT_01.3DS", "NW_NATURE_SIDEPLANT_01.3DS", "NW_NATURE_FENCE_01.3DS", "NW_HARBOUR_SMALL_BOAT_01.3DS", "NW_HARBOUR_SMALL_BOAT_02.3DS"})
 
 

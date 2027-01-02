@@ -15,7 +15,7 @@ from . import architecture, furnish, island, knowledge, loot, openings, playtest
 from .assets import Models
 from .mesh import Mesh, newell
 
-VERSION = 20  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
+VERSION = 21  # zmiana wyniku przy tym samym ziarnie = nowa wersja; trafia do pochodzenia planu
 KEPT_PLANS = 3
 SPECS = {
     "island": {
@@ -25,7 +25,7 @@ SPECS = {
             "radius": {"type": "number", "min": 13000, "max": 18000, "default": 15500, "description": "promień wyspy w centymetrach"},
             "peak": {"type": "number", "min": 1500, "max": 9000, "default": 5200, "description": "wysokość gór ponad wzgórza"},
             "houses": {"type": "integer", "min": 1, "max": 9, "default": 7, "description": "ile domów próbować postawić wokół placu; domy kolidujące z drogą odpadają"},
-            "features": {"type": "array", "values": ["port", "crypt", "cave", "ruin", "smithy", "alchemy", "tower"], "default": ["port", "crypt", "cave", "ruin", "smithy", "alchemy", "tower"], "description": "dodatkowe miejsca; smithy to kuźnia, alchemy to stół alchemiczny w jednym z domów, tower to wieża strażnicza z drabiną na skraju osady"},
+            "features": {"type": "array", "values": ["port", "crypt", "cave", "ruin", "smithy", "alchemy", "tower", "castle"], "default": ["port", "crypt", "cave", "ruin", "smithy", "alchemy", "tower", "castle"], "description": "dodatkowe miejsca; smithy to kuźnia, alchemy to stół alchemiczny w jednym z domów, tower to wieża strażnicza z drabiną na skraju osady, castle to zamek z bramą na dźwignię, murami i donżonem"},
             "furnishing": {"type": "number", "min": 0, "max": 2, "default": 1, "description": "zagęszczenie wyposażenia domów i piwnic; 1 = połowa listy dodatków, 2 = wszystkie, na które jest miejsce"},
             "doors": {"type": "number", "min": 0, "max": 1, "default": 0.6, "description": "udział domów z drzwiami; pozostałe stoją otworem jak większość domów w NEWWORLD. Chaty drzwi nie mają"},
             "secrets": {"type": "integer", "min": 0, "max": 9, "default": 5, "description": "ile sekretów: komora za ruchomą ścianą w krypcie, skrzynia na najwyższym dostępnym miejscu i schowki niewidoczne z drogi; raport podaje pozycje i drogę do każdego"},

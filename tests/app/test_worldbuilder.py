@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "app"))
 from zenbridge.errors import ZbError  # noqa: E402
 from zenbridge.imaging import rgb_to_png  # noqa: E402
-from zenbridge.worldbuilder import assets, borders, furnish, loot, commands, island, mesh, playtest, rules, secrets, tower, transplant, workshops  # noqa: E402
+from zenbridge.worldbuilder import assets, borders, castle, furnish, loot, commands, island, mesh, nav, playtest, rules, secrets, tower, transplant, workshops  # noqa: E402
 
 
 class FakeModels:
@@ -41,7 +41,7 @@ class ItemModels(FakeModels):
 class Spec(unittest.TestCase):
     def test_defaults_and_refusals(self):
         spec = commands.check_spec({"type": "island", "seed": 3})
-        self.assertEqual((spec["houses"], spec["features"]), (7, ["port", "crypt", "cave", "ruin", "smithy", "alchemy", "tower"]))
+        self.assertEqual((spec["houses"], spec["features"]), (7, ["port", "crypt", "cave", "ruin", "smithy", "alchemy", "tower", "castle"]))
         for bad in (None, [], {}, {"type": "zamek"}, {"type": "island"}, {"type": "island", "seed": True}, {"type": "island", "seed": 1.5}, {"type": "island", "seed": 1, "radius": float("nan")},
                     {"type": "island", "seed": 1, "houses": 0}, {"type": "island", "seed": 1, "features": ["port", "port"]}, {"type": "island", "seed": 1, "x": 1}):
             with self.assertRaises(ZbError) as caught:
@@ -192,6 +192,90 @@ class Tower(unittest.TestCase):
         self.assertGreaterEqual(placed, 2)
 
 
+class Castle(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.boxes = [(f[0], [(min(p[a] for p in f[1]), max(p[a] for p in f[1])) for a in range(3)]) for f in castle.walls().faces]
+
+    def inside(self, lo, hi):
+        return [q for q in self.boxes if all(q[1][a][0] < hi[a] and q[1][a][1] > lo[a] for a in range(3))]
+
+    def test_the_grille_has_a_free_shaft_all_the_way_up(self):
+        """Silnik zatrzymuje movera na kolizji ze światem (E34), więc krata 400 x 402 nie może dotykać murów ani w dole, ani w górze."""
+        z = castle.GRILLE_Z
+        self.assertEqual(self.inside((-200, castle.FLOOR + 2, z - 5), (200, castle.FLOOR + 2 + castle.LIFT + 402, z + 5)), [])
+        self.assertGreater(castle.FLOOR + 2 + castle.LIFT, castle.FLOOR + 230)  # pod podniesioną kratą mieści się postać
+
+    def test_the_passage_the_stairs_and_the_wall_walk_are_free(self):
+        _, z0, z1 = castle.HOUSE
+        self.assertEqual(self.inside((-170, castle.FLOOR + 5, z0 - 50), (170, castle.FLOOR + 220, z1 + 50)), [])
+        lane = castle.HALF - (castle.WALL + 30) / 2
+        for lo, hi in (((-lane - 60, -lane - 60), (-lane + 60, lane + 60)), ((-lane - 60, lane - 60), (lane + 60, lane + 60)), ((lane - 60, -lane - 60), (lane + 60, lane + 60))):
+            self.assertEqual(self.inside((lo[0], castle.WALK + 5, lo[1]), (hi[0], castle.WALK + 200, hi[1])), [])
+        slope = math.degrees(math.atan2(castle.WALK - castle.FLOOR, castle.RUN))
+        self.assertLess(slope, 30.5)  # na bardziej strome schody postać nie wejdzie (E5)
+
+    def test_the_paving_leaves_the_cellar_stairs_open(self):
+        w, d = castle.KEEP
+        self.assertEqual([q for q in self.inside((-w / 2 + 5, -300, castle.KEEP_Z - d / 2 + 5), (w / 2 - 5, castle.FLOOR + 1, castle.KEEP_Z + d / 2 - 5))], [])
+
+    def test_the_island_castle_is_reachable_and_furnished_by_purpose(self):
+        info = {n: {"value": 10, "visual": n + ".ITEM"} for n in {*loot.instances(), *secrets.instances()}}
+        plan = island.generate(5, ItemModels(), houses=3, item_info=info, features=("castle",))
+        self.assertEqual((plan.report["problems"], rules.check(plan)), ([], []))
+        goals = playtest.goals(plan)
+        self.assertTrue({"WB_CASTLE_YARD", "WB_CASTLE_WALK_SE", "WB_KEEP_KEEP0A", "WB_KEEP_KEEPK", "WB_KEEP_KEEP1B"} <= set(goals))
+        self.assertTrue(all(playtest.route(plan, "WB_TOWN", g) for g in goals))
+        levers = [op for op in plan.ops if op["visual"] == castle.LEVER]
+        self.assertEqual({op["properties"]["mob_target"] for op in levers}, {"WB_CASTLE_GATE"})
+        self.assertEqual(len(levers), 2)  # z zewnątrz i z dziedzińca: nikt nie zostaje zamknięty w środku
+        beds = Counter(op["visual"] for op in plan.ops if "BEDHIGH" in str(op["visual"]))
+        self.assertEqual(beds["BEDHIGH_NW_MASTER_01.ASC"], 1)
+
+
+class RoomCentre(unittest.TestCase):
+    def test_the_room_waypoint_is_never_in_a_pocket_between_furniture(self):
+        """Ziarna 84 i 91: najbliższe środka wolne miejsce było zamknięte beczkami, więc do piwnicy donżonu nie było przejścia."""
+        walls = [(180, 180, 420, 200), (180, 400, 420, 420), (180, 180, 200, 420), (400, 180, 420, 420)]  # zamknięta kieszeń na środku
+        room = nav.Room(0, 0, 600, 600, walls)
+        door = (60.0, 60.0)
+        spot = room.middle((300.0, 300.0), [door])
+        self.assertFalse(180 < spot[0] < 420 and 180 < spot[1] < 420)
+        self.assertIsNotNone(room.route(door, spot))
+        self.assertLess(math.dist(nav.Room(0, 0, 600, 600).middle((300.0, 300.0), [door]), (300.0, 300.0)), 15)
+
+
+class Gates(unittest.TestCase):
+    def test_the_lever_opens_a_closed_gate_and_leaves_an_open_one(self):
+        state = {"t": 0.0, "up": 0.0, "moving": False, "mob": None, "uses": 0}
+
+        def engine(command, params):
+            if command == "engine_mob_spots":
+                return {"spots": [{"name": "ZS_POS0", "pos": [0.0, 98.0, -75.0]}]}
+            if command == "engine_mover_state":
+                return {"position": [0.0, state["up"], 500.0]}
+            if command == "engine_hero_use":
+                state["uses"] += 1
+                if params["state"] < 0:
+                    state["mob"] = None
+                elif state["mob"] is None:
+                    state["mob"] = {"state": 0}
+                else:
+                    state.update(mob={"state": 1}, moving=True)
+            return {"mob": state["mob"]}
+
+        def sleep(seconds):
+            state["t"] += seconds
+            if state["moving"]:
+                state["up"] = min(372.0, state["up"] + 60 * seconds)
+        plan = SimpleNamespace(ops=[{"type": "zCMover", "name": "G", "visual": "X", "position": [0.0, 0.0, 500.0], "properties": {}}]
+                               + [{"type": "oCMobSwitch", "name": n, "visual": "LEVER_1_OC.MDS", "position": [0.0, 125.0, 0.0], "properties": {"mob_target": "G"}} for n in "AB"])
+        self.assertEqual(playtest.open_gates(engine, plan, lambda: state["t"], sleep), [])
+        self.assertEqual((state["up"], state["uses"]), (372.0, 3))
+        self.assertEqual(playtest.open_gates(engine, plan, lambda: state["t"], sleep), [])
+        self.assertEqual(state["uses"], 3)  # druga dźwignia i drugie przejście nie zamykają bramy
+
+
 class Climbing(unittest.TestCase):
     def climb(self, slips=False):
         state = {"t": 0.0, "pos": [0.0, 110.0, -400.0], "mob": None, "key": None, "until": 0.0, "health": 40}
@@ -260,7 +344,7 @@ class Secrets(unittest.TestCase):
                 self.assertGreater(s["value"], 20)
 
     def test_hidden_wall_is_driven_by_the_plate_and_sinks_below_the_floor(self):
-        wall = next(op for op in self.plan.ops if op["type"] == "zCMover")
+        wall = next(op for op in self.plan.ops if op["name"] == "WB_SECRET_WALL")  # w zamku jest drugi mover: krata
         plate = next(op for op in self.plan.ops if op["name"] == "WB_SECRET_PLATE")
         self.assertEqual(plate["properties"]["mob_target"], wall["name"])
         a, b = (k["position"][1] for k in wall["properties"]["keyframes"])

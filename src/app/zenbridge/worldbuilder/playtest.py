@@ -8,10 +8,10 @@ ARRIVED_INSIDE, ARRIVED_OUTSIDE = 110.0, 130.0  # silnik kończy rozkaz 65-99 cm
 
 def goals(plan):
     """Pomieszczenia i końce dróg; każdy ma być osiągalny z osady."""
-    named = [n for n in plan.points if n in ("WB_CRYPT_HALL_C", "WB_CRYPT_SIDEA", "WB_CRYPT_SIDEB", "WB_CAVE_ROOM_A", "WB_CAVE_ROOM_B", "WB_RUIN_LOW", "WB_SMITHY", "WB_TOWER")]
+    named = [n for n in plan.points if n in ("WB_CRYPT_HALL_C", "WB_CRYPT_SIDEA", "WB_CRYPT_SIDEB", "WB_CAVE_ROOM_A", "WB_CAVE_ROOM_B", "WB_RUIN_LOW", "WB_SMITHY", "WB_TOWER", "WB_CASTLE_YARD", "WB_CASTLE_WALK_SE")]
     piers = sorted((n for n in plan.points if n.startswith("WB_PORT_PIER_")), key=lambda n: int(n.rsplit("_", 1)[1]))
     named += [n for n in plan.points if n.startswith("WB_CAMP_")]
-    return piers[-1:] + named + [n for n in plan.points if n.startswith("WB_H") and n.split("_")[-1][:1] == "H"]
+    return piers[-1:] + named + [n for n in plan.points if n.startswith("WB_H") and n.split("_")[-1][:1] == "H"] + [n for n in plan.points if n.startswith("WB_KEEP_KEEP") and n.count("_") == 2]
 
 
 def route(plan, start, goal):
@@ -59,6 +59,43 @@ def open_doors(engine, plan, clock=time.time, sleep=time.sleep):
         sleep(1.5)  # skrzydło jeszcze się obraca
         if not opened:
             failed.append([round(v) for v in op["position"]])
+    return failed
+
+
+def open_gates(engine, plan, clock=time.time, sleep=time.sleep):
+    """Postać przestawia dźwignię przed każdą zamkniętą bramą, jak gracz. Zwraca bramy, które nie ruszyły."""
+    failed, done = [], set()
+    movers = {op["name"]: op for op in plan.ops if op["type"] == "zCMover" and op["name"]}
+    for op in plan.ops:
+        target = op["properties"].get("mob_target") if op["type"] == "oCMobSwitch" and op["visual"].upper().startswith("LEVER") else None
+        if target not in movers or target in done:
+            continue
+        done.add(target)
+        closed = movers[target]["position"]
+        away = lambda: math.dist(engine("engine_mover_state", {"name": target})["position"], closed)  # noqa: E731, B023
+        if away() > 100:  # już otwarta; ponowne użycie by ją zamknęło
+            continue
+        at = {"position": op["position"]}
+        spot = engine("engine_mob_spots", at)["spots"][0]["pos"]
+        engine("engine_hero_teleport", {"position": [spot[0], spot[1] + 10, spot[2]]})
+        engine("engine_world_time", {"frozen": False})
+        sleep(1.0)
+        engine("engine_hero_use", {**at, "state": 1})
+        deadline, pulled = clock() + 25, False
+        while clock() < deadline:
+            sleep(0.4)
+            mob = engine("engine_hero_state", {})["mob"]
+            if not pulled and mob and mob["state"] == 0:  # postać trzyma dźwignię i czeka na klawisz (E32)
+                sleep(0.8)
+                engine("engine_hero_use", {**at, "state": 1})
+                pulled = True
+            if away() > 300:
+                break
+        if away() <= 300:
+            failed.append(target)
+        engine("engine_hero_use", {**at, "state": -1})
+        sleep(3.0)
+        engine("engine_world_time", {"frozen": True})
     return failed
 
 
@@ -119,14 +156,14 @@ def run(engine, plan, wanted, clock=time.time, sleep=time.sleep):
     """engine(polecenie, parametry). Zwraca wynik każdej trasy; pierwszy zawód kończy trasę i podaje miejsce."""
     results = []
     position = lambda: engine("engine_hero_position", {})["pos"]  # noqa: E731
-    stuck_doors = open_doors(engine, plan, clock, sleep)
+    stuck_doors, stuck_gates = open_doors(engine, plan, clock, sleep), open_gates(engine, plan, clock, sleep)
     for goal in wanted:
-        start = goal[:goal.index("_", 3)] + "_GATE" if goal.startswith("WB_H") else "WB_TOWN"
+        start = goal[:goal.index("_", 3)] + "_GATE" if goal.startswith("WB_H") else "WB_CASTLE_ROAD" if goal.startswith(("WB_KEEP", "WB_CASTLE_WALK")) else "WB_TOWN"
         names = route(plan, start, goal)
         if names is None:
             results.append({"goal": goal, "ok": False, "reason": "no_waynet_route"})
             continue
-        inside = "_H" in goal or "CRYPT" in goal or "RUIN" in goal  # bez obrotu w miejscu postać zatacza łuk 1,5 m i wpada na ścianę (E5, E26)
+        inside = "_H" in goal or "CRYPT" in goal or "RUIN" in goal or "KEEP" in goal or "WALK" in goal  # bez obrotu w miejscu postać zatacza łuk 1,5 m i wpada na ścianę (E5, E26)
         near = ARRIVED_INSIDE if inside else ARRIVED_OUTSIDE
         engine("engine_hero_teleport", {"position": list(plan.points[names[0]])})
         engine("engine_world_time", {"frozen": False})
@@ -161,4 +198,4 @@ def run(engine, plan, wanted, clock=time.time, sleep=time.sleep):
         results.append({"goal": goal, "ok": failed is None, "legs": len(names) - 1, "reached": reached, "repeated_orders": repeats, **({"failed": failed} if failed else {})})
     good = sum(r["ok"] for r in results)
     ladders = climb(engine, plan, clock, sleep)
-    return {"ok": good == len(results) and not stuck_doors and all(r["up"] and r["down"] for r in ladders), "stuck_doors": stuck_doors, "ladders": ladders, "passed": good, "routes": len(results), "results": results}
+    return {"ok": good == len(results) and not stuck_doors and not stuck_gates and all(r["up"] and r["down"] for r in ladders), "stuck_doors": stuck_doors, "stuck_gates": stuck_gates, "ladders": ladders, "passed": good, "routes": len(results), "results": results}

@@ -510,6 +510,22 @@ This is why the ZenBridge preview, which starts the game without a log, showed n
 
 The plans of seeds 11, 84, 85, 90, 91 and 92 have no problems. It was not checked whether an NPC with a routine climbs the ladder on its own, so the top of the tower has no waypoint.
 
+## E39. A castle with a lever gate
+
+Generator 21 places a castle (`castle.py`, option `castle`): a 30 × 30 m wall with a walk, battlements and bastions, a gatehouse, stairs up the wall, a courtyard with a well and a shed, and a two-storey keep with a cellar. The rooms have their own sets: hall, kitchen, barracks, the lord's chamber. When there is no room or no road for it, the castle is left out and the plan report says why.
+
+**The pattern in the originals.** In OLDWORLD and NEWWORLD the lever `LEVER_1_OC.MDS` points through `mob_target` to a grille `OC_LOB_GATE_*`, which moves about 210–250 up at a speed of 0.05–0.1 with `GATE_*` sounds. The castle uses the grille `OC_LOB_GATE_SMALL3`, raised by 372, and two levers, outside and in the courtyard. The engine stops a moving element when it collides with the world (E34), so there is a real shaft above the passage.
+
+`wb_playtest` now opens the gate with the lever, as a player does, and leaves an open one alone.
+
+| Seed | Result in the game |
+|---|---|
+| 92, first version | gate opened, 6 of 7 castle routes; the character fell off the wall walk, 120 wide, at a corner |
+| 85, walk 200 wide and denser points | 29 of 29 routes of the whole island, gate and ladder work, `engine_load_check`: `passed` without errors |
+| 91, full scenario | 18 of 18, 29 of 29 routes |
+
+The plan test also found a camp placed inside a bastion (seed 5): the square castle was described by one circle, which does not cover the corners. In seeds 84 and 91 the middle of the cellar fell into a pocket closed by barrels, with no way from the stairs; the generator now picks only places reachable from the doors and stairs, in houses too. Of 12 seeds checked, 11 have a clean plan and 104 reports the buried door of one house.
+
 ## Not checked
 
 - NPCs with routines, combat, dialogues;
